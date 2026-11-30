@@ -1,8 +1,4 @@
-"""Accepts snapshots from the player's browser and holds the dashboard state.
-
-There is a single local player until sign-in exists. When it does, one of these
-sessions is needed per signed-in user.
-"""
+"""Accepts snapshots from each player's browser and holds their dashboard state."""
 
 from __future__ import annotations
 
@@ -15,7 +11,7 @@ from typing import Callable
 from .game_data import GameData
 from .platinum import GameState, SaveNotLoaded, SnapshotError, parse_snapshot
 from .roster import ABSENT_SINCE, apply_snapshot, settle
-from .storage import StorageError, Store
+from .storage import Store
 
 # The Lua script writes every 3 seconds, so an older file means it has stopped.
 GAME_STALE_AFTER_SECONDS = 15
@@ -24,14 +20,15 @@ CONTACT_STALE_AFTER_SECONDS = 20
 
 
 class TrackerService:
-    def __init__(self, store: Store, owner: str = "local",
+    def __init__(self, store: Store, owner: str,
                  clock: Callable[[], float] = time.time,
-                 on_failures: Callable[[list[dict]], None] | None = None) -> None:
+                 on_failures: Callable[[list[dict]], None] | None = None,
+                 game_data: GameData | None = None) -> None:
         self._on_failures = on_failures
         self._store = store
         self._owner = owner
         self._clock = clock
-        self._game_data = GameData()
+        self._game_data = game_data or GameData()
         self._lock = threading.Lock()
         self._instance = uuid.uuid4().hex[:8]  # distinguishes server restarts
         self._revision = 0
@@ -152,4 +149,25 @@ class TrackerService:
             }
 
 
-__all__ = ["TrackerService", "StorageError"]
+class Trackers:
+    """One TrackerService for each player in a run."""
+
+    def __init__(self, store: Store, clock: Callable[[], float] = time.time,
+                 on_failures: Callable[[list[dict]], None] | None = None) -> None:
+        self._store = store
+        self._clock = clock
+        self._on_failures = on_failures
+        self._game_data = GameData()
+        self._lock = threading.Lock()
+        self._services: dict[str, TrackerService] = {}
+
+    def get(self, owner: str) -> TrackerService:
+        with self._lock:
+            service = self._services.get(owner)
+            if service is None:
+                service = TrackerService(self._store, owner, self._clock,
+                                         self._on_failures, self._game_data)
+                # Kept only if this works, so a database error is retried.
+                service.restore()
+                self._services[owner] = service
+            return service

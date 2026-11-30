@@ -4,6 +4,7 @@ These use made-up data. They check the tracker's logic, not that the memory
 addresses match a real game.
 """
 
+import asyncio
 import gzip
 import json
 import os
@@ -15,6 +16,7 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -26,12 +28,16 @@ from fake_snapshot import make_pokemon, make_snapshot  # noqa: E402
 import uvicorn  # noqa: E402
 
 from tracker import pk4, platinum  # noqa: E402
+from tracker.accounts import (  # noqa: E402
+    CACHE_SECONDS, INVITE_LENGTH, JOIN_ATTEMPTS, SESSION_SECONDS, AccountError, Accounts)
 from tracker.config import read_env_file  # noqa: E402
 from tracker.diagnostics import log_failures  # noqa: E402
+from tracker.discord import DiscordSignIn, Identity, SignInError  # noqa: E402
 from tracker.game_data import GameData  # noqa: E402
 from tracker.roster import MISSING_AFTER_SECONDS  # noqa: E402
 from tracker.server import MAX_SNAPSHOT_BYTES, create_app  # noqa: E402
-from tracker.service import CONTACT_STALE_AFTER_SECONDS, TrackerService  # noqa: E402
+from tracker.service import (  # noqa: E402
+    CONTACT_STALE_AFTER_SECONDS, TrackerService, Trackers)
 from tracker.storage import MemoryStore, StorageError  # noqa: E402
 
 
@@ -164,7 +170,7 @@ class ServiceTests(unittest.TestCase):
     def setUp(self):
         self.now = 1000.0
         self.store = FlakyStore()
-        self.service = TrackerService(self.store, clock=lambda: self.now)
+        self.service = TrackerService(self.store, "local", clock=lambda: self.now)
         self.uploads = 0
 
     def upload(self, party=(), boxes=None, content_id=None, age=1.0):
@@ -222,7 +228,7 @@ class ServiceTests(unittest.TestCase):
 
     def test_failed_slots_are_recorded_with_a_reason(self):
         recorded = []
-        self.service = TrackerService(self.store, clock=lambda: self.now,
+        self.service = TrackerService(self.store, "local", clock=lambda: self.now,
                                       on_failures=recorded.extend)
         damaged = bytearray(sample())
         damaged[20] ^= 0xFF
@@ -261,7 +267,7 @@ class ServiceTests(unittest.TestCase):
 
     def test_restart_restores_and_asks_for_data_again(self):
         self.upload([sample(party=(5, 20, 20))])
-        restarted = TrackerService(self.store, clock=lambda: self.now)
+        restarted = TrackerService(self.store, "local", clock=lambda: self.now)
         restarted.restore()
         self.assertEqual(len(restarted.state()["pokemon"]), 1)
         self.assertEqual(restarted.state()["status"], "waiting")
@@ -283,14 +289,126 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.service.state()["status"], "stale")
 
 
+class AccountTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 1_000_000.0
+        self.store = MemoryStore()
+        self.accounts = Accounts(self.store, clock=lambda: self.now)
+
+    def sign_in(self, number, name="Player"):
+        token = self.accounts.sign_in(Identity(str(number), name, None))
+        return token, self.accounts.player(token)
+
+    def test_only_a_hash_of_the_session_token_is_stored(self):
+        token, player = self.sign_in(1)
+        self.assertEqual(player.user["_id"], "discord:1")
+        self.assertNotIn(token, repr(self.store.sessions))
+        self.assertIsNone(self.accounts.player(token + "x"))
+        self.assertIsNone(self.accounts.player(None))
+
+    def test_sessions_expire_and_can_be_ended(self):
+        token, _ = self.sign_in(1)
+        other, _ = self.sign_in(1)
+        self.accounts.sign_out(token)
+        self.assertIsNone(self.accounts.player(token))
+        self.assertIsNotNone(self.accounts.player(other))
+        self.now += SESSION_SECONDS + CACHE_SECONDS
+        self.assertIsNone(self.accounts.player(other))
+
+    def test_two_players_share_a_run_with_separate_data(self):
+        first, player = self.sign_in(1, "Ash")
+        self.accounts.create_run(player, "  Our   run ")
+        run = self.accounts.player(first).run
+        self.assertEqual(run["name"], "Our run")
+        second, joiner = self.sign_in(2, "Misty")
+        code = run["invite"]
+        # Codes may be typed in lower case with spaces or dashes.
+        self.accounts.join_run(joiner, f" {code[:5].lower()}-{code[5:]} ")
+        one, two = self.accounts.player(first), self.accounts.player(second)
+        self.assertEqual(one.run["_id"], two.run["_id"])
+        self.assertNotEqual(one.tracking_key, two.tracking_key)
+        described = self.accounts.describe(two)
+        self.assertIsNone(described["run"]["invite"])  # the run is full
+        self.assertEqual([(p["name"], p["you"]) for p in described["run"]["players"]],
+                         [("Ash", False), ("Misty", True)])
+
+    def test_a_full_run_and_bad_codes_are_refused(self):
+        token, player = self.sign_in(1)
+        self.accounts.create_run(player, "Run")
+        code = self.accounts.player(token).run["invite"]
+        self.accounts.join_run(self.sign_in(2)[1], code)
+        third_token, third = self.sign_in(3)
+        for attempt in (code, "A" * INVITE_LENGTH, ""):
+            with self.assertRaisesRegex(AccountError, "doesn't work"):
+                self.accounts.join_run(third, attempt)
+        self.assertIsNone(self.accounts.player(third_token).run)
+
+    def test_one_run_at_a_time(self):
+        token, player = self.sign_in(1)
+        self.accounts.create_run(player, "First")
+        player = self.accounts.player(token)
+        with self.assertRaisesRegex(AccountError, "Leave your current run"):
+            self.accounts.create_run(player, "Second")
+        other_token, other = self.sign_in(2)
+        self.accounts.create_run(other, "Other")
+        with self.assertRaisesRegex(AccountError, "Leave your current run"):
+            self.accounts.join_run(player, self.accounts.player(other_token).run["invite"])
+
+    def test_leaving_changes_the_code_and_an_empty_run_is_deleted(self):
+        first, player = self.sign_in(1)
+        self.accounts.create_run(player, "Run")
+        old_code = self.accounts.player(first).run["invite"]
+        second, joiner = self.sign_in(2)
+        self.accounts.join_run(joiner, old_code)
+        self.accounts.leave_run(self.accounts.player(second))
+        self.assertIsNone(self.accounts.player(second).run)
+        with self.assertRaisesRegex(AccountError, "doesn't work"):
+            self.accounts.join_run(self.accounts.player(second), old_code)
+        self.accounts.leave_run(self.accounts.player(first))
+        self.assertEqual(self.store.runs, {})
+
+    def test_guessing_codes_is_slowed(self):
+        _, player = self.sign_in(1)
+        for _ in range(JOIN_ATTEMPTS):
+            with self.assertRaisesRegex(AccountError, "doesn't work"):
+                self.accounts.join_run(player, "A" * INVITE_LENGTH)
+        with self.assertRaisesRegex(AccountError, "Too many"):
+            self.accounts.join_run(player, "A" * INVITE_LENGTH)
+
+    def test_run_names_are_limited(self):
+        _, player = self.sign_in(1)
+        for name in ("", "   ", "x" * 41):
+            with self.assertRaises(AccountError):
+                self.accounts.create_run(player, name)
+
+
+class FakeDiscord:
+    """Stands in for Discord. The code "user-2" signs in as player 2."""
+
+    def authorize_url(self, redirect_uri, state):
+        return "https://discord.invalid/authorize?" + urllib.parse.urlencode(
+            {"redirect_uri": redirect_uri, "state": state})
+
+    def identify(self, code, redirect_uri):
+        if not code.startswith("user-"):
+            raise SignInError("Discord token request returned 400.")
+        number = code.removeprefix("user-")
+        return Identity(number, f"Player {number}", None)
+
+
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
 class ServerTests(unittest.TestCase):
     def setUp(self):
         self.store = FlakyStore()
         listener = socket.socket()
         listener.bind(("127.0.0.1", 0))
         self.url = f"http://127.0.0.1:{listener.getsockname()[1]}"
-        config = uvicorn.Config(create_app(TrackerService(self.store)), log_level="critical")
-        server = uvicorn.Server(config)
+        app = create_app(Accounts(self.store), Trackers(self.store), FakeDiscord(), self.url)
+        server = uvicorn.Server(uvicorn.Config(app, log_level="critical"))
         thread = threading.Thread(target=server.run, args=([listener],), daemon=True)
         thread.start()
 
@@ -307,8 +425,9 @@ class ServerTests(unittest.TestCase):
 
     def request(self, path, body=None, headers=None):
         request = urllib.request.Request(self.url + path, data=body, headers=headers or {})
+        opener = urllib.request.build_opener(NoRedirects)
         try:
-            with urllib.request.urlopen(request, timeout=5) as response:
+            with opener.open(request, timeout=5) as response:
                 return response.status, response.read(), response.headers
         except urllib.error.HTTPError as error:
             return error.code, error.read(), error.headers
@@ -316,55 +435,213 @@ class ServerTests(unittest.TestCase):
             # The server can hang up while an oversized upload is still arriving.
             return None, b"", {}
 
-    def headers(self, **extra):
-        return {"X-Soul-Link": "1", "X-Content-Id": "abc", "X-Snapshot-Age": "1.0", **extra}
+    def start_sign_in(self):
+        status, _, headers = self.request("/auth/discord/login")
+        self.assertEqual(status, 303)
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(headers["Location"]).query)
+        self.assertEqual(query["redirect_uri"], [self.url + "/auth/discord/callback"])
+        return query["state"][0], headers["Set-Cookie"].split(";")[0]
 
-    def send(self, text=None, **extra):
+    def sign_in(self, number):
+        """Returns the session cookie."""
+        state, cookie = self.start_sign_in()
+        status, _, headers = self.request(
+            f"/auth/discord/callback?code=user-{number}&state={state}",
+            headers={"Cookie": cookie})
+        self.assertEqual((status, headers["Location"]), (303, "/"))
+        (session,) = [c for c in headers.get_all("Set-Cookie")
+                      if c.startswith("soul_link_session=")]
+        for attribute in ("HttpOnly", "SameSite=lax", "Path=/"):
+            self.assertIn(attribute.lower(), session.lower())
+        return session.split(";")[0]
+
+    def me(self, cookie=None):
+        return json.loads(self.request("/api/me", headers={"Cookie": cookie or ""})[1])
+
+    def post(self, path, cookie, **body):
+        return self.request(path, json.dumps(body).encode(),
+                            {"X-Soul-Link": "1", "Cookie": cookie})
+
+    def player(self, number=1):
+        """Signs in and creates a run. Returns (cookie, player key)."""
+        cookie = self.sign_in(number)
+        self.assertEqual(self.post("/api/runs", cookie, name="Run")[0], 200)
+        return cookie, self.me(cookie)["player"]
+
+    def headers(self, cookie, player, **extra):
+        return {"X-Soul-Link": "1", "X-Content-Id": "abc", "X-Snapshot-Age": "1.0",
+                "X-Player": player, "Cookie": cookie, **extra}
+
+    def send(self, who, text=None, **extra):
         text = text or make_snapshot([sample(party=(5, 20, 20))], {})
         return self.request("/api/snapshot", gzip.compress(text.encode()),
-                            self.headers(**{"Content-Encoding": "gzip", **extra}))
+                            self.headers(*who, **{"Content-Encoding": "gzip", **extra}))
+
+    def state(self, cookie):
+        status, body, _ = self.request("/api/state", headers={"Cookie": cookie})
+        self.assertEqual(status, 200)
+        return json.loads(body)
 
     def test_upload_reaches_the_dashboard(self):
-        status, body, _ = self.send()
+        who = self.player()
+        status, body, _ = self.send(who)
         self.assertEqual((status, json.loads(body)), (200, {"accepted": True}))
-        state = json.loads(self.request("/api/state")[1])
+        state = self.state(who[0])
         self.assertEqual(state["status"], "ok")
         self.assertEqual(state["pokemon"][0]["met_location"], "Route 201")
         self.assertEqual(sorted(state["trainer"]), ["id", "name"])
-        _, reply, _ = self.request("/api/heartbeat", b"", self.headers())
+        _, reply, _ = self.request("/api/heartbeat", b"", self.headers(*who))
         self.assertEqual(json.loads(reply), {"resend": False})
 
+    def test_nothing_works_without_signing_in(self):
+        nobody = ("soul_link_session=made-up", "run/discord:1")
+        self.assertEqual(self.me(), {"user": None})
+        self.assertEqual(self.request("/api/state")[0], 401)
+        self.assertEqual(self.send(nobody)[0], 401)
+        self.assertEqual(self.request("/api/heartbeat", b"", self.headers(*nobody))[0], 401)
+        self.assertEqual(self.post("/api/runs", nobody[0], name="Run")[0], 401)
+        self.assertEqual(self.post("/api/runs/join", nobody[0], code="x")[0], 401)
+        self.assertEqual(self.post("/api/runs/leave", nobody[0])[0], 401)
+        self.assertEqual(self.store.documents, {})
+        self.assertEqual(self.store.runs, {})
+
+    def test_tracking_needs_a_run(self):
+        cookie = self.sign_in(1)
+        self.assertEqual(self.request("/api/state", headers={"Cookie": cookie})[0], 409)
+        self.assertEqual(self.send((cookie, ""))[0], 409)
+        self.assertEqual(self.store.documents, {})
+
+    def test_players_cannot_touch_each_others_game(self):
+        first = self.player(1)
+        second_cookie = self.sign_in(2)
+        invite = self.me(first[0])["run"]["invite"]
+        self.assertEqual(self.post("/api/runs/join", second_cookie, code=invite)[0], 200)
+        second = (second_cookie, self.me(second_cookie)["player"])
+        self.assertEqual(self.send(first)[0], 200)
+        self.assertEqual(self.state(second_cookie)["pokemon"], [])
+        # Naming the partner's key does not let one player write their data.
+        self.assertEqual(self.send((second_cookie, first[1]))[0], 409)
+        self.assertEqual(self.request("/api/heartbeat", b"",
+                                      self.headers(second_cookie, first[1]))[0], 409)
+        self.assertEqual([d["owner"] for d in self.store.documents.values()], [first[1]])
+        self.assertEqual(self.send(second)[0], 200)
+        self.assertEqual(sorted(d["owner"] for d in self.store.documents.values()),
+                         sorted([first[1], second[1]]))
+        # Neither player learns the other's Discord ID from the run details.
+        self.assertNotIn("discord:2", json.dumps(self.me(first[0])))
+
+    def test_join_errors_are_explained(self):
+        cookie = self.sign_in(1)
+        status, body, _ = self.post("/api/runs/join", cookie, code="WRONG")
+        self.assertEqual(status, 404)
+        self.assertIn("doesn't work", json.loads(body)["detail"])
+        self.assertEqual(self.post("/api/runs", cookie, wrong="field")[0], 400)
+
+    def test_signing_out_ends_the_session(self):
+        who = self.player()
+        status, _, headers = self.post("/auth/logout", who[0])
+        self.assertEqual(status, 200)
+        self.assertIn("max-age=0", headers["Set-Cookie"].lower())
+        # The old cookie no longer works even if someone kept it.
+        self.assertEqual(self.request("/api/state", headers={"Cookie": who[0]})[0], 401)
+
+    def test_sign_in_must_start_in_the_same_browser(self):
+        state, cookie = self.start_sign_in()
+        for path, sent in ((f"code=user-1&state={state}", ""),
+                           ("code=user-1&state=forged", cookie),
+                           ("code=user-1", cookie)):
+            status, _, headers = self.request(
+                f"/auth/discord/callback?{path}", headers={"Cookie": sent})
+            self.assertEqual((status, headers["Location"]), (303, "/?signin=expired"))
+        self.assertEqual(self.store.sessions, {})
+
+    def test_cancelled_and_failed_sign_in(self):
+        for query, problem in (("error=access_denied", "cancelled"), ("code=bad", "failed")):
+            state, cookie = self.start_sign_in()
+            _, _, headers = self.request(
+                f"/auth/discord/callback?{query}&state={state}", headers={"Cookie": cookie})
+            self.assertEqual(headers["Location"], f"/?signin={problem}")
+        self.assertEqual(self.store.sessions, {})
+
+    def test_sign_in_moves_to_the_registered_host_name(self):
+        port = self.url.rsplit(":", 1)[1]
+        status, _, headers = self.request("/auth/discord/login",
+                                          headers={"Host": f"localhost:{port}"})
+        self.assertEqual((status, headers["Location"]),
+                         (303, f"{self.url}/auth/discord/login"))
+        self.assertIsNone(headers["Set-Cookie"])
+
     def test_serves_the_page_with_security_headers(self):
-        for path in ("/", "/app.js", "/connect.js", "/sync.js", "/sync-worker.js", "/style.css"):
+        for path in ("/", "/app.js", "/account.js", "/connect.js", "/sync.js",
+                     "/sync-worker.js", "/style.css"):
             status, _, headers = self.request(path)
             self.assertEqual(status, 200, path)
             self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
         self.assertEqual(self.request("/%2e%2e/service.py")[0], 404)
 
-    def test_other_websites_cannot_upload(self):
-        text = b"{}"
-        without_header = self.headers()
+    def test_other_websites_cannot_act_for_a_player(self):
+        who = self.player()
+        without_header = self.headers(*who)
         del without_header["X-Soul-Link"]
-        self.assertEqual(self.request("/api/snapshot", text, without_header)[0], 403)
-        self.assertEqual(self.send("{}", Origin="https://example.com")[0], 403)
+        self.assertEqual(self.request("/api/snapshot", b"{}", without_header)[0], 403)
+        self.assertEqual(self.send(who, "{}", Origin="https://example.com")[0], 403)
+        for path in ("/api/runs/leave", "/auth/logout"):
+            self.assertEqual(self.request(path, b"", {"Cookie": who[0]})[0], 403, path)
+        self.assertEqual(
+            self.request("/api/runs", b'{"name": "x"}', {"Cookie": who[0]})[0], 403)
         self.assertEqual(self.request("/api/state", headers={"Host": "example.com"})[0], 400)
         self.assertEqual(self.store.documents, {})
+        self.assertEqual(self.me(who[0])["player"], who[1])  # still in the run
 
     def test_bad_uploads_are_refused(self):
-        self.assertEqual(self.send(" " * (MAX_SNAPSHOT_BYTES * 20))[0], 413)
+        who = self.player()
+        self.assertEqual(self.send(who, " " * (MAX_SNAPSHOT_BYTES * 20))[0], 413)
         self.assertIn(
-            self.request("/api/snapshot", os.urandom(300_000), self.headers())[0], (413, None))
+            self.request("/api/snapshot", os.urandom(300_000), self.headers(*who))[0],
+            (413, None))
         self.assertEqual(self.store.documents, {})
-        self.assertEqual(self.send("not json")[0], 400)
-        self.assertEqual(self.send("{}", **{"X-Snapshot-Age": "nan"})[0], 400)
-        compressed = self.headers(**{"Content-Encoding": "gzip"})
+        self.assertEqual(self.send(who, "not json")[0], 400)
+        self.assertEqual(self.send(who, "{}", **{"X-Snapshot-Age": "nan"})[0], 400)
+        compressed = self.headers(*who, **{"Content-Encoding": "gzip"})
         self.assertEqual(self.request("/api/snapshot", b"junk", compressed)[0], 400)
 
     def test_database_failure_is_reported(self):
+        who = self.player()
         self.store.failing = True
-        status, body, _ = self.send()
+        status, body, _ = self.send(who)
         self.assertEqual(status, 503)
         self.assertIn("MongoDB", json.loads(body)["detail"])
+
+
+class HostedSettingsTests(unittest.TestCase):
+    def test_an_https_site_uses_secure_cookies(self):
+        app = create_app(Accounts(MemoryStore()), Trackers(MemoryStore()), FakeDiscord(),
+                         "https://example.test")
+        sent = []
+        scope = {"type": "http", "method": "GET", "path": "/auth/discord/login",
+                 "raw_path": b"/auth/discord/login", "query_string": b"", "scheme": "https",
+                 "headers": [(b"host", b"example.test")], "root_path": "",
+                 "http_version": "1.1", "client": ("127.0.0.1", 1),
+                 "server": ("example.test", 443)}
+
+        async def receive():
+            return {"type": "http.request", "body": b""}
+
+        async def send(message):
+            sent.append(message)
+
+        asyncio.run(app(scope, receive, send))
+        cookie = dict(sent[0]["headers"])[b"set-cookie"].decode().lower()
+        self.assertIn("secure", cookie)
+
+
+class DiscordTests(unittest.TestCase):
+    def test_only_the_identify_scope_is_requested(self):
+        url = DiscordSignIn("123", "top-secret").authorize_url("http://x/callback", "abc")
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        self.assertEqual(query["scope"], ["identify"])
+        self.assertEqual(query["state"], ["abc"])
+        self.assertNotIn("top-secret", url)
 
 
 class ConfigTests(unittest.TestCase):

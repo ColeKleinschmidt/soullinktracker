@@ -196,6 +196,11 @@ async function poll() {
   const status = byId("status");
   try {
     const response = await fetch("/api/state", { cache: "no-store" });
+    // Signed out, or no longer in a run: start again from the top.
+    if (response.status === 401 || response.status === 409) {
+      location.reload();
+      return;
+    }
     if (!response.ok) throw new Error(response.statusText);
     state = await response.json();
     const who = state.trainer ? ` Trainer ${state.trainer.name} (ID ${state.trainer.id}).` : "";
@@ -217,4 +222,4 @@ async function poll() {
 for (const type of TYPES) byId("type").append(new Option(type, type));
 byId("search").addEventListener("input", draw);
 byId("type").addEventListener("change", draw);
-poll();
+window.startDashboard = poll;
