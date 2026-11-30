@@ -1,4 +1,7 @@
-"""Run the app locally: .venv\\Scripts\\python -m tracker"""
+"""Run the app. Locally: .venv\\Scripts\\python -m tracker
+
+A web host adds --hosted (the Dockerfile does).
+"""
 
 from __future__ import annotations
 
@@ -10,31 +13,36 @@ import webbrowser
 import uvicorn
 
 from .accounts import Accounts
-from .config import DEFAULT_DATABASE, setting
+from .config import DEFAULT_DATABASE, LOCAL_PORT, ConfigError, serving, setting
 from .diagnostics import log_failures
 from .discord import DiscordSignIn
 from .server import WEB_DIR, create_app
 from .service import Trackers
 from .storage import MemoryStore, MongoStore, StorageError
 
-# Local development only. Hosting needs its own start-up settings.
-HOST = "127.0.0.1"
-# Sign-in only works on the port registered as a redirect address with Discord.
-DEFAULT_PORT = 8777
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Soul link tracker (local development)")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT,
-                        help="sign-in needs this port's redirect address added in Discord")
+    parser = argparse.ArgumentParser(description="Soul link tracker")
+    parser.add_argument("--hosted", action="store_true",
+                        help="serve the public site using PUBLIC_URL and PORT")
+    parser.add_argument("--port", type=int, default=LOCAL_PORT,
+                        help="local port; sign-in needs its redirect added in Discord")
     parser.add_argument("--memory", action="store_true",
                         help="do not use MongoDB; data is lost on exit")
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
 
-    with socket.socket() as probe:
-        if probe.connect_ex((HOST, args.port)) == 0:
-            raise SystemExit(f"Port {args.port} is in use. Close the other tracker or use --port.")
+    if args.hosted and args.memory:
+        raise SystemExit("A hosted site needs MongoDB. Remove --memory.")
+    try:
+        where = serving(args.hosted, args.port)
+    except ConfigError as error:
+        raise SystemExit(str(error))
+
+    if not args.hosted:
+        with socket.socket() as probe:
+            if probe.connect_ex((where.host, where.port)) == 0:
+                raise SystemExit(
+                    f"Port {where.port} is in use. Close the other tracker or use --port.")
 
     if not (WEB_DIR / "index.html").is_file():
         raise SystemExit("Build the web app first: cd web, then npm install and npm run build.")
@@ -58,14 +66,19 @@ def main() -> None:
     except StorageError as error:
         raise SystemExit(f"{error} Check MONGODB_URI and Atlas Network Access.")
 
-    url = f"http://{HOST}:{args.port}/"
-    print(f"Dashboard: {url}\nPress Ctrl+C to stop.")
-    if not args.no_browser:
-        threading.Timer(1.0, webbrowser.open, [url]).start()
-    app = create_app(Accounts(store), Trackers(store, on_failures=log_failures),
-                     DiscordSignIn(client_id, client_secret), url.rstrip("/"))
+    if args.hosted:
+        print(f"Serving {where.public_url} on port {where.port}.")
+    else:
+        print(f"Dashboard: {where.public_url}/\nPress Ctrl+C to stop.")
+        if not args.no_browser:
+            threading.Timer(1.0, webbrowser.open, [where.public_url + "/"]).start()
+    # A host's disk is temporary, so failed slots are only recorded locally.
+    trackers = Trackers(store, on_failures=None if args.hosted else log_failures)
+    app = create_app(Accounts(store), trackers,
+                     DiscordSignIn(client_id, client_secret), where.public_url)
     # No access log: sign-in codes appear in callback addresses.
-    uvicorn.run(app, host=HOST, port=args.port, log_level="warning", access_log=False)
+    uvicorn.run(app, host=where.host, port=where.port, log_level="warning",
+                access_log=False)
 
 
 if __name__ == "__main__":
