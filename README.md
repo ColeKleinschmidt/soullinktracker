@@ -1,23 +1,113 @@
 # Soul Link Tracker
 
-This repository contains utilities for reading Pokémon party data from DeSmuME and sharing it with a partner.
+A soul link tracker for **Pokémon Platinum (US English)** running in DeSmuME.
 
-* `team_export.lua` – Lua script that exports the player's party information from a running game every two seconds. When started, the script asks which game you are playing (Diamond/Pearl, HeartGold/SoulSilver, Black/White, or Black2/White2) and uses the appropriate memory offsets. The data is written to `team_data.json`.
-* `soul_link.py` – Python script that reads `team_data.json`, connects to a WebSocket server, and exchanges team information with your partner. It now opens a small window where you enter a five digit connection code and choose your game from a drop-down list including every DS title (Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2). After starting, the console displays both teams, applies the soul link fainting rule, and logs updates to `soul_link_log.json`.
-* `launch_tracker.py` – Tkinter GUI that scans the `Roms` folder for DS ROMs, lets you select one, writes the name to `config.txt`, and launches DeSmuME with `team_export.lua` while hiding the console on Windows.
+This is the start of the hosted website, **run on your own computer for now**. It
+shows your own party and PC and stores them in MongoDB. It does not yet have
+sign-in, a partner view, links or soul link rules.
 
-Run `team_export.lua` through DeSmuME's Lua scripting interface and execute `soul_link.py` while playing to sync your party with your partner.
-
-## Database integration
-
-`soul_link.py` also pushes the latest party and PC data to a MongoDB database. Party Pokémon are stored in the `Party` collection and PC Pokémon in the `PC` collection of the `Pokemon` database using the provided connection string.
-
-## Building a Windows executable
-
-To distribute the tracker as a standalone `.exe`, install [PyInstaller] (`pip install pyinstaller`) and run:
-
-```bash
-pyinstaller --onefile soul_link.py
+```
+DeSmuME + lua/platinum_reader.lua -> runtime/snapshot.json
+  -> your browser -> server (FastAPI) <-> MongoDB
 ```
 
-The generated executable will be placed in the `dist/` folder as `soul_link.exe`. Players should still load `team_export.lua` in DeSmuME to select the game and export party data.
+The Lua script only reads memory. It never changes the game or your save.
+
+## Setup
+
+You need Python 3.9 or newer and desktop **Chrome or Edge**.
+
+1. Install once, from the repository folder:
+
+   ```
+   py -m venv .venv
+   .venv\Scripts\python -m pip install -r tracker/requirements.txt
+   ```
+
+2. Put your connection string in a `.env` file in the repository folder. Git
+   ignores this file. Use a database user that only has `readWrite` on the
+   `soullink` database. To use another database name, also set `MONGODB_DB`.
+
+   ```
+   MONGODB_URI=mongodb+srv://USER:PASSWORD@your-cluster.mongodb.net/
+   ```
+
+3. Start the server with `.venv\Scripts\python -m tracker`. Your browser opens
+   <http://127.0.0.1:8777/>. If that is not Chrome or Edge, open the address in
+   one of them. Add `--memory` to try it without a database.
+4. Start DeSmuME, load your Platinum save, then choose
+   **Tools > Lua Scripting > New Lua Script Window** and run
+   `lua/platinum_reader.lua`. If DeSmuME says `lua51.dll` is missing, extract
+   [DeSmuME's lua.7z](https://github.com/TASEmulators/desmume/blob/master/desmume/src/frontend/windows/lua/lua.7z)
+   and copy `lua51.dll` and `lua5.1.dll` for your build (`x64` or `win32`) next
+   to the DeSmuME program.
+5. On the dashboard, click **Choose game folder** and pick the repository's
+   `runtime` folder. Keep the tab open while you play.
+
+The script writes about every 3 seconds of real time, whatever the game speed.
+The browser uploads only when the game data changes. Sprites are loaded from
+[PokeAPI's sprite repository](https://github.com/PokeAPI/sprites).
+
+**The server has no sign-in yet.** It only listens on your own computer. Do not
+expose it to a network or deploy it.
+
+## Checking it against your game
+
+- [ ] The status shows your trainer name and ID.
+- [ ] Species, nickname, level and HP match every party member.
+- [ ] "Met" areas and levels match each summary screen.
+- [ ] Gender, nature, ability, held item and moves match.
+- [ ] IVs and EVs look right. The game hides these, so compare them with a save
+      editor such as PKHeX. EVs should also rise after battles.
+- [ ] Reordering the party updates the order.
+- [ ] Depositing, withdrawing and moving between boxes updates correctly,
+      with no duplicates.
+- [ ] Boxed levels match the game.
+- [ ] It still works after saving, resetting and changing areas.
+- [ ] The game does not stutter noticeably. If it does, raise
+      `SECONDS_BETWEEN_SNAPSHOTS` in the Lua script.
+- [ ] Updates keep arriving during a long session with the tab hidden.
+- [ ] After restarting the server, and again after restarting the browser, your
+      Pokémon are still shown and updates resume.
+
+## How it behaves
+
+- HP and level may not change until a battle ends, since the game keeps a
+  separate copy during battle.
+- A Pokémon that was seen before but is no longer in the party or PC is listed
+  under **Not found** once it has been gone for 10 seconds while the game is
+  running. This can mean released, traded or lost to a reset. It is not counted
+  as a death.
+- Each save file is one document in the `saves` collection. Delete it to start
+  fresh, then restart the server.
+- If the database cannot be reached, the page says so and keeps retrying with
+  the newest data. Changes in between are not recorded.
+- The Day Care is not read, so Pokémon left there show as Not found.
+- If a slot cannot be decoded, the dashboard says why, keeps that Pokémon's last
+  known details and records the slot's raw bytes in `runtime/unreadable.jsonl`.
+- Names using characters outside the English set show as `�`.
+
+## Development
+
+```
+.venv\Scripts\python -m unittest discover -s tests
+node --test tests/sync.test.js
+node --test browser_test/stats.test.js
+```
+
+To preview with demo data, run `.venv\Scripts\python tools/fake_snapshot.py
+--watch`, start the server with `--memory` in a second terminal, then choose the
+`runtime/demo` folder. [browser_test/](browser_test/README.md) is a separate page
+that measures background file reading.
+
+`py tools/build_data.py` rebuilds `tracker/data/gen4.json` from
+[PokeAPI](https://github.com/PokeAPI/pokeapi). Memory layout and encryption were
+checked against [pokeplatinum](https://github.com/pret/pokeplatinum) and
+[PKHeX](https://github.com/kwsch/PKHeX). The base pointer comes from
+[Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_data_structure_(Generation_IV))
+and community Lua scripts.
+
+## Older prototype
+
+`team_export.lua`, `game_selector.lua`, `launch_tracker.py`, `soul_link.py` and
+`requirements.txt` are the earlier prototype. The new tracker does not use them.

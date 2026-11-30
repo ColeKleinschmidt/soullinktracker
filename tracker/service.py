@@ -1,0 +1,155 @@
+"""Accepts snapshots from the player's browser and holds the dashboard state.
+
+There is a single local player until sign-in exists. When it does, one of these
+sessions is needed per signed-in user.
+"""
+
+from __future__ import annotations
+
+import copy
+import threading
+import time
+import uuid
+from typing import Callable
+
+from .game_data import GameData
+from .platinum import GameState, SaveNotLoaded, SnapshotError, parse_snapshot
+from .roster import ABSENT_SINCE, apply_snapshot, settle
+from .storage import StorageError, Store
+
+# The Lua script writes every 3 seconds, so an older file means it has stopped.
+GAME_STALE_AFTER_SECONDS = 15
+# The reading tab checks in every 5 seconds.
+CONTACT_STALE_AFTER_SECONDS = 20
+
+
+class TrackerService:
+    def __init__(self, store: Store, owner: str = "local",
+                 clock: Callable[[], float] = time.time,
+                 on_failures: Callable[[list[dict]], None] | None = None) -> None:
+        self._on_failures = on_failures
+        self._store = store
+        self._owner = owner
+        self._clock = clock
+        self._game_data = GameData()
+        self._lock = threading.Lock()
+        self._instance = uuid.uuid4().hex[:8]  # distinguishes server restarts
+        self._revision = 0
+        self._document: dict | None = None  # matches what is stored
+        self._unreadable: list[str] = []
+        self._content_id: str | None = None  # the last upload accepted
+        self._game_status = "waiting"
+        self._game_message = ""
+        self._contact_at: float | None = None
+        self._game_seen_at: float | None = None
+
+    def restore(self) -> None:
+        """Show the most recent save before the game is connected."""
+        with self._lock:
+            self._document = self._store.latest(self._owner)
+            self._revision += 1
+
+    def upload(self, text: str, content_id: str, age_seconds: float) -> dict:
+        """Apply a snapshot. Raises StorageError if it could not be saved."""
+        with self._lock:
+            now = self._clock()
+            self._contact_at = now
+            self._saw_game(now - age_seconds)
+            if age_seconds > GAME_STALE_AFTER_SECONDS:
+                # An old file must not replace newer data.
+                return {"accepted": False}
+            try:
+                state = parse_snapshot(text)
+            except SaveNotLoaded as error:
+                self._set_game("waiting", str(error))
+            except SnapshotError as error:
+                self._set_game("error", str(error))
+            else:
+                if state.failures and self._on_failures:
+                    self._on_failures(state.failures)
+                self._apply(state, now)
+                self._set_game("ok", "Reading your game.")
+            self._content_id = content_id
+            return {"accepted": True}
+
+    def heartbeat(self, content_id: str, age_seconds: float) -> dict:
+        """The browser has nothing new. `resend` asks for the data again."""
+        with self._lock:
+            now = self._clock()
+            self._contact_at = now
+            known = content_id == self._content_id
+            self._saw_game(now - age_seconds)
+            if age_seconds <= GAME_STALE_AFTER_SECONDS:
+                if known and self._game_status == "ok" and self._document:
+                    pokemon = copy.deepcopy(self._document["pokemon"])
+                    if settle(pokemon, now):
+                        self._commit({**self._document, "pokemon": pokemon})
+            return {"resend": not known}
+
+    def _saw_game(self, written_at: float) -> None:
+        """Record when the game last wrote, not when we heard about it."""
+        self._game_seen_at = max(written_at, self._game_seen_at or written_at)
+
+    def _apply(self, state: GameState, now: float) -> None:
+        trainer = state.trainer
+        save_id = f"{self._owner}:{trainer.trainer_id:05}-{trainer.secret_id:05}"
+        switched = not self._document or self._document["_id"] != save_id
+        previous = self._store.load(save_id) if switched else self._document
+
+        # Work on a copy so a failed write leaves the current state untouched.
+        document = copy.deepcopy(previous) if previous else {
+            "_id": save_id, "owner": self._owner, "pokemon": {}}
+        trainer_info = {"name": trainer.name, "id": trainer.trainer_id}
+        changed = previous is None or document.get("trainer") != trainer_info
+        document["trainer"] = trainer_info
+        changed |= apply_snapshot(document["pokemon"], state, self._game_data, now)
+        if not state.unreadable:
+            changed |= settle(document["pokemon"], now)
+
+        if changed:
+            self._commit(document)
+        elif switched:
+            self._document = document
+            self._revision += 1
+        if state.unreadable != self._unreadable:
+            self._unreadable = state.unreadable
+            self._revision += 1
+
+    def _commit(self, document: dict) -> None:
+        self._store.save(document)
+        self._document = document
+        self._revision += 1
+
+    def _set_game(self, status: str, message: str) -> None:
+        if (status, message) != (self._game_status, self._game_message):
+            self._game_status, self._game_message = status, message
+            self._revision += 1
+
+    def _status(self) -> tuple[str, str]:
+        now = self._clock()
+        if self._contact_at is None:
+            return "waiting", "Connect your game folder to start."
+        if now - self._contact_at > CONTACT_STALE_AFTER_SECONDS:
+            return "stale", "Lost contact with the page that reads your game."
+        if self._game_seen_at is None or now - self._game_seen_at > GAME_STALE_AFTER_SECONDS:
+            return "stale", "The game data is old. Is DeSmuME running with the Lua script?"
+        return self._game_status, self._game_message
+
+    def state(self) -> dict:
+        with self._lock:
+            status, message = self._status()
+            document = self._document or {}
+            return {
+                "status": status,
+                "message": message,
+                "revision": f"{self._instance}-{self._revision}",
+                "trainer": document.get("trainer"),
+                "unreadable": list(self._unreadable),
+                "pokemon": [
+                    {k: v for k, v in entry.items() if k != ABSENT_SINCE}
+                    for entry in copy.deepcopy(list(document.get("pokemon", {}).values()))
+                ],
+            }
+
+
+__all__ = ["TrackerService", "StorageError"]

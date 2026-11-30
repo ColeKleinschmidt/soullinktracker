@@ -1,0 +1,8 @@
+# Local game data written by the tracker
+runtime/*
+!runtime/.gitkeep
+__pycache__/
+# Secrets such as the MongoDB connection string
+.env
+# Python virtual environment
+.venv/
