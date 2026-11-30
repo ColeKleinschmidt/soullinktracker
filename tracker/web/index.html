@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Soul Link Tracker</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>Soul Link Tracker</h1>
+    <div id="status" class="status waiting" role="status">Connecting…</div>
+  </header>
+  <main>
+    <div class="connect">
+      <button id="choose" type="button">Choose game folder</button>
+      <button id="reconnect" type="button" hidden>Reconnect</button>
+      <span id="sync" class="note" role="status">Choose the project's runtime folder.</span>
+    </div>
+    <p id="warning" class="warning" hidden></p>
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search name, species or area" aria-label="Search">
+      <select id="type" aria-label="Filter by type"><option value="">All types</option></select>
+    </div>
+    <section>
+      <h2>Party <span id="party-count" class="count"></span></h2>
+      <div id="party" class="grid"></div>
+    </section>
+    <section>
+      <h2>PC <span id="box-count" class="count"></span></h2>
+      <div id="boxes"></div>
+    </section>
+    <section id="missing-section" hidden>
+      <h2>Not found <span id="missing-count" class="count"></span></h2>
+      <p class="note">Seen earlier but not in your party or PC now. Details are the last ones read. This does not mean they fainted.</p>
+      <div id="missing" class="grid"></div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+  <script src="/connect.js"></script>
+</body>
+</html>

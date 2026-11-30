@@ -1,0 +1,130 @@
+"""Reads the snapshot written by lua/platinum_reader.lua."""
+
+from __future__ import annotations
+
+import json
+import struct
+from dataclasses import dataclass, field
+
+from . import pk4
+
+SNAPSHOT_FORMAT = 1
+SUPPORTED_GAME_CODE = "CPUE"  # Pokémon Platinum, US English
+
+PARTY_SLOTS = 6
+BOX_COUNT = 18
+BOX_SLOTS = 30
+
+TRAINER_BYTES = 0x20
+PARTY_HEADER_BYTES = 8
+PARTY_BYTES = PARTY_SLOTS * pk4.PARTY_SIZE
+PC_BYTES = BOX_COUNT * BOX_SLOTS * pk4.BOX_SIZE
+
+# More bad PC slots than this means we are reading the wrong memory, not a few
+# damaged Pokémon.
+MAX_UNREADABLE = 5
+
+
+class SnapshotError(ValueError):
+    """The snapshot cannot be used. The message is shown to the player."""
+
+
+class SaveNotLoaded(SnapshotError):
+    """The game is running but no save is in memory yet."""
+
+
+@dataclass(frozen=True)
+class Trainer:
+    name: str
+    trainer_id: int
+    secret_id: int
+
+
+@dataclass(frozen=True)
+class Slot:
+    area: str  # "party" or "box"
+    box: int | None  # 1-18 for boxes
+    slot: int  # 1-based
+    pokemon: pk4.Pokemon
+
+
+@dataclass
+class GameState:
+    trainer: Trainer
+    slots: list[Slot] = field(default_factory=list)
+    unreadable: list[str] = field(default_factory=list)
+    # Details of each unreadable slot, for diagnosing decoder problems.
+    failures: list[dict] = field(default_factory=list)
+
+
+def _field(snapshot: dict, name: str, size: int) -> bytes:
+    try:
+        value = bytes.fromhex(snapshot[name])
+    except (KeyError, TypeError, ValueError) as error:
+        raise SnapshotError(f"Snapshot field '{name}' is missing or invalid.") from error
+    if len(value) != size:
+        raise SnapshotError(f"Snapshot field '{name}' has the wrong size.")
+    return value
+
+
+def parse_snapshot(text: str) -> GameState:
+    try:
+        snapshot = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise SnapshotError("Snapshot file is incomplete.") from error
+    if not isinstance(snapshot, dict) or snapshot.get("format") != SNAPSHOT_FORMAT:
+        raise SnapshotError("The Lua script and tracker versions do not match.")
+
+    game_code = snapshot.get("game_code")
+    if game_code != SUPPORTED_GAME_CODE:
+        raise SnapshotError(
+            f"Unsupported game '{game_code}'. Only US Pokémon Platinum "
+            f"({SUPPORTED_GAME_CODE}) is supported."
+        )
+    if snapshot.get("state") == "no_save":
+        raise SaveNotLoaded("Waiting for you to load your save.")
+
+    trainer_raw = _field(snapshot, "trainer", TRAINER_BYTES)
+    header = _field(snapshot, "party_header", PARTY_HEADER_BYTES)
+    capacity, count = struct.unpack("<II", header)
+    if capacity != PARTY_SLOTS or count > PARTY_SLOTS:
+        raise SaveNotLoaded(
+            "Party data not found. Load your save; if you already have, the "
+            "memory addresses do not match this ROM."
+        )
+    trainer = Trainer(
+        name=pk4.decode_string(trainer_raw[:16]),
+        trainer_id=struct.unpack_from("<H", trainer_raw, 0x10)[0],
+        secret_id=struct.unpack_from("<H", trainer_raw, 0x12)[0],
+    )
+
+    state = GameState(trainer=trainer)
+    party = _field(snapshot, "party", PARTY_BYTES)
+    for index in range(count):
+        raw = party[index * pk4.PARTY_SIZE : (index + 1) * pk4.PARTY_SIZE]
+        _read_slot(state, raw, "party", None, index + 1)
+
+    pc = _field(snapshot, "pc", PC_BYTES)
+    for box in range(BOX_COUNT):
+        for index in range(BOX_SLOTS):
+            start = (box * BOX_SLOTS + index) * pk4.BOX_SIZE
+            _read_slot(state, pc[start : start + pk4.BOX_SIZE], "box", box + 1, index + 1)
+
+    if len(state.unreadable) > MAX_UNREADABLE:
+        raise SnapshotError(
+            f"{len(state.unreadable)} slots could not be decoded. The memory "
+            "addresses probably do not match this ROM."
+        )
+    return state
+
+
+def _read_slot(state: GameState, raw: bytes, area: str, box: int | None, slot: int) -> None:
+    try:
+        pokemon = pk4.decode(raw)
+    except pk4.CorruptPokemon as error:
+        where = f"party slot {slot}" if area == "party" else f"box {box} slot {slot}"
+        state.unreadable.append(f"{where} ({error})")
+        state.failures.append({"where": where, "reason": str(error), "raw": raw.hex()})
+        return
+    if pokemon is not None:
+        state.slots.append(Slot(area, box, slot, pokemon))
