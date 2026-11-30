@@ -118,3 +118,20 @@ dd { margin: 0; }
 .type-dragon { background: #6330e0; }
 .type-dark { background: #63503f; }
 .type-steel { background: #8586a6; }
+
+/* Keep `hidden` working on elements that set their own display. */
+[hidden] { display: none !important; }
+
+.account, .run-heading, .players, .players li, form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.avatar { width: 24px; height: 24px; border-radius: 50%; }
+.panel { margin-bottom: 12px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.panel h2 { margin: 0 0 8px; }
+.panel input { background: var(--bg); }
+.run-heading { justify-content: space-between; }
+.run-heading h2 { margin: 0; overflow-wrap: anywhere; }
+.players { margin: 8px 0; padding: 0; list-style: none; gap: 16px; }
+.players li { gap: 6px; }
+code { padding: 2px 8px; background: var(--bg); border-radius: 4px; font-size: 15px; letter-spacing: 1px; user-select: all; }
+.button { display: inline-block; padding: 9px 16px; border-radius: 6px; color: #fff; text-decoration: none; font-weight: 600; }
+.discord { background: #5865f2; }
+#status { margin-bottom: 12px; }

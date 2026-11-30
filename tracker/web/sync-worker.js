@@ -7,6 +7,7 @@ importScripts("sync.js");
 const POLL_MS = 1000;
 const REQUEST_TIMEOUT_MS = 15000;
 let folder = null;
+let player = null;
 let sync = null;
 let timer = null;
 let generation = 0;
@@ -24,6 +25,8 @@ async function gzip(text) {
 async function send(path, { contentId, age, body }) {
   const headers = {
     "X-Soul-Link": "1",
+    // The server refuses the data if this browser has since changed account or run.
+    "X-Player": player,
     "X-Content-Id": contentId,
     "X-Snapshot-Age": age.toFixed(1),
   };
@@ -61,6 +64,7 @@ onmessage = ({ data }) => {
   clearTimeout(timer);
   generation += 1;
   folder = data.folder;
+  player = data.player;
   sync = createSync({ send, hash });
   poll(generation);
 };

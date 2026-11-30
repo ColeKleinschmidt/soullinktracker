@@ -1,33 +1,39 @@
-"""The web app: serves the dashboard and receives snapshots.
-
-There is no sign-in yet, so it must only be run on 127.0.0.1.
-"""
+"""The web app: signs players in, serves the dashboard and receives snapshots."""
 
 from __future__ import annotations
 
 import json
+import secrets
 import zlib
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .service import TrackerService
+from .accounts import SESSION_SECONDS, AccountError, Accounts, Player
+from .discord import DiscordSignIn, SignInError
+from .service import TrackerService, Trackers
 from .storage import StorageError
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+CALLBACK_PATH = "/auth/discord/callback"
+STATE_COOKIE = "soul_link_oauth_state"
+STATE_SECONDS = 10 * 60
 
 # A real snapshot is about 150 KB.
 MAX_SENT_BYTES = 256 * 1024
 MAX_SNAPSHOT_BYTES = 256 * 1024
+MAX_FORM_BYTES = 1024
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'self'; img-src 'self' https://raw.githubusercontent.com; "
+        "default-src 'self'; "
+        "img-src 'self' https://raw.githubusercontent.com https://cdn.discordapp.com; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
@@ -36,26 +42,24 @@ SECURITY_HEADERS = {
 }
 
 
-def require_own_page(request: Request) -> None:
-    """Stop other websites from sending data to this server.
-
-    Browsers only let another site add this header after asking permission,
-    which this server never gives.
-    """
-    if request.headers.get("x-soul-link") != "1":
-        raise HTTPException(403, "Missing request header.")
-    origin = request.headers.get("origin")
-    if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
-        raise HTTPException(403, "Wrong origin.")
-
-
-async def read_body(request: Request) -> bytes:
+async def read_body(request: Request, limit: int = MAX_SENT_BYTES) -> bytes:
     body = bytearray()
     async for chunk in request.stream():
         body += chunk
-        if len(body) > MAX_SENT_BYTES:
+        if len(body) > limit:
             raise HTTPException(413, "Upload is too large.")
     return bytes(body)
+
+
+async def read_field(request: Request, name: str) -> str:
+    body = await read_body(request, MAX_FORM_BYTES)
+    try:
+        value = json.loads(body)[name]
+    except (ValueError, KeyError, TypeError, RecursionError):
+        value = None
+    if not isinstance(value, str):
+        raise HTTPException(400, f"Missing '{name}'.")
+    return value
 
 
 def decompress(body: bytes) -> bytes:
@@ -83,10 +87,20 @@ def report_fields(headers) -> tuple[str, float]:
     return content_id, age
 
 
-def create_app(service: TrackerService, allowed_hosts: list[str] | None = None) -> FastAPI:
+def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
+               public_url: str) -> FastAPI:
+    """`public_url` is the address players use, such as https://example.com."""
+    address = urlsplit(public_url)
+    origin = f"{address.scheme}://{address.netloc}"
+    secure = address.scheme == "https"
+    redirect_uri = origin + CALLBACK_PATH
+    # The prefix makes browsers refuse the cookie unless it is secure and ours.
+    session_cookie = "__Host-soul_link_session" if secure else "soul_link_session"
+
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     # Rejecting other host names stops DNS rebinding attacks.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts or LOCAL_HOSTS)
+    hosts = LOCAL_HOSTS if address.hostname in LOCAL_HOSTS else [address.hostname]
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
@@ -98,9 +112,123 @@ def create_app(service: TrackerService, allowed_hosts: list[str] | None = None) 
     async def storage_failed(_request: Request, error: StorageError):
         return JSONResponse({"detail": str(error)}, status_code=503)
 
+    @app.exception_handler(AccountError)
+    async def account_refused(_request: Request, error: AccountError):
+        return JSONResponse({"detail": str(error)}, status_code=error.status)
+
+    def require_own_page(request: Request) -> None:
+        """Stop other websites from sending requests as the signed-in player.
+
+        Browsers only let another site add this header after asking permission,
+        which this server never gives.
+        """
+        if request.headers.get("x-soul-link") != "1":
+            raise HTTPException(403, "Missing request header.")
+        sent_from = request.headers.get("origin")
+        if sent_from and sent_from != origin:
+            raise HTTPException(403, "Wrong origin.")
+
+    def current_player(request: Request) -> Player:
+        player = accounts.player(request.cookies.get(session_cookie))
+        if not player:
+            raise HTTPException(401, "Sign in first.")
+        return player
+
+    def own_tracker(request: Request, claimed: str | None = None) -> TrackerService:
+        """The session decides whose game this is, never the request."""
+        player = current_player(request)
+        if not player.tracking_key:
+            raise HTTPException(409, "Create or join a run first.")
+        # `claimed` only catches a page left open from a different account or run.
+        if claimed is not None and claimed != player.tracking_key:
+            raise HTTPException(409, "Your account or run changed. Reload the page.")
+        return trackers.get(player.tracking_key)
+
+    # Signing in ---------------------------------------------------------
+
+    @app.get("/auth/discord/login")
+    def login(request: Request):
+        # Cookies belong to one host name, so sign-in must start on the same one
+        # Discord sends the player back to.
+        if request.headers.get("host") != address.netloc:
+            return RedirectResponse(f"{origin}/auth/discord/login", 303)
+        state = secrets.token_urlsafe(24)
+        response = RedirectResponse(sign_in.authorize_url(redirect_uri, state), 303)
+        response.set_cookie(STATE_COOKIE, state, max_age=STATE_SECONDS, path="/auth",
+                            httponly=True, secure=secure, samesite="lax")
+        return response
+
+    @app.get(CALLBACK_PATH)
+    def callback(request: Request, code: str = "", state: str = "", error: str = ""):
+        expected = request.cookies.get(STATE_COOKIE, "")
+        # The state proves this browser started the sign-in.
+        if not expected or not secrets.compare_digest(state.encode(), expected.encode()):
+            return _back_to_start("expired")
+        if error or not code:
+            return _back_to_start("cancelled")
+        try:
+            identity = sign_in.identify(code, redirect_uri)
+        except SignInError as problem:
+            print(problem)
+            return _back_to_start("failed")
+        previous = request.cookies.get(session_cookie)
+        if previous:
+            accounts.sign_out(previous)
+        response = _back_to_start()
+        response.set_cookie(session_cookie, accounts.sign_in(identity),
+                            max_age=SESSION_SECONDS, path="/",
+                            httponly=True, secure=secure, samesite="lax")
+        return response
+
+    def _back_to_start(problem: str = "") -> RedirectResponse:
+        response = RedirectResponse(f"/?signin={problem}" if problem else "/", 303)
+        response.delete_cookie(STATE_COOKIE, path="/auth")
+        return response
+
+    @app.post("/auth/logout")
+    def logout(request: Request, response: Response):
+        require_own_page(request)
+        token = request.cookies.get(session_cookie)
+        if token:
+            accounts.sign_out(token)
+        response.delete_cookie(session_cookie, path="/", secure=secure,
+                               httponly=True, samesite="lax")
+        return {}
+
+    # Runs ---------------------------------------------------------------
+
+    @app.get("/api/me")
+    def me(request: Request):
+        player = accounts.player(request.cookies.get(session_cookie))
+        return accounts.describe(player) if player else {"user": None}
+
+    @app.post("/api/runs")
+    async def create_run(request: Request):
+        name = await read_field(request, "name")
+        require_own_page(request)
+        player = await run_in_threadpool(current_player, request)
+        await run_in_threadpool(accounts.create_run, player, name)
+        return {}
+
+    @app.post("/api/runs/join")
+    async def join_run(request: Request):
+        code = await read_field(request, "code")
+        require_own_page(request)
+        player = await run_in_threadpool(current_player, request)
+        await run_in_threadpool(accounts.join_run, player, code)
+        return {}
+
+    @app.post("/api/runs/leave")
+    def leave_run(request: Request):
+        require_own_page(request)
+        accounts.leave_run(current_player(request))
+        return {}
+
+    # The player's own game ----------------------------------------------
+
     @app.get("/api/state")
-    def get_state():
-        return service.state()
+    def get_state(request: Request):
+        return own_tracker(request).state()
 
     @app.post("/api/snapshot")
     async def post_snapshot(request: Request):
@@ -108,6 +236,8 @@ def create_app(service: TrackerService, allowed_hosts: list[str] | None = None) 
         # the connection before the sender sees why it was refused.
         body = await read_body(request)
         require_own_page(request)
+        tracker = await run_in_threadpool(
+            own_tracker, request, request.headers.get("x-player", ""))
         content_id, age = report_fields(request.headers)
         if request.headers.get("content-encoding") == "gzip":
             body = decompress(body)
@@ -116,12 +246,13 @@ def create_app(service: TrackerService, allowed_hosts: list[str] | None = None) 
             json.loads(text)
         except (UnicodeDecodeError, ValueError, RecursionError):
             raise HTTPException(400, "Snapshot is not valid JSON.") from None
-        return await run_in_threadpool(service.upload, text, content_id, age)
+        return await run_in_threadpool(tracker.upload, text, content_id, age)
 
     @app.post("/api/heartbeat")
     def post_heartbeat(request: Request):
         require_own_page(request)
-        return service.heartbeat(*report_fields(request.headers))
+        tracker = own_tracker(request, request.headers.get("x-player", ""))
+        return tracker.heartbeat(*report_fields(request.headers))
 
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
     return app

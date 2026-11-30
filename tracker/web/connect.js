@@ -6,6 +6,9 @@
   const reconnectButton = document.getElementById("reconnect");
   const line = document.getElementById("sync");
   let worker = null;
+  let player = null;
+  // Each account remembers its own folder.
+  const folderKey = () => `runtime:${player.split("/")[1]}`;
 
   const say = (text) => { line.textContent = text; };
 
@@ -52,7 +55,7 @@
       worker.onmessage = ({ data }) => say(describe(data));
       worker.onerror = (event) => say(`Reading stopped: ${event.message}`);
     }
-    worker.postMessage({ type: "start", folder });
+    worker.postMessage({ type: "start", folder, player });
     reconnectButton.hidden = true;
     chooseButton.textContent = "Change folder";
     say("Connecting…");
@@ -63,14 +66,14 @@
       const picked = await showDirectoryPicker({ id: "soul-link-runtime", mode: "read" });
       const folder = await findRuntime(picked);
       start(folder);
-      await database("readwrite", (store) => store.put(folder, "runtime"));
+      await database("readwrite", (store) => store.put(folder, folderKey()));
     } catch (error) {
       if (error.name !== "AbortError") say(`Could not open the folder: ${error.message}`);
     }
   });
 
   async function restore() {
-    const folder = await database("readonly", (store) => store.get("runtime"));
+    const folder = await database("readonly", (store) => store.get(folderKey()));
     if (!folder) return;
     if (await folder.queryPermission({ mode: "read" }) === "granted") {
       start(folder);
@@ -84,10 +87,13 @@
     say("Click Reconnect to allow access to your game folder again.");
   }
 
-  if (!("showDirectoryPicker" in window)) {
-    chooseButton.disabled = true;
-    say("To send your game data, use desktop Chrome or Edge.");
-  } else {
-    restore().catch((error) => say(`Could not restore the folder: ${error.message}`));
-  }
+  window.startConnecting = (playerKey) => {
+    player = playerKey;
+    if (!("showDirectoryPicker" in window)) {
+      chooseButton.disabled = true;
+      say("To send your game data, use desktop Chrome or Edge.");
+    } else {
+      restore().catch((error) => say(`Could not restore the folder: ${error.message}`));
+    }
+  };
 })();
