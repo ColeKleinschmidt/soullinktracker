@@ -1,38 +1,59 @@
-"use strict";
 // Decides what to send to the server. Reading files and making requests are
-// passed in, so this can be tested with Node.
+// passed in, so this can be tested on its own.
 
-const TIMING = {
+export const TIMING = {
   minUploadGapMs: 3000,
   heartbeatMs: 5000,
   // Older files are left over from an earlier session or a paused game.
   freshSeconds: 15,
 };
 
-// `send(path, report)` resolves to { ok, status, data }. `hash(text)` resolves
-// to a short identifier for the text.
-function createSync({ send, hash }) {
-  let latest = null; // { text, modified, id }
-  let acknowledged = null; // id of the data the server has
+export interface Report {
+  contentId: string;
+  age: number;
+  body?: string;
+}
+
+export interface Reply {
+  ok: boolean;
+  status: number;
+  data: { accepted?: boolean; resend?: boolean; detail?: string } | null;
+}
+
+export interface SyncStatus {
+  hasFile: boolean;
+  fileAgeSeconds: number | null;
+  pending: boolean;
+  problem: string | null;
+}
+
+interface Dependencies {
+  send(path: string, report: Report): Promise<Reply>;
+  /** A short identifier for the text. */
+  hash(text: string): Promise<string>;
+}
+
+export function createSync({ send, hash }: Dependencies) {
+  let latest: { text: string; modified: number; id: string } | null = null;
+  let acknowledged: string | null = null; // id of the data the server has
   let lastUploadAt = -Infinity;
   let lastContactAt = -Infinity;
-  let problem = null;
-  let uploads = 0;
+  let problem: string | null = null;
 
-  async function observe(text, modified) {
+  async function observe(text: string, modified: number): Promise<void> {
     if (latest && latest.modified === modified) return;
-    let snapshot;
+    let snapshot: Record<string, unknown>;
     try {
       snapshot = JSON.parse(text);
     } catch {
       return; // Half written. The next read will get it.
     }
     // The sequence number always changes, so it is not part of the content.
-    const { sequence, ...content } = snapshot;
+    const { sequence: _sequence, ...content } = snapshot;
     latest = { text, modified, id: await hash(JSON.stringify(content)) };
   }
 
-  async function request(path, report, now) {
+  async function request(path: string, report: Report, now: number) {
     lastContactAt = now;
     try {
       const reply = await send(path, report);
@@ -47,7 +68,7 @@ function createSync({ send, hash }) {
     return null;
   }
 
-  async function tick(now) {
+  async function tick(now: number): Promise<void> {
     if (!latest) return;
     const current = latest;
     const age = Math.max(0, (now - current.modified) / 1000);
@@ -56,10 +77,7 @@ function createSync({ send, hash }) {
         && now - lastUploadAt >= TIMING.minUploadGapMs) {
       lastUploadAt = now;
       const reply = await request("/api/snapshot", { ...report, body: current.text }, now);
-      if (reply?.accepted) {
-        acknowledged = current.id;
-        uploads += 1;
-      }
+      if (reply?.accepted) acknowledged = current.id;
     } else if (now - lastContactAt >= TIMING.heartbeatMs) {
       const reply = await request("/api/heartbeat", report, now);
       // For example, the server restarted and no longer has our data.
@@ -67,17 +85,14 @@ function createSync({ send, hash }) {
     }
   }
 
-  function status(now) {
+  function status(now: number): SyncStatus {
     return {
       hasFile: latest !== null,
       fileAgeSeconds: latest ? Math.max(0, (now - latest.modified) / 1000) : null,
       pending: latest !== null && latest.id !== acknowledged,
       problem,
-      uploads,
     };
   }
 
   return { observe, tick, status };
 }
-
-if (typeof module !== "undefined") module.exports = { TIMING, createSync };

@@ -13,7 +13,7 @@ from .accounts import Accounts
 from .config import DEFAULT_DATABASE, setting
 from .diagnostics import log_failures
 from .discord import DiscordSignIn
-from .server import create_app
+from .server import WEB_DIR, create_app
 from .service import Trackers
 from .storage import MemoryStore, MongoStore, StorageError
 
@@ -35,6 +35,9 @@ def main() -> None:
     with socket.socket() as probe:
         if probe.connect_ex((HOST, args.port)) == 0:
             raise SystemExit(f"Port {args.port} is in use. Close the other tracker or use --port.")
+
+    if not (WEB_DIR / "index.html").is_file():
+        raise SystemExit("Build the web app first: cd web, then npm install and npm run build.")
 
     client_id = setting("DISCORD_CLIENT_ID")
     client_secret = setting("DISCORD_CLIENT_SECRET")

@@ -8,22 +8,29 @@ their own party and PC. It does not yet have a partner view, links or soul link
 rules.
 
 ```
-DeSmuME + lua/platinum_reader.lua -> runtime/snapshot.json
-  -> your browser -> server (FastAPI) <-> MongoDB
+DeSmuME + platinum_reader.lua -> snapshot.json in the tracker folder
+  -> your browser (React) -> server (FastAPI) <-> MongoDB
 ```
 
 The Lua script only reads memory. It never changes the game or your save.
 
-## Setup
+## Running the server
 
-You need Python 3.9 or newer and desktop **Chrome or Edge**.
+You need Python 3.9 or newer, [Node.js](https://nodejs.org/) 22.12 or newer, and
+desktop **Chrome or Edge**.
 
 1. Install once, from the repository folder:
 
    ```
    py -m venv .venv
    .venv\Scripts\python -m pip install -r tracker/requirements.txt
+   cd web
+   npm install
+   npm run build
+   cd ..
    ```
+
+   Run `npm run build` again whenever the web app changes.
 
 2. Put your connection string in a `.env` file in the repository folder. Git
    ignores this file. Use a database user that only has `readWrite` on the
@@ -47,15 +54,25 @@ You need Python 3.9 or newer and desktop **Chrome or Edge**.
 4. Start the server with `.venv\Scripts\python -m tracker`. Your browser opens
    <http://127.0.0.1:8777/>. If that is not Chrome or Edge, open the address in
    one of them. Add `--memory` to try it without a database.
-5. Sign in, then create a run, or join your partner's with their invite code.
-6. Start DeSmuME, load your Platinum save, then choose
+
+## Playing
+
+1. Sign in, then create a run, or join your partner's with their invite code.
+2. Click **Download tracker folder** and extract the zip. It holds the Lua script
+   and instructions; players do not need this repository.
+3. Drag the extracted folder onto the page, or click **Choose folder**.
+4. In DeSmuME, load your Platinum save, choose
    **Tools > Lua Scripting > New Lua Script Window** and run
-   `lua/platinum_reader.lua`. If DeSmuME says `lua51.dll` is missing, extract
+   `platinum_reader.lua` from that folder. If DeSmuME says `lua51.dll` is missing,
+   extract
    [DeSmuME's lua.7z](https://github.com/TASEmulators/desmume/blob/master/desmume/src/frontend/windows/lua/lua.7z)
    and copy `lua51.dll` and `lua5.1.dll` for your build (`x64` or `win32`) next
    to the DeSmuME program.
-7. On the dashboard, click **Choose game folder** and pick the repository's
-   `runtime` folder. Keep the tab open while you play.
+5. Keep the tab open while you play. A checklist shows what is still needed.
+
+On later visits the page reconnects by itself if the browser still allows it.
+Otherwise click **Reconnect**. Choosing **Allow on every visit**, if your browser
+offers it, avoids that click.
 
 The script writes about every 3 seconds of real time, whatever the game speed.
 The browser uploads only when the game data changes. Sprites are loaded from
@@ -118,14 +135,19 @@ Do not expose it to a network or deploy it yet.
 
 ```
 .venv\Scripts\python -m unittest discover -s tests
-node --test tests/sync.test.js
-node --test browser_test/stats.test.js
+cd web
+npm test
+node --test ../browser_test/stats.test.js
 ```
+
+The web app is React and TypeScript, built with Vite and styled with Tailwind, in
+[web/](web/). The server serves the build in `web/dist`. While working on it,
+`npm run dev` rebuilds on every change; reload the page to see it.
 
 To preview with demo data, run `.venv\Scripts\python tools/fake_snapshot.py
 --watch`, start the server with `--memory` in a second terminal, sign in, create
-a run, then choose the `runtime/demo` folder. [browser_test/](browser_test/README.md) is a separate page
-that measures background file reading.
+a run, then connect the `runtime/demo` folder. [browser_test/](browser_test/README.md)
+is an earlier, separate page that measured background file reading.
 
 `py tools/build_data.py` rebuilds `tracker/data/gen4.json` from
 [PokeAPI](https://github.com/PokeAPI/pokeapi). Memory layout and encryption were
