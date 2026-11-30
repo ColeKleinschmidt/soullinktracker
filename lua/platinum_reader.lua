@@ -1,7 +1,7 @@
 -- Soul link tracker reader for Pokemon Platinum (US) in DeSmuME.
 --
 -- This script only reads memory. It copies the raw party and PC bytes to
--- runtime/snapshot.json; the Python tracker does all decoding.
+-- snapshot.json in its own folder; the tracker website does all decoding.
 
 local EXPECTED_GAME_CODE = "CPUE"
 -- Real time, so fast-forwarding does not cause extra reads. os.clock() measures
@@ -20,7 +20,7 @@ local PC_OFFSET, PC_BYTES = 0xCF30, 18 * 30 * 136
 
 local script_path = debug.getinfo(1, "S").source
 local script_dir = script_path:match("^@(.*[/\\])") or ""
-local OUTPUT_PATH = script_dir .. "../runtime/snapshot.json"
+local OUTPUT_PATH = script_dir .. "snapshot.json"
 local TEMP_PATH = OUTPUT_PATH .. ".tmp"
 
 local HEX = {}

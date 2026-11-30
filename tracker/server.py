@@ -12,14 +12,17 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .accounts import SESSION_SECONDS, AccountError, Accounts, Player
 from .discord import DiscordSignIn, SignInError
+from .kit import FILENAME as KIT_FILENAME, build_kit
 from .service import TrackerService, Trackers
 from .storage import StorageError
 
-WEB_DIR = Path(__file__).resolve().parent / "web"
+# Created by `npm run build` in the web folder.
+WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 CALLBACK_PATH = "/auth/discord/callback"
 STATE_COOKIE = "soul_link_oauth_state"
@@ -88,7 +91,7 @@ def report_fields(headers) -> tuple[str, float]:
 
 
 def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
-               public_url: str) -> FastAPI:
+               public_url: str, web_dir: Path = WEB_DIR) -> FastAPI:
     """`public_url` is the address players use, such as https://example.com."""
     address = urlsplit(public_url)
     origin = f"{address.scheme}://{address.netloc}"
@@ -101,11 +104,16 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     # Rejecting other host names stops DNS rebinding attacks.
     hosts = LOCAL_HOSTS if address.hostname in LOCAL_HOSTS else [address.hostname]
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
         response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
+        # Built files have their contents hashed into their names, so a browser
+        # can keep them. Everything else must be fetched fresh.
+        if request.url.path.startswith("/assets/") and response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
 
     @app.exception_handler(StorageError)
@@ -227,8 +235,8 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     # The player's own game ----------------------------------------------
 
     @app.get("/api/state")
-    def get_state(request: Request):
-        return own_tracker(request).state()
+    def get_state(request: Request, since: str | None = None):
+        return own_tracker(request).state(since)
 
     @app.post("/api/snapshot")
     async def post_snapshot(request: Request):
@@ -254,5 +262,13 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         tracker = own_tracker(request, request.headers.get("x-player", ""))
         return tracker.heartbeat(*report_fields(request.headers))
 
-    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    # Only the script and its instructions, so no sign-in is needed.
+    kit = build_kit()
+
+    @app.get(f"/download/{KIT_FILENAME}")
+    def download_kit():
+        return Response(kit, media_type="application/zip", headers={
+            "Content-Disposition": f'attachment; filename="{KIT_FILENAME}"'})
+
+    app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
     return app

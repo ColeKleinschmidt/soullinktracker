@@ -1,7 +1,7 @@
 # Browser file reading test
 
-The planned website needs the player's browser to keep reading
-`runtime/snapshot.json` while they play, usually with the tab out of sight. This
+This is an earlier experiment, kept for reference. The tracker website needs the
+player's browser to keep reading `snapshot.json` while they play, usually with the tab out of sight. This
 page measures whether it can. It uploads nothing.
 
 ## Run it
@@ -15,7 +15,8 @@ py -m http.server 8780 --bind 127.0.0.1 --directory browser_test
 Open <http://127.0.0.1:8780/> in desktop **Chrome or Edge**. Start DeSmuME, load
 your save and run `lua/platinum_reader.lua`. The tracker server is not needed.
 
-Click **Choose the runtime folder** and pick this project's `runtime` folder.
+Click **Choose the runtime folder** and pick the folder holding the
+`platinum_reader.lua` you are running, where `snapshot.json` is written.
 
 ## What to try
 

@@ -6,3 +6,9 @@ __pycache__/
 .env
 # Python virtual environment
 .venv/
+# Web app packages and build output
+web/node_modules/
+web/dist/
+# Game data written when the script is run from the repository
+lua/snapshot.json
+lua/snapshot.json.tmp

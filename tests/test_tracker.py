@@ -18,6 +18,8 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
+from io import BytesIO
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -407,7 +409,15 @@ class ServerTests(unittest.TestCase):
         listener = socket.socket()
         listener.bind(("127.0.0.1", 0))
         self.url = f"http://127.0.0.1:{listener.getsockname()[1]}"
-        app = create_app(Accounts(self.store), Trackers(self.store), FakeDiscord(), self.url)
+        # A stand-in for the built web app, so these tests don't need Node.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        web = Path(folder.name)
+        (web / "assets").mkdir()
+        (web / "index.html").write_text("<!doctype html><title>test</title>", encoding="utf-8")
+        (web / "assets" / "app-1a2b.js").write_text("//" + "x" * 5000, encoding="utf-8")
+        app = create_app(Accounts(self.store), Trackers(self.store), FakeDiscord(),
+                         self.url, web)
         server = uvicorn.Server(uvicorn.Config(app, log_level="critical"))
         thread = threading.Thread(target=server.run, args=([listener],), daemon=True)
         thread.start()
@@ -572,12 +582,45 @@ class ServerTests(unittest.TestCase):
         self.assertIsNone(headers["Set-Cookie"])
 
     def test_serves_the_page_with_security_headers(self):
-        for path in ("/", "/app.js", "/account.js", "/connect.js", "/sync.js",
-                     "/sync-worker.js", "/style.css"):
+        for path in ("/", "/assets/app-1a2b.js"):
             status, _, headers = self.request(path)
             self.assertEqual(status, 200, path)
             self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
-        self.assertEqual(self.request("/%2e%2e/service.py")[0], 404)
+        self.assertEqual(self.request("/%2e%2e/%2e%2e/.env")[0], 404)
+
+    def test_only_hashed_files_are_cached(self):
+        self.assertIn("immutable", self.request("/assets/app-1a2b.js")[2]["Cache-Control"])
+        for path in ("/", "/api/me", "/assets/missing.js"):
+            self.assertEqual(self.request(path)[2]["Cache-Control"], "no-store", path)
+
+    def test_large_replies_are_compressed(self):
+        _, body, headers = self.request("/assets/app-1a2b.js",
+                                        headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(headers["Content-Encoding"], "gzip")
+        self.assertEqual(gzip.decompress(body)[:2], b"//")
+
+    def test_pokemon_are_only_sent_when_they_change(self):
+        who = self.player()
+        self.send(who)
+        first = self.state(who[0])
+        status, body, _ = self.request(f"/api/state?since={first['revision']}",
+                                       headers={"Cookie": who[0]})
+        again = json.loads(body)
+        self.assertEqual((status, again["revision"]), (200, first["revision"]))
+        self.assertNotIn("pokemon", again)
+        stale = json.loads(self.request("/api/state?since=old",
+                                        headers={"Cookie": who[0]})[1])
+        self.assertEqual(len(stale["pokemon"]), 1)
+
+    def test_tracker_download(self):
+        status, body, headers = self.request("/download/SoulLinkTracker.zip")
+        self.assertEqual(status, 200)
+        self.assertIn("attachment", headers["Content-Disposition"])
+        with zipfile.ZipFile(BytesIO(body)) as archive:
+            self.assertEqual(sorted(archive.namelist()), ["READ ME.txt", "platinum_reader.lua"])
+            script = archive.read("platinum_reader.lua").decode()
+        # The script must write beside itself, wherever the folder is.
+        self.assertIn('script_dir .. "snapshot.json"', script)
 
     def test_other_websites_cannot_act_for_a_player(self):
         who = self.player()
@@ -616,7 +659,7 @@ class ServerTests(unittest.TestCase):
 class HostedSettingsTests(unittest.TestCase):
     def test_an_https_site_uses_secure_cookies(self):
         app = create_app(Accounts(MemoryStore()), Trackers(MemoryStore()), FakeDiscord(),
-                         "https://example.test")
+                         "https://example.test", ROOT / "tests")
         sent = []
         scope = {"type": "http", "method": "GET", "path": "/auth/discord/login",
                  "raw_path": b"/auth/discord/login", "query_string": b"", "scheme": "https",

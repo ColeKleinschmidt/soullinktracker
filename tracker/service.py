@@ -132,21 +132,25 @@ class TrackerService:
             return "stale", "The game data is old. Is DeSmuME running with the Lua script?"
         return self._game_status, self._game_message
 
-    def state(self) -> dict:
+    def state(self, since: str | None = None) -> dict:
+        """`pokemon` is left out if nothing has changed from revision `since`."""
         with self._lock:
             status, message = self._status()
             document = self._document or {}
-            return {
+            revision = f"{self._instance}-{self._revision}"
+            state = {
                 "status": status,
                 "message": message,
-                "revision": f"{self._instance}-{self._revision}",
+                "revision": revision,
                 "trainer": document.get("trainer"),
                 "unreadable": list(self._unreadable),
-                "pokemon": [
+            }
+            if since != revision:
+                state["pokemon"] = [
                     {k: v for k, v in entry.items() if k != ABSENT_SINCE}
                     for entry in copy.deepcopy(list(document.get("pokemon", {}).values()))
-                ],
-            }
+                ]
+            return state
 
 
 class Trackers:

@@ -1,0 +1,28 @@
+SOUL LINK TRACKER - Pokemon Platinum (US) in DeSmuME
+=====================================================
+
+If you opened this from inside the zip file, close it first. Right-click the
+zip, choose "Extract All", and use the extracted folder. It will not work from
+inside the zip.
+
+1. Keep this folder somewhere you can find it, such as Documents or the Desktop.
+2. On the tracker website, drag this whole folder onto the page
+   (or click "Choose folder" and select it). Use desktop Chrome or Edge.
+   If your browser offers "Allow on every visit", choosing it saves you a click
+   next time.
+3. In DeSmuME, load your Platinum save. Then choose
+   Tools > Lua Scripting > New Lua Script Window, click Browse, pick
+   platinum_reader.lua from this folder and click Run.
+4. Keep the website open while you play.
+
+The script only reads the game's memory. It never changes your game or save.
+It writes snapshot.json into this folder, which the website reads.
+
+
+IF DESMUME SAYS "lua51.dll was not found"
+-----------------------------------------
+1. Download lua.7z from:
+   https://github.com/TASEmulators/desmume/blob/master/desmume/src/frontend/windows/lua/lua.7z
+2. Open it. Use the x64 folder for 64-bit DeSmuME, or win32 for 32-bit.
+3. Copy lua51.dll and lua5.1.dll next to the DeSmuME program.
+4. Restart DeSmuME.

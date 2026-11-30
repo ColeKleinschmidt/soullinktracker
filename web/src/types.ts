@@ -1,0 +1,62 @@
+// The shapes the server sends. See tracker/accounts.py and tracker/game_data.py.
+
+export interface User {
+  name: string;
+  avatar_url: string | null;
+}
+
+export interface Run {
+  name: string;
+  invite: string | null;
+  players: (User & { you: boolean })[];
+}
+
+export type Me =
+  | { user: null }
+  | { user: User; run: Run | null; player: string | null };
+
+export type StatKey = "hp" | "attack" | "defense" | "speed" | "sp_attack" | "sp_defense";
+
+export interface Pokemon {
+  key: string;
+  species_id: number;
+  species: string;
+  nickname: string;
+  is_egg: boolean;
+  is_shiny: boolean;
+  gender?: "male" | "female" | "none";
+  types: string[];
+  level: number;
+  nature: string;
+  nature_raises?: StatKey | null;
+  nature_lowers?: StatKey | null;
+  ivs?: Record<StatKey, number>;
+  evs?: Record<StatKey, number>;
+  ability: string;
+  held_item: string | null;
+  moves: string[];
+  met_location: string;
+  met_level: number;
+  egg_location: string | null;
+  original_trainer: string;
+  hp: number | null;
+  max_hp: number | null;
+  status: string | null;
+  location: "party" | "box" | "missing";
+  box: number | null;
+  slot: number | null;
+}
+
+export type GameStatus = "ok" | "waiting" | "stale" | "error";
+
+export interface TrackerState {
+  status: GameStatus;
+  message: string;
+  revision: string;
+  trainer: { name: string; id: number } | null;
+  unreadable: string[];
+  pokemon: Pokemon[];
+}
+
+/** `pokemon` is left out when nothing changed since the revision we asked about. */
+export type TrackerReply = Omit<TrackerState, "pokemon"> & { pokemon?: Pokemon[] };
