@@ -2,7 +2,7 @@
 
 A soul link tracker for **Pokémon Platinum (US English)** running in DeSmuME.
 
-This is the start of the hosted website, **run on your own computer for now**.
+It is a website that can be [hosted](#hosting) or run on your own computer.
 You sign in with Discord and create or join a two-player run. Each player sees
 their own party and PC. It does not yet have a partner view, links or soul link
 rules.
@@ -78,8 +78,41 @@ The script writes about every 3 seconds of real time, whatever the game speed.
 The browser uploads only when the game data changes. Sprites are loaded from
 [PokeAPI's sprite repository](https://github.com/PokeAPI/sprites).
 
-**It is not ready to be hosted.** The server only listens on your own computer.
-Do not expose it to a network or deploy it yet.
+## Hosting
+
+Run locally, the server only listens on your own computer. The
+[Dockerfile](Dockerfile) builds the React app and starts the server with
+`--hosted`, which serves the public site. These steps are for
+[Render](https://render.com/) and MongoDB Atlas.
+
+1. In Render, create a **Web Service** from this repository. Pick the branch to
+   deploy and set the language to **Docker**. There is no build or start command
+   to enter.
+2. Add these environment variables in Render. Never commit their values.
+
+   | Name | Value |
+   |---|---|
+   | `MONGODB_URI` | Connection string for a user with only `readWrite` on `soullink` |
+   | `DISCORD_CLIENT_ID` | From the Discord application |
+   | `DISCORD_CLIENT_SECRET` | From the Discord application |
+   | `PUBLIC_URL` | The address players use, such as `https://thesoullinktracker.com` |
+
+   Anyone with a Discord account can sign in. `MONGODB_DB` is optional. Render
+   sets `PORT` itself.
+3. Set the health check path to `/healthz`.
+4. In Atlas **Network Access**, allow the outbound IP addresses Render lists for
+   the service.
+5. In the Discord application, add the redirect
+   `PUBLIC_URL` followed by `/auth/discord/callback`.
+6. Add the domain under the service's custom domains and create the DNS records
+   Render shows.
+
+The site answers only to the host name in `PUBLIC_URL`; other names, including
+the `onrender.com` one, get "Invalid host header". To try it before the domain
+is ready, set `PUBLIC_URL` to the `onrender.com` address and add its redirect in
+Discord. Run a single instance, since the server keeps live state in memory. On
+Render's free plan the service sleeps after 15 minutes without traffic, so the
+next visit is slow.
 
 ## Accounts and runs
 
@@ -128,7 +161,8 @@ Do not expose it to a network or deploy it yet.
   the newest data. Changes in between are not recorded.
 - The Day Care is not read, so Pokémon left there show as Not found.
 - If a slot cannot be decoded, the dashboard says why, keeps that Pokémon's last
-  known details and records the slot's raw bytes in `runtime/unreadable.jsonl`.
+  known details. Run locally, it also records the slot's raw bytes in
+  `runtime/unreadable.jsonl`.
 - Names using characters outside the English set show as `�`.
 
 ## Development

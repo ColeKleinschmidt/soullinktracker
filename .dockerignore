@@ -1,0 +1,11 @@
+# Leave everything out except what the Dockerfile copies.
+*
+!tracker
+!web
+!lua/platinum_reader.lua
+!lua/READ ME.txt
+
+web/node_modules
+web/dist
+**/__pycache__
+**/.env*

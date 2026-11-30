@@ -32,7 +32,8 @@ import uvicorn  # noqa: E402
 from tracker import pk4, platinum  # noqa: E402
 from tracker.accounts import (  # noqa: E402
     CACHE_SECONDS, INVITE_LENGTH, JOIN_ATTEMPTS, SESSION_SECONDS, AccountError, Accounts)
-from tracker.config import read_env_file  # noqa: E402
+from tracker.config import (  # noqa: E402
+    ConfigError, Serving, public_address, read_env_file, serving)
 from tracker.diagnostics import log_failures  # noqa: E402
 from tracker.discord import DiscordSignIn, Identity, SignInError  # noqa: E402
 from tracker.game_data import GameData  # noqa: E402
@@ -612,6 +613,14 @@ class ServerTests(unittest.TestCase):
                                         headers={"Cookie": who[0]})[1])
         self.assertEqual(len(stale["pokemon"]), 1)
 
+    def test_health_check_answers_to_any_host_name(self):
+        status, body, _ = self.request("/healthz", headers={"Host": "10.0.0.5"})
+        self.assertEqual((status, json.loads(body)), (200, {"ok": True}))
+        # Only that address; nothing else is opened up.
+        for path in ("/", "/healthz/", "/api/me"):
+            self.assertEqual(
+                self.request(path, headers={"Host": "10.0.0.5"})[0], 400, path)
+
     def test_tracker_download(self):
         status, body, headers = self.request("/download/SoulLinkTracker.zip")
         self.assertEqual(status, 200)
@@ -656,6 +665,37 @@ class ServerTests(unittest.TestCase):
         self.assertIn("MongoDB", json.loads(body)["detail"])
 
 
+class ServingTests(unittest.TestCase):
+    def settings(self, **values):
+        return lambda name: values.get(name, "")
+
+    def test_local_use_stays_on_this_computer(self):
+        # A PUBLIC_URL or PORT left in .env must not affect a local run.
+        read = self.settings(PUBLIC_URL="https://example.test", PORT="10000")
+        self.assertEqual(serving(False, 8777, read),
+                         Serving("127.0.0.1", 8777, "http://127.0.0.1:8777"))
+
+    def test_hosted(self):
+        read = self.settings(PUBLIC_URL="https://Example.test/", PORT="4321")
+        self.assertEqual(serving(True, read=read),
+                         Serving("0.0.0.0", 4321, "https://example.test"))
+
+    def test_hosted_needs_an_address_and_a_real_port(self):
+        for values in ({}, {"PUBLIC_URL": "https://example.test", "PORT": "x"}):
+            with self.assertRaises(ConfigError, msg=values):
+                serving(True, read=self.settings(**values))
+
+    def test_the_public_address_must_be_a_plain_https_site(self):
+        for text in ("", "example.test", "http://example.test",
+                     "https://example.test/app", "https://a:b@example.test",
+                     "https://example.test:8000", "https://example.test:x",
+                     "https://example.test?x=1"):
+            with self.assertRaises(ConfigError, msg=text):
+                public_address(text)
+        self.assertEqual(public_address("https://example.test:443"),
+                         "https://example.test")
+
+
 class HostedSettingsTests(unittest.TestCase):
     def test_an_https_site_uses_secure_cookies(self):
         app = create_app(Accounts(MemoryStore()), Trackers(MemoryStore()), FakeDiscord(),
@@ -674,8 +714,9 @@ class HostedSettingsTests(unittest.TestCase):
             sent.append(message)
 
         asyncio.run(app(scope, receive, send))
-        cookie = dict(sent[0]["headers"])[b"set-cookie"].decode().lower()
-        self.assertIn("secure", cookie)
+        headers = dict(sent[0]["headers"])
+        self.assertIn("secure", headers[b"set-cookie"].decode().lower())
+        self.assertIn(b"max-age", headers[b"strict-transport-security"])
 
 
 class DiscordTests(unittest.TestCase):

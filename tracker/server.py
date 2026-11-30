@@ -25,6 +25,9 @@ from .storage import StorageError
 WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 CALLBACK_PATH = "/auth/discord/callback"
+HEALTH_PATH = "/healthz"
+# Tells browsers to keep using https for a year.
+HSTS = "max-age=31536000"
 STATE_COOKIE = "soul_link_oauth_state"
 STATE_SECONDS = 10 * 60
 
@@ -43,6 +46,20 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
 }
+
+
+class HostCheck(TrustedHostMiddleware):
+    """Refuses other host names, except for the health check.
+
+    A host's health checker may not use the site's public name. That address only
+    says the server is running, so any name may ask.
+    """
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http" and scope["path"] == HEALTH_PATH:
+            await self.app(scope, receive, send)
+        else:
+            await super().__call__(scope, receive, send)
 
 
 async def read_body(request: Request, limit: int = MAX_SENT_BYTES) -> bytes:
@@ -103,13 +120,15 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     # Rejecting other host names stops DNS rebinding attacks.
     hosts = LOCAL_HOSTS if address.hostname in LOCAL_HOSTS else [address.hostname]
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+    app.add_middleware(HostCheck, allowed_hosts=hosts)
     app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
         response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
+        if secure:
+            response.headers["Strict-Transport-Security"] = HSTS
         # Built files have their contents hashed into their names, so a browser
         # can keep them. Everything else must be fetched fresh.
         if request.url.path.startswith("/assets/") and response.status_code == 200:
@@ -151,6 +170,11 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         if claimed is not None and claimed != player.tracking_key:
             raise HTTPException(409, "Your account or run changed. Reload the page.")
         return trackers.get(player.tracking_key)
+
+    # Leaves the database alone, so a database problem can't cause restarts.
+    @app.get(HEALTH_PATH)
+    def health():
+        return {"ok": True}
 
     # Signing in ---------------------------------------------------------
 

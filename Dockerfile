@@ -1,0 +1,23 @@
+# The hosted website: the React app is built first, then the Python server runs it.
+
+FROM node:22-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+FROM python:3.13-slim
+ENV PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY tracker/requirements.txt tracker/
+RUN pip install --no-cache-dir -r tracker/requirements.txt
+COPY tracker/ tracker/
+# Players download these from the site.
+COPY ["lua/platinum_reader.lua", "lua/READ ME.txt", "lua/"]
+COPY --from=web /web/dist web/dist
+RUN useradd --create-home app
+USER app
+# Settings come from the host's environment: MONGODB_URI, DISCORD_CLIENT_ID,
+# DISCORD_CLIENT_SECRET and PUBLIC_URL.
+CMD ["python", "-m", "tracker", "--hosted"]
