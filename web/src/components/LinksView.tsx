@@ -9,18 +9,19 @@ function Heading({ children }: { children: string }) {
   return <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">{children}</h3>;
 }
 
-function PairRow({ mine, theirs, partnerName, action }: {
+function PairRow({ mine, theirs, partnerName, animate, action }: {
   mine?: Pokemon;
   theirs?: Pokemon;
   partnerName: string;
+  animate?: boolean;
   action: React.ReactNode;
 }) {
   return (
     <Card className="flex flex-wrap items-center gap-3 p-3">
       <div className="flex min-w-0 flex-1 basis-72 flex-col gap-2 sm:flex-row sm:items-center">
-        <MiniMon mon={mine} owner="You" />
+        <MiniMon mon={mine} owner="You" animate={animate} />
         <span aria-hidden className="hidden text-accent sm:block">⇄</span>
-        <MiniMon mon={theirs} owner={partnerName} />
+        <MiniMon mon={theirs} owner={partnerName} animate={animate} />
       </div>
       {action}
     </Card>
@@ -107,6 +108,7 @@ export function LinksView({ all, mine, theirs, partnerName, controls }: {
         <Heading>{`Linked (${all.length})`}</Heading>
         {all.map((pair) => (
           <PairRow key={pair.id} mine={pair.mine} theirs={pair.theirs} partnerName={partnerName}
+            animate={pair.mine?.location === "party" && pair.theirs?.location === "party"}
             action={
               <Button variant="ghost" disabled={busy} onClick={() => controls.unlink(pair.id)}>
                 Unlink

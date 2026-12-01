@@ -1,20 +1,68 @@
 // Pieces shown both on a Pokémon's card and in its details.
-import { useState } from "react";
-import { TYPE_COLORS, spriteUrl } from "../lib/pokemon";
+import { useEffect, useState, type CSSProperties } from "react";
+import { useReducedMotion } from "../hooks/useReducedMotion";
+import { TYPE_COLORS } from "../lib/pokemon";
+import { animatedSize, animatedUrl, itemUrl, spriteUrl } from "../lib/sprites";
 import type { Pokemon } from "../types";
 
-export function Sprite({ mon, className = "size-20" }: { mon: Pokemon; className?: string }) {
-  const url = spriteUrl(mon);
-  // Remembers which picture failed, so a new one (after evolving) is still tried.
+/** The animation, drawn over the still sprite once it has fully arrived. */
+function Animation({ url, onPlaying }: {
+  url: string;
+  /** Must not change between renders. */
+  onPlaying: (url: string | null) => void;
+}) {
+  const [size, setSize] = useState<CSSProperties | null>(null);
+  // Bring the still sprite back when the animation is taken away.
+  useEffect(() => () => onPlaying(null), [onPlaying]);
+  return (
+    <img src={url} alt="" loading="lazy"
+      className={`sprite absolute inset-0 m-auto ${size ? "" : "opacity-0"}`}
+      style={size ?? undefined}
+      onLoad={(event) => {
+        setSize(animatedSize(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight));
+        onPlaying(url);
+      }}
+      // The still sprite stays if this can't be loaded.
+      onError={() => onPlaying(null)} />
+  );
+}
+
+export function Sprite({ mon, className = "size-20", animate = false }: {
+  mon: Pokemon;
+  className?: string;
+  animate?: boolean;
+}) {
+  const still = spriteUrl(mon);
+  const reducedMotion = useReducedMotion();
+  const moving = animate && !reducedMotion ? animatedUrl(mon) : null;
+  // Both remember which picture, so a new one (after evolving) is still tried.
   const [failed, setFailed] = useState<string | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
   const tint = mon.is_egg ? "#8f9174" : TYPE_COLORS[mon.types[0]];
   return (
-    <span className={`grid shrink-0 place-items-center rounded-xl ${className}`}
+    <span className={`relative grid shrink-0 place-items-center rounded-xl ${className}`}
       style={{ background: `radial-gradient(circle, ${tint}40, transparent 72%)` }}>
-      {failed !== url && (
-        <img src={url} alt="" loading="lazy" className="sprite size-full"
-          onError={() => setFailed(url)} />
+      {failed !== still && (
+        <img src={still} alt="" loading="lazy"
+          className={`sprite size-full ${moving && playing === moving ? "invisible" : ""}`}
+          onError={() => setFailed(still)} />
       )}
+      {moving && <Animation key={moving} url={moving} onPlaying={setPlaying} />}
+    </span>
+  );
+}
+
+/** A held item's picture. A plain dot stands in if there isn't one. */
+export function ItemIcon({ name, className = "size-6" }: { name: string; className?: string }) {
+  const url = itemUrl(name);
+  const [failed, setFailed] = useState<string | null>(null);
+  const label = `Holding ${name}`;
+  return (
+    <span title={label} className={`grid shrink-0 place-items-center ${className}`}>
+      {failed === url
+        ? <span role="img" aria-label={label} className="size-2.5 rounded-full bg-warn" />
+        : <img src={url} alt={label} loading="lazy" className="sprite size-full object-contain"
+            onError={() => setFailed(url)} />}
     </span>
   );
 }

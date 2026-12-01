@@ -1,0 +1,51 @@
+// Pictures come from PokeAPI's public sprite repository.
+import type { Pokemon } from "../types";
+
+const SPRITES = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/";
+const ANIMATED = "pokemon/versions/generation-v/black-white/animated/";
+// The Black and White animations stop at the last Pokémon of that generation.
+const LAST_ANIMATED = 649;
+
+const shiny = (mon: Pokemon) => (mon.is_shiny ? "shiny/" : "");
+
+export const spriteUrl = (mon: Pokemon) =>
+  // An egg looks the same whether or not what's inside is shiny.
+  `${SPRITES}pokemon/${mon.is_egg ? "egg" : `${shiny(mon)}${mon.species_id}`}.png`;
+
+export const animatedUrl = (mon: Pokemon): string | null =>
+  mon.is_egg || mon.species_id > LAST_ANIMATED
+    ? null : `${SPRITES}${ANIMATED}${shiny(mon)}${mon.species_id}.gif`;
+
+// Still sprites are drawn on a square canvas this many pixels wide.
+const CANVAS = 96;
+
+/**
+ * Animations are cropped to each Pokémon, so stretching them to fill the space
+ * would make small ones huge. This keeps them at the still sprite's scale and
+ * only shrinks the ones too big to fit. Returns percentages of the space.
+ */
+export function animatedSize(width: number, height: number) {
+  const space = Math.max(CANVAS, width, height);
+  return { width: `${(100 * width) / space}%`, height: `${(100 * height) / space}%` };
+}
+
+// Items whose picture isn't named after them.
+const ITEM_FILES: Record<string, string> = {
+  Upgrade: "up-grade",
+  Leek: "stick",
+  "S.S. Ticket": "ss-ticket",
+};
+
+export function itemFile(name: string): string {
+  // Machines share one picture for TMs and one for HMs.
+  if (/^TM\d+$/.test(name)) return "tm-normal";
+  if (/^HM\d+$/.test(name)) return "hm-normal";
+  return ITEM_FILES[name] ?? name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ'’]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export const itemUrl = (name: string) => `${SPRITES}items/${itemFile(name)}.png`;

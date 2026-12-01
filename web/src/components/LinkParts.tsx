@@ -6,10 +6,14 @@ import type { Pokemon } from "../types";
 import { Name, Sprite } from "./PokemonVisuals";
 import { Alert, Button } from "./ui";
 
-export function MiniMon({ mon, owner }: { mon?: Pokemon; owner: string }) {
+export function MiniMon({ mon, owner, animate }: {
+  mon?: Pokemon;
+  owner: string;
+  animate?: boolean;
+}) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
-      {mon ? <Sprite mon={mon} className="size-14" />
+      {mon ? <Sprite mon={mon} className="size-14" animate={animate} />
         : <span className="grid size-14 shrink-0 place-items-center text-muted">?</span>}
       <span className="min-w-0">
         <span className="block truncate text-xs text-muted">{owner}</span>

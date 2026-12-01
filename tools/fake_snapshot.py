@@ -31,11 +31,11 @@ def make_pokemon(
     species: int, *, pid: int, nickname: str, party: tuple[int, int, int] | None = None,
     experience: int = 135, met_location: int = 16, trainer: tuple[int, int] = (12345, 54321),
     ivs: tuple[int, ...] = (31, 20, 15, 10, 5, 0), evs: tuple[int, ...] = (4, 12, 0, 8, 0, 0),
-    gender: int = 0, is_egg: bool = False, moves: tuple[int, ...] = (33,), ability: int = 65,
+    gender: int = 0, is_egg: bool = False, held_item: int = 0, moves: tuple[int, ...] = (33,), ability: int = 65,
 ) -> bytes:
     """Build an encrypted Pokémon. `party` is (level, hp, max_hp)."""
     data = bytearray(pk4.BOX_SIZE)
-    struct.pack_into("<HHHHI", data, 0x08, species, 0, *trainer, experience)
+    struct.pack_into("<HHHHI", data, 0x08, species, held_item, *trainer, experience)
     data[0x15] = ability
     data[0x18:0x1E] = bytes(evs)
     data[0x40] = gender << 1

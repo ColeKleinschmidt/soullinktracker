@@ -1,7 +1,7 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { isFainted } from "../lib/pokemon";
 import type { Pokemon } from "../types";
-import { HpBar, Name, Sprite } from "./PokemonVisuals";
+import { HpBar, ItemIcon, Name, Sprite } from "./PokemonVisuals";
 import { TypeBadge } from "./TypeBadge";
 
 interface Props {
@@ -15,11 +15,23 @@ interface Props {
 export const PokemonCard = memo(function PokemonCard({ mon, onSelect, linked }: Props) {
   const fainted = isFainted(mon);
   const flag = fainted ? "Fainted" : mon.status;
+  const [pointedAt, setPointedAt] = useState(false);
   return (
     <button type="button" onClick={() => onSelect(mon.key)}
+      onPointerEnter={() => setPointedAt(true)} onPointerLeave={() => setPointedAt(false)}
+      onFocus={() => setPointedAt(true)} onBlur={() => setPointedAt(false)}
       className={`flex w-full flex-col gap-2 rounded-2xl border bg-surface p-3 text-left transition hover:-translate-y-0.5 hover:border-accent/60 hover:bg-raised [content-visibility:auto] [contain-intrinsic-size:auto_8.5rem] ${fainted ? "border-bad/60" : "border-line"}`}>
       <span className="flex items-center gap-3">
-        <span className={fainted ? "grayscale" : ""}><Sprite mon={mon} /></span>
+        <span className="relative">
+          <span className={`block ${fainted ? "grayscale" : ""}`}>
+            <Sprite mon={mon} animate={!fainted && (mon.location === "party" || pointedAt)} />
+          </span>
+          {mon.held_item && !mon.is_egg && (
+            <span className="absolute -bottom-1 -right-1 rounded-full border border-line bg-surface p-0.5">
+              <ItemIcon name={mon.held_item} />
+            </span>
+          )}
+        </span>
         <span className="min-w-0 flex-1 space-y-1">
           <span className="flex items-center gap-1.5 font-semibold"><Name mon={mon} /></span>
           <span className="block truncate text-xs text-muted">
