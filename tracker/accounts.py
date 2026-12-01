@@ -48,6 +48,15 @@ class Player:
         """Whose game data this player may read and write."""
         return f"{self.run['_id']}/{self.user['_id']}" if self.run else None
 
+    @property
+    def partner_key(self) -> str | None:
+        """Whose game data this player may also read, but never write."""
+        if self.run:
+            for member in self.run["members"]:
+                if member != self.user["_id"]:
+                    return f"{self.run['_id']}/{member}"
+        return None
+
 
 def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
@@ -69,6 +78,10 @@ class Accounts:
         self._cache: dict[str, tuple[float, Player]] = {}
         self._generation = 0
         self._join_attempts: dict[str, list[float]] = {}
+
+    @property
+    def store(self) -> Store:
+        return self._store
 
     def _time(self) -> datetime:
         return datetime.fromtimestamp(self._clock(), timezone.utc)

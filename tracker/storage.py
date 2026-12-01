@@ -20,6 +20,10 @@ class AlreadyInRun(Exception):
     """A player can only be in one run at a time."""
 
 
+class AlreadyLinked(Exception):
+    """A Pokémon can only be in one link."""
+
+
 class Store(Protocol):
     def load(self, save_id: str) -> dict | None: ...
     def latest(self, owner: str) -> dict | None: ...
@@ -37,6 +41,10 @@ class Store(Protocol):
     def join_run(self, invite: str, user_id: str, max_players: int) -> bool: ...
     def leave_run(self, user_id: str, new_invite: str) -> None: ...
 
+    def links(self, run_id: str) -> list[dict]: ...
+    def add_link(self, link: dict) -> None: ...
+    def remove_link(self, run_id: str, link_id: str) -> None: ...
+
 
 class MemoryStore:
     """Forgets everything on exit. For tests and previews."""
@@ -46,6 +54,8 @@ class MemoryStore:
         self.users: dict[str, dict] = {}
         self.sessions: dict[str, tuple[str, datetime]] = {}
         self.runs: dict[str, dict] = {}
+        self.link_documents: dict[str, dict] = {}
+        self._links_lock = threading.Lock()
         self._runs_lock = threading.Lock()
 
     def load(self, save_id: str) -> dict | None:
@@ -107,6 +117,27 @@ class MemoryStore:
                 run["invite"] = new_invite
                 if not run["members"]:
                     del self.runs[run["_id"]]
+                    with self._links_lock:
+                        self.link_documents = {
+                            key: link for key, link in self.link_documents.items()
+                            if link["run_id"] != run["_id"]}
+
+    def links(self, run_id: str) -> list[dict]:
+        with self._links_lock:
+            return copy.deepcopy([link for link in self.link_documents.values()
+                                  if link["run_id"] == run_id])
+
+    def add_link(self, link: dict) -> None:
+        with self._links_lock:
+            taken = {ref for other in self.link_documents.values() for ref in other["refs"]}
+            if taken & set(link["refs"]):
+                raise AlreadyLinked
+            self.link_documents[link["_id"]] = copy.deepcopy(link)
+
+    def remove_link(self, run_id: str, link_id: str) -> None:
+        with self._links_lock:
+            if self.link_documents.get(link_id, {}).get("run_id") == run_id:
+                del self.link_documents[link_id]
 
 
 class MongoStore:
@@ -121,10 +152,14 @@ class MongoStore:
             self._users = db["users"]
             self._sessions = db["sessions"]
             self._runs = db["runs"]
+            self._links = db["links"]
             # The database itself enforces one run per player.
             self._runs.create_index("members", unique=True)
             self._runs.create_index("invite", unique=True)
             self._sessions.create_index("expires_at", expireAfterSeconds=0)
+            # Unique over every entry in the list: one link per Pokémon.
+            self._links.create_index("refs", unique=True)
+            self._links.create_index("run_id")
         except Exception as error:
             # The driver's message can contain the host or login, so drop it.
             raise StorageError(f"Could not connect to MongoDB ({type(error).__name__}).") from None
@@ -187,10 +222,25 @@ class MongoStore:
 
     def leave_run(self, user_id: str, new_invite: str) -> None:
         # Delete the run if this is its only player, otherwise remove them.
-        result = self._run(self._runs.delete_one, {"members": [user_id]})
-        if not result.deleted_count:
+        deleted = self._run(self._runs.find_one_and_delete, {"members": [user_id]})
+        if deleted:
+            self._run(self._links.delete_many, {"run_id": deleted["_id"]})
+        else:
             self._run(self._runs.update_one, {"members": user_id},
                       {"$pull": {"members": user_id}, "$set": {"invite": new_invite}})
+
+    def links(self, run_id: str) -> list[dict]:
+        return self._run(lambda: list(self._links.find({"run_id": run_id})
+                                      .sort("created_at", 1)))
+
+    def add_link(self, link: dict) -> None:
+        try:
+            self._run(self._links.insert_one, dict(link))
+        except AlreadyInRun:  # what _run makes of any duplicate key
+            raise AlreadyLinked from None
+
+    def remove_link(self, run_id: str, link_id: str) -> None:
+        self._run(self._links.delete_one, {"_id": link_id, "run_id": run_id})
 
     def close(self) -> None:
         self.client.close()

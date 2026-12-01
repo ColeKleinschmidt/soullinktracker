@@ -37,6 +37,7 @@ from tracker.config import (  # noqa: E402
 from tracker.diagnostics import log_failures  # noqa: E402
 from tracker.discord import DiscordSignIn, Identity, SignInError  # noqa: E402
 from tracker.game_data import GameData  # noqa: E402
+from tracker.links import Links  # noqa: E402
 from tracker.roster import MISSING_AFTER_SECONDS  # noqa: E402
 from tracker.server import MAX_SNAPSHOT_BYTES, create_app  # noqa: E402
 from tracker.service import (  # noqa: E402
@@ -540,6 +541,174 @@ class ServerTests(unittest.TestCase):
                          sorted([first[1], second[1]]))
         # Neither player learns the other's Discord ID from the run details.
         self.assertNotIn("discord:2", json.dumps(self.me(first[0])))
+
+    def partner(self, cookie, since=None):
+        query = f"?since={since}" if since else ""
+        status, body, _ = self.request("/api/partner/state" + query,
+                                       headers={"Cookie": cookie})
+        return status, json.loads(body)
+
+    def pair(self):
+        """Two players in one run, as (cookie, player key) each."""
+        first = self.player(1)
+        cookie = self.sign_in(2)
+        invite = self.me(first[0])["run"]["invite"]
+        self.assertEqual(self.post("/api/runs/join", cookie, code=invite)[0], 200)
+        return first, (cookie, self.me(cookie)["player"])
+
+    def test_partners_see_each_others_game(self):
+        first, second = self.pair()
+        self.send(first)
+        status, seen = self.partner(second[0])
+        self.assertEqual((status, seen["status"]), (200, "ok"))
+        self.assertEqual([p["nickname"] for p in seen["pokemon"]], ["Sprout"])
+        # Only these: nothing about the other player's setup or their account.
+        self.assertEqual(sorted(seen), ["pokemon", "revision", "status", "trainer"])
+        self.assertEqual(sorted(seen["trainer"]), ["id", "name"])
+        self.assertNotIn("discord:", json.dumps(seen))
+        # Each sees the other, never themselves.
+        self.assertEqual(self.partner(first[0])[1]["pokemon"], [])
+        again = self.partner(second[0], seen["revision"])[1]
+        self.assertNotIn("pokemon", again)
+
+    def test_only_a_partner_can_see_a_game(self):
+        first = self.player(1)
+        self.send(first)
+        self.assertEqual(self.partner("")[0], 401)
+        self.assertEqual(self.partner(first[0])[0], 404)  # nobody has joined
+        outsider = self.sign_in(3)
+        self.assertEqual(self.partner(outsider)[0], 409)  # no run
+        self.assertEqual(self.post("/api/runs", outsider, name="Mine")[0], 200)
+        self.assertEqual(self.partner(outsider)[0], 404)  # their own run only
+        # Asking for someone by name does nothing.
+        status, body, _ = self.request(
+            "/api/partner/state?player=" + urllib.parse.quote(first[1]),
+            headers={"Cookie": outsider})
+        self.assertEqual(status, 404)
+        self.assertNotIn(b"Sprout", body)
+
+    def test_leaving_ends_access_both_ways_at_once(self):
+        first, second = self.pair()
+        self.send(first)
+        self.send(second)
+        self.assertEqual(self.partner(second[0])[0], 200)  # now cached
+        self.assertEqual(self.post("/api/runs/leave", second[0])[0], 200)
+        self.assertEqual(self.partner(second[0])[0], 409)
+        self.assertEqual(self.partner(first[0])[0], 404)
+        # Whoever takes the empty place sees only the player who stayed.
+        third = self.sign_in(3)
+        invite = self.me(first[0])["run"]["invite"]
+        self.assertEqual(self.post("/api/runs/join", third, code=invite)[0], 200)
+        self.assertEqual(self.partner(first[0])[1]["pokemon"], [])
+        self.assertEqual(len(self.partner(third)[1]["pokemon"]), 1)
+
+    def linkable(self):
+        """Two partners, each with two Pokémon. Returns players and their keys."""
+        first, second = self.pair()
+        keys = []
+        for who, base in ((first, 100), (second, 200)):
+            party = [sample(base + 1, party=(5, 20, 20)), sample(base + 2, party=(6, 21, 21))]
+            self.send(who, make_snapshot(party, {}))
+            keys.append(sorted(p["key"] for p in self.state(who[0])["pokemon"]))
+        return first, second, keys[0], keys[1]
+
+    def links(self, cookie):
+        status, body, _ = self.request("/api/links", headers={"Cookie": cookie})
+        return status, json.loads(body).get("links")
+
+    def link(self, cookie, mine, theirs):
+        return self.post("/api/links", cookie, mine=mine, theirs=theirs)[0]
+
+    def test_a_link_is_seen_from_both_sides_and_either_can_remove_it(self):
+        first, second, a, b = self.linkable()
+        self.assertEqual(self.link(first[0], a[0], b[1]), 200)
+        (seen,) = self.links(first[0])[1]
+        (other,) = self.links(second[0])[1]
+        self.assertEqual((seen["mine"], seen["theirs"]), (a[0], b[1]))
+        self.assertEqual((other["mine"], other["theirs"]), (b[1], a[0]))
+        self.assertNotIn("discord:", json.dumps(other))
+        self.assertEqual(self.post("/api/links/remove", second[0], id=seen["id"])[0], 200)
+        self.assertEqual(self.links(first[0])[1], [])
+        # Removing it again is fine, in case both click at once.
+        self.assertEqual(self.post("/api/links/remove", first[0], id=seen["id"])[0], 200)
+
+    def test_a_pokemon_has_at_most_one_link(self):
+        first, second, a, b = self.linkable()
+        self.assertEqual(self.link(first[0], a[0], b[0]), 200)
+        self.assertEqual(self.link(first[0], a[0], b[1]), 409)
+        self.assertEqual(self.link(second[0], b[0], a[1]), 409)
+        self.assertEqual(self.link(second[0], b[0], a[0]), 409)  # the same pair
+        self.assertEqual(self.link(second[0], b[1], a[1]), 200)
+        self.assertEqual(len(self.links(first[0])[1]), 2)
+
+    def test_links_survive_moving_and_a_server_restart(self):
+        first, second, a, b = self.linkable()
+        self.link(first[0], a[0], b[0])
+        boxed = {(1, 1): sample(101), (1, 2): sample(102)}
+        self.send(first, make_snapshot([], boxed), **{"X-Content-Id": "moved"})
+        self.assertEqual(len(self.links(second[0])[1]), 1)
+        # A new Links on the same database, as after a restart.
+        player = Accounts(self.store).player(second[0].split("=", 1)[1])
+        restarted = Links(self.store, Trackers(self.store))
+        self.assertEqual([(x["mine"], x["theirs"]) for x in restarted.list(player)],
+                         [(b[0], a[0])])
+
+    def test_only_real_pokemon_of_the_right_player_can_be_linked(self):
+        first, _, a, b = self.linkable()
+        for mine, theirs in ((a[0], "made-up"), ("made-up", b[0]),
+                             (b[0], a[0]), (a[0], a[1])):
+            self.assertEqual(self.link(first[0], mine, theirs), 404, (mine, theirs))
+        self.assertEqual(self.store.link_documents, {})
+
+    def test_other_players_cannot_see_or_change_links(self):
+        first, _, a, b = self.linkable()
+        self.link(first[0], a[0], b[0])
+        (made,) = self.links(first[0])[1]
+        self.assertEqual(self.links("")[0], 401)
+        self.assertEqual(self.post("/api/links", "", mine=a[1], theirs=b[1])[0], 401)
+        outsider = self.sign_in(3)
+        self.assertEqual(self.links(outsider)[0], 409)
+        self.post("/api/runs", outsider, name="Other")
+        self.assertEqual(self.links(outsider), (200, []))
+        self.assertEqual(self.link(outsider, a[1], b[1]), 409)  # no partner
+        self.post("/api/links/remove", outsider, id=made["id"])
+        self.assertEqual(len(self.links(first[0])[1]), 1)
+        # Another website cannot link or unlink as the player.
+        for path, body in (("/api/links", {"mine": a[1], "theirs": b[1]}),
+                           ("/api/links/remove", {"id": made["id"]})):
+            self.assertEqual(self.request(path, json.dumps(body).encode(),
+                                          {"Cookie": first[0]})[0], 403, path)
+        self.assertEqual(len(self.store.link_documents), 1)
+
+    def test_a_partner_who_returns_finds_the_links_again(self):
+        first, second, a, b = self.linkable()
+        self.link(first[0], a[0], b[0])
+        self.post("/api/runs/leave", second[0])
+        self.assertEqual(self.links(first[0]), (200, []))
+        invite = self.me(first[0])["run"]["invite"]
+        self.post("/api/runs/join", second[0], code=invite)
+        self.assertEqual(len(self.links(first[0])[1]), 1)
+
+    def test_a_new_partner_is_not_blocked_by_the_old_ones_links(self):
+        first, second, a, b = self.linkable()
+        self.link(first[0], a[0], b[0])
+        self.post("/api/runs/leave", second[0])
+        cookie = self.sign_in(3)
+        invite = self.me(first[0])["run"]["invite"]
+        self.post("/api/runs/join", cookie, code=invite)
+        third = (cookie, self.me(cookie)["player"])
+        self.send(third, make_snapshot([sample(301, party=(5, 20, 20))], {}))
+        new_key = self.state(cookie)["pokemon"][0]["key"]
+        self.assertEqual(self.links(first[0])[1], [])
+        self.assertEqual(self.link(first[0], a[0], new_key), 200)
+        self.assertEqual(len(self.store.link_documents), 1)
+
+    def test_deleting_a_run_deletes_its_links(self):
+        first, second, a, b = self.linkable()
+        self.link(first[0], a[0], b[0])
+        self.post("/api/runs/leave", second[0])
+        self.post("/api/runs/leave", first[0])
+        self.assertEqual(self.store.link_documents, {})
 
     def test_join_errors_are_explained(self):
         cookie = self.sign_in(1)

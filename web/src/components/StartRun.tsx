@@ -54,6 +54,21 @@ export function StartRun({ onChanged }: { onChanged: () => Promise<void> }) {
           </form>
         </Card>
       </div>
+      <Card className="mt-4 p-6">
+        <h3 className="font-semibold">What happens next</h3>
+        <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-muted">
+          <li>Create or join the run above. Only one of you creates it.</li>
+          <li>
+            Each of you connects your own game. The next page walks you through it one step at a
+            time.
+          </li>
+          <li>Once you're both in, you can see each other's Pokémon and link them.</li>
+        </ol>
+        <p className="mt-3 text-sm text-muted">
+          Have ready: a Windows PC, desktop Chrome or Edge, DeSmuME and your Pokémon Platinum (US
+          English) game.
+        </p>
+      </Card>
     </section>
   );
 }

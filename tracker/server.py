@@ -18,6 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .accounts import SESSION_SECONDS, AccountError, Accounts, Player
 from .discord import DiscordSignIn, SignInError
 from .kit import FILENAME as KIT_FILENAME, build_kit
+from .links import Links
 from .service import TrackerService, Trackers
 from .storage import StorageError
 
@@ -35,6 +36,10 @@ STATE_SECONDS = 10 * 60
 MAX_SENT_BYTES = 256 * 1024
 MAX_SNAPSHOT_BYTES = 256 * 1024
 MAX_FORM_BYTES = 1024
+
+# What a player may see of their partner's game. The status messages and read
+# errors are about the partner's own setup, so they are left out.
+PARTNER_FIELDS = ("status", "revision", "trainer", "pokemon")
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -71,15 +76,19 @@ async def read_body(request: Request, limit: int = MAX_SENT_BYTES) -> bytes:
     return bytes(body)
 
 
-async def read_field(request: Request, name: str) -> str:
+async def read_fields(request: Request, *names: str) -> list[str]:
     body = await read_body(request, MAX_FORM_BYTES)
     try:
-        value = json.loads(body)[name]
-    except (ValueError, KeyError, TypeError, RecursionError):
-        value = None
-    if not isinstance(value, str):
-        raise HTTPException(400, f"Missing '{name}'.")
-    return value
+        data = json.loads(body)
+    except (ValueError, RecursionError):
+        data = None
+    values = []
+    for name in names:
+        value = data.get(name) if isinstance(data, dict) else None
+        if not isinstance(value, str):
+            raise HTTPException(400, f"Missing '{name}'.")
+        values.append(value)
+    return values
 
 
 def decompress(body: bytes) -> bytes:
@@ -118,6 +127,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     session_cookie = "__Host-soul_link_session" if secure else "soul_link_session"
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    links = Links(accounts.store, trackers)
     # Rejecting other host names stops DNS rebinding attacks.
     hosts = LOCAL_HOSTS if address.hostname in LOCAL_HOSTS else [address.hostname]
     app.add_middleware(HostCheck, allowed_hosts=hosts)
@@ -236,7 +246,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
 
     @app.post("/api/runs")
     async def create_run(request: Request):
-        name = await read_field(request, "name")
+        [name] = await read_fields(request, "name")
         require_own_page(request)
         player = await run_in_threadpool(current_player, request)
         await run_in_threadpool(accounts.create_run, player, name)
@@ -244,7 +254,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
 
     @app.post("/api/runs/join")
     async def join_run(request: Request):
-        code = await read_field(request, "code")
+        [code] = await read_fields(request, "code")
         require_own_page(request)
         player = await run_in_threadpool(current_player, request)
         await run_in_threadpool(accounts.join_run, player, code)
@@ -261,6 +271,49 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     @app.get("/api/state")
     def get_state(request: Request, since: str | None = None):
         return own_tracker(request).state(since)
+
+    # The partner's game, read only ---------------------------------------
+
+    @app.get("/api/partner/state")
+    def get_partner_state(request: Request, since: str | None = None):
+        # The session alone decides who the partner is; nothing can be asked for.
+        player = current_player(request)
+        if not player.run:
+            raise HTTPException(409, "Create or join a run first.")
+        if not player.partner_key:
+            raise HTTPException(404, "No partner has joined your run yet.")
+        state = trackers.get(player.partner_key).state(since)
+        return {name: state[name] for name in PARTNER_FIELDS if name in state}
+
+    # Links, which either partner may change ------------------------------
+
+    def run_member(request: Request) -> Player:
+        player = current_player(request)
+        if not player.run:
+            raise HTTPException(409, "Create or join a run first.")
+        return player
+
+    @app.get("/api/links")
+    def get_links(request: Request):
+        return {"links": links.list(run_member(request))}
+
+    @app.post("/api/links")
+    async def create_link(request: Request):
+        mine, theirs = await read_fields(request, "mine", "theirs")
+        require_own_page(request)
+        player = await run_in_threadpool(run_member, request)
+        await run_in_threadpool(links.create, player, mine, theirs)
+        return {}
+
+    @app.post("/api/links/remove")
+    async def remove_link(request: Request):
+        [link_id] = await read_fields(request, "id")
+        require_own_page(request)
+        player = await run_in_threadpool(run_member, request)
+        await run_in_threadpool(links.remove, player, link_id)
+        return {}
+
+    # Uploads, only ever to the player's own game -------------------------
 
     @app.post("/api/snapshot")
     async def post_snapshot(request: Request):
