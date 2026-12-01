@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { STATS, natureText } from "../lib/pokemon";
 import type { Pokemon } from "../types";
 import { HpBar, Name, Sprite } from "./PokemonVisuals";
@@ -63,7 +64,11 @@ const whereabouts = (mon: Pokemon) =>
     : mon.location === "box" ? `Box ${mon.box}, slot ${mon.slot}`
       : "Not found. These are the last details read.";
 
-export function PokemonDrawer({ mon, onClose }: { mon: Pokemon; onClose: () => void }) {
+export function PokemonDrawer({ mon, onClose, children }: {
+  mon: Pokemon;
+  onClose: () => void;
+  children?: ReactNode;
+}) {
   const rows: [string, string][] = mon.is_egg
     ? [["Location", whereabouts(mon)], ["Received", mon.met_location]]
     : [
@@ -96,6 +101,8 @@ export function PokemonDrawer({ mon, onClose }: { mon: Pokemon; onClose: () => v
         {mon.location === "party" && !mon.is_egg && mon.hp !== null && (
           <HpBar hp={mon.hp} max={mon.max_hp ?? 0} />
         )}
+
+        {children}
 
         <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm">
           {rows.map(([label, value]) => (

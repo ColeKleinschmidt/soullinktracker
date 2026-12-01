@@ -4,8 +4,8 @@ A soul link tracker for **Pokémon Platinum (US English)** running in DeSmuME.
 
 It is a website that can be [hosted](#hosting) or run on your own computer.
 You sign in with Discord and create or join a two-player run. Each player sees
-their own party and PC. It does not yet have a partner view, links or soul link
-rules.
+their own party and PC, and their partner's, and can link Pokémon in pairs. It
+does not yet enforce soul link rules.
 
 ```
 DeSmuME + platinum_reader.lua -> snapshot.json in the tracker folder
@@ -78,6 +78,21 @@ The script writes about every 3 seconds of real time, whatever the game speed.
 The browser uploads only when the game data changes. Sprites are loaded from
 [PokeAPI's sprite repository](https://github.com/PokeAPI/sprites).
 
+## Links
+
+- A link pairs one of your Pokémon with one of your partner's. It follows each
+  Pokémon when it moves, evolves, levels up or is renamed.
+- A link is suggested when you each have exactly one unlinked Pokémon met in the
+  same area. Nothing is linked until someone clicks **Link**. Eggs and hatched
+  eggs are never suggested.
+- Any two unlinked Pokémon can be linked by hand, from the **Links** view or from
+  a Pokémon's details.
+- Either partner can link or unlink. A Pokémon can only be in one link.
+- A link with a Pokémon that isn't in the save being played is kept and shown as
+  such. Links are also kept if a partner leaves and comes back, unless those
+  Pokémon are linked to someone else in the meantime. Deleting a run deletes its
+  links.
+
 ## Hosting
 
 Run locally, the server only listens on your own computer. The
@@ -121,8 +136,10 @@ next visit is slow.
 - A run holds two players, and each player is in one run at a time.
 - The invite code is shown until the run is full. When someone leaves, the code
   changes. If you are the only player, leaving deletes the run.
-- Each player can only read and upload their own game. The server works out whose
-  it is from the sign-in session.
+- Each player can only upload their own game. Partners in a run can see each
+  other's trainer name and ID and everything shown about their Pokémon, including
+  IVs and EVs. Access ends as soon as either leaves. The server works out whose
+  game is whose from the sign-in session.
 - Tracked Pokémon belong to your place in a run, so a new run starts empty. Data
   tracked before sign-in existed is left in the database but no longer shown.
 - To test both players on one computer, use two Discord accounts in separate

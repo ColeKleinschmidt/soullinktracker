@@ -58,5 +58,15 @@ export interface TrackerState {
   pokemon: Pokemon[];
 }
 
+/** One of your Pokémon and one of your partner's, by identity. */
+export interface Link {
+  id: string;
+  mine: string;
+  theirs: string;
+}
+
+/** What a player may see of their partner's game. */
+export type PartnerState = Pick<TrackerState, "status" | "revision" | "trainer" | "pokemon">;
+
 /** `pokemon` is left out when nothing changed since the revision we asked about. */
-export type TrackerReply = Omit<TrackerState, "pokemon"> & { pokemon?: Pokemon[] };
+export type Reply<State extends PartnerState> = Omit<State, "pokemon"> & { pokemon?: Pokemon[] };

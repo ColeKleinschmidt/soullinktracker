@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { emptyText } from "../lib/partner";
 import { TYPE_COLORS, bySlot, matches } from "../lib/pokemon";
 import type { Pokemon } from "../types";
 import { PokemonCard } from "./PokemonCard";
@@ -17,15 +18,29 @@ function Empty({ children }: { children: string }) {
   );
 }
 
-function Grid({ mons, onSelect }: { mons: Pokemon[]; onSelect: (key: string) => void }) {
+function Grid({ mons, onSelect, linkLabels }: {
+  mons: Pokemon[];
+  onSelect: (key: string) => void;
+  linkLabels?: Map<string, string>;
+}) {
   return (
     <div className={GRID}>
-      {mons.map((mon) => <PokemonCard key={mon.key} mon={mon} onSelect={onSelect} />)}
+      {mons.map((mon) => (
+        <PokemonCard key={mon.key} mon={mon} onSelect={onSelect}
+          linked={linkLabels?.get(mon.key)} />
+      ))}
     </div>
   );
 }
 
-export function Collection({ pokemon }: { pokemon: Pokemon[] }) {
+/** `owner` is the partner's name; leave it out for the player's own Pokémon. */
+export function Collection({ pokemon, owner, linkLabels, renderLink }: {
+  pokemon: Pokemon[];
+  owner?: string;
+  linkLabels?: Map<string, string>;
+  /** Adds the soul link to a Pokémon's details, once there is a partner. */
+  renderLink?: (mon: Pokemon) => ReactNode;
+}) {
   const [tab, setTab] = useState<Tab>("party");
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
@@ -82,7 +97,8 @@ export function Collection({ pokemon }: { pokemon: Pokemon[] }) {
             <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">
               Box {number}
             </h4>
-            <Grid mons={visible.filter((mon) => mon.box === number)} onSelect={select} />
+            <Grid mons={visible.filter((mon) => mon.box === number)} onSelect={select}
+              linkLabels={linkLabels} />
           </section>
         ))}
       </div>
@@ -91,8 +107,7 @@ export function Collection({ pokemon }: { pokemon: Pokemon[] }) {
 
   let body;
   if (!shown.length) {
-    body = <Empty>{filtering ? "No matches." : active === "box"
-      ? "Your PC is empty." : "No party yet. Connect your game to see it here."}</Empty>;
+    body = <Empty>{emptyText(active, filtering, owner)}</Empty>;
   } else if (active === "box") {
     body = boxView();
   } else {
@@ -104,7 +119,7 @@ export function Collection({ pokemon }: { pokemon: Pokemon[] }) {
             doesn't mean they fainted.
           </p>
         )}
-        <Grid mons={shown} onSelect={select} />
+        <Grid mons={shown} onSelect={select} linkLabels={linkLabels} />
       </div>
     );
   }
@@ -112,7 +127,8 @@ export function Collection({ pokemon }: { pokemon: Pokemon[] }) {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-        <div role="tablist" aria-label="Your Pokémon" className="flex gap-1">
+        <div role="tablist" aria-label={owner ? `${owner}'s Pokémon` : "Your Pokémon"}
+          className="flex gap-1">
           {tabs.map(([id, label, count]) => (
             <button key={id} type="button" role="tab" aria-selected={active === id}
               onClick={() => setTab(id)}
@@ -132,7 +148,11 @@ export function Collection({ pokemon }: { pokemon: Pokemon[] }) {
         </div>
       </div>
       <div role="tabpanel">{body}</div>
-      {detail && <PokemonDrawer mon={detail} onClose={() => setSelected(null)} />}
+      {detail && (
+        <PokemonDrawer mon={detail} onClose={() => setSelected(null)}>
+          {renderLink?.(detail)}
+        </PokemonDrawer>
+      )}
     </section>
   );
 }

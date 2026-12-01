@@ -3,6 +3,7 @@ import { useTracker } from "../hooks/useTracker";
 import type { Run } from "../types";
 import { Collection } from "./Collection";
 import { ConnectPanel } from "./ConnectPanel";
+import { PartnerRun } from "./PartnerRun";
 import { RunBar } from "./RunBar";
 import { Alert, Spinner } from "./ui";
 
@@ -13,6 +14,7 @@ export function RunView({ player, run, onChanged }: {
 }) {
   const sync = useFolderSync(player);
   const { state, error } = useTracker(onChanged);
+  const partner = run.players.find((p) => !p.you);
 
   return (
     <>
@@ -22,7 +24,12 @@ export function RunView({ player, run, onChanged }: {
       {state?.unreadable.length
         ? <Alert>Could not read: {state.unreadable.join(", ")}.</Alert>
         : null}
-      {state ? <Collection pokemon={state.pokemon} /> : <Spinner label="Loading your Pokémon…" />}
+      {partner
+        // The key starts afresh if someone else takes the partner's place.
+        ? <PartnerRun key={partner.name} partner={partner} state={state} onChanged={onChanged} />
+        : state
+          ? <Collection pokemon={state.pokemon} />
+          : <Spinner label="Loading your Pokémon…" />}
     </>
   );
 }

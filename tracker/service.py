@@ -132,6 +132,11 @@ class TrackerService:
             return "stale", "The game data is old. Is DeSmuME running with the Lua script?"
         return self._game_status, self._game_message
 
+    def knows(self, pokemon_key: str) -> bool:
+        """Whether this Pokémon has been seen on the current save."""
+        with self._lock:
+            return pokemon_key in (self._document or {}).get("pokemon", {})
+
     def state(self, since: str | None = None) -> dict:
         """`pokemon` is left out if nothing has changed from revision `since`."""
         with self._lock:

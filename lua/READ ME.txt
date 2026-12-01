@@ -1,28 +1,52 @@
 SOUL LINK TRACKER - Pokemon Platinum (US) in DeSmuME
 =====================================================
 
-If you opened this from inside the zip file, close it first. Right-click the
-zip, choose "Extract All", and use the extracted folder. It will not work from
-inside the zip.
+You need: a Windows PC, desktop Chrome or Edge, DeSmuME and your Pokemon
+Platinum (US English) game.
 
-1. Keep this folder somewhere you can find it, such as Documents or the Desktop.
-2. On the tracker website, drag this whole folder onto the page
-   (or click "Choose folder" and select it). Use desktop Chrome or Edge.
-   If your browser offers "Allow on every visit", choosing it saves you a click
-   next time.
-3. In DeSmuME, load your Platinum save. Then choose
-   Tools > Lua Scripting > New Lua Script Window, click Browse, pick
-   platinum_reader.lua from this folder and click Run.
-4. Keep the website open while you play.
+FIRST TIME
+----------
+1. Download SoulLinkTracker.zip from the tracker website.
+   (If you are reading this, you already have.)
 
-The script only reads the game's memory. It never changes your game or save.
-It writes snapshot.json into this folder, which the website reads.
+2. Extract it: right-click the zip, choose "Extract All...", then "Extract".
+   If you opened this file from inside the zip, close it and do this first.
+   The tracker will not work from inside a zip.
+   Put the extracted folder somewhere it can stay, such as Documents.
+
+3. On the tracker website, drag the whole SoulLinkTracker folder onto the page,
+   or click "Choose folder" and pick it. If your browser asks whether the site
+   may view the files, allow it.
+
+4. Open Pokemon Platinum in DeSmuME and load your save.
+
+5. In DeSmuME's top menu, choose
+       Tools > Lua Scripting > New Lua Script Window
+   Click "Browse", go to this folder and open platinum_reader.lua.
+   If it does not start by itself, click "Run".
+   It is working when that window says "sending party and PC data".
+   Leave the window open while you play.
+
+6. The website shows "Connected" and your Pokemon within a few seconds.
+   Keep the tab open while you play.
+
+NEXT TIME
+---------
+Open your game, run the script again (steps 4 and 5) and open the website.
+Click "Reconnect" if it asks. You do not need to download this again.
 
 
 IF DESMUME SAYS "lua51.dll was not found"
 -----------------------------------------
 1. Download lua.7z from:
    https://github.com/TASEmulators/desmume/blob/master/desmume/src/frontend/windows/lua/lua.7z
-2. Open it. Use the x64 folder for 64-bit DeSmuME, or win32 for 32-bit.
-3. Copy lua51.dll and lua5.1.dll next to the DeSmuME program.
-4. Restart DeSmuME.
+   To open it you may need a free program such as 7-Zip.
+2. Open the x64 folder for 64-bit DeSmuME, or win32 for 32-bit.
+3. Copy lua51.dll and lua5.1.dll into the folder with the DeSmuME program.
+4. Close DeSmuME, open it again and repeat steps 4 and 5 above.
+
+
+WHAT THE SCRIPT DOES
+--------------------
+It only reads the game's memory. It never changes your game or save. It writes
+snapshot.json into this folder, which the website reads from your browser.

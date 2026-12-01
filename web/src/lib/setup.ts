@@ -26,23 +26,21 @@ export function setupSteps({ folder, sync, game }: Input): Step[] {
 
   const folderStep: Step = {
     id: "folder",
-    title: "Tracker folder connected",
+    title: connected ? "Tracker folder connected" : "Get the tracker folder",
     detail: folder === "needs-permission"
       ? "Your browser needs your OK to read the folder again."
-      : folder === "unsupported"
-        ? "Sharing your game needs desktop Chrome or Edge."
-        : connected ? "" : "Drop your SoulLinkTracker folder anywhere on this page.",
+      : folder === "unsupported" ? "Sharing your game needs desktop Chrome or Edge." : "",
     state: connected ? "done"
       : folder === "unsupported" || folder === "needs-permission" ? "problem" : "current",
   };
 
   const scriptStep: Step = {
     id: "script",
-    title: "Lua script running",
+    title: scriptRunning ? "Script running in DeSmuME" : "Start the script in DeSmuME",
     detail: scriptRunning || !connected ? ""
       : sync?.hasFile
         ? "No new data. Check that DeSmuME is running, not paused, with the script started."
-        : "In DeSmuME, run platinum_reader.lua from your tracker folder.",
+        : "Waiting for you to run platinum_reader.lua in DeSmuME.",
     state: scriptRunning ? "done" : connected ? "current" : "upcoming",
   };
 
@@ -52,7 +50,7 @@ export function setupSteps({ folder, sync, game }: Input): Step[] {
     : null;
   const saveStep: Step = {
     id: "save",
-    title: "Save loaded",
+    title: loaded ? "Game connected" : "See your game here",
     detail: problem ?? (loaded || !scriptRunning ? ""
       : game?.status === "waiting" ? game.message : "Reading your game…"),
     state: loaded ? "done" : problem ? "problem" : scriptRunning ? "current" : "upcoming",

@@ -7,10 +7,12 @@ import { TypeBadge } from "./TypeBadge";
 interface Props {
   mon: Pokemon;
   onSelect: (key: string) => void;
+  /** Who this one is linked to, if anyone. */
+  linked?: string;
 }
 
 // Memoized: a PC can hold hundreds of these.
-export const PokemonCard = memo(function PokemonCard({ mon, onSelect }: Props) {
+export const PokemonCard = memo(function PokemonCard({ mon, onSelect, linked }: Props) {
   const fainted = isFainted(mon);
   const flag = fainted ? "Fainted" : mon.status;
   return (
@@ -35,6 +37,11 @@ export const PokemonCard = memo(function PokemonCard({ mon, onSelect }: Props) {
         <HpBar hp={mon.hp} max={mon.max_hp ?? 0} />
       )}
       {flag && <span className="text-xs font-semibold text-bad">{flag}</span>}
+      {linked && (
+        <span className="block w-full truncate rounded-lg bg-accent/15 px-2 py-1 text-xs">
+          <span className="text-muted">Linked with</span> {linked}
+        </span>
+      )}
     </button>
   );
 });
