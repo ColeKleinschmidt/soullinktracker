@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { STATS, natureText } from "../lib/pokemon";
 import type { Pokemon } from "../types";
-import { HpBar, Name, Sprite } from "./PokemonVisuals";
+import { HpBar, ItemIcon, Name, Sprite } from "./PokemonVisuals";
 import { TypeBadge } from "./TypeBadge";
 import { Button, Dialog } from "./ui";
 
@@ -69,15 +69,22 @@ export function PokemonDrawer({ mon, onClose, children }: {
   onClose: () => void;
   children?: ReactNode;
 }) {
-  const rows: [string, string][] = mon.is_egg
+  const rows: [string, ReactNode][] = mon.is_egg
     ? [["Location", whereabouts(mon)], ["Received", mon.met_location]]
     : [
       ["Location", whereabouts(mon)],
       ["Nature", natureText(mon)],
       ["Ability", mon.ability],
-      ["Held item", mon.held_item ?? "None"],
+      ["Held item", mon.held_item
+        ? (
+          <span className="flex items-center gap-1.5">
+            <ItemIcon name={mon.held_item} />
+            {mon.held_item}
+          </span>
+        )
+        : "None"],
       ["Met", `${mon.met_location}, Lv. ${mon.met_level}`],
-      ...(mon.egg_location ? [["Egg from", mon.egg_location] as [string, string]] : []),
+      ...(mon.egg_location ? [["Egg from", mon.egg_location] as [string, ReactNode]] : []),
       ["Trainer", mon.original_trainer],
     ];
 
@@ -85,7 +92,7 @@ export function PokemonDrawer({ mon, onClose, children }: {
     <Dialog label={`${mon.nickname} details`} onClose={onClose} className="drawer overflow-y-auto">
       <div className="space-y-6 p-5">
         <div className="flex items-start gap-3">
-          <Sprite mon={mon} className="size-24" />
+          <Sprite mon={mon} className="size-24" animate />
           <div className="min-w-0 flex-1 space-y-1.5 pt-2">
             <h3 className="flex items-center gap-1.5 text-lg font-semibold"><Name mon={mon} /></h3>
             <p className="text-sm text-muted">

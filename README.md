@@ -77,6 +77,10 @@ offers it, avoids that click.
 The script writes about every 3 seconds of real time, whatever the game speed.
 The browser uploads only when the game data changes. Sprites are loaded from
 [PokeAPI's sprite repository](https://github.com/PokeAPI/sprites).
+Party Pokémon, open details and linked pairs in both parties are animated, using
+the Black and White animations. PC cards animate while pointed at. Nothing moves
+if your device is set to reduce motion. Held items show as small icons; TMs share
+one icon and HMs another.
 
 ## Links
 

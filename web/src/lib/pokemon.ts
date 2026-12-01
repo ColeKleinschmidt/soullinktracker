@@ -1,12 +1,5 @@
 import type { Pokemon, StatKey } from "../types";
 
-// Sprites come from PokeAPI's public sprite repository.
-const SPRITE_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/";
-
-export const spriteUrl = (mon: Pokemon) =>
-  // An egg looks the same whether or not what's inside is shiny.
-  `${SPRITE_URL}${mon.is_egg ? "egg" : `${mon.is_shiny ? "shiny/" : ""}${mon.species_id}`}.png`;
-
 export const TYPE_COLORS: Record<string, string> = {
   Normal: "#8f9174", Fire: "#e0702e", Water: "#4f84e0", Electric: "#d1a90f",
   Grass: "#5ca83c", Ice: "#4fb0ae", Fighting: "#b02e28", Poison: "#913b91",
