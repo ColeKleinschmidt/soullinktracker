@@ -91,7 +91,8 @@ function Live({ player, user, run, refresh, onSignOut }: {
       onChanged={async () => { await refresh(); setAdding(false); }} />;
   }
   return (
-    <PreviewApp mode="live" onLogOut={onSignOut} onNewRun={() => setAdding(true)} setupNeeded={sync.folderState !== "loading" && !connected}
+    <PreviewApp mode="live" onLogOut={onSignOut} onNewRun={() => setAdding(true)}
+      onDeleteRun={async () => { await post("/api/runs/delete"); await refresh(); }} setupNeeded={sync.folderState !== "loading" && !connected}
       runPage={<RunPanel run={run} sync={sync} onChanged={refresh} />} />
   );
 }
