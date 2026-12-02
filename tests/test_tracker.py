@@ -418,9 +418,9 @@ class AccountTests(unittest.TestCase):
 class FakeDiscord:
     """Stands in for Discord. The code "user-2" signs in as player 2."""
 
-    def authorize_url(self, redirect_uri, state):
+    def authorize_url(self, redirect_uri, state, prompt="none"):
         return "https://discord.invalid/authorize?" + urllib.parse.urlencode(
-            {"redirect_uri": redirect_uri, "state": state})
+            {"redirect_uri": redirect_uri, "state": state, "prompt": prompt})
 
     def identify(self, code, redirect_uri):
         if not code.startswith("user-"):
@@ -940,6 +940,12 @@ class DiscordTests(unittest.TestCase):
         self.assertEqual(query["scope"], ["identify"])
         self.assertEqual(query["state"], ["abc"])
         self.assertNotIn("top-secret", url)
+
+    def test_returning_players_skip_the_approval_screen_unless_switching(self):
+        sign_in = DiscordSignIn("123", "top-secret")
+        prompt = lambda url: urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["prompt"]
+        self.assertEqual(prompt(sign_in.authorize_url("http://x/callback", "abc")), ["none"])
+        self.assertEqual(prompt(sign_in.authorize_url("http://x/callback", "abc", "consent")), ["consent"])
 
 
 class ConfigTests(unittest.TestCase):

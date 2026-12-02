@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite build --watch",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run",
+    "test": "vitest run --pool=vmThreads",
     "preview": "vite --port 5180 --strictPort --open /preview.html"
   },
   "dependencies": {

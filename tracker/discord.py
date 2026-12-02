@@ -55,13 +55,17 @@ class DiscordSignIn:
         self._client_id = client_id
         self._client_secret = client_secret
 
-    def authorize_url(self, redirect_uri: str, state: str) -> str:
+    def authorize_url(self, redirect_uri: str, state: str, prompt: str = "none") -> str:
+        """`prompt` "none" lets Discord skip its approval screen for people who already approved
+        this site, so signing back in is one quick bounce. "consent" always asks, which is how
+        someone picks another account."""
         query = urllib.parse.urlencode({
             "client_id": self._client_id,
             "redirect_uri": redirect_uri,
             "response_type": "code",
             "scope": "identify",
             "state": state,
+            "prompt": prompt,
         })
         return f"{AUTHORIZE_URL}?{query}"
 

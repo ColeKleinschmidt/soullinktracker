@@ -6,7 +6,7 @@ import { SetupGuide } from "./SetupGuide";
 import { Alert, Button, Card } from "./ui";
 
 /** Lets the folder be dropped anywhere on the page while it is needed. */
-function useFolderDrop(active: boolean, onDrop: (data: DataTransfer) => void) {
+export function useFolderDrop(active: boolean, onDrop: (data: DataTransfer) => void) {
   const [dragging, setDragging] = useState(false);
   useEffect(() => {
     if (!active) return;

@@ -46,7 +46,13 @@ const REFRESH_MS = { preview: 5000, live: 3000, example: 60000 };
 export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp({ mode = "preview", onLogOut, onNewRun, onDeleteRun, runPage, setupNeeded = false }: {
+export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onHome, onReconnect, onNewRun, onDeleteRun, runPage, setupNeeded = false }: {
+  /** Signs out and goes straight to Discord to pick another account. */
+  onSwitchAccount?: () => void;
+  /** Back to the start page, for someone looking at the example. */
+  onHome?: () => void;
+  /** The game folder needs the browser's OK again: one click here does it. */
+  onReconnect?: () => void;
   mode?: Mode;
   /** Deletes the whole run. Without it there is no trash can. */
   onDeleteRun?: () => Promise<void>;
@@ -117,7 +123,8 @@ export function PreviewApp({ mode = "preview", onLogOut, onNewRun, onDeleteRun, 
   }
   // The frame stays put when the run changes; only the screen inside starts afresh.
   return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun} onDeleteRun={onDeleteRun}
-    onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut} />;
+    onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut}
+    onSwitchAccount={onSwitchAccount} onHome={onHome} onReconnect={onReconnect} />;
 }
 
 /** The current run's name, opening a list of every run you're in. */
@@ -201,7 +208,12 @@ function PartnerTag({ state }: { state: State }) {
 }
 
 /** You: your Discord picture, with a menu under it for logging out. */
-function AccountMenu({ state, onLogOut }: { state: State; onLogOut?: () => void }) {
+function AccountMenu({ state, onLogOut, onSwitchAccount, onHome }: {
+  state: State;
+  onLogOut?: () => void;
+  onSwitchAccount?: () => void;
+  onHome?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -222,10 +234,18 @@ function AccountMenu({ state, onLogOut }: { state: State; onLogOut?: () => void 
   // Someone looking at the example isn't signed in; this is how they would.
   if (!onLogOut) {
     return (
-      <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
-        <span className="grid size-9 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
-        <span className="whitespace-nowrap">Sign in</span>
-      </a>
+      <>
+        {onHome && (
+          <button type="button" onClick={onHome} className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
+            <span className="grid size-9 place-items-center"><Icon name="left" className="size-7" /></span>
+            <span className="whitespace-nowrap">Back</span>
+          </button>
+        )}
+        <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
+          <span className="grid size-9 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
+          <span className="whitespace-nowrap">Sign in</span>
+        </a>
+      </>
     );
   }
   return (
@@ -245,9 +265,15 @@ function AccountMenu({ state, onLogOut }: { state: State; onLogOut?: () => void 
               <span className="block text-[#9fc6f0]">Discord</span>
             </span>
           </div>
-          <div className="p-2">
-            <Button className="w-full" onClick={() => { setOpen(false); onLogOut(); }}>
-              <Icon name="right" />Log out
+          <div className="space-y-1.5 p-2">
+            {onSwitchAccount && (
+              <Button className="w-full justify-start!" title="Signs you out and opens Discord, where you can choose another account"
+                onClick={() => { setOpen(false); onSwitchAccount(); }}>
+                <NavIcon name="switch" className="size-6" />Switch account
+              </Button>
+            )}
+            <Button className="w-full justify-start!" onClick={() => { setOpen(false); onLogOut(); }}>
+              <NavIcon name="exit" className="size-6" />Log out
             </Button>
           </div>
         </div>
@@ -256,8 +282,11 @@ function AccountMenu({ state, onLogOut }: { state: State; onLogOut?: () => void 
   );
 }
 
-function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, switching, onLogOut, runPage, setupNeeded }: {
+function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, switching, onLogOut, onSwitchAccount, onHome, onReconnect, runPage, setupNeeded }: {
   setupNeeded?: boolean;
+  onSwitchAccount?: () => void;
+  onHome?: () => void;
+  onReconnect?: () => void;
   onDeleteRun?: () => Promise<void>;
   onNewRun?: () => void;
   onLogOut?: () => void;
@@ -437,7 +466,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
           <div className="flex items-stretch gap-3 max-sm:gap-1.5 min-[1500px]:justify-self-end">
           <div className="menu-bar flex items-stretch gap-1">
-            <AccountMenu state={state} onLogOut={onLogOut} />
+            <AccountMenu state={state} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} />
             {([
               ["window", "Mini", "Mini window", mini, () => setMini(!mini)],
               ["gear", "Settings", "Settings", false, () => setMenu("bar")],
@@ -458,8 +487,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
       {setupNeeded && runPage && (
         <p className="panel mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-3 p-3 text-center">
-          Your game isn't connected yet.
-          <Button variant="primary" onClick={() => setMenu("run")}>Set it up</Button>
+          {onReconnect ? "Your game folder needs one click to reconnect." : "Your game isn't connected yet."}
+          {onReconnect
+            ? <Button variant="primary" onClick={onReconnect}>Reconnect</Button>
+            : <Button variant="primary" onClick={() => setMenu("run")}>Set it up</Button>}
+          {onReconnect && <Button onClick={() => setMenu("run")}>Setup help</Button>}
         </p>
       )}
 

@@ -1,4 +1,5 @@
-// The website: before signing in you see the example run; after, your own.
+// The website: a start page before you sign in (with the example run a click away),
+// then your own run.
 import { useEffect, useRef, useState } from "react";
 import { errorText, post } from "../api";
 import { Spinner } from "../components/ui";
@@ -8,30 +9,51 @@ import { setupSteps } from "../lib/setup";
 import { configureApi } from "../preview/api";
 import { PreviewApp } from "../preview/PreviewApp";
 import type { Me, Run, User } from "../types";
+import { Landing } from "./Landing";
 import { NewRun } from "./NewRun";
 import { RunPanel } from "./RunPanel";
 
+// An expired attempt isn't worth a message: the start page is already showing, and
+// trying again is one click.
 const PROBLEMS: Record<string, string> = {
   cancelled: "Sign-in was cancelled.",
-  expired: "That sign-in attempt expired. Try again.",
   failed: "Discord sign-in failed. Try again in a moment.",
 };
+const EXAMPLE = "#example";
 
 export function SiteApp() {
   const { me, error, refresh } = useAccount();
-  const [notice, setNotice] = useState<string | null>(null);
-  // Read once from the address Discord sent the player back to, then tidied away.
-  const [problem] = useState(() => PROBLEMS[new URLSearchParams(location.search).get("signin") ?? ""]);
+  const [messages, setMessages] = useState<string[]>(() => {
+    // Read once from the address Discord sent the player back to.
+    const text = PROBLEMS[new URLSearchParams(location.search).get("signin") ?? ""];
+    return text ? [text] : [];
+  });
+  const tell = (text: string) => setMessages((now) => (now.includes(text) ? now : [...now, text]));
   useEffect(() => {
     if (location.search) history.replaceState(null, "", location.pathname + location.hash);
   }, []);
+  // Messages go by themselves, and can be closed.
+  useEffect(() => {
+    if (!messages.length) return;
+    const timer = setTimeout(() => setMessages((now) => now.slice(1)), 8000);
+    return () => clearTimeout(timer);
+  }, [messages]);
 
   async function signOut() {
     try {
       await post("/auth/logout");
       await refresh();
     } catch (failure) {
-      setNotice(errorText(failure));
+      tell(errorText(failure));
+    }
+  }
+
+  // Logging out, then straight to Discord's own screen, where another account can be chosen.
+  async function switchAccount() {
+    try {
+      await post("/auth/logout");
+    } finally {
+      location.href = "/auth/discord/login?switch=1";
     }
   }
 
@@ -41,10 +63,7 @@ export function SiteApp() {
   useEffect(() => {
     const gone = hadRun.current && !hasRun && !!me?.user;
     hadRun.current = hasRun;
-    if (!gone) return;
-    setNotice("Your run was deleted or you are no longer in it.");
-    const timer = setTimeout(() => setNotice(null), 8000);
-    return () => clearTimeout(timer);
+    if (gone) tell("Your run was deleted or you are no longer in it.");
   }, [hasRun, me?.user]);
 
   if (!me) {
@@ -52,33 +71,55 @@ export function SiteApp() {
       ? <p role="alert" className="panel mx-auto mt-20 max-w-xl p-6 text-center">{error}</p>
       : <Spinner label="Loading…" />;
   }
-  const messages = [problem, notice].filter(Boolean);
   return (
     <>
-      {messages.map((text) => (
-        <p key={text} role="alert" className="panel fixed inset-x-0 top-2 z-50 mx-auto w-fit max-w-xl bg-bad-soft! px-4 py-2 text-center">{text}</p>
-      ))}
-      <Screen me={me} refresh={refresh} onSignOut={signOut} />
+      <div className="fixed inset-x-0 top-2 z-50 flex flex-col items-center gap-2 px-2">
+        {messages.map((text) => (
+          <p key={text} role="alert" className="panel flex w-fit max-w-xl items-center gap-3 bg-bad-soft! py-2 pl-4 pr-2">
+            <span>{text}</span>
+            <button type="button" aria-label="Dismiss" onClick={() => setMessages((now) => now.filter((one) => one !== text))}
+              className="grid size-7 shrink-0 place-items-center rounded-md border-2 border-ink bg-white">×</button>
+          </p>
+        ))}
+      </div>
+      <Screen me={me} refresh={refresh} onSignOut={signOut} onSwitchAccount={switchAccount} />
     </>
   );
 }
 
-function Screen({ me, refresh, onSignOut }: { me: Me; refresh: () => Promise<void>; onSignOut: () => void }) {
-  if (!me.user) {
-    configureApi({ base: "/api", kind: "example" });
-    return <PreviewApp mode="example" />;
-  }
+function Screen({ me, refresh, onSignOut, onSwitchAccount }: {
+  me: Me;
+  refresh: () => Promise<void>;
+  onSignOut: () => void;
+  onSwitchAccount: () => void;
+}) {
+  if (!me.user) return <SignedOut />;
   if (!me.run || !me.player) return <NewRun user={me.user} onChanged={refresh} onSignOut={onSignOut} />;
   // The key restarts everything when the account or run changes.
-  return <Live key={me.player} player={me.player} user={me.user} run={me.run} refresh={refresh} onSignOut={onSignOut} />;
+  return <Live key={me.player} player={me.player} user={me.user} run={me.run} refresh={refresh}
+    onSignOut={onSignOut} onSwitchAccount={onSwitchAccount} />;
 }
 
-function Live({ player, user, run, refresh, onSignOut }: {
+/** The start page, or the example run if that was asked for. The address says which, so Back works. */
+function SignedOut() {
+  const [example, setExample] = useState(location.hash === EXAMPLE);
+  useEffect(() => {
+    const change = () => setExample(location.hash === EXAMPLE);
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  if (!example) return <Landing onExample={() => { location.hash = EXAMPLE; }} />;
+  configureApi({ base: "/api", kind: "example" });
+  return <PreviewApp mode="example" onHome={() => { history.pushState(null, "", location.pathname); setExample(false); }} />;
+}
+
+function Live({ player, user, run, refresh, onSignOut, onSwitchAccount }: {
   player: string;
   user: User;
   run: Run;
   refresh: () => Promise<void>;
   onSignOut: () => void;
+  onSwitchAccount: () => void;
 }) {
   configureApi({ base: "/api", kind: "live" });
   const [adding, setAdding] = useState(false);
@@ -91,8 +132,10 @@ function Live({ player, user, run, refresh, onSignOut }: {
       onChanged={async () => { await refresh(); setAdding(false); }} />;
   }
   return (
-    <PreviewApp mode="live" onLogOut={onSignOut} onNewRun={() => setAdding(true)}
-      onDeleteRun={async () => { await post("/api/runs/delete"); await refresh(); }} setupNeeded={sync.folderState !== "loading" && !connected}
+    <PreviewApp mode="live" onLogOut={onSignOut} onSwitchAccount={onSwitchAccount} onNewRun={() => setAdding(true)}
+      onDeleteRun={async () => { await post("/api/runs/delete"); await refresh(); }}
+      setupNeeded={sync.folderState !== "loading" && !connected}
+      onReconnect={sync.folderState === "needs-permission" ? sync.reconnect : undefined}
       runPage={<RunPanel run={run} sync={sync} onChanged={refresh} />} />
   );
 }
