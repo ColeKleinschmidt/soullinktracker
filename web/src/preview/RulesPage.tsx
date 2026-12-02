@@ -6,9 +6,10 @@ import { itemUrl } from "../lib/sprites";
 import { NavIcon } from "./NavIcon";
 import type { Rules } from "./data";
 import { Icon, type IconName } from "./icons";
-import { PixelArrow, Pokeball, usePreview } from "./parts";
+import { useCap } from "./levelCap";
+import { Pokeball, usePreview } from "./parts";
 
-type Flag = Exclude<keyof Rules, "levelCap" | "capTrainer">;
+type Flag = Exclude<keyof Rules, "levelCap">;
 type Kind = "linking" | "limits" | "agreement";
 
 interface Rule {
@@ -29,8 +30,8 @@ const RULES: Rule[] = [
     detail: "Linked partners need different primary types. Either team may still repeat types." },
   { key: "shinyExemption", kind: "linking", title: "Shiny type exemption",
     detail: "A shiny may link to any type." },
-  { key: "levelCapAuto", kind: "limits", title: "Level cap from trainers",
-    detail: "The cap is the highest level of the next gym leader, Elite Four member or champion you haven't beaten. It moves on as you beat them. When off, the number below is used." },
+  { key: "levelCapAuto", kind: "limits", title: "Level cap",
+    detail: "The cap is the highest level of the next gym leader, Elite Four member or champion you haven't beaten. It moves on by itself as you beat them, and shows at the top of the party screen." },
   { key: "dupesWarning", kind: "limits", title: "Duplicate warning",
     detail: "Warns you when linking an evolution family you've already linked." },
   { key: "nicknameWarning", kind: "limits", title: "Nickname warning",
@@ -57,8 +58,6 @@ const SECTIONS: { id: Kind; name: string; icon: IconName; blurb: string }[] = [
   { id: "agreement", name: "Honor", icon: "book", blurb: "Your promises to each other. The tracker can't check these." },
 ];
 
-const CAP_HELP = "Marks party Pokémon above this level. Used when the cap isn't set from trainers.";
-
 /** One of an option row's two answers. */
 function Answer({ text, chosen, label, onClick }: {
   text: string;
@@ -82,8 +81,7 @@ export function RulesPage() {
   const [help, setHelp] = useState<string | null>(null);
   const change = (rules: Partial<Rules>) => dispatch({ type: "rules", rules });
   const current = SECTIONS.find((one) => one.id === section)!;
-  const cap = state.rules.levelCap;
-  const setCap = (next: number) => change({ levelCap: Math.max(0, Math.min(100, next)) });
+  const cap = useCap();
   const row = "option-row flex flex-wrap items-center justify-between gap-x-2 px-3 py-0.5";
 
   return (
@@ -121,22 +119,15 @@ export function RulesPage() {
                   chosen={state.rules[rule.key] === value}
                   onClick={() => state.rules[rule.key] !== value && change({ [rule.key]: value })} />
               ))}
+              {rule.key === "levelCapAuto" && (
+                <span title="Set by the next big trainer. It can't be changed by hand." aria-label={cap ? `Level cap ${cap.cap}, locked` : "No level cap yet"}
+                  className="grid min-w-14 place-items-center rounded-md border-[3px] border-[#3d445c] bg-[#e8e2cf] px-2 text-[#c4332b]">
+                  {cap ? cap.cap : "–"}
+                </span>
+              )}
             </span>
           </li>
         ))}
-        {section === "limits" && (
-          <li className={row} onMouseEnter={() => setHelp(CAP_HELP)} onFocus={() => setHelp(CAP_HELP)}>
-            <span className="min-w-40 flex-1">Level cap</span>
-            <span className="flex w-[10.25rem] items-center gap-1">
-              <PixelArrow direction="left" label="Lower the level cap" onClick={() => setCap(cap - 1)} />
-              <input type="number" min={0} max={100} aria-label="Level cap" key={cap} defaultValue={cap || ""}
-                placeholder="None" onBlur={(event) => Number(event.target.value) !== cap && setCap(Math.round(Number(event.target.value) || 0))}
-                onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-                className="h-10 w-0 min-w-0 flex-1 rounded-md border-[3px] border-[#3d445c] bg-white text-center text-[#c4332b] [appearance:textfield]" />
-              <PixelArrow direction="right" label="Raise the level cap" onClick={() => setCap(cap + 1)} />
-            </span>
-          </li>
-        )}
         </ul>
       </div>
 

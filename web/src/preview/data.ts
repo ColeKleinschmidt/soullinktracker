@@ -50,10 +50,8 @@ export interface Rules {
   nicknameWarning: boolean;
   /** 0 for none. */
   levelCap: number;
-  /** Take the cap from the next gym leader, Elite Four member or champion instead. */
+  /** Whether there is a level cap. It is always the next gym leader, Elite Four member or champion's top level. */
   levelCapAuto: boolean;
-  /** The trainer the cap follows when it is set from trainers. 0 means the next unbeaten big one. */
-  capTrainer: number;
   // The players' own agreements. The tracker can't check them.
   firstEncounter: boolean;
   staticsCount: boolean;

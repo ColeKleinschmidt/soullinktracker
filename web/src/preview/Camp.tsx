@@ -1,12 +1,14 @@
 // Home: the two parties and three summary cards.
 import type { ReactNode } from "react";
-import { itemUrl } from "../lib/sprites";
+import { itemUrl, spriteUrl } from "../lib/sprites";
+import { wildPicture } from "./wildMon";
 import { threats, type Defence } from "./battle";
 import { PARTNER, ownerOf } from "./data";
 import { gameProfile } from "./games";
 import { Icon, type IconName } from "./icons";
 import { NavIcon, type NavArt } from "./NavIcon";
-import { LevelCapBar } from "./levelCap";
+import { LevelCapBar, useNextTrainer } from "./levelCap";
+import { useMapPack } from "./mapPack";
 import { Button, Pokeball, usePreview } from "./parts";
 import { PartyScreen } from "./PartyScreen";
 import { Type } from "./summary";
@@ -45,8 +47,10 @@ function Line({ icon, children }: { icon: IconName | NavArt; children: ReactNode
   );
 }
 
-export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "journal") => void }) {
+export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => void }) {
   const { state } = usePreview();
+  const next = useNextTrainer();
+  const { map } = useMapPack(state.game);
   const living = livingBonds(state).length;
   // Each party's biggest weakness.
   const weaknesses = (["mine", "theirs"] as const).map((side): { who: string; row: Defence | undefined } => ({
@@ -67,6 +71,29 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "journal") => vo
           <Line icon="grave"><span className="text-muted">Fallen pairs</span>{state.bonds.length - living}</Line>
         </Card>
 
+        <Card title="Next trainer" button="Open Trainers" onOpen={() => goTo("trainers")}
+          icon={<img src={itemUrl("Vs Recorder")} alt="" className="sprite size-7" />}>
+          {next ? (
+            <>
+              <Line icon="flag">
+                <span className="truncate">{next.className} {next.name}</span>
+                <span className="whitespace-nowrap text-muted">Lv {next.level}</span>
+              </Line>
+              <Line icon="info">
+                <span className="truncate text-muted" title={next.place}>{next.place}</span>
+                <span className="flex">
+                  {next.mons.map((mon, index) => (
+                    <img key={index} src={spriteUrl(wildPicture(mon[0]))} alt="" title={`${map?.pack.species[String(mon[0])]?.[0] ?? ""} Lv ${mon[1]}`}
+                      className="sprite -my-1 size-7" />
+                  ))}
+                </span>
+              </Line>
+            </>
+          ) : (
+            <Line icon="info"><span className="text-muted">{map?.pack.trainers ? "All big battles beaten" : "Loading trainers…"}</span></Line>
+          )}
+        </Card>
+
         <Card title="Team check" button="Open Team Builder" onOpen={() => goTo("team")}
           icon={<NavIcon name="versus" className="size-6" />}>
           {weaknesses.map(({ who, row }) => (
@@ -79,15 +106,6 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "journal") => vo
           ))}
         </Card>
 
-        <Card title="Recent" button="Open the journal" onOpen={() => goTo("journal")}
-          icon={<img src={itemUrl("Journal")} alt="" className="sprite size-7" />}>
-          {state.moments.slice(0, 2).map((moment) => (
-            <Line key={moment.id} icon={moment.icon}>
-              <span className="truncate" title={`${moment.text} ${moment.when}`}>{moment.text}</span>
-              <span className="whitespace-nowrap text-muted">{moment.when.split(",")[0]}</span>
-            </Line>
-          ))}
-        </Card>
       </div>
     </div>
   );
