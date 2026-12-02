@@ -127,6 +127,9 @@ export function SettingsMenu({ settings, onChange, start = "bar", onClose, runPa
           <Toggle label="Show EVs" checked={settings.showEvs} onChange={(showEvs) => onChange({ showEvs })} />
           <Toggle label="Show friendship" checked={settings.showFriendship} onChange={(showFriendship) => onChange({ showFriendship })} />
         </Group>
+        <Group title="Trainers screen" hint="Turn this off to see only who each trainer is, not what they carry.">
+          <Toggle label="Show trainers' Pokémon, moves and items" checked={settings.showTrainerTeams} onChange={(showTrainerTeams) => onChange({ showTrainerTeams })} />
+        </Group>
         <Group title="Pointing at a Pokémon">
           <p>Pop-up size outside the PC screen</p>
           <Choices label="Pop-up size" value={settings.hoverSize} onChange={(hoverSize) => onChange({ hoverSize })}

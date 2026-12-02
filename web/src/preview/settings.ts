@@ -18,6 +18,8 @@ export interface Settings {
   showIvs: boolean;
   showEvs: boolean;
   showFriendship: boolean;
+  /** Show each trainer's Pokémon, moves and items on the Trainers screen. Off hides them, for a blind run. */
+  showTrainerTeams: boolean;
   textShadow: boolean;
   hoverSize: "small" | "full";
   partyOrder: "linked" | "game";
@@ -29,7 +31,7 @@ export interface Settings {
 
 export const DEFAULTS: Settings = {
   // Empty means the game's own first banner, which for Platinum is Platinum Skies.
-  theme: "", backdrop: "#2f6c9c", movingBar: true, sprites: "animated", motion: true, showItems: true, rotomVisits: true, showIvs: true, showEvs: true, showFriendship: true,
+  theme: "", backdrop: "#2f6c9c", movingBar: true, sprites: "animated", motion: true, showItems: true, rotomVisits: true, showIvs: true, showEvs: true, showFriendship: true, showTrainerTeams: true,
   textShadow: true, hoverSize: "small", partyOrder: "linked", showHpNumbers: true,
   popupMs: 700, pcPreviewWhen: "always",
 };

@@ -48,7 +48,7 @@ function Line({ icon, children }: { icon: IconName | NavArt; children: ReactNode
 }
 
 export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => void }) {
-  const { state } = usePreview();
+  const { state, settings } = usePreview();
   const next = useNextTrainer();
   const { map } = useMapPack(state.game);
   const living = livingBonds(state).length;
@@ -81,7 +81,8 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
               <Line icon="info">
                 <span className="truncate text-muted" title={next.place}>{next.place}</span>
                 <span className="flex">
-                  {next.mons.map((mon, index) => (
+                  {!settings.showTrainerTeams && <span className="whitespace-nowrap text-muted">{next.mons.length} Pokémon</span>}
+                  {settings.showTrainerTeams && next.mons.map((mon, index) => (
                     <img key={index} src={spriteUrl(wildPicture(mon[0]))} alt="" title={`${map?.pack.species[String(mon[0])]?.[0] ?? ""} Lv ${mon[1]}`}
                       className="sprite -my-1 size-7" />
                   ))}
