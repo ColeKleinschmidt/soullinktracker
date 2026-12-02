@@ -17,8 +17,8 @@ function wash(types: string[]) {
 }
 
 /** One of a trainer's Pokémon: picture, name, types and level, what it holds, and what it knows. */
-function MonCard({ mon, pack, shown, large, animate, accent }: {
-  mon: TrainerMon; pack: Pack; shown: boolean; large: boolean; animate: boolean; accent?: string;
+function MonCard({ mon, pack, shown, large, animate, accent, ace }: {
+  mon: TrainerMon; pack: Pack; shown: boolean; large: boolean; animate: boolean; accent?: string; ace: boolean;
 }) {
   const names = pack.trainers!.names;
   const [species, level, moves, item, ability] = mon;
@@ -38,10 +38,12 @@ function MonCard({ mon, pack, shown, large, animate, accent }: {
   const abilityName = ability ? names?.abilities[String(ability)] : undefined;
   const known = moves.filter(Boolean).slice(0, 4);
   return (
-    <div className={`${frame} border-ink bg-white shadow-[0_3px_0_#1c294733]`}>
+    <div className={`${frame} bg-white ${ace ? "border-[#e0a800] shadow-[0_0_0_2px_#ffd23f,0_3px_0_#1c294733]" : "border-ink shadow-[0_3px_0_#1c294733]"}`}>
       {strip}
       <div className="relative grid place-items-center px-2 pb-1 pt-4" style={{ background: wash(types) }}>
-        <span className="absolute left-2 top-2.5 z-10 rounded-md border-2 border-ink bg-white px-1.5 leading-5">Lv {level}</span>
+        <span className={`absolute left-2 top-2.5 z-10 flex items-center gap-1 rounded-md border-2 border-ink px-1.5 leading-5 ${ace ? "bg-[#ffcc33] text-[#1b2540]" : "bg-white"}`}>
+          {ace && <span title="This trainer's ace: their last and strongest Pokémon">★ Ace</span>}Lv {level}
+        </span>
         <span aria-hidden className={`absolute bottom-2 rounded-full bg-white/45 ${large ? "size-20" : "size-16"}`} />
         <Sprite mon={wildPicture(species)} animate={animate} className={`drop-shadow-[0_3px_0_rgba(16,24,44,0.25)] ${large ? "size-24" : "size-20"}`} />
       </div>
@@ -108,7 +110,8 @@ export const Team = memo(function Team({ mons, pack, shown, large = false, anima
         <div className="grid grid-cols-6 gap-2">
           {Array.from({ length: 6 }, (_, index) => mons[index]
             ? <MonCard key={index} mon={mons[index]} pack={pack} shown={shown} large={large} animate={animate}
-                accent={sides ? SIDES[index < split ? 0 : 1] : undefined} />
+                accent={sides ? SIDES[index < split ? 0 : 1] : undefined}
+                ace={mons.length > 1 && (sides ? index === split - 1 || index === mons.length - 1 : index === mons.length - 1)} />
             : <div key={index} aria-hidden className="min-h-40 rounded-xl border-[3px] border-dashed border-line" />)}
         </div>
       </div>
