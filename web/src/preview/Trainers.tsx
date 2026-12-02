@@ -1,64 +1,131 @@
 // Every trainer in the game with the Pokémon they carry, ticked off as you beat them.
 // Who has been beaten comes from the game's own flags, read by the tracker.
 import { useMemo, useState } from "react";
-import { itemUrl, spriteUrl } from "../lib/sprites";
+import { spriteUrl } from "../lib/sprites";
 import { PARTNER } from "./data";
 import { Icon } from "./icons";
-import { type LoadedMap, type TrainerMon, type TrainerPack, pictureUrl, useMapPack } from "./mapPack";
+import { type LoadedMap, type TrainerPack, pictureUrl, useMapPack } from "./mapPack";
 import { NavIcon } from "./NavIcon";
-import { Chip, Choices, Heading, usePreview } from "./parts";
+import { Button, Chip, Choices, Heading, usePreview } from "./parts";
+import { MonCard } from "./TrainerParts";
 import { wildPicture } from "./wildMon";
 
 type Row = TrainerPack["list"][number];
+type Pack = LoadedMap["pack"];
 const FILTERS = [["all", "All"], ["open", "Remaining"], ["done", "Beaten"]] as const;
 type Filter = (typeof FILTERS)[number][0];
 
 const highest = (row: Row) => Math.max(...row[4].map((mon) => mon[1]));
 
-/** One of a trainer's Pokémon, laid out like a team sheet: picture, name and level, then what it holds and knows. */
-function MonCard({ mon, pack, shown }: { mon: TrainerMon; pack: LoadedMap["pack"]; shown: boolean }) {
-  const names = pack.trainers!.names;
-  const [species, level, moves, item, ability] = mon;
-  if (!shown) {
-    return (
-      <div className="grid min-w-24 flex-1 place-items-center gap-1 rounded-lg border-2 border-line bg-raised p-2 text-center">
-        <span className="grid size-16 place-items-center text-3xl text-muted">?</span>
-      </div>
-    );
-  }
-  const itemName = item ? names?.items[String(item)] : undefined;
-  const abilityName = ability ? names?.abilities[String(ability)] : undefined;
-  const known = moves.filter(Boolean);
+/** The trainer's picture, or the head of it. */
+function Portrait({ pack, row, icon = false, className }: { pack: Pack; row: Row; icon?: boolean; className: string }) {
+  const classId = pack.trainers!.classIds?.[row[1]];
+  if (classId === undefined) return <span className={`grid place-items-center text-muted ${className}`}>?</span>;
+  return <img src={pictureUrl(pack, `trainers/${classId}${icon ? "-icon" : ""}.png`)} alt="" loading="lazy" className={`sprite ${className}`} />;
+}
+
+/** The next key trainer, big: who they are, how strong, and what they carry. */
+function NextKeyTrainer({ pack, row, number, total, beaten, teams }: {
+  pack: Pack; row: Row; number: number; total: number; beaten: Set<number>; teams: boolean;
+}) {
+  const { openArea } = usePreview();
+  const trainers = pack.trainers!;
+  const place = trainers.places[row[3]];
+  const onMap = pack.areas.some((area) => area.name === place && area.at);
   return (
-    <div className="flex min-w-36 flex-1 flex-col overflow-hidden rounded-lg border-2 border-line bg-white">
-      <div className="grid place-items-center bg-raised py-1">
-        <img src={spriteUrl(wildPicture(species))} alt="" loading="lazy" className="sprite size-16" />
-      </div>
-      <p className="flex items-center justify-between gap-2 border-y-2 border-line bg-raised px-2 py-0.5">
-        <span className="truncate">{pack.species[String(species)]?.[0] ?? `#${species}`}</span>
-        <span className="shrink-0 text-muted">Lv {level}</span>
-      </p>
-      <dl className="space-y-0.5 px-2 py-1">
-        <div className="flex items-center gap-1.5">
-          <dt className="w-12 shrink-0 text-muted">Item</dt>
-          <dd className="flex min-w-0 items-center gap-1">
-            {itemName ? <><img src={itemUrl(itemName)} alt="" className="sprite size-5 shrink-0" /><span className="truncate">{itemName}</span></> : <span className="text-muted">None</span>}
-          </dd>
+    <section aria-label="Next key trainer" className="overflow-hidden rounded-2xl border-2 border-ink bg-white shadow-[0_4px_0_#1c2947]">
+      <div className="relative grid gap-x-6 gap-y-3 overflow-hidden px-5 py-4 text-white sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+        style={{ background: "linear-gradient(115deg, #1c2947 0%, #2f4170 45%, #5679aa 100%)" }}>
+        <span aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-64 -translate-y-1/2 rounded-full bg-white/10" />
+        <div className="relative grid w-40 place-items-center self-end max-sm:mx-auto">
+          <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
+          <Portrait pack={pack} row={row} className="relative h-44 w-auto drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />
         </div>
-        {abilityName && (
-          <div className="flex items-center gap-1.5">
-            <dt className="w-12 shrink-0 text-muted">Ability</dt>
-            <dd className="truncate">{abilityName}</dd>
-          </div>
+        <div className="relative min-w-0 space-y-2 self-center">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="rounded-md bg-[#ffcc33] px-2 text-[#1b2540]">Next key trainer</span>
+            <span className="text-[#9fc6f0]">{number} of {total}</span>
+          </p>
+          <h2 className="text-4xl leading-none max-sm:text-3xl">{row[2]}</h2>
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="rounded-md border-2 border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>
+            <span className="flex items-center gap-1 text-[#cfe3ff]"><NavIcon name="flag" className="size-5" />{place}</span>
+            {onMap && <Button className="py-0!" onClick={() => openArea(place)}>Show on the map</Button>}
+          </p>
+          {/* How far through the key trainers you are: a box for each, ticked as it is beaten. */}
+          <ol aria-label="Key trainers" className="flex flex-wrap gap-1 pt-1">
+            {trainers.milestones.map((id, index) => {
+              const one = trainers.list.find((entry) => entry[0] === id);
+              const done = beaten.has(id);
+              const current = id === row[0];
+              return (
+                <li key={id} title={one ? `${trainers.classes[one[1]]} ${one[2]}` : undefined}
+                  className={`grid size-6 place-items-center rounded-md border-2 text-xs ${done ? "border-white bg-soul" : current ? "border-[#ffcc33] bg-[#ffcc33] text-[#1b2540]" : "border-white/40 bg-white/10 text-white/70"}`}>
+                  {done ? <NavIcon name="tick" className="size-3.5" /> : index + 1}
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+        <p className="relative grid min-w-28 place-items-center self-center rounded-2xl border-2 border-white/60 bg-black/25 px-5 py-3 text-center">
+          <span className="text-[#9fc6f0]">Level cap</span>
+          <span className="text-6xl leading-none">{highest(row)}</span>
+          <span className="text-xs text-[#9fc6f0]">their highest</span>
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2 bg-raised p-3">
+        {row[4].map((mon, index) => <MonCard key={index} mon={mon} pack={pack} shown={teams} large />)}
+      </div>
+      {!teams && <p className="bg-raised px-3 pb-3 text-muted">{row[4].length} Pokémon · highest level {highest(row)}. Their team is hidden in Settings.</p>}
+    </section>
+  );
+}
+
+/** One trainer. A beaten one folds up to a single line; pointing at the line opens it again. */
+function TrainerCard({ pack, row, beaten, partnerBeat, isKey, open, onToggle, teams }: {
+  pack: Pack; row: Row; beaten: boolean; partnerBeat: boolean; isKey: boolean; open: boolean; onToggle: () => void; teams: boolean;
+}) {
+  const trainers = pack.trainers!;
+  return (
+    <article className={`overflow-hidden rounded-xl border-2 bg-white ${isKey ? "border-ink shadow-[0_3px_0_#1c2947]" : "border-line"}`}>
+      <button type="button" aria-expanded={open} onClick={onToggle}
+        className={`flex w-full items-center gap-3 px-3 py-1.5 text-left ${isKey ? "bg-warn-soft" : "bg-raised"} hover:brightness-95`}>
+        <span aria-label={beaten ? "Beaten" : "Not beaten"}
+          className={`grid size-7 shrink-0 place-items-center rounded-md border-2 border-ink ${beaten ? "bg-soul text-white" : "bg-white"}`}>
+          {beaten && <NavIcon name="tick" className="size-[18px]" />}
+        </span>
+        <Portrait pack={pack} row={row} icon className="size-10 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-lg leading-tight">{row[2]}</span>
+          <span className="block truncate text-muted">{trainers.classes[row[1]]}{partnerBeat ? ` · ${PARTNER} beat them too` : ""}</span>
+        </span>
+        {/* Folded up, the team shows as little pictures so it can still be seen at a glance. */}
+        {!open && teams && (
+          <span className="hidden items-center sm:flex">
+            {row[4].map((mon, index) => <img key={index} src={spriteUrl(wildPicture(mon[0]))} alt="" loading="lazy" className="sprite -mx-0.5 size-9" />)}
+          </span>
         )}
-      </dl>
-      <ul aria-label="Moves" className="mt-auto divide-y divide-line border-t-2 border-line">
-        {[0, 1, 2, 3].map((index) => {
-          const name = known[index] ? names?.moves[String(known[index])] : undefined;
-          return <li key={index} className="truncate px-2 py-0.5 text-center">{name ?? <span className="text-muted">·</span>}</li>;
-        })}
-      </ul>
-    </div>
+        {trainers.review?.[row[0]] && <Chip className="bg-warn-soft text-ink"><span title={trainers.review[row[0]]}>Check place</span></Chip>}
+        {isKey && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
+        <span className="shrink-0 text-muted">Lv {highest(row)}</span>
+        <Icon name="right" className={`size-5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />
+      </button>
+      <div className="grid transition-[grid-template-rows] duration-200 ease-out" style={{ gridTemplateRows: open ? "1fr" : "0fr" }}>
+        <div className="overflow-hidden">
+          <div className="flex gap-3 border-t-2 border-line p-2 max-sm:flex-col">
+            <div className="grid w-32 shrink-0 place-items-center rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full">
+              <Portrait pack={pack} row={row} className="max-h-32 w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex flex-wrap gap-2">
+                {row[4].map((mon, index) => <MonCard key={index} mon={mon} pack={pack} shown={teams} />)}
+              </div>
+              {!teams && <p className="text-muted">{row[4].length} Pokémon · highest level {highest(row)}</p>}
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -69,6 +136,8 @@ function Loaded({ map }: { map: LoadedMap }) {
   const teams = settings.showTrainerTeams;
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
+  // Cards the player opened or folded by hand. Without a choice, a beaten trainer is folded.
+  const [chosen, setChosen] = useState<Record<number, boolean>>({});
 
   const readMine = state.players.mine.defeated;
   const mine = useMemo(() => new Set(readMine ?? []), [readMine]);
@@ -98,8 +167,11 @@ function Loaded({ map }: { map: LoadedMap }) {
     return [row[2], trainers.classes[row[1]], trainers.places[row[3]], ...(teams ? row[4].map((mon) => speciesName(mon[0])) : [])]
       .some((text) => text.toLowerCase().includes(query));
   };
+  const isOpen = (row: Row) => chosen[row[0]] ?? !mine.has(row[0]);
+  const setAll = (open: boolean) => setChosen(Object.fromEntries(trainers.list.map((row) => [row[0], open])));
 
-  const next = trainers.milestones.map((number) => byNumber.get(number)).find((row) => row && !mine.has(row[0]));
+  const nextIndex = trainers.milestones.findIndex((number) => !mine.has(number));
+  const next = nextIndex >= 0 ? byNumber.get(trainers.milestones[nextIndex]) : undefined;
   const done = trainers.list.filter((row) => mine.has(row[0])).length;
 
   return (
@@ -115,18 +187,10 @@ function Loaded({ map }: { map: LoadedMap }) {
         </p>
       )}
 
-      {next && (
-        <section aria-label="Next key trainer" className="panel flex flex-wrap items-center gap-3 p-3">
-          <NavIcon name="flag" className="size-8 shrink-0" />
-          <p className="min-w-0 flex-1">
-            <span className="block text-muted">Next key trainer</span>
-            <span className="block">{trainers.classes[next[1]]} {next[2]} · {trainers.places[next[3]]}</span>
-          </p>
-          <p className="rounded-lg bg-warn-soft px-3 py-1 text-center">
-            <span className="block text-muted">Level cap</span>
-            <span className="block text-2xl">{highest(next)}</span>
-          </p>
-        </section>
+      {next ? (
+        <NextKeyTrainer pack={pack} row={next} number={nextIndex + 1} total={trainers.milestones.length} beaten={mine} teams={teams} />
+      ) : readMine && trainers.milestones.length > 0 && (
+        <p role="status" className="panel p-4 text-center text-xl">Every key trainer is beaten. Well played.</p>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -134,6 +198,8 @@ function Loaded({ map }: { map: LoadedMap }) {
           placeholder={teams ? "Find a trainer, place or Pokémon" : "Find a trainer or place"} aria-label="Search trainers"
           className="min-w-40 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
         <Choices label="Show trainers" value={filter} onChange={setFilter} options={FILTERS} />
+        <Button onClick={() => setAll(true)}>Open all</Button>
+        <Button onClick={() => setAll(false)}>Fold all</Button>
       </div>
 
       {places.map((place) => {
@@ -146,38 +212,11 @@ function Loaded({ map }: { map: LoadedMap }) {
               <span>{place.name}</span>
               <span>{readMine ? `${beaten}/${place.rows.length}` : place.rows.length}</span>
             </div>
-            {shown.map((row) => {
-              const beatenByMe = mine.has(row[0]);
-              const big = trainers.milestones.includes(row[0]);
-              const classId = trainers.classIds?.[row[1]];
-              return (
-                <article key={row[0]} className={`overflow-hidden rounded-xl border-2 ${big ? "border-ink" : "border-line"} bg-white ${beatenByMe ? "opacity-75" : ""}`}>
-                  <header className={`flex flex-wrap items-center gap-2 border-b-2 px-3 py-1.5 ${big ? "border-ink bg-warn-soft" : "border-line bg-raised"}`}>
-                    <span aria-label={beatenByMe ? "Beaten" : "Not beaten"}
-                      className={`grid size-6 shrink-0 place-items-center rounded-md border-2 border-ink ${beatenByMe ? "bg-soul text-white" : "bg-white"}`}>
-                      {beatenByMe && <NavIcon name="tick" className="size-[18px]" />}
-                    </span>
-                    <h3 className="min-w-0 flex-1 truncate text-lg">{trainers.classes[row[1]]} {row[2]}</h3>
-                    {theirs.has(row[0]) && <span className="text-muted">{PARTNER} beat them too</span>}
-                    {trainers.review?.[row[0]] && <Chip className="bg-warn-soft text-ink"><span title={trainers.review[row[0]]}>Check place</span></Chip>}
-                    {big && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
-                  </header>
-                  <div className="flex gap-3 p-2 max-sm:flex-col">
-                    <div className="grid w-28 shrink-0 place-items-center rounded-lg bg-raised p-2 max-sm:w-full">
-                      {classId !== undefined
-                        ? <img src={pictureUrl(pack, `trainers/${classId}.png`)} alt="" loading="lazy" className="sprite max-h-28 w-auto" />
-                        : <span className="text-3xl text-muted">?</span>}
-                    </div>
-                    <div className="flex min-w-0 flex-1 flex-col gap-1">
-                      <div className="flex flex-wrap gap-2">
-                        {row[4].map((mon, index) => <MonCard key={index} mon={mon} pack={pack} shown={teams} />)}
-                      </div>
-                      {!teams && <p className="text-muted">{row[4].length} Pokémon · highest level {highest(row)}</p>}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+            {shown.map((row) => (
+              <TrainerCard key={row[0]} pack={pack} row={row} beaten={mine.has(row[0])} partnerBeat={theirs.has(row[0])}
+                isKey={trainers.milestones.includes(row[0])} open={isOpen(row)} teams={teams}
+                onToggle={() => setChosen((now) => ({ ...now, [row[0]]: !isOpen(row) }))} />
+            ))}
           </section>
         );
       })}

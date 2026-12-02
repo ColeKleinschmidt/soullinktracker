@@ -478,7 +478,10 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
             "milestones": milestones, "review": review,
             # The names of the moves, items and abilities the Pokémon above use, by number.
             "names": {
-                "moves": {str(n): game_data["moves"][str(n)] for n in sorted(used_moves) if str(n) in game_data["moves"]},
+                # Each move as [name, type, category, power or None].
+                "moves": {str(n): [game_data["moves"][str(n)], game_data["move_info"][str(n)][0], game_data["move_info"][str(n)][1],
+                                   game_data["move_info"][str(n)][3]]
+                          for n in sorted(used_moves) if str(n) in game_data["moves"] and str(n) in game_data["move_info"]},
                 "items": {str(n): item_names[n] for n in sorted(used_items) if n < len(item_names)},
                 "abilities": {str(n): game_data["abilities"][str(n)] for n in sorted(used_abilities) if str(n) in game_data["abilities"]},
             }}
@@ -1012,7 +1015,7 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         "held": held,
         "areas": sorted(kept, key=lambda a: a["id"]),
         # Names and evolution families of every wild species, for search and the duplicate rule.
-        "species": {str(n): [game["species"][str(n)]["name"], game["species"][str(n)]["family"]]
+        "species": {str(n): [game["species"][str(n)]["name"], game["species"][str(n)]["family"], game["species"][str(n)]["types"]]
                     for n in sorted(used) if str(n) in game["species"]},
     }
     # The same game gives the same fingerprint, so a pack is only ever built once.

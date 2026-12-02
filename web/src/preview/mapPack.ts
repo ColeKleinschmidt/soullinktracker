@@ -62,7 +62,7 @@ export interface TrainerPack {
   /** [the game's number for them, class, name, place, [[species, level], ...]] */
   list: [number, number, string, number, TrainerMon[]][];
   /** The names of the moves, items and abilities used above, by number. */
-  names?: { moves: Record<string, string>; items: Record<string, string>; abilities: Record<string, string> };
+  names?: { moves: Record<string, [name: string, type: string, category: string, power: number | null]>; items: Record<string, string>; abilities: Record<string, string> };
   /** Key trainers, in the order the story gets to them. */
   milestones: number[];
   /** The game's number for each row's trainer class, to find its picture: trainers/<number>.png and -icon.png. */
@@ -95,8 +95,8 @@ export interface MapPack {
   tileset?: { tile: number; columns: number; count: number } | null;
   /** Pictures the map editor has changed, by name, with a version that changes when they do. */
   edits?: Record<string, number>;
-  /** By species number: its name and evolution family. */
-  species: Record<string, [name: string, family: number]>;
+  /** By species number: its name, evolution family and types. */
+  species: Record<string, [name: string, family: number, types?: string[]]>;
 }
 
 export interface LoadedMap { pack: MapPack }
