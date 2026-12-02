@@ -3,6 +3,9 @@ import { useEffect } from "react";
 import { itemUrl } from "../lib/sprites";
 import { DEFAULTS, paintBackdrop } from "../preview/settings";
 
+const RETURNING = "soul-link-returning";
+const TRIED = "soul-link-tried";
+
 const BIG = "inline-flex items-center justify-center gap-2 rounded-lg border-2 border-ink px-5 py-2.5 text-lg shadow-[0_3px_0_#1c2947] hover:brightness-110 active:translate-y-0.5 active:shadow-none";
 
 const FEATURES = [
@@ -20,6 +23,15 @@ const STEPS = [
 
 export function Landing({ onExample }: { onExample: () => void }) {
   useEffect(() => paintBackdrop(DEFAULTS.backdrop), []);
+  // This browser signed in before and the session has run out: go through Discord again by
+  // itself, once, rather than waiting for a click.
+  const returning = localStorage.getItem(RETURNING) === "1" && !sessionStorage.getItem(TRIED);
+  useEffect(() => {
+    if (!returning) return;
+    sessionStorage.setItem(TRIED, "1");
+    location.replace("/auth/discord/login");
+  }, [returning]);
+  if (returning) return <p role="status" className="on-color mt-24 text-center">Signing you in…</p>;
 
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-4 pb-16 pt-10 text-ink max-sm:px-3">

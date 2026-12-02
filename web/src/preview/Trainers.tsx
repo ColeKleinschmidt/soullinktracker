@@ -1,12 +1,12 @@
 // Every trainer in the game with the Pokémon they carry, ticked off as you beat them.
 // Who has been beaten comes from the game's own flags, read by the tracker.
 import { useMemo, useState } from "react";
+import { spriteUrl } from "../lib/sprites";
 import { PARTNER } from "./data";
 import { Icon } from "./icons";
 import { type LoadedMap, type TrainerPack, useMapPack } from "./mapPack";
 import { NavIcon } from "./NavIcon";
 import { Chip, Choices, Heading, usePreview } from "./parts";
-import { PetSprite } from "./pokemon";
 import { wildPicture } from "./wildMon";
 
 type Row = TrainerPack["list"][number];
@@ -114,7 +114,7 @@ function Loaded({ map }: { map: LoadedMap }) {
                     <span className="flex flex-wrap items-center gap-2">
                       {row[4].map((mon, index) => (
                         <span key={index} title={`${speciesName(mon[0])}, level ${mon[1]}`} className="flex items-center gap-0.5">
-                          <PetSprite mon={wildPicture(mon[0])} className="size-9" itemClass="size-0" bare />
+                          <img src={spriteUrl(wildPicture(mon[0]))} alt="" loading="lazy" className="sprite size-10" />
                           <span className="text-muted">Lv {mon[1]}</span>
                         </span>
                       ))}

@@ -8,6 +8,7 @@ import { loadRun, send } from "./api";
 import { PARTNER, gameKey, setPartnerName, type RunData } from "./data";
 import { DeleteRunButton } from "./DeleteRun";
 import { Encounters } from "./Encounters";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { GameLogo, gameTitle } from "./GameLogo";
 import { Icon, type IconName } from "./icons";
 import { Journal } from "./Journal";
@@ -510,12 +511,14 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         : tab === "map" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
         : tab === "party" ? "party-main mx-auto max-w-6xl px-4 pb-4 pt-5 max-sm:px-2" : "mx-auto max-w-6xl px-4 pb-4 pt-8 max-sm:px-2"}>
         <div key={state.runId} className={`run-view ${switching ? "run-leaving" : ""}`}>
+        <ErrorBoundary key={tab}>
         {tab === "party" && <Camp goTo={goTo} />}
         {tab === "trainers" && <Trainers />}
         {tab === "team" && <TeamBuilder />}
         {tab === "boxes" && <Boxes />}
         {tab === "map" && <Encounters key={mapFocus?.at ?? 0} focus={mapFocus} />}
         {tab === "journal" && <Journal />}
+        </ErrorBoundary>
         </div>
       </main>
       {/* The PC screen fills the window exactly, so nothing goes below it. */}
