@@ -66,3 +66,18 @@ in the wrong place for every rebuild, not only this one.
 
 `tools/publish_map.py` copies the newest map pack of each game from the preview database into another one (the site's
 by default), with `--with-edits` to bring the editor's edits as well. It touches nothing else.
+
+## Keeping edits made on the site through a rebuild
+
+Edits belong to one map version. To rebuild the map and keep the edits made in the site's database:
+
+```
+.venv/Scripts/python tools/build_map_pack.py "<game file>" --publish --import-edits-from soullink
+.venv/Scripts/python tools/publish_map.py --with-edits
+```
+
+The first command builds into the preview database and brings every edited square and marker from the site's
+newest map across. Edits win over the build, except over a part the build removed on purpose (the old Spear
+Pillar picture) and the Great Marsh's marker, which follows where the build put it. The second command copies the
+result to the site's database. Save everything in the editor first: edits that were never saved are not in the
+database to bring across.
