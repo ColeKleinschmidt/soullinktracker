@@ -219,8 +219,9 @@ function PartnerTag({ state }: { state: State }) {
 }
 
 /** You: your Discord picture, with a menu under it for logging out. */
-function AccountMenu({ state, onLogOut, onSwitchAccount, onHome, onAdmin }: {
+function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }: {
   state: State;
+  mode: Mode;
   onAdmin?: () => void;
   onLogOut?: () => void;
   onSwitchAccount?: () => void;
@@ -243,6 +244,15 @@ function AccountMenu({ state, onLogOut, onSwitchAccount, onHome, onAdmin }: {
     };
   }, [open]);
   const { name, avatar_url } = state.players.mine;
+  // The local design preview has no accounts: it just shows who the made-up player is.
+  if (!onLogOut && mode === "preview") {
+    return (
+      <div className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1" aria-label={`Preview as ${name}`}>
+        <span className="grid size-9 place-items-center"><DiscordIcon url={avatar_url} fallback={0} /></span>
+        <span className="max-w-32 truncate">{name}</span>
+      </div>
+    );
+  }
   // Someone looking at the example isn't signed in; this is how they would.
   if (!onLogOut) {
     return (
@@ -483,12 +493,10 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
           <div className="flex items-stretch gap-3 max-sm:gap-1.5 min-[1500px]:justify-self-end">
           <div className="menu-bar flex items-stretch gap-1">
-            <AccountMenu state={state} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
+            <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
             {([
               ["window", "Mini", "Mini window", mini, () => setMini(!mini)],
               ["gear", "Settings", "Settings", false, () => setMenu("bar")],
-              // In the local design preview there is no sign-in, so the dashboard has a tile of its own.
-              ...(onAdmin && !onLogOut ? [["lock", "Admin", "Admin dashboard", false, onAdmin] as const] : []),
             ] as const).map(([icon, label, title, pressed, onClick]) => (
               <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
                 className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2.5 pb-2 pt-1 ${pressed ? "bg-white/20!" : ""}`}>

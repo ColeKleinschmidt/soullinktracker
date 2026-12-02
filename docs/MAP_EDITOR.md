@@ -11,7 +11,7 @@ only uses the pack's pictures, never the game file.
   separated by commas. Set it in Render's environment (and in `.env` for local runs). Anyone else is refused
   by the server, not only hidden from the menu.
 - **On your computer:** start `tools/preview_server.py` and the dev server, then open
-  `http://localhost:5180/preview.html#admin`, or use the **Admin** tile in the preview's top bar. This one needs no sign-in and edits the preview database.
+  `http://localhost:5180/preview.html#admin` (there is no button for it in the preview). This one needs no sign-in and edits the preview database.
 
 ## What you can do
 
