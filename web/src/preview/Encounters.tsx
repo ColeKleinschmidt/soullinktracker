@@ -14,6 +14,7 @@ import { ItemIcon } from "../components/PokemonVisuals";
 import { NavIcon, type NavArt } from "./NavIcon";
 import { Peek, PetSprite } from "./pokemon";
 import { bondFor } from "./store";
+import { useCap } from "./levelCap";
 import { wildPicture } from "./wildMon";
 
 export interface MapFocus { place: string; bond?: string }
@@ -164,6 +165,7 @@ function EncounterList({ map, rows, area, seen, parts }: {
   map: LoadedMap; rows: EncounterRow[]; area: number; seen?: Map<number, number>; parts?: number;
 }) {
   const { state } = usePreview();
+  const cap = useCap();
   // Families you already have, which the duplicate rule would count against.
   const owned = useMemo(() => new Set(Object.values(state.mons)
     .filter((mon) => ownerOf(mon.key) === "mine").map((mon) => mon.family)), [state.mons]);
@@ -175,7 +177,7 @@ function EncounterList({ map, rows, area, seen, parts }: {
         const [name, family] = map.pack.species[String(species)] ?? [`#${species}`, -1];
         const here = caughtHere.has(species);
         const dupe = state.rules.dupesWarning && !here && owned.has(family);
-        const over = state.rules.levelCap > 0 && low > state.rules.levelCap;
+        const over = !!cap && low > cap.cap;
         return (
           <li key={species} className={`flex items-center gap-2 rounded-lg border-2 px-1.5 ${here ? "border-soul bg-soul-soft" : "border-line bg-white"}`}>
             <img src={spriteUrl(wildPicture(species))} alt="" loading="lazy" className={`sprite -my-1 size-12 shrink-0 ${dupe ? "opacity-40 grayscale" : ""}`} />

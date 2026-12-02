@@ -36,8 +36,8 @@ export function DeleteRunButton({ runName, alone, onDelete }: {
   return (
     <>
       <button type="button" aria-label="Delete this run" title="Delete this run" onClick={() => setOpen(true)}
-        className="grid shrink-0 place-items-center rounded-lg border-2 border-white/60 bg-[#0b1226]/75 px-2 py-1 hover:border-white">
-        <NavIcon name="trash" className="size-6" />
+        className="grid shrink-0 place-items-center rounded-lg border-2 border-white/60 bg-[#0b1226]/75 px-2.5 hover:border-white">
+        <NavIcon name="trash" className="size-5" />
       </button>
       {open && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4" onClick={close}>

@@ -94,7 +94,7 @@ export function ConnectGame({ sync, tracker }: { sync: FolderSync; tracker: Trac
       <div className="space-y-3 p-3">
         <p className="text-muted">
           You need a Windows PC with desktop <b>Chrome</b> or <b>Edge</b>, <b>DeSmuME</b> and your
-          <b> Pokémon Platinum</b> game. Each player does this on their own computer, once.
+          <b> Pokémon game</b>. Each player does this on their own computer, once.
         </p>
         {sync.error && <p role="alert" className="rounded-lg bg-bad-soft p-2">{sync.error}</p>}
 
@@ -137,9 +137,9 @@ export function ConnectGame({ sync, tracker }: { sync: FolderSync; tracker: Trac
 
           <Stage number={2} step={script} open={isOpen(1)}>
             <ol className="list-decimal space-y-1.5 pl-5">
-              <li>Open <b>Pokémon Platinum</b> in DeSmuME and load your save.</li>
+              <li>Open your Pokémon game in DeSmuME and load your save.</li>
               <li>In DeSmuME's menu choose <b>Tools → Lua Scripting → New Lua Script Window</b>.</li>
-              <li>Click <b>Browse</b>, open the same SoulLinkTracker folder and pick <code>platinum_reader.lua</code>. Click <b>Run</b> if it doesn't start.</li>
+              <li>Click <b>Browse</b>, open the same SoulLinkTracker folder and pick the reader script, the <code>.lua</code> file (<code>platinum_reader.lua</code> for Platinum). Click <b>Run</b> if it doesn't start.</li>
               <li>It's working when the window says <code>sending party and PC data</code>. Leave it open while you play.</li>
             </ol>
             <MissingDll />

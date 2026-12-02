@@ -8,6 +8,8 @@ const COLORS: Record<string, string> = {
   // Leaves, wood and a ghost's shadows.
   h: "#2f7a38", j: "#a8ee6a", n: "#6e4424", i: "#b07a44", z: "#c9b8f4", v: "#6a4ab0",
   t: "#cfd6e6", s: "#98a2ba", c: "#5f6880", f: "#4fa850",
+  // The trash can's soft reds.
+  q: "#f6b3b3", x: "#e58f8f",
 };
 
 // The PC from a Pokémon Center: a monitor on its stand, with a keyboard.
@@ -140,44 +142,32 @@ const TICK = [
 
 // A door with an arrow leaving it, for logging out.
 const EXIT = [
-  "kkkkkkkk......",
-  "kttttttk...k..",
-  "kttttttk...rk.",
-  "kttttttk...rrk",
-  "ktttnttkrrrrrk",
-  "kttttttk...rrk",
-  "kttttttk...rk.",
-  "kttttttk...k..",
-  "kkkkkkkk......",
+  "kkkkkkkkkk......",
+  "ktttttttsk......",
+  "ktttttttsk......",
+  "ktttttttsk...k..",
+  "ktttttttsk...ok.",
+  "ktttttttskoooook",
+  "kttttttysk...ok.",
+  "ktttttttsk...k..",
+  "ktttttttsk......",
+  "ktttttttsk......",
+  "kkkkkkkkkk......",
 ];
 
-// Two arrows going opposite ways, for swapping to another account.
-const SWITCH = [
-  ".........k....",
-  ".........rk...",
-  "krrrrrrrrrrk..",
-  ".........rk...",
-  ".........k....",
-  "....k.........",
-  "...ku.........",
-  "..kuuuuuuuuuuk",
-  "...ku.........",
-  "....k.........",
-];
-
-// A trash can, for deleting.
+// A trash can, in a soft red so it doesn't shout.
 const TRASH = [
   "....kkkkkk....",
-  "....kttttk....",
+  "....kqqqqk....",
   "kkkkkkkkkkkkkk",
-  "kttttttttttttk",
+  "kqqqqqqqqqqqqk",
   "kkkkkkkkkkkkkk",
-  ".kttkttkttktk.",
-  ".kttkttkttktk.",
-  ".ksskssksskck.",
-  ".kttkttkttktk.",
-  ".ksskssksskck.",
-  ".kttkttkttktk.",
+  ".kqxqqxqqxqqk.",
+  ".kqxqqxqqxqqk.",
+  ".kqxqqxqqxqqk.",
+  ".kqxqqxqqxqqk.",
+  ".kqxqqxqqxqqk.",
+  ".kqxqqxqqxqqk.",
   ".kkkkkkkkkkkk.",
 ];
 
@@ -445,7 +435,7 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 
 const ART = {
   pc: PC, grave: GRAVE, versus: versus(), soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
-  link: CHAIN, unlink: BROKEN, tick: TICK, trash: TRASH, exit: EXIT, switch: SWITCH,
+  link: CHAIN, unlink: BROKEN, tick: TICK, trash: TRASH, exit: EXIT,
   grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),
 };

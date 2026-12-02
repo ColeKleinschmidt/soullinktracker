@@ -70,7 +70,7 @@ export function NewRun({ user, onChanged, onSignOut, onCancel }: {
           <li>Once you're both in, you can see each other's Pokémon and link them.</li>
         </ol>
         <p className="text-muted">
-          Have ready: a Windows PC, desktop Chrome or Edge, DeSmuME and your Pokémon Platinum game.
+          Have ready: a Windows PC, desktop Chrome or Edge, DeSmuME and your Pokémon game.
         </p>
       </section>
     </main>

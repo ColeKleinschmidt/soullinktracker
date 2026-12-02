@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { Jolt } from "./Jolt";
 import { Choices, Gender, HpMeter, PetName, Pokeball, usePreview } from "./parts";
 import { PARTY_SIZE, partyRows, type PartyOrder } from "./party";
+import { useCap } from "./levelCap";
 import { Peek, PetSprite } from "./pokemon";
 import { bondFor } from "./store";
 
@@ -31,6 +32,7 @@ function Slot({ mon, side, lit, onPoint }: {
   onPoint: (bondId: string | null) => void;
 }) {
   const { state, motion, openBond, openLinker } = usePreview();
+  const cap = useCap();
   const bond = bondFor(state, mon.key);
   const partner = bond && state.mons[side === "mine" ? bond.theirs : bond.mine];
   const lost = !!bond?.fallen;
@@ -57,7 +59,7 @@ function Slot({ mon, side, lit, onPoint }: {
           </span>
           <span className="slot-meta flex items-center justify-between gap-1">
             <span className="text-[#c9d4e6]">Lv{mon.level}</span>
-            {state.rules.levelCap > 0 && mon.level > state.rules.levelCap && (
+            {cap && mon.level > cap.cap && (
               <span className="rounded bg-bad px-1 text-[10px] leading-[14px] sm:text-[20px] sm:leading-[20px]">OVER CAP</span>
             )}
             {lost && <span className="rounded bg-bad px-1 text-[10px] leading-[14px] sm:text-[20px] sm:leading-[20px]">KO</span>}
