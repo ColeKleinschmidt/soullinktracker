@@ -24,6 +24,10 @@ type Filter = (typeof FILTERS)[number][0];
 
 const highest = (row: Row) => Math.max(...row[4].map((mon) => mon[1]));
 
+/** The Elite Four and the champion get gold trim and a crown. */
+const isTop = (pack: Pack, row: Row) => ["Elite Four", "Champion"].includes(pack.trainers!.classes[row[1]]);
+const GOLD_EDGE = "linear-gradient(#ffe27a, #e0a800)";
+
 /** True once the element has come near the screen, and stays true. */
 function useNear(margin = 700) {
   const ref = useRef<HTMLElement>(null);
@@ -75,17 +79,20 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
   const trainers = pack.trainers!;
   const place = trainers.places[row[3]];
   const double = sidesOf(pack, row);
+  const top = isTop(pack, row);
   const byNumber = useMemo(() => new Map(trainers.list.map((one) => [one[0], one])), [trainers]);
   return (
-    <section aria-label="Next key trainer" className="overflow-hidden rounded-2xl border-2 border-ink bg-white shadow-[0_4px_0_#1c2947]">
+    <section aria-label="Next key trainer" className={`overflow-hidden rounded-2xl border-2 bg-white ${top ? "border-[#e0a800] shadow-[0_0_0_3px_#ffd23f,0_5px_0_#1c2947]" : "border-ink shadow-[0_4px_0_#1c2947]"}`}>
+      {top && <p className="flex items-center justify-center gap-2 py-0.5 text-[#1b2540] [text-shadow:none]" style={{ background: GOLD_EDGE }}>♛ {trainers.classes[row[1]]} ♛</p>}
       <div className="relative grid gap-x-6 gap-y-3 overflow-hidden px-5 py-4 text-white sm:grid-cols-[auto_minmax(0,1fr)_auto]"
         style={{ background: vibe(pack, row) }}>
+        {top && <span aria-hidden className="pointer-events-none absolute inset-0 opacity-40" style={{ background: "radial-gradient(circle at 20% 20%, #ffe27a 0 2px, transparent 3px), radial-gradient(circle at 70% 30%, #ffe27a 0 1.5px, transparent 2.5px), radial-gradient(circle at 90% 75%, #ffe27a 0 2px, transparent 3px), radial-gradient(circle at 45% 85%, #ffe27a 0 1.5px, transparent 2.5px)", backgroundSize: "140px 90px" }} />}
         <span aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-64 -translate-y-1/2 rounded-full bg-white/10" />
         {/* A fixed width, so a wide picture can't push the writing along. */}
-        <div className={`relative flex items-end justify-center self-end max-sm:mx-auto ${double ? "w-64" : "w-44"}`}>
+        <div className={`relative flex items-end justify-center gap-1 self-end max-sm:mx-auto ${double ? "w-72" : "w-44"}`}>
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
-          <Portrait pack={pack} row={row} className={`relative h-44 object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)] ${double ? "max-w-[60%]" : "max-w-full"}`} />
-          {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="relative -ml-8 h-44 max-w-[60%] object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
+          <Portrait pack={pack} row={row} className={`relative object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)] ${double ? "h-40 max-w-[48%]" : "h-44 max-w-full"}`} />
+          {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="relative h-40 max-w-[48%] object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
         </div>
         <div className="relative min-w-0 space-y-2 self-start pt-2">
           <p className="flex h-7 flex-wrap items-center gap-2">
@@ -140,12 +147,14 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
   const trainers = pack.trainers!;
   const [ref, near] = useNear();
   const double = sidesOf(pack, row);
+  const top = isTop(pack, row);
   return (
     <article ref={ref} id={`trainer-${row[0]}`}
       style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${open ? "28rem" : "3.5rem"}` }}
-      className={`scroll-mt-24 overflow-hidden rounded-xl border-2 bg-white ${isKey ? "border-ink shadow-[0_3px_0_#1c2947]" : "border-line"}`}>
+      className={`scroll-mt-24 overflow-hidden rounded-xl border-2 bg-white ${top ? "border-[#e0a800] shadow-[0_0_0_2px_#ffd23f,0_3px_0_#1c2947]" : isKey ? "border-ink shadow-[0_3px_0_#1c2947]" : "border-line"}`}>
       <button type="button" aria-expanded={open} onClick={() => onToggle(row[0], open)}
-        className={`flex w-full items-center gap-3 px-3 py-1.5 text-left ${isKey ? "bg-warn-soft" : "bg-raised"} hover:brightness-95`}>
+        style={top ? { background: "linear-gradient(90deg, #fff0b3, #ffe27a 50%, #fff0b3)" } : undefined}
+        className={`flex w-full items-center gap-3 px-3 py-1.5 text-left ${top ? "" : isKey ? "bg-warn-soft" : "bg-raised"} hover:brightness-95`}>
         <span aria-label={beaten ? "Beaten" : "Not beaten"}
           className={`grid size-7 shrink-0 place-items-center rounded-md border-2 border-ink ${beaten ? "bg-soul text-white" : "bg-white"}`}>
           {beaten && <NavIcon name="tick" className="size-[18px]" />}
@@ -163,14 +172,16 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
         )}
         {trainers.review?.[row[0]] && <Chip className="bg-warn-soft text-ink"><span title={trainers.review[row[0]]}>Check place</span></Chip>}
         {double && <Chip className="bg-white text-ink">Double battle</Chip>}
-        {isKey && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
+        {top && <Chip className="bg-[#1c2947] text-[#ffd23f]">♛ {trainers.classes[row[1]]}</Chip>}
+        {isKey && !top && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
         <span className="shrink-0 text-muted">Lv {highest(row)}</span>
         <Icon name="right" className={`size-5 shrink-0 ${open ? "rotate-90" : ""}`} />
       </button>
       {open && (near ? (
         <div className="flex gap-3 border-t-2 border-line p-2 max-sm:flex-col">
-          <div className="grid w-32 shrink-0 place-items-center rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full">
-            <Portrait pack={pack} row={row} className="max-h-32 w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />
+          <div className={`flex shrink-0 items-center justify-center gap-1 rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full ${double ? "w-52" : "w-32"}`}>
+            <Portrait pack={pack} row={row} className={`max-h-32 w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)] ${double ? "max-w-[48%]" : ""}`} />
+            {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="max-h-32 w-auto max-w-[48%] drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />}
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <Team mons={row[4]} pack={pack} shown={teams} aces={isKey} sides={double?.sides} split={double?.pair.split} />
