@@ -372,6 +372,18 @@ class Canvas:
         self.depth = np.full((height, width), -np.inf, np.float32)
         #: Gives the colours of the sea at the pixels (rows, columns), for lakes drawn over it.
         self.water_under = None
+        self._glass: dict[int, bool] = {}
+
+    def _is_glass(self, image: np.ndarray) -> bool:
+        """Whether most of what a texture draws is see-through, rather than solid with an uneven edge."""
+        found = self._glass.get(id(image))
+        if found is None:
+            alpha = image[..., 3] / 255
+            drawn = alpha > 0
+            partial = (alpha > 0.05) & (alpha < 0.6)
+            found = bool(drawn.any() and partial.sum() >= 0.6 * drawn.sum())
+            self._glass[id(image)] = found
+        return found
 
     def draw(self, model: Model, textures: Textures, place: np.ndarray, per_unit: float,
              origin: tuple[float, float], tilt: float) -> None:
@@ -438,14 +450,11 @@ class Canvas:
                     rgb = texel[:, :3] * shade[nearer]
                     alpha = texel[:, 3] / 255 * see_through
                 watery = image is not None and self.water_under is not None and material["texture"].startswith(WATER_TEXTURES)
-                # A shadow is a dark see-through patch, not a coloured picture: painted with the
-                # texture's own colours it shows up as pale speckled stripes (under bridges, on water).
-                shadow = "shadow" in material["texture"].lower()
-                if shadow:
-                    rgb = np.zeros_like(rgb)
-                    alpha = alpha * 0.4
-                # See-through parts (the glass of a bridge, say) are blended, not dropped, so they show.
-                solid = np.ones(len(alpha), bool) if watery else alpha > (0.03 if shadow else 0.06)
+                # Something see-through all over (the glass of a bridge) is blended, not dropped. A texture that is
+                # solid with a ragged edge (a tree) must not be: its faint edge pixels carry the colour of an unused
+                # palette entry, and blending them draws a dark blue fringe round every tree.
+                glass = image is not None and self._is_glass(image)
+                solid = np.ones(len(alpha), bool) if watery else alpha > (0.06 if glass else 0.35)
                 if not solid.any():
                     continue
                 rows, columns = np.nonzero(nearer)
@@ -453,8 +462,8 @@ class Canvas:
                 strength = alpha[solid][:, None]
                 below = self.water_under(rows, columns) if watery else self.color[rows, columns]
                 self.color[rows, columns] = np.clip(rgb[solid] * strength + below * (1 - strength), 0, 255).astype(np.uint8)
-                # Only solid things hide what is behind them. Water and glass and shadow let trees and
-                # buildings that stand in or behind them draw over, as they should.
-                if not (shadow or watery):
+                # Only solid things hide what is behind them. Water lets trees and buildings that stand in or
+                # behind it draw over, as it should.
+                if not watery:
                     firm = alpha[solid] > 0.35
                     self.depth[rows[firm], columns[firm]] = depth[nearer][solid][firm]
