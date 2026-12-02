@@ -31,3 +31,7 @@ export const revertPicture = (game: string, fingerprint: string, name: string) =
 
 export const revertAll = (game: string, fingerprint: string) =>
   ask(`map-edits?${query(game, fingerprint)}`, { method: "DELETE" });
+
+/** Where each area's marker sits, by area number, as [x, y] in tiles. Replaces what was saved. */
+export const saveMarkers = (game: string, fingerprint: string, positions: Record<number, [number, number]>) =>
+  ask(`map-markers?${query(game, fingerprint)}`, { method: "PUT", body: JSON.stringify(positions), headers: { "Content-Type": "application/json" } });

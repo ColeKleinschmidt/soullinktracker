@@ -1,33 +1,40 @@
 // The map editor, for the site's administrator. It paints on a game's map with the game's own
-// tiles. Edits are kept apart from the map the pack was built with, so they can be reverted.
+// tiles, moves whole sections of the map, and moves the area markers. Edits are kept apart from the
+// map the pack was built with, so they can be reverted.
 //
-// Keys: B brush, R rectangle, F fill, I pick, S select, P pixel, G grid, [ ] brush size,
-// Ctrl+Z / Ctrl+Y undo and redo, Ctrl+C copy the selection, Ctrl+S save, Space or middle mouse to drag.
+// Keys: B brush, R rectangle, F fill, I pick, S select, P pixel, K markers, G grid, [ ] brush size,
+// M move the selection, Ctrl+Z / Ctrl+Y undo and redo, Ctrl+C copy the selection, Ctrl+S save,
+// arrow keys nudge a block you are placing, Space or right mouse button to drag the view.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMapPack, type MapArea } from "../preview/mapPack";
+import { useMapPack, pictureUrl, type MapArea } from "../preview/mapPack";
 import { Button } from "../preview/parts";
-import { listPacks, revertAll, revertPicture, savePicture, type PackInfo } from "./editorApi";
-import { MapDocument, type Stamp } from "./editorCore";
+import { listPacks, revertAll, revertPicture, saveMarkers, savePicture, type PackInfo } from "./editorApi";
+import { MapDocument, single, type Stamp } from "./editorCore";
 import { TilePalette } from "./TilePalette";
 
-type Tool = "brush" | "rect" | "fill" | "pick" | "select" | "pixel" | "stamp";
+type Tool = "brush" | "rect" | "fill" | "pick" | "select" | "pixel" | "markers" | "stamp";
+type Gap = "sea" | "brush" | "none";
+interface Box { x0: number; y0: number; x1: number; y1: number }
 
 const TOOLS: { id: Tool; label: string; key: string; help: string }[] = [
   { id: "brush", label: "Brush", key: "B", help: "Paint tiles. Drag to draw." },
   { id: "rect", label: "Rectangle", key: "R", help: "Drag a block and fill it with the tile (or repeat the copied block across it)." },
   { id: "fill", label: "Fill", key: "F", help: "Replace the joined-up tiles that look like the one you click." },
   { id: "pick", label: "Pick", key: "I", help: "Click a tile on the map to paint with it. Alt-click does this from any tool." },
-  { id: "select", label: "Select", key: "S", help: "Drag a block. Ctrl+C copies it to paste with." },
+  { id: "select", label: "Select", key: "S", help: "Drag a block. Then move it, or copy it with Ctrl+C." },
   { id: "pixel", label: "Pixel", key: "P", help: "Paint single pixels with the colour. Zoom in first." },
-  { id: "stamp", label: "Paste", key: "", help: "Click to place the copied block." },
+  { id: "markers", label: "Markers", key: "K", help: "Drag an area's marker to where it belongs." },
+  { id: "stamp", label: "Place", key: "", help: "Click to place the block you're holding." },
 ];
 
 const MOST_ZOOM = 64;
 const FEWEST_ZOOM = 0.25;
 
 interface View { x: number; y: number; zoom: number }
+type Pack = NonNullable<ReturnType<typeof useMapPack>["map"]>["pack"];
 
 const plain = (target: EventTarget | null) => !(target instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
+const ordered = (box: Box) => ({ x0: Math.min(box.x0, box.x1), y0: Math.min(box.y0, box.y1), x1: Math.max(box.x0, box.x1), y1: Math.max(box.y0, box.y1) });
 
 export function MapEditor({ game = "platinum", onExit }: { game?: string; onExit: () => void }) {
   const [chosen, setChosen] = useState(game);
@@ -48,7 +55,7 @@ export function MapEditor({ game = "platinum", onExit }: { game?: string; onExit
     return (
       <Shell onExit={onExit}>
         <p role="status" className="panel mx-auto mt-20 max-w-xl p-6 text-center text-ink">
-          This map pack has no tile palette. Rebuild it with tools/build_map_pack.py to edit it.
+          This map pack has no tile palette. Rebuild it with tools/build_map_pack.py and publish it to this database to edit it.
         </p>
       </Shell>
     );
@@ -60,27 +67,29 @@ export function MapEditor({ game = "platinum", onExit }: { game?: string; onExit
 function Shell({ children, onExit }: { children: React.ReactNode; onExit: () => void }) {
   return (
     <div className="fixed inset-0 z-50 overflow-auto bg-[#1b2540]">
-      <div className="p-3"><Button onClick={onExit}>Back to the app</Button></div>
+      <div className="p-3"><Button onClick={onExit}>Back</Button></div>
       {children}
     </div>
   );
 }
 
-function Editor({ pack, onExit, games, onGame }: {
-  pack: NonNullable<ReturnType<typeof useMapPack>["map"]>["pack"];
-  onExit: () => void;
-  games: string[];
-  onGame: (game: string) => void;
-}) {
+function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => void; games: string[]; onGame: (game: string) => void }) {
   const doc = useMemo(() => new MapDocument(pack), [pack]);
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ x: 0, y: 0, zoom: 4 });
   const hover = useRef<{ gx: number; gy: number } | null>(null);
-  const selection = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const drag = useRef<null | { kind: "pan" | "paint" | "rect"; lastX: number; lastY: number; gx?: number; gy?: number }>(null);
+  const selection = useRef<Box | null>(null);
+  const drag = useRef<null | { kind: "pan" | "paint" | "rect" | "marker"; lastX: number; lastY: number; gx?: number; gy?: number; id?: number }>(null);
   const space = useRef(false);
   const queued = useRef(false);
+  // A block just lifted off the map, waiting to be put down: where it came from, to move markers with it.
+  const floating = useRef<Box | null>(null);
+  // Where each area's marker is now, by area number.
+  const markers = useRef<Record<number, [number, number]>>(
+    Object.fromEntries(pack.areas.filter((area) => area.at).map((area) => [area.id, [area.at![0], area.at![1]] as [number, number]])));
+  const names = useMemo(() => new Map(pack.areas.map((area) => [area.id, area.name])), [pack]);
+  const sea = useRef<Stamp | null>(null);
 
   const [tool, setTool] = useState<Tool>("brush");
   const [previous, setPrevious] = useState<Tool>("brush");
@@ -89,11 +98,30 @@ function Editor({ pack, onExit, games, onGame }: {
   const [paletteIndex, setPaletteIndex] = useState<number | null>(null);
   const [colour, setColour] = useState("#3b82f6");
   const [grid, setGrid] = useState(true);
+  const [box, setBox] = useState<Box | null>(null);
+  const [gap, setGap] = useState<Gap>("sea");
+  const [withMarkers, setWithMarkers] = useState(true);
+  const [markersDirty, setMarkersDirty] = useState(false);
   const [, setRevision] = useState(0);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [recent, setRecent] = useState<HTMLCanvasElement[]>([]);
+
+  const select = (next: Box | null) => { selection.current = next; setBox(next); };
+
+  // The palette's most used tile is the open sea, which fills the gap a moved block leaves.
+  useEffect(() => {
+    const info = pack.tileset!;
+    const image = new Image();
+    image.src = pictureUrl(pack, "tileset.png");
+    image.decode().then(() => {
+      const tile = document.createElement("canvas");
+      tile.width = tile.height = info.tile;
+      tile.getContext("2d")!.drawImage(image, 0, 0, info.tile, info.tile, 0, 0, info.tile, info.tile);
+      sea.current = single(tile);
+    }, () => undefined);
+  }, [pack]);
 
   // Which area a tile belongs to, for the status line.
   const areaAt = useMemo(() => {
@@ -140,9 +168,7 @@ function Editor({ pack, onExit, games, onGame }: {
     if (grid && zoom * pack.square >= 40) {
       context.strokeStyle = "rgba(255,200,60,0.55)";
       context.beginPath();
-      for (const [sx, sy] of pack.have) {
-        context.rect(Math.round(x + sx * side) + 0.5, Math.round(y + sy * side) + 0.5, side, side);
-      }
+      for (const [sx, sy] of pack.have) context.rect(Math.round(x + sx * side) + 0.5, Math.round(y + sy * side) + 0.5, side, side);
       context.stroke();
     }
     // Unsaved squares are outlined.
@@ -155,40 +181,68 @@ function Editor({ pack, onExit, games, onGame }: {
     context.lineWidth = 1;
     // What the next click would paint.
     const at = hover.current;
-    if (at && tool !== "select" && tool !== "pick") {
+    if (at && tool !== "select" && tool !== "pick" && tool !== "markers") {
       const count = tool === "brush" && brush && brush.width * brush.height === 1 ? size : 1;
       const offset = Math.floor(count / 2);
+      context.imageSmoothingEnabled = false;
       if (tool === "pixel") {
         context.strokeStyle = "#fff";
         context.strokeRect(x + at.gx * zoom, y + at.gy * zoom, zoom, zoom);
-      } else if (brush && (tool === "stamp" || (tool === "brush" && brush.width * brush.height > 1))) {
-        context.globalAlpha = 0.7;
-        context.imageSmoothingEnabled = false;
-        brush.tiles.forEach((tile, index) => {
-          context.drawImage(tile, x + (at.gx + (index % brush.width)) * zoom, y + (at.gy + Math.floor(index / brush.width)) * zoom, zoom, zoom);
-        });
+      } else if (brush && tool === "stamp") {
+        context.globalAlpha = 0.75;
+        context.drawImage(brush.canvas, x + at.gx * zoom, y + at.gy * zoom, brush.width * zoom, brush.height * zoom);
         context.globalAlpha = 1;
+        context.strokeStyle = "#ffcc33";
+        context.strokeRect(x + at.gx * zoom, y + at.gy * zoom, brush.width * zoom, brush.height * zoom);
       } else if (brush && tool === "brush") {
         context.globalAlpha = 0.7;
-        context.imageSmoothingEnabled = false;
-        for (let dy = 0; dy < count; dy++) for (let dx = 0; dx < count; dx++) {
-          context.drawImage(brush.tiles[0], x + (at.gx - offset + dx) * zoom, y + (at.gy - offset + dy) * zoom, zoom, zoom);
-        }
+        if (brush.width * brush.height === 1) {
+          for (let dy = 0; dy < count; dy++) for (let dx = 0; dx < count; dx++) {
+            context.drawImage(brush.canvas, x + (at.gx - offset + dx) * zoom, y + (at.gy - offset + dy) * zoom, zoom, zoom);
+          }
+        } else context.drawImage(brush.canvas, x + at.gx * zoom, y + at.gy * zoom, brush.width * zoom, brush.height * zoom);
         context.globalAlpha = 1;
+        context.strokeStyle = "#ffcc33";
+        context.strokeRect(x + (at.gx - offset) * zoom, y + (at.gy - offset) * zoom, (brush.width * brush.height === 1 ? count : brush.width) * zoom, (brush.width * brush.height === 1 ? count : brush.height) * zoom);
+      } else {
+        context.strokeStyle = "#ffcc33";
+        context.strokeRect(x + at.gx * zoom, y + at.gy * zoom, zoom, zoom);
       }
-      context.strokeStyle = "#ffcc33";
-      context.strokeRect(x + (at.gx - (tool === "brush" ? offset : 0)) * zoom, y + (at.gy - (tool === "brush" ? offset : 0)) * zoom,
-        (tool === "brush" ? count : tool === "stamp" && brush ? brush.width : 1) * zoom, (tool === "brush" ? count : tool === "stamp" && brush ? brush.height : 1) * zoom);
     }
-    const box = selection.current;
-    if (box) {
-      const [a, b, c, d] = [Math.min(box.x0, box.x1), Math.min(box.y0, box.y1), Math.max(box.x0, box.x1), Math.max(box.y0, box.y1)];
+    const picked = selection.current;
+    if (picked) {
+      const { x0, y0, x1, y1 } = ordered(picked);
       context.strokeStyle = "#7fe0ff";
       context.setLineDash([6, 4]);
-      context.strokeRect(x + a * zoom, y + b * zoom, (c - a + 1) * zoom, (d - b + 1) * zoom);
+      context.strokeRect(x + x0 * zoom, y + y0 * zoom, (x1 - x0 + 1) * zoom, (y1 - y0 + 1) * zoom);
       context.setLineDash([]);
     }
-  }, [doc, pack, grid, tool, brush, size]);
+    // The areas' markers.
+    if (zoom >= 1.2) {
+      context.font = "12px sans-serif";
+      context.textBaseline = "top";
+      for (const [id, [mx, my]] of Object.entries(markers.current)) {
+        const sx = x + (mx + 0.5) * zoom, sy = y + (my + 0.5) * zoom;
+        if (sx < -40 || sy < -20 || sx > width + 40 || sy > height + 20) continue;
+        const radius = tool === "markers" ? 7 : 4;
+        context.beginPath();
+        context.arc(sx, sy, radius, 0, Math.PI * 2);
+        context.fillStyle = drag.current?.id === Number(id) ? "#ff7a7a" : "#ffd23f";
+        context.fill();
+        context.strokeStyle = "#10182c";
+        context.lineWidth = 2;
+        context.stroke();
+        context.lineWidth = 1;
+        if (zoom >= 5 || (tool === "markers" && zoom >= 2.5)) {
+          const label = names.get(Number(id)) ?? "";
+          context.fillStyle = "rgba(16,24,44,0.85)";
+          context.fillRect(sx - 2, sy + radius + 2, context.measureText(label).width + 6, 16);
+          context.fillStyle = "#fff";
+          context.fillText(label, sx + 1, sy + radius + 4);
+        }
+      }
+    }
+  }, [doc, pack, grid, tool, brush, size, names]);
 
   const redraw = useCallback(() => {
     if (queued.current) return;
@@ -217,13 +271,13 @@ function Editor({ pack, onExit, games, onGame }: {
   // --- doing things -------------------------------------------------------------------
 
   const tileAt = (event: { clientX: number; clientY: number }) => {
-    const box = canvas.current!.getBoundingClientRect();
+    const rect = canvas.current!.getBoundingClientRect();
     const { x, y, zoom } = view.current;
-    return { gx: Math.floor((event.clientX - box.left - x) / zoom), gy: Math.floor((event.clientY - box.top - y) / zoom),
-      px: Math.floor((event.clientX - box.left - x) / zoom * doc.tile), py: Math.floor((event.clientY - box.top - y) / zoom * doc.tile) };
+    return { gx: Math.floor((event.clientX - rect.left - x) / zoom), gy: Math.floor((event.clientY - rect.top - y) / zoom),
+      px: Math.floor((event.clientX - rect.left - x) / zoom * doc.tile), py: Math.floor((event.clientY - rect.top - y) / zoom * doc.tile),
+      sx: event.clientX - rect.left, sy: event.clientY - rect.top };
   };
 
-  const single = (tile: HTMLCanvasElement): Stamp => ({ width: 1, height: 1, tiles: [tile] });
   const remember = (tile: HTMLCanvasElement) => setRecent((now) => [tile, ...now].slice(0, 24));
   const choose = (next: Tool) => { setPrevious(tool === "pick" ? previous : tool); setTool(next); };
 
@@ -237,15 +291,82 @@ function Editor({ pack, onExit, games, onGame }: {
     if (!brush) return;
     if (brush.width * brush.height === 1) {
       const offset = Math.floor(size / 2);
-      for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) doc.paintTile(gx - offset + dx, gy - offset + dy, brush.tiles[0]);
+      for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) doc.paintTile(gx - offset + dx, gy - offset + dy, brush);
     } else doc.paintStamp(gx, gy, brush);
   };
+
+  /** Moves every marker inside a block by the same distance the block moved. */
+  const shiftMarkers = (from: Box, dx: number, dy: number) => {
+    const { x0, y0, x1, y1 } = ordered(from);
+    let moved = 0;
+    for (const [id, [mx, my]] of Object.entries(markers.current)) {
+      if (mx >= x0 && mx <= x1 && my >= y0 && my <= y1) { markers.current[Number(id)] = [mx + dx, my + dy]; moved++; }
+    }
+    if (moved) setMarkersDirty(true);
+    return moved;
+  };
+
+  const place = (gx: number, gy: number) => {
+    if (!brush) return;
+    doc.beginStroke();
+    doc.paintStamp(gx, gy, brush);
+    doc.endStroke();
+    const from = floating.current;
+    if (from) {
+      const { x0, y0 } = ordered(from);
+      const moved = withMarkers ? shiftMarkers(from, gx - x0, gy - y0) : 0;
+      floating.current = null;
+      select({ x0: gx, y0: gy, x1: gx + brush.width - 1, y1: gy + brush.height - 1 });
+      setTool("select");
+      setStatus(`Moved ${brush.width} × ${brush.height} tiles${moved ? ` and ${moved} marker${moved === 1 ? "" : "s"}` : ""}.`);
+    }
+    redraw();
+  };
+
+  const liftSelection = () => {
+    if (!box) return;
+    const { x0, y0, x1, y1 } = ordered(box);
+    const filler = gap === "sea" ? sea.current : gap === "brush" && brush && brush.width * brush.height === 1 ? brush : null;
+    if (gap !== "none" && !filler) { setMessage(gap === "sea" ? "The sea tile hasn't loaded yet." : "Pick a single tile to fill the gap with first."); return; }
+    doc.beginStroke();
+    const lifted = doc.lift(x0, y0, x1 - x0 + 1, y1 - y0 + 1, filler);
+    doc.endStroke();
+    floating.current = { x0, y0, x1, y1 };
+    setBrush(lifted);
+    setPaletteIndex(null);
+    setTool("stamp");
+    setStatus("Click where it goes, or press Enter. Arrow keys nudge it. Esc puts it back.");
+    redraw();
+  };
+
+  const copySelection = useCallback(() => {
+    const picked = selection.current;
+    if (!picked) return;
+    const { x0, y0, x1, y1 } = ordered(picked);
+    const stamp = doc.copyRegion(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    floating.current = null;
+    setBrush(stamp);
+    setPaletteIndex(null);
+    setTool("stamp");
+    setStatus(`Copied ${stamp.width} × ${stamp.height} tiles. Click to paste, or use Rectangle to repeat it.`);
+  }, [doc]);
 
   const onPointerDown = (event: React.PointerEvent) => {
     canvas.current!.setPointerCapture(event.pointerId);
     const at = tileAt(event);
     if (event.button === 1 || space.current || event.button === 2) {
       drag.current = { kind: "pan", lastX: event.clientX, lastY: event.clientY };
+      return;
+    }
+    if (tool === "markers") {
+      const { x, y, zoom } = view.current;
+      let nearest: [number, number] | null = null;
+      for (const [id, [mx, my]] of Object.entries(markers.current)) {
+        const distance = Math.hypot(x + (mx + 0.5) * zoom - at.sx, y + (my + 0.5) * zoom - at.sy);
+        if (distance <= 12 && (!nearest || distance < nearest[1])) nearest = [Number(id), distance];
+      }
+      if (nearest) drag.current = { kind: "marker", lastX: at.gx, lastY: at.gy, id: nearest[0] };
+      redraw();
       return;
     }
     if (event.altKey || tool === "pick") {
@@ -255,12 +376,13 @@ function Editor({ pack, onExit, games, onGame }: {
       if (tool === "pixel") { const c = doc.pixelAt(at.px, at.py); if (c) setColour(`#${[c[0], c[1], c[2]].map((v) => v.toString(16).padStart(2, "0")).join("")}`); }
       return;
     }
-    if (tool === "brush" || tool === "stamp") {
+    if (tool === "stamp") {
+      place(at.gx, at.gy);
+    } else if (tool === "brush") {
       if (!brush) { setMessage("Pick a tile from the palette first."); return; }
       doc.beginStroke();
       paintAt(at.gx, at.gy);
       drag.current = { kind: "paint", lastX: at.gx, lastY: at.gy };
-      if (tool === "stamp") { doc.endStroke(); drag.current = null; }
     } else if (tool === "pixel") {
       doc.beginStroke();
       doc.paintPixel(at.px, at.py, colour);
@@ -296,6 +418,8 @@ function Editor({ pack, onExit, games, onGame }: {
         along({ x: action.lastX, y: action.lastY }, { x: at.gx, y: at.gy }, paintAt);
         action.lastX = at.gx; action.lastY = at.gy;
       }
+    } else if (action?.kind === "marker") {
+      markers.current[action.id!] = [at.gx, at.gy];
     } else if (action?.kind === "rect") {
       selection.current = { x0: action.gx!, y0: action.gy!, x1: at.gx, y1: at.gy };
     }
@@ -306,22 +430,26 @@ function Editor({ pack, onExit, games, onGame }: {
     const action = drag.current;
     drag.current = null;
     if (action?.kind === "paint") doc.endStroke();
-    if (action?.kind === "rect" && selection.current && tool === "rect") {
-      const box = selection.current;
-      if (brush) {
-        doc.beginStroke();
-        doc.fillRect(Math.min(box.x0, box.x1), Math.min(box.y0, box.y1), Math.max(box.x0, box.x1), Math.max(box.y0, box.y1), brush);
-        doc.endStroke();
-      } else setMessage("Pick a tile from the palette first.");
-      selection.current = null;
+    if (action?.kind === "marker") setMarkersDirty(true);
+    if (action?.kind === "rect" && selection.current) {
+      const picked = selection.current;
+      if (tool === "rect") {
+        if (brush) {
+          const { x0, y0, x1, y1 } = ordered(picked);
+          doc.beginStroke();
+          doc.fillRect(x0, y0, x1, y1, brush);
+          doc.endStroke();
+        } else setMessage("Pick a tile from the palette first.");
+        select(null);
+      } else select(picked);
     }
     redraw();
   };
 
   const onWheel = (event: WheelEvent) => {
     event.preventDefault();
-    const box = canvas.current!.getBoundingClientRect();
-    const px = event.clientX - box.left, py = event.clientY - box.top;
+    const rect = canvas.current!.getBoundingClientRect();
+    const px = event.clientX - rect.left, py = event.clientY - rect.top;
     const { x, y, zoom } = view.current;
     const next = Math.min(MOST_ZOOM, Math.max(FEWEST_ZOOM, zoom * Math.exp(-event.deltaY * 0.0015)));
     view.current = { zoom: next, x: px - ((px - x) / zoom) * next, y: py - ((py - y) / zoom) * next };
@@ -333,46 +461,42 @@ function Editor({ pack, onExit, games, onGame }: {
     return () => element.removeEventListener("wheel", onWheel);
   });
 
-  const copySelection = useCallback(() => {
-    const box = selection.current;
-    if (!box) return;
-    const x = Math.min(box.x0, box.x1), y = Math.min(box.y0, box.y1);
-    const stamp = doc.copyRegion(x, y, Math.abs(box.x1 - box.x0) + 1, Math.abs(box.y1 - box.y0) + 1);
-    setBrush(stamp);
-    setPaletteIndex(null);
-    setTool("stamp");
-    setStatus(`Copied ${stamp.width} × ${stamp.height} tiles. Click to paste, or use Rectangle to repeat it.`);
-  }, [doc]);
-
   // --- saving -------------------------------------------------------------------------
 
   const save = useCallback(async () => {
-    const names = [...doc.dirty];
-    if (!names.length || busy) return;
+    const changed = [...doc.dirty];
+    if ((!changed.length && !markersDirty) || busy) return;
     setBusy(true);
     setMessage(null);
     try {
       pack.edits ??= {};
       let done = 0;
-      const queue = [...names];
+      const queue = [...changed];
       await Promise.all(Array.from({ length: 4 }, async () => {
         for (let name = queue.shift(); name; name = queue.shift()) {
           const { version } = await savePicture(pack.game, pack.fingerprint, name, await doc.png(name));
           pack.edits![name] = version;
-          setStatus(`Saved ${++done} of ${names.length}`);
+          setStatus(`Saved ${++done} of ${changed.length}`);
         }
       }));
-      const { version } = await savePicture(pack.game, pack.fingerprint, "overview.png", await doc.overview(names));
-      pack.edits["overview.png"] = version;
-      for (const name of names) doc.dirty.delete(name);
-      setMessage(`Saved ${names.length} square${names.length === 1 ? "" : "s"}.`);
+      if (changed.length) {
+        const { version } = await savePicture(pack.game, pack.fingerprint, "overview.png", await doc.overview(changed));
+        pack.edits["overview.png"] = version;
+        for (const name of changed) doc.dirty.delete(name);
+      }
+      if (markersDirty) {
+        await saveMarkers(pack.game, pack.fingerprint, markers.current);
+        for (const area of pack.areas) if (markers.current[area.id]) area.at = markers.current[area.id];
+        setMarkersDirty(false);
+      }
+      setMessage(`Saved${changed.length ? ` ${changed.length} square${changed.length === 1 ? "" : "s"}` : ""}${markersDirty ? `${changed.length ? " and" : ""} the markers` : ""}.`);
     } catch (error) {
       setMessage((error as Error).message);
     } finally {
       setBusy(false);
       redraw();
     }
-  }, [doc, pack, busy, redraw]);
+  }, [doc, pack, busy, redraw, markersDirty]);
 
   const revertSquare = async () => {
     const at = hover.current;
@@ -397,7 +521,7 @@ function Editor({ pack, onExit, games, onGame }: {
   };
 
   const revertEverything = async () => {
-    if (!window.confirm("Throw away every edit to this map and go back to how it was built? This can't be undone.")) return;
+    if (!window.confirm("Throw away every edit to this map, markers too, and go back to how it was built? This can't be undone.")) return;
     setBusy(true);
     try {
       await revertAll(pack.game, pack.fingerprint);
@@ -423,12 +547,22 @@ function Editor({ pack, onExit, games, onGame }: {
         return;
       }
       if (key === " ") { space.current = true; event.preventDefault(); return; }
-      const found = TOOLS.find((one) => one.key.toLowerCase() === key);
+      if (tool === "stamp" && hover.current) {
+        const step = ({ arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] } as Record<string, number[]>)[key];
+        if (step) { event.preventDefault(); hover.current = { gx: hover.current.gx + step[0], gy: hover.current.gy + step[1] }; redraw(); return; }
+        if (key === "enter") { event.preventDefault(); place(hover.current.gx, hover.current.gy); return; }
+      }
+      const found = TOOLS.find((one) => one.key && one.key.toLowerCase() === key);
       if (found) choose(found.id);
+      else if (key === "m") liftSelection();
       else if (key === "g") setGrid((on) => !on);
       else if (key === "[") setSize((n) => Math.max(1, n - 1));
       else if (key === "]") setSize((n) => Math.min(8, n + 1));
-      else if (key === "escape") { selection.current = null; if (tool === "stamp") setTool(previous); redraw(); }
+      else if (key === "escape") {
+        if (floating.current) { doc.undo(); floating.current = null; setTool("select"); setStatus("Put back."); }
+        else { select(null); if (tool === "stamp") setTool(previous); }
+        redraw();
+      }
     };
     const up = (event: KeyboardEvent) => { if (event.key === " ") space.current = false; };
     window.addEventListener("keydown", down);
@@ -438,28 +572,28 @@ function Editor({ pack, onExit, games, onGame }: {
 
   // Don't lose work by closing the tab.
   useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => { if (doc.dirty.size) event.preventDefault(); };
+    const warn = (event: BeforeUnloadEvent) => { if (doc.dirty.size || markersDirty) event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [doc]);
+  }, [doc, markersDirty]);
 
-  const unsaved = doc.dirty.size;
-  const unsavedCount = () => doc.dirty.size;
-  const cursor = space.current || drag.current?.kind === "pan" ? "grabbing" : tool === "pick" ? "copy" : "crosshair";
+  const unsaved = doc.dirty.size + (markersDirty ? 1 : 0);
+  const cursor = space.current || drag.current?.kind === "pan" ? "grabbing" : tool === "pick" ? "copy" : tool === "markers" ? "move" : "crosshair";
+  const selected = box && ordered(box);
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#1b2540] text-white">
       <header className="flex flex-wrap items-center gap-2 border-b-2 border-black/40 bg-[#101a33] px-3 py-2">
-        <Button onClick={() => { if (!unsaved || window.confirm("You have unsaved edits. Leave anyway?")) onExit(); }}>Back to the app</Button>
+        <Button onClick={() => { if (!unsaved || window.confirm("You have unsaved edits. Leave anyway?")) onExit(); }}>Back</Button>
         {games.length > 1 && (
-          <select aria-label="Game" value={pack.game} onChange={(event) => { if (!unsavedCount() || window.confirm("You have unsaved edits. Switch anyway?")) onGame(event.target.value); }}
+          <select aria-label="Game" value={pack.game} onChange={(event) => { if (!unsaved || window.confirm("You have unsaved edits. Switch anyway?")) onGame(event.target.value); }}
             className="rounded-md border-2 border-white/30 bg-[#0f1730] px-1">
             {games.map((one) => <option key={one} value={one}>{one}</option>)}
           </select>
         )}
         <span className="mx-1 text-white/50">|</span>
         <div role="group" aria-label="Tools" className="flex flex-wrap gap-1">
-          {TOOLS.filter((one) => one.id !== "stamp" || brush && brush.width * brush.height > 1).map((one) => (
+          {TOOLS.filter((one) => one.id !== "stamp" || (brush && brush.width * brush.height > 1)).map((one) => (
             <button key={one.id} type="button" title={`${one.help}${one.key ? ` (${one.key})` : ""}`} aria-pressed={tool === one.id}
               onClick={() => choose(one.id)}
               className={`rounded-md border-2 px-2.5 py-0.5 ${tool === one.id ? "border-[#ffcc33] bg-[#ffcc33] text-[#1b2540]" : "border-white/30 bg-white/10 hover:bg-white/20"}`}>
@@ -483,7 +617,7 @@ function Editor({ pack, onExit, games, onGame }: {
         <Button onClick={revertSquare} disabled={busy} title="Take the edits off the square under the cursor">Revert square</Button>
         <Button onClick={revertEverything} disabled={busy}>Revert all</Button>
         <Button variant="primary" onClick={save} disabled={busy || !unsaved} title="Ctrl+S">
-          {busy ? "Saving…" : unsaved ? `Save ${unsaved} square${unsaved === 1 ? "" : "s"}` : "Saved"}
+          {busy ? "Saving…" : unsaved ? `Save${doc.dirty.size ? ` ${doc.dirty.size} square${doc.dirty.size === 1 ? "" : "s"}` : ""}${markersDirty ? `${doc.dirty.size ? " +" : ""} markers` : ""}` : "Saved"}
         </Button>
       </header>
 
@@ -494,7 +628,7 @@ function Editor({ pack, onExit, games, onGame }: {
               {brush ? <BrushPreview stamp={brush} /> : <span className="text-xs text-white/50">none</span>}
             </span>
             <p className="text-sm text-white/70">
-              {brush ? (brush.width * brush.height === 1 ? "Painting with this tile" : `Copied block, ${brush.width} × ${brush.height}`) : "Pick a tile below, or Alt-click one on the map"}
+              {brush ? (brush.width * brush.height === 1 ? "Painting with this tile" : `Holding a block, ${brush.width} × ${brush.height}`) : "Pick a tile below, or Alt-click one on the map"}
             </p>
           </div>
           {recent.length > 0 && (
@@ -525,8 +659,23 @@ function Editor({ pack, onExit, games, onGame }: {
               {message} <button type="button" aria-label="Dismiss" className="ml-2 opacity-70" onClick={() => setMessage(null)}>×</button>
             </p>
           )}
-          {selection.current && tool === "select" && (
-            <p className="absolute bottom-3 left-3 rounded-md bg-black/60 px-2 py-1 text-sm">Ctrl+C to copy the selection</p>
+          {selected && tool !== "stamp" && (
+            <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-2 rounded-lg border-2 border-white/30 bg-[#101a33] px-3 py-2 text-sm">
+              <span>{selected.x1 - selected.x0 + 1} × {selected.y1 - selected.y0 + 1} tiles</span>
+              <Button onClick={liftSelection} title="Lift it off the map and put it down somewhere else (M)">Move</Button>
+              <Button onClick={copySelection} title="Ctrl+C">Copy</Button>
+              <label className="flex items-center gap-1" title="What takes the place of a block that moves away">
+                Gap
+                <select value={gap} onChange={(event) => setGap(event.target.value as Gap)} className="rounded-md border-2 border-white/30 bg-[#0f1730] px-1">
+                  <option value="sea">Sea</option>
+                  <option value="brush">The picked tile</option>
+                  <option value="none">Leave it</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-1" title="Move the area markers inside the block with it">
+                <input type="checkbox" checked={withMarkers} onChange={(event) => setWithMarkers(event.target.checked)} /> markers too
+              </label>
+            </div>
           )}
         </div>
       </div>
@@ -542,16 +691,16 @@ function Editor({ pack, onExit, games, onGame }: {
 /** A stamp drawn small, for the picked-tile boxes. */
 function BrushPreview({ stamp, small = false }: { stamp: Stamp; small?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const tile = stamp.tiles[0].width;
   useEffect(() => {
     const element = ref.current!;
     const target = small ? 24 : 44;
-    const scale = Math.max(1, Math.floor(target / Math.max(stamp.width, stamp.height) / tile)) ;
-    element.width = stamp.width * tile * scale;
-    element.height = stamp.height * tile * scale;
+    const scale = Math.min(target / stamp.canvas.width, target / stamp.canvas.height);
+    const whole = scale >= 1 ? Math.floor(scale) : scale;
+    element.width = Math.max(1, Math.round(stamp.canvas.width * whole));
+    element.height = Math.max(1, Math.round(stamp.canvas.height * whole));
     const context = element.getContext("2d")!;
     context.imageSmoothingEnabled = false;
-    stamp.tiles.forEach((one, index) => context.drawImage(one, (index % stamp.width) * tile * scale, Math.floor(index / stamp.width) * tile * scale, tile * scale, tile * scale));
-  }, [stamp, small, tile]);
+    context.drawImage(stamp.canvas, 0, 0, element.width, element.height);
+  }, [stamp, small]);
   return <canvas ref={ref} style={{ imageRendering: "pixelated", maxWidth: small ? 24 : 44, maxHeight: small ? 24 : 44 }} />;
 }

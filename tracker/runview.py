@@ -284,7 +284,12 @@ def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callab
         key = found["_id"]
         edits = {doc["name"]: int(doc["updated_at"].timestamp() * 1000)
                  for doc in database["map_overrides"].find({"pack": key}, {"name": 1, "updated_at": 1})}
-        return {**found["pack"], "edits": edits} if edits else found["pack"]
+        pack = {**found["pack"], "edits": edits} if edits else found["pack"]
+        # Where the editor moved markers to, by area number.
+        moved = (database["map_markers"].find_one({"_id": key}) or {}).get("positions", {})
+        if moved:
+            pack = {**pack, "areas": [{**area, "at": moved.get(str(area["id"]), area["at"])} for area in pack["areas"]]}
+        return pack
 
     @app.get(f"{prefix}/map-picture")
     def read_map_picture(game: str, fingerprint: str, name: str):
@@ -351,4 +356,21 @@ def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callab
         guard(request)
         key = pack_key(game, fingerprint)
         database["map_overrides"].delete_many({"pack": key})
+        database["map_markers"].delete_one({"_id": key})
+        return {}
+
+    @app.put(f"{prefix}/admin/map-markers")
+    def put_markers(request: Request, game: str, fingerprint: str, positions: dict = Body(...)):
+        """Where each area's marker sits, by area number, as [x, y] in tiles. Replaces what was saved."""
+        admin(request)
+        guard(request)
+        key = pack_key(game, fingerprint)
+        pack = database["map_packs"].find_one({"_id": key}, {"pack.areas.id": 1})
+        known = {str(area["id"]) for area in pack["pack"]["areas"]}
+        clean = {}
+        for area, spot in positions.items():
+            if area not in known or not (isinstance(spot, list) and len(spot) == 2 and all(type(v) is int and 0 <= v < 100000 for v in spot)):
+                raise HTTPException(400, "That isn't a marker position.")
+            clean[area] = spot
+        database["map_markers"].replace_one({"_id": key}, {"_id": key, "pack": key, "positions": clean}, upsert=True)
         return {}

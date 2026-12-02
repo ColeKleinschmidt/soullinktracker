@@ -10,9 +10,12 @@ import { pictureUrl } from "../preview/mapPack";
 export interface Stamp {
   width: number;
   height: number;
-  /** One small canvas per tile, row by row. */
-  tiles: HTMLCanvasElement[];
+  /** All of it as one picture, `width` by `height` tiles. */
+  canvas: HTMLCanvasElement;
 }
+
+/** A stamp of a single tile. */
+export const single = (tile: HTMLCanvasElement): Stamp => ({ width: 1, height: 1, canvas: tile });
 
 interface Change { square: string; x: number; y: number; data: ImageData }
 interface Operation { changes: Map<string, Change> }
@@ -104,15 +107,25 @@ export class MapDocument {
     return copy;
   }
 
-  /** A block of tiles copied from the map. Tiles with no picture come out empty. */
+  /** A block of tiles copied from the map, in one picture. Where there is no picture it comes out empty. */
   copyRegion(gx: number, gy: number, width: number, height: number): Stamp {
-    const tiles: HTMLCanvasElement[] = [];
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        tiles.push(this.copyTile(gx + x, gy + y) ?? Object.assign(document.createElement("canvas"), { width: this.tile, height: this.tile }));
+    const canvas = document.createElement("canvas");
+    const t = this.tile, n = this.squareTiles;
+    canvas.width = width * t;
+    canvas.height = height * t;
+    const context = canvas.getContext("2d")!;
+    // One piece for each square the block overlaps.
+    for (let sy = Math.floor(gy / n); sy <= Math.floor((gy + height - 1) / n); sy++) {
+      for (let sx = Math.floor(gx / n); sx <= Math.floor((gx + width - 1) / n); sx++) {
+        const square = this.squares.get(`${sx}_${sy}`);
+        if (!square) continue;
+        const x0 = Math.max(gx, sx * n), y0 = Math.max(gy, sy * n);
+        const x1 = Math.min(gx + width, (sx + 1) * n), y1 = Math.min(gy + height, (sy + 1) * n);
+        context.drawImage(square, (x0 - sx * n) * t, (y0 - sy * n) * t, (x1 - x0) * t, (y1 - y0) * t,
+          (x0 - gx) * t, (y0 - gy) * t, (x1 - x0) * t, (y1 - y0) * t);
       }
     }
-    return { width, height, tiles };
+    return { width, height, canvas };
   }
 
   /** The colour of one pixel of the map, as [r, g, b, a]. */
@@ -153,22 +166,22 @@ export class MapDocument {
     }
   }
 
-  /** Paints one tile. Returns false if there was no picture there. */
-  paintTile(gx: number, gy: number, tile: HTMLCanvasElement): boolean {
+  /** Paints one tile-sized piece of a picture (at its pixel position `fromX`, `fromY`) onto the map. */
+  paintTile(gx: number, gy: number, from: Stamp, fromX = 0, fromY = 0): boolean {
     const at = this.find(gx, gy);
     if (!at) return false;
     this.remember(at);
     const context = at.canvas.getContext("2d")!;
-    context.globalCompositeOperation = "copy";
-    context.drawImage(tile, at.x, at.y);
-    context.globalCompositeOperation = "source-over";
+    // Replace what is there, rather than draw over it.
+    context.clearRect(at.x, at.y, this.tile, this.tile);
+    context.drawImage(from.canvas, fromX, fromY, this.tile, this.tile, at.x, at.y, this.tile, this.tile);
     return true;
   }
 
-  /** Paints a stamp with its top left at the tile. A repeating pattern passes the tile it started from. */
+  /** Paints a stamp with its top left at the tile. */
   paintStamp(gx: number, gy: number, stamp: Stamp) {
     for (let y = 0; y < stamp.height; y++) {
-      for (let x = 0; x < stamp.width; x++) this.paintTile(gx + x, gy + y, stamp.tiles[y * stamp.width + x]);
+      for (let x = 0; x < stamp.width; x++) this.paintTile(gx + x, gy + y, stamp, x * this.tile, y * this.tile);
     }
   }
 
@@ -176,10 +189,16 @@ export class MapDocument {
   fillRect(x0: number, y0: number, x1: number, y1: number, stamp: Stamp) {
     for (let gy = y0; gy <= y1; gy++) {
       for (let gx = x0; gx <= x1; gx++) {
-        const u = (gx - x0) % stamp.width, v = (gy - y0) % stamp.height;
-        this.paintTile(gx, gy, stamp.tiles[v * stamp.width + u]);
+        this.paintTile(gx, gy, stamp, ((gx - x0) % stamp.width) * this.tile, ((gy - y0) % stamp.height) * this.tile);
       }
     }
+  }
+
+  /** Lifts a block off the map: returns it as a stamp and fills the place it was with `gap`, if given. */
+  lift(gx: number, gy: number, width: number, height: number, gap: Stamp | null): Stamp {
+    const lifted = this.copyRegion(gx, gy, width, height);
+    if (gap) this.fillRect(gx, gy, gx + width - 1, gy + height - 1, gap);
+    return lifted;
   }
 
   /** Replaces the joined-up tiles that look like this one with the stamp's pattern. */
@@ -228,7 +247,7 @@ export class MapDocument {
     for (const [x, y] of found) {
       const u = (((x - gx) % stamp.width) + stamp.width) % stamp.width;
       const v = (((y - gy) % stamp.height) + stamp.height) % stamp.height;
-      this.paintTile(x, y, stamp.tiles[v * stamp.width + u]);
+      this.paintTile(x, y, stamp, u * t, v * t);
     }
     return found.length;
   }
