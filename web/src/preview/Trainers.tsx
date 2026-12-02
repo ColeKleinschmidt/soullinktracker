@@ -94,8 +94,8 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
           </p>
           <h2 className="text-4xl leading-none max-sm:text-3xl">{row[2]}</h2>
           <p className="flex min-h-9 flex-wrap items-center gap-2">
-            <span className="rounded-md border-2 border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>
-            {double && <span className="rounded-md border-2 border-white/50 bg-white/10 px-2">Double battle</span>}
+            <span className="flex h-10 items-center rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>
+            {double && <span className="flex h-10 items-center rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">Double battle</span>}
             <PlaceButton pack={pack} place={place} onOpen={onOpenMap} />
           </p>
           {/* How far through the key trainers you are: a box for each, all on one line. */}
@@ -286,12 +286,12 @@ function Loaded({ map }: { map: LoadedMap }) {
         </div>
       </div>
 
-      {ordered.map((place) => {
+      {ordered.map((place, order) => {
         const shown = place.rows.filter(matches);
         if (!shown.length) return null;
         const beaten = place.rows.filter((row) => mine.has(row[0])).length;
         return (
-          <section key={place.name} className={`space-y-2 ${readMine && place.finished ? "opacity-60" : ""}`}>
+          <section key={`${order}-${place.name}`} className={`space-y-2 ${readMine && place.finished ? "opacity-60" : ""}`}>
             <div className="nav-title flex items-center justify-between gap-2 rounded-xl px-3 py-1.5">
               <PlaceButton pack={pack} place={place.name} onOpen={openArea} />
               <span>{readMine ? `${beaten}/${place.rows.length}` : place.rows.length}</span>

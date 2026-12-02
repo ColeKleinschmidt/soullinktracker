@@ -348,7 +348,7 @@ FIRST_REMATCH = 850
 # Where the game starts these battles from a script rather than from a person on the map.
 # Team Galactic's battles are scripted, so the game doesn't say where they happen. Cyrus's first one is a
 # rematch-range number (913) but is part of the story, so it counts as a key battle too.
-SCRIPTED_PLACES = {295: "Valley Windworks", 406: "Team Galactic Eterna Building", 405: "Lake Verity", 408: "Valor Cavern",
+SCRIPTED_PLACES = {295: "Valley Windworks", 406: "T.G. Eterna Bldg", 405: "Lake Verity", 408: "Valor Cavern",
                    913: "Celestic Ruins", 407: "Spear Pillar", 528: "Spear Pillar", 403: "Galactic HQ",
                    409: "Galactic HQ", 404: "Distortion World"}
 EXTRA_KEY_IDS = {913}

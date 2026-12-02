@@ -23,6 +23,7 @@
   - Gifts, statics, trades, honey trees, Great Marsh and Trophy Garden dailies, Feebas.
   - Live "you are here" markers, and detecting missed encounters automatically.
   - HeartGold, SoulSilver, Black, White and their sequels.
+- [ ] **PC: look at a Pokémon's stats without linking.** Selecting a Pokémon in the PC now starts linking it, so its stats can't be read. Give it a way to open the stats, and keep linking as a separate action.
 - [ ] **Map fixes asked for, not started.**
   - Cave entrances on the map have a strange black border: redraw them to blend with the ground around them.
   - Solaceon still shows as underwater, and so does the Valor Lakefront area: the water rule is catching land there.

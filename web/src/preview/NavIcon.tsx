@@ -282,6 +282,45 @@ const WORKS = [
   "kddddddkckdddddk",
   "kkkkkkkkkkkkkkkk",
 ];
+
+// A gym: the emblem on the roof, and pillars either side of the door.
+const GYM = [
+  ".....kkkkkk.....",
+  "....krrrrrrk....",
+  "...krrrrrrrrk...",
+  "...kkkkwwkkkk...",
+  "...kwwwwwwwwk...",
+  "....kwwwwwwk....",
+  ".....kkkkkk.....",
+  "kkkkkkkkkkkkkkkk",
+  "kttttttttttttttk",
+  "kssssssssssssssk",
+  "kkkkkkkkkkkkkkkk",
+  ".kewk.kkkk.kewk.",
+  ".kewk.kcck.kewk.",
+  ".kewk.kcyk.kewk.",
+  ".kdwk.kcck.kdwk.",
+  "kkkkkkkkkkkkkkkk",
+];
+// An ordinary building: grey, with rows of windows.
+const BUILDING = [
+  "................",
+  "..kkkkkkkkkkkk..",
+  "..ktttttttttck..",
+  "..ktbbtbbtbbck..",
+  "..ktbbtbbtbbck..",
+  "..ktttttttttck..",
+  "..ktbbtbbtbbck..",
+  "..ktbbtbbtbbck..",
+  "..ktttttttttck..",
+  "..ktbbtbbtbbck..",
+  "..ktbbtbbtbbck..",
+  "..ktttttttttck..",
+  "..ktttkkkkttck..",
+  "..ktttkcckttck..",
+  "..ktttkcckttck..",
+  "..kkkkkkkkkkkk..",
+];
 const GHOST = [
   ".....kkkkkk.....",
   "...kkwwwwwwkk...",
@@ -438,7 +477,7 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 const ART = {
   pc: PC, grave: GRAVE, versus: versus(), soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
   link: CHAIN, unlink: BROKEN, tick: TICK, trash: TRASH, exit: EXIT,
-  grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
+  grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, gym: GYM, building: BUILDING, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),
 };
 
