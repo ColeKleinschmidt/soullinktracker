@@ -337,14 +337,17 @@ def box_any(mask: np.ndarray, radius: int) -> np.ndarray:
     return ~box_all(~mask, radius)
 
 
-# The gym leaders and the Elite Four, in the order the game wants them beaten. A hack
-# with other names gets no milestones until it supplies its own list.
-MILESTONES = [("Roark", "Oreburgh Gym"), ("Gardenia", "Eterna Gym"), ("Fantina", "Hearthome Gym"),
-              ("Maylene", "Veilstone Gym"), ("Wake", "Pastoria Gym"), ("Byron", "Canalave Gym"),
-              ("Candice", "Snowpoint Gym"), ("Volkner", "Sunyshore Gym"), ("Aaron", "Pokémon League"),
-              ("Bertha", "Pokémon League"), ("Flint", "Pokémon League"), ("Lucian", "Pokémon League"),
-              ("Cynthia", "Pokémon League")]
-MILESTONE_CLASSES = {"Leader", "Elite Four", "Champion"}
+# Key trainers are the ones the story won't go past until you've beaten them: the gym leaders,
+# the Elite Four, the champion and Team Galactic's commanders and boss. They are found by class.
+# Numbers from 850 up are the rematches and post-game battles, which block nothing.
+KEY_CLASSES = {"Leader", "Elite Four", "Champion", "Commander", "Galactic Boss"}
+FIRST_REMATCH = 850
+# Where the game starts these battles from a script rather than from a person on the map.
+KEY_PLACES = {"Roark": "Oreburgh Gym", "Gardenia": "Eterna Gym", "Fantina": "Hearthome Gym",
+              "Maylene": "Veilstone Gym", "Wake": "Pastoria Gym", "Byron": "Canalave Gym",
+              "Candice": "Snowpoint Gym", "Volkner": "Sunyshore Gym", "Aaron": "Pokémon League",
+              "Bertha": "Pokémon League", "Flint": "Pokémon League", "Lucian": "Pokémon League",
+              "Cynthia": "Pokémon League"}
 
 
 def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: list[str], name_id: dict) -> dict:
@@ -373,15 +376,13 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
             if person[3] == 1 and 3000 <= person[5] < 3000 + len(trdata):
                 where.setdefault(person[5] - 3000, name_id[row[10]])
 
-    # Leaders and the Elite Four start their battles from scripts, not as people on the map.
-    # Each is the first trainer of that name and class (later ones are the rematches).
-    milestone_ids = []
-    for wanted, spot in MILESTONES:
-        found = next((number for number in range(len(trdata)) if names[number] == wanted
-                      and classes[trdata[number][1]] in MILESTONE_CLASSES), None)
-        if found is not None:
-            where[found] = spot
-            milestone_ids.append(found)
+    # Key trainers start some battles from scripts, so they may not stand anywhere on the map.
+    key_ids = [number for number in range(min(FIRST_REMATCH, len(trdata)))
+               if names[number].strip() and classes[trdata[number][1]] in KEY_CLASSES]
+    for number in key_ids:
+        where.setdefault(number, KEY_PLACES.get(names[number], "Team Galactic"))
+        if names[number] in KEY_PLACES:
+            where[number] = KEY_PLACES[names[number]]
 
     places = sorted({where[number] for number in where})
     used_classes: dict[int, int] = {}
@@ -399,7 +400,9 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
     class_names = [""] * len(used_classes)
     for original, index in used_classes.items():
         class_names[index] = classes[original]
-    milestones = [number for number in milestone_ids if any(row[0] == number for row in rows)]
+    # In the order the story gets to them: the Pokémon they carry get stronger as it goes.
+    top = {row[0]: max(mon[1] for mon in row[4]) for row in rows}
+    milestones = sorted((number for number in key_ids if number in top), key=lambda number: (top[number], number))
     return {"classes": class_names, "places": places, "list": rows, "milestones": milestones}
 
 

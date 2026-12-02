@@ -55,7 +55,7 @@ function Loaded({ map }: { map: LoadedMap }) {
 
   return (
     <div className="space-y-4">
-      <Heading title="Trainers" hint="Everyone you can battle, and what they carry. Beaten ones are ticked from your game.">
+      <Heading title="Trainers">
         <span className="on-color">{readMine ? `${done} of ${trainers.list.length} beaten` : ""}</span>
       </Heading>
 
@@ -67,10 +67,10 @@ function Loaded({ map }: { map: LoadedMap }) {
       )}
 
       {next && (
-        <section aria-label="Next big battle" className="panel flex flex-wrap items-center gap-3 p-3">
+        <section aria-label="Next key trainer" className="panel flex flex-wrap items-center gap-3 p-3">
           <NavIcon name="flag" className="size-8 shrink-0" />
           <p className="min-w-0 flex-1">
-            <span className="block text-muted">Next big battle</span>
+            <span className="block text-muted">Next key trainer</span>
             <span className="block">{trainers.classes[next[1]]} {next[2]} · {trainers.places[next[3]]}</span>
           </p>
           <p className="rounded-lg bg-warn-soft px-3 py-1 text-center">
@@ -119,7 +119,7 @@ function Loaded({ map }: { map: LoadedMap }) {
                         </span>
                       ))}
                     </span>
-                    {big && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Milestone</Chip>}
+                    {big && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
                   </li>
                 );
               })}
