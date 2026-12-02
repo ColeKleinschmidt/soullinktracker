@@ -1,5 +1,5 @@
 // Pieces shown both on a Pokémon's card and in its details.
-import { useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { TYPE_COLORS } from "../lib/pokemon";
 import { animatedSize, animatedUrl, itemUrl, spriteUrl } from "../lib/sprites";
@@ -12,16 +12,24 @@ function Animation({ url, onPlaying }: {
   onPlaying: (url: string | null) => void;
 }) {
   const [size, setSize] = useState<CSSProperties | null>(null);
-  // Bring the still sprite back when the animation is taken away.
-  useEffect(() => () => onPlaying(null), [onPlaying]);
+  const ref = useRef<HTMLImageElement>(null);
+  const start = useCallback((image: HTMLImageElement) => {
+    setSize(animatedSize(image.naturalWidth, image.naturalHeight));
+    onPlaying(url);
+  }, [url, onPlaying]);
+  useEffect(() => {
+    // A cached animation can load before this runs, and React may run effects
+    // twice, so check again here rather than relying on onLoad alone.
+    const image = ref.current;
+    if (image?.complete && image.naturalWidth) start(image);
+    // Bring the still sprite back when the animation is taken away.
+    return () => onPlaying(null);
+  }, [start, onPlaying]);
   return (
-    <img src={url} alt="" loading="lazy"
+    <img ref={ref} src={url} alt="" loading="lazy"
       className={`sprite absolute inset-0 m-auto ${size ? "" : "opacity-0"}`}
       style={size ?? undefined}
-      onLoad={(event) => {
-        setSize(animatedSize(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight));
-        onPlaying(url);
-      }}
+      onLoad={(event) => start(event.currentTarget)}
       // The still sprite stays if this can't be loaded.
       onError={() => onPlaying(null)} />
   );

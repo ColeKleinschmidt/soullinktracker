@@ -1,0 +1,606 @@
+#!/usr/bin/env python3
+"""Build a map pack from a Platinum game file, once for each version of a game.
+
+    .venv/Scripts/python tools/build_map_pack.py "D:/Roms/game.nds" --publish
+
+A pack holds what the website's map needs: the overworld drawn from the game's
+own models, each area's name and place, and its wild encounter tables. Everyone playing
+that version shares it, so players never need to give the site their game file.
+The game file is only read; it is never copied or uploaded.
+
+Nothing here depends on a game's region: the name list is found by what is in it
+and the map table by its shape.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import math
+import struct
+import sys
+from collections import deque
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+
+import numpy as np  # noqa: E402
+from nds_models import Canvas, Model, Textures  # noqa: E402
+from nds_rom import Rom, archive  # noqa: E402
+from PIL import Image  # noqa: E402
+
+from tracker import pk4  # noqa: E402
+from tracker.game_data import GameData  # noqa: E402
+
+PACK_FORMAT = 2
+# Bump when the pictures are drawn differently, so a new pack replaces the old.
+LOOK = 13
+SQUARE = 32  # tiles along each side of one square of the overworld
+
+# Terrain kinds, used only to find the middle of each area's open ground.
+SEA, GROUND, TREE = 0, 1, 7
+# Pixels for each game tile in the detailed pictures, and how much they're tilted.
+DETAIL = 8
+TILT = 0.45
+OVERVIEW_SHRINK = 4
+
+# How often each slot is picked, in percent, in Generation 4.
+LAND_ODDS = (20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1)
+WATER_ODDS = (60, 30, 5, 4, 1)
+ROD_ODDS = {"oldRod": (60, 30, 5, 4, 1), "goodRod": (40, 40, 15, 4, 1), "superRod": (40, 40, 15, 4, 1)}
+# Where each part of a 424-byte encounter table starts, counted in 4-byte words.
+WATER_PARTS = {"surf": 51, "oldRod": 73, "goodRod": 84, "superRod": 95}
+
+
+def text_bank(blob: bytes) -> list[str]:
+    """A message file: an encrypted table of offsets, then encrypted strings."""
+    count, seed = struct.unpack_from("<HH", blob, 0)
+    lines = []
+    for i in range(count):
+        key = (seed * 0x2FD * (i + 1)) & 0xFFFF
+        key |= key << 16
+        offset, length = (value ^ key for value in struct.unpack_from("<II", blob, 4 + 8 * i))
+        char_key = (0x91BD3 * (i + 1)) & 0xFFFF
+        characters = []
+        for j in range(length):
+            characters.append(struct.unpack_from("<H", blob, offset + 2 * j)[0] ^ char_key)
+            char_key = (char_key + 0x493D) & 0xFFFF
+        lines.append(pk4.decode_string(struct.pack(f"<{len(characters)}H", *characters)))
+    return lines
+
+
+def location_names(banks: list[bytes]) -> list[str]:
+    """The list of place names, found by what's in it. Their order is the number
+    a Pokémon records for where it was met."""
+    for blob in banks:
+        if len(blob) > 4 and 100 < struct.unpack_from("<H", blob)[0] < 260:
+            lines = text_bank(blob)
+            if {"Twinleaf Town", "Route 201", "Mystery Zone"} <= set(lines):
+                return lines
+    raise SystemExit("Could not find the list of place names. Only Platinum is supported so far, "
+                     "and non-English versions have not been tested.")
+
+
+def map_headers(program: bytes, count: int, matrices: int, encounters: int, events: int, names: int) -> list[tuple]:
+    """The table describing every map, found by the shape of its 24-byte rows."""
+    def fits(start: int, step: int) -> bool:
+        for i in range(0, count, step):
+            row = struct.unpack_from("<BBHHHHHHHHBB", program, start + 24 * i)
+            matrix, wild, event, label = row[2], row[8], row[9], row[10]
+            if matrix >= matrices or (wild != 0xFFFF and wild >= encounters) or event >= events or label >= names:
+                return False
+        return True
+
+    for start in range(0, len(program) - 24 * count, 4):
+        if fits(start, 53) and fits(start, 7) and fits(start, 1):
+            rows = [struct.unpack_from("<BBHHHHHHHHBBBBH", program, start + 24 * i) for i in range(count)]
+            if len({row[10] for row in rows}) > 80 and len({row[8] for row in rows}) > 100:
+                return rows
+    raise SystemExit("Could not find the table of maps in this game.")
+
+
+def matrix_grid(blob: bytes) -> tuple[int, int, list[int], list[int]]:
+    """A grid of squares: which map each belongs to, and which terrain it uses."""
+    width, height, has_headers, has_heights, name_length = blob[:5]
+    at = 5 + name_length
+    cells = width * height
+    headers = list(struct.unpack_from(f"<{cells}H", blob, at)) if has_headers else [0] * cells
+    at += 2 * cells if has_headers else 0
+    at += cells if has_heights else 0
+    return width, height, headers, list(struct.unpack_from(f"<{cells}H", blob, at))
+
+
+def tile_kind(value: int) -> int:
+    return TREE if value & 0x8000 else GROUND
+
+
+def rows(slots: list[tuple[int, int, int, int]]) -> list[list[int]]:
+    """(species, lowest, highest, odds) slots, one row for each species."""
+    merged: dict[int, list[int]] = {}
+    for species, low, high, odds in slots:
+        if species:
+            row = merged.setdefault(species, [species, low, high, 0])
+            row[1], row[2], row[3] = min(row[1], low), max(row[2], high), row[3] + odds
+    return sorted(merged.values(), key=lambda row: -row[3])
+
+
+def encounter_table(blob: bytes) -> dict:
+    words = struct.unpack("<106I", blob)
+    found: dict = {}
+    if words[0]:
+        base = [(words[2 + 2 * i], words[1 + 2 * i] & 0xFF) for i in range(12)]
+
+        def swapped(places: tuple[int, ...], species: tuple[int, ...]) -> list[tuple[int, int, int, int]]:
+            changed = list(base)
+            for place, one in zip(places, species):
+                changed[place] = (one or changed[place][0], changed[place][1])
+            return [(s, level, level, LAND_ODDS[i]) for i, (s, level) in enumerate(changed)]
+
+        def only(places: tuple[int, ...], species: tuple[int, ...]) -> list[list[int]]:
+            """The species a special event puts in those places."""
+            return rows([(s, base[p][1], base[p][1], LAND_ODDS[p]) for p, s in zip(places, species)])
+
+        found["grass"] = {
+            "rate": words[0],
+            "morning": rows(swapped((), ())),
+            "day": rows(swapped((2, 3), words[27:29])),
+            "night": rows(swapped((2, 3), words[29:31])),
+            "swarm": only((0, 1), words[25:27]),
+            "radar": only((4, 5, 10, 11), words[31:35]),
+        }
+    for method, at in WATER_PARTS.items():
+        if words[at]:
+            odds = WATER_ODDS if method == "surf" else ROD_ODDS[method]
+            slots = [(words[at + 2 + 2 * i], words[at + 1 + 2 * i] >> 8 & 0xFF, words[at + 1 + 2 * i] & 0xFF, odds[i])
+                     for i in range(5)]
+            found[method] = {"rate": words[at], "rows": rows(slots)}
+    return found
+
+
+# The game's water is a four-colour diagonal weave, eight pixels across.
+WAVES = ["..abbbcc", "c..aabbc", "ccc.acbb", "bbcc.acb", "bbcc..ab", "abbcc..a", "acbbccc.", ".acbbbcc"]
+WATER_COLORS = {".": (98, 164, 255), "a": (74, 148, 246), "b": (32, 106, 213), "c": (41, 115, 230)}
+
+
+def ocean(x0: int, y0: int, width: int, height: int) -> np.ndarray:
+    """Open water drawn like the game's own, the same wherever it's cut from the picture."""
+    ys, xs = np.mgrid[y0:y0 + height, x0:x0 + width]
+    weave = np.array([[ord(c) for c in row] for row in WAVES], np.uint8)[ys % 8, xs % 8]
+    out = np.empty((height, width, 3), np.uint8)
+    for mark, color in WATER_COLORS.items():
+        out[weave == ord(mark)] = color
+    return out
+
+
+def tidy_filler(world: Image.Image, nameless: list[tuple[int, int]], side: int) -> None:
+    """The game fills the space around its map with plain squares. Water ones become
+    the same waves as the sea around them, and plain rock gets some grain."""
+    for x, y in nameless:
+        box = (x * side, y * side, (x + 1) * side, (y + 1) * side)
+        square = np.asarray(world.crop(box).convert("RGB"))
+        mean = square.reshape(-1, 3).mean(0)
+        flat = square.std() < 26
+        if mean[2] > mean[0] + 50 and (square.std() < 70 or mean[1] > 200):
+            world.paste(Image.fromarray(ocean(x * side, y * side, side, side)), box[:2])
+        elif flat:
+            rng = np.random.default_rng(x * 1000 + y)
+            grain = rng.integers(-9, 10, (side // 4, side // 4, 1)).repeat(4, 0).repeat(4, 1)
+            pebbles = (rng.random((side // 4, side // 4, 1)) > 0.965).repeat(4, 0).repeat(4, 1) * -26
+            fixed = np.clip(square.astype(int) + grain + pebbles, 0, 255).astype(np.uint8)
+            world.paste(Image.fromarray(fixed), box[:2])
+
+
+def sky(x0: int, y0: int, width: int, height: int) -> np.ndarray:
+    """Open sky with a few wisps of cloud, for places that float above the ground."""
+    ys, xs = np.mgrid[y0:y0 + height, x0:x0 + width]
+    cell = ((xs // 40) * 73856093 ^ (ys // 24) * 19349663) & 255
+    dx, dy = xs % 40, ys % 24
+    start, row = cell % 20, cell % 18 + 2
+    along = (dx >= start) & (dx < start + 14)
+    out = np.empty((height, width, 3), np.uint8)
+    out[:] = (136, 190, 238)
+    out[along & ((dy == row) | (dy == row + 1))] = (186, 218, 247)
+    return out
+
+
+def rock_face(x0: int, y0: int, width: int, height: int, base: tuple) -> np.ndarray:
+    """Mountain rock: patchy and grainy, the same wherever it's cut from the picture."""
+    ys, xs = np.mgrid[y0:y0 + height, x0:x0 + width]
+
+    def noise(cell: int, seed: int) -> np.ndarray:
+        h = ((xs // cell).astype(np.uint32) * np.uint32(374761393) + (ys // cell).astype(np.uint32) * np.uint32(668265263)
+             + np.uint32(seed * 2147483647 % 2**32))
+        h = (h ^ (h >> np.uint32(13))) * np.uint32(1274126177)
+        h ^= h >> np.uint32(16)
+        return (h % np.uint32(65536)) / 65535.0
+
+    shade = (noise(48, 1) - 0.5) * 22 + (noise(12, 2) - 0.5) * 16 + (noise(4, 3) - 0.5) * 8
+    shade -= (noise(4, 4) > 0.965) * 30
+    return np.clip(np.array(base)[None, None, :] + shade[..., None], 0, 255).astype(np.uint8)
+
+
+def render_world(rom: Rom, headers: list[tuple], grid: tuple, left: int, top: int, cols: int, lines: int,
+                 rock: set, backdrop=None) -> Image.Image:
+    """The overworld seen from the south and above, from the game's own models."""
+    grid_w, _, grid_maps, grid_land = grid
+    land = archive(rom.file("fielddata/land_data/land_data.narc"))
+    area_data = archive(rom.file("fielddata/areadata/area_data.narc"))
+    map_textures = archive(rom.file("fielddata/areadata/area_map_tex/map_tex_set.narc"))
+    building_textures = archive(rom.file("fielddata/areadata/area_build_model/areabm_texset.narc"))
+    buildings = archive(rom.file("fielddata/build_model/build_model.narc"))
+    side = SQUARE * DETAIL
+    canvas = Canvas(cols * side, lines * side)
+    # Anywhere the game draws nothing is open sea.
+    canvas.color[..., :3] = (backdrop or ocean)(0, 0, cols * side, lines * side)
+    maps: dict = {}
+    textures: dict = {}
+    models: dict = {}
+    per_unit = DETAIL / 16
+    for gy in range(top, top + lines):
+        for gx in range(left, left + cols):
+            index = gy * grid_w + gx
+            file = grid_land[index]
+            if file == 0xFFFF or file >= len(land):
+                continue
+            building_set, map_set = struct.unpack_from("<2H", area_data[headers[grid_maps[index]][0]])
+            blob = land[file]
+            sizes = struct.unpack_from("<4I", blob)
+            origin = ((gx - left) * side + side / 2, (gy - top) * side + side / 2)
+            if file not in maps:
+                maps[file] = Model(blob, 16 + sizes[0] + sizes[1])
+            canvas.draw(maps[file], textures.setdefault(("map", map_set), Textures(map_textures[map_set])),
+                        np.eye(4), per_unit, origin, TILT)
+            for i in range(sizes[1] // 48):
+                at = 16 + sizes[0] + 48 * i
+                number, x, y, z = struct.unpack_from("<I3i", blob, at)
+                _, turn, _, wide, tall, deep = struct.unpack_from("<6i", blob, at + 16)
+                if number >= len(buildings):
+                    continue
+                if number not in models:
+                    try:
+                        models[number] = Model(buildings[number])
+                    except (ValueError, KeyError, struct.error, IndexError):
+                        models[number] = None
+                if models[number] is None:
+                    continue
+                angle = (turn & 0xFFFF) / 65536 * 2 * math.pi
+                place = np.eye(4)
+                place[:3, :3] = np.array([[math.cos(angle), 0, math.sin(angle)], [0, 1, 0],
+                                          [-math.sin(angle), 0, math.cos(angle)]]) @ np.diag([wide / 4096, tall / 4096, deep / 4096])
+                place[:3, 3] = [x / 4096, y / 4096, z / 4096]
+                canvas.draw(models[number], textures.setdefault(("build", building_set), Textures(building_textures[building_set])),
+                            place, per_unit, origin, TILT)
+        print(f"  drawn row {gy - top + 1} of {lines}", flush=True)
+    return Image.fromarray(canvas.color)
+
+
+def png(image: Image.Image) -> bytes:
+    out = io.BytesIO()
+    # 256 colors is plenty for pixel art and keeps each picture small.
+    image.convert("RGB").quantize(colors=256, dither=Image.Dither.NONE).save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
+    rom = Rom(path)
+    need = ["fielddata/encountdata/pl_enc_data.narc", "fielddata/mapmatrix/map_matrix.narc",
+            "fielddata/land_data/land_data.narc", "fielddata/eventdata/zone_event.narc",
+            "fielddata/maptable/mapname.bin", "msgdata/pl_msg.narc", "fielddata/build_model/build_model.narc",
+            "fielddata/areadata/area_data.narc"]
+    missing = [name for name in need if name not in rom.paths]
+    if missing:
+        raise SystemExit(f"This doesn't look like Platinum or a hack of it (missing {missing[0]}).")
+
+    names = location_names(archive(rom.file("msgdata/pl_msg.narc")))
+    raw = rom.file("fielddata/maptable/mapname.bin")
+    map_count = len(raw) // 16
+    encounters = archive(rom.file("fielddata/encountdata/pl_enc_data.narc"))
+    matrices = archive(rom.file("fielddata/mapmatrix/map_matrix.narc"))
+    terrain = archive(rom.file("fielddata/land_data/land_data.narc"))
+    events = archive(rom.file("fielddata/eventdata/zone_event.narc"))
+    headers = map_headers(rom.program(), map_count, len(matrices), len(encounters), len(events), len(names))
+    place = [names[row[10]] for row in headers]
+    nowhere = "Mystery Zone"
+
+    # --- the overworld -----------------------------------------------------------
+    grid = matrix_grid(matrices[0])
+    grid_w, grid_h, grid_maps, grid_land = grid
+    squares = {(i % grid_w, i // grid_w): file for i, file in enumerate(grid_land) if file != 0xFFFF and file < len(terrain)}
+    # Squares with no name of their own can still hold scenery such as mountains.
+    owner = {pos: grid_maps[pos[1] * grid_w + pos[0]] for pos in squares if place[grid_maps[pos[1] * grid_w + pos[0]]] != nowhere}
+    left, right = min(x for x, _ in squares), max(x for x, _ in squares)
+    top, bottom = min(y for _, y in squares), max(y for _, y in squares)
+    cols, lines = right - left + 1, bottom - top + 1
+
+    walkable = np.zeros((lines * SQUARE, cols * SQUARE), np.uint8)
+    for (gx, gy), file in squares.items():
+        values = np.frombuffer(terrain[file], "<u2", 1024, 16).reshape(SQUARE, SQUARE)
+        walkable[(gy - top) * SQUARE:(gy - top + 1) * SQUARE, (gx - left) * SQUARE:(gx - left + 1) * SQUARE] = (values & 0x8000) == 0
+
+
+    # --- areas -------------------------------------------------------------------
+    name_id = {headers[i][10]: place[i] for i in range(map_count)}
+    areas: dict[int, dict] = {}
+
+    def area(number: int) -> dict:
+        return areas.setdefault(number, {"id": number, "name": name_id[number], "squares": [], "at": None,
+                                         "inside": False, "tables": []})
+
+    for (gx, gy), one in sorted(owner.items(), key=lambda item: (item[0][1], item[0][0])):
+        area(headers[one][10])["squares"].append([gx - left, gy - top])
+    for entry in areas.values():
+        # Its label sits in the middle of the ground you can walk on.
+        points = [(x, y) for sx, sy in entry["squares"]
+                  for y, x in zip(*np.nonzero(walkable[sy * SQUARE:(sy + 1) * SQUARE, sx * SQUARE:(sx + 1) * SQUARE] == 1))
+                  for x, y in [(sx * SQUARE + int(x), sy * SQUARE + int(y))]]
+        xs, ys = [s[0] for s in entry["squares"]], [s[1] for s in entry["squares"]]
+        if len(entry["squares"]) <= 4 and max(xs) - min(xs) <= 1 and max(ys) - min(ys) <= 1:
+            # A town: the middle of the squares it fills.
+            entry["at"] = [round((min(xs) + max(xs) + 1) * SQUARE / 2), round((min(ys) + max(ys) + 1) * SQUARE / 2)]
+        elif points:
+            cx, cy = sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
+            entry["at"] = list(min(points, key=lambda p: (p[0] - cx) ** 2 + (p[1] - cy) ** 2))
+        else:
+            sx, sy = entry["squares"][0]
+            entry["at"] = [sx * SQUARE + SQUARE // 2, sy * SQUARE + SQUARE // 2]
+
+    # Caves and buildings aren't on the overworld. Following doors outward finds
+    # where each is entered from.
+    def doors(index: int) -> list[tuple[int, int, int]]:
+        blob = events[headers[index][9]]
+        at = 0
+        for size in (20, 32):  # signs and people come first
+            at += 4 + struct.unpack_from("<I", blob, at)[0] * size
+        count = struct.unpack_from("<I", blob, at)[0]
+        found = (struct.unpack_from("<HHHH", blob, at + 4 + 12 * i) for i in range(count))
+        return [(x, z, to) for x, z, to, _ in found if to < map_count]
+
+    outside = set(owner.values())
+    entrances: dict[int, list[tuple[int, int]]] = {}
+    queue = deque()
+    for index in sorted(outside):
+        for x, z, to in doors(index):
+            spot = (x - left * SQUARE, z - top * SQUARE)
+            if to not in outside and place[to] != nowhere:
+                entrances.setdefault(headers[to][10], []).append(spot)
+            queue.append((to, spot))
+    visited = set(outside)
+    while queue:
+        index, spot = queue.popleft()
+        if index in visited:
+            continue
+        visited.add(index)
+        if place[index] != nowhere and headers[index][10] not in areas:
+            entrances.setdefault(headers[index][10], [spot])
+        for _, _, to in doors(index):
+            queue.append((to, spot))
+
+    for number, spots in entrances.items():
+        if number in areas and areas[number]["squares"]:
+            continue
+        entry = area(number)
+        inside = [s for s in spots if 0 <= s[0] < cols * SQUARE and 0 <= s[1] < lines * SQUARE]
+        if inside:
+            # Something with many doors, like a mountain, sits in the middle of them.
+            spread = max(math.dist(a, b) for a in inside for b in inside)
+            entry["at"] = [round(sum(p[0] for p in inside) / len(inside)), round(sum(p[1] for p in inside) / len(inside))] \
+                if spread > 48 else list(inside[0])
+            entry["inside"] = True
+
+    # The middle of Mt. Coronet has no overworld of its own. The empty block of
+    # squares its doors face is drawn as mountain, and its name sits in the middle.
+    drawn = {(x - left, y - top) for x, y in squares}
+    rock: set = set()
+    mountain = next((a for a in areas.values() if a["name"] == "Mt. Coronet" and a["inside"] and not a["squares"]), None)
+    if mountain:
+        start = (int(mountain["at"][0]) // SQUARE, int(mountain["at"][1]) // SQUARE)
+        queue = deque([start])
+        while queue:
+            x, y = queue.popleft()
+            if (x, y) in rock or (x, y) in drawn or not (0 <= x < cols and 0 <= y < lines):
+                continue
+            rock.add((x, y))
+            queue.extend([(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)])
+        # A block that leaks out to the sea is not walled in, so give up on it.
+        if any(x in (0, cols - 1) or y in (0, lines - 1) for x, y in rock) or len(rock) > 80:
+            rock = set()
+        if rock:
+            # Nameless filler squares inside its span are part of the same mountain.
+            xs, ys = [x for x, _ in rock], [y for _, y in rock]
+            rock |= {(x - left, y - top) for (x, y) in squares if (x, y) not in owner
+                     and min(xs) - 1 <= x - left <= max(xs) + 1 and min(ys) <= y - top <= max(ys)}
+        if rock:
+            middle = [round((sum(x for x, _ in rock) / len(rock) + 0.5) * SQUARE),
+                      round((sum(y for _, y in rock) / len(rock) + 0.5) * SQUARE)]
+            mountain["at"] = [middle[0], middle[1] + 40]
+            # Spear Pillar is at the very top of the mountain.
+            pillar = next((a for a in areas.values() if a["name"] == "Spear Pillar" and a["inside"] and not a["squares"]), None)
+            if pillar:
+                pillar["at"] = list(middle)
+
+    # The forest has no map of its own to walk through, so the chateau at its heart is found by
+    # name: the door the game links it through is only the forest's entrance.
+    forest = next((a for a in areas.values() if a["name"] == "Eterna Forest" and a["squares"]), None)
+    chateau = next((a for a in areas.values() if a["name"] == "Old Chateau"), None)
+    if forest and chateau:
+        sx = [x for x, _ in forest["squares"]]
+        sy = [y for _, y in forest["squares"]]
+        chateau["at"] = [round((min(sx) + max(sx) + 1) / 2 * SQUARE) - 14, round((min(sy) + max(sy) + 1) / 2 * SQUARE) - 12]
+        chateau["inside"] = True
+
+    # Two places entered from one spot would sit on top of each other: spread them out.
+    placed = [a["at"] for a in areas.values() if a["squares"] and a["at"]]
+    for entry in sorted((a for a in areas.values() if a["inside"]), key=lambda a: a["id"]):
+        x, y = entry["at"]
+        for turn in range(40):
+            if all(math.dist((x, y), other) >= 14 for other in placed):
+                break
+            angle, reach = turn * 2.4, 9 + 2.5 * turn
+            x, y = entry["at"][0] + reach * math.cos(angle), entry["at"][1] + reach * math.sin(angle)
+        entry["at"] = [round(x), round(y)]
+        placed.append(entry["at"])
+
+    # --- encounters ----------------------------------------------------------------
+    for index, row in enumerate(headers):
+        if row[8] == 0xFFFF or place[index] == nowhere:
+            continue
+        table = encounter_table(encounters[row[8]])
+        entry = area(row[10])
+        if table and table not in entry["tables"]:
+            entry["tables"].append(table)
+
+    # --- gifts, static Pokémon, trades and the like (tools/fetch_special_encounters.py) ---
+    kinds = {"gift": "Gift", "gift-egg": "Egg", "static": "Static", "npc-trade": "Trade", "honey-tree": "Honey tree", "daily": "Daily"}
+    special_file = Path(__file__).parent / "data" / "special_platinum.json"
+    roaming: list[list] = []
+    by_name = {a["name"]: a for a in areas.values()}
+    for place, found in (json.loads(special_file.read_text(encoding="utf-8")) if special_file.exists() else {}).items():
+        for one in found:
+            if one["method"].startswith("roaming"):
+                row = [one["id"], one["min"], one["max"]]
+                if row not in roaming:
+                    roaming.append(row)
+                continue
+            # Fossils are revived at the museum, not in the city around it.
+            target = "Mining Museum" if place == "Oreburgh City" and one["method"] == "gift" else place
+            if target not in by_name or one["method"] not in kinds:
+                continue
+            row = {"kind": kinds[one["method"]], "species": one["id"], "low": one["min"], "high": one["max"],
+                   "conditions": one["conditions"]}
+            have = by_name[target].setdefault("special", [])
+            same = next((r for r in have if r["kind"] == row["kind"] and r["species"] == row["species"]), None)
+            if same:
+                # One entry per species; the widest levels cover them all.
+                same["low"], same["high"] = min(same["low"], row["low"]), max(same["high"], row["high"])
+                same["conditions"] = sorted(set(same["conditions"]) | set(row["conditions"]))
+            else:
+                have.append(row)
+
+    kept = [a for a in areas.values() if a["name"] != nowhere and a["at"]]
+    game = GameData()._data
+    used = {row[0] for a in kept for table in a["tables"] for part in table.values()
+            for key, value in part.items() if key != "rate" for row in value}
+    used |= {one["species"] for a in kept for one in a.get("special", [])} | {row[0] for row in roaming}
+
+    # --- what wild Pokémon may be holding -----------------------------------------------
+    # The game's own data: the first item is held half the time, the second one in twenty.
+    item_names = next((lines for lines in (text_bank(blob) for blob in archive(rom.file("msgdata/pl_msg.narc"))
+                                           if len(blob) > 4 and 400 < struct.unpack_from("<H", blob)[0] < 600)
+                       if len(lines) > 213 and lines[1] == "Master Ball"), [])
+    personal = archive(rom.file("poketool/personal/pl_personal.narc"))
+    held: dict[str, list] = {}
+    for number in sorted(used):
+        if number >= len(personal) or not item_names:
+            continue
+        first, second = struct.unpack_from("<HH", personal[number], 12)
+        if first and first == second:
+            held[str(number)] = [[item_names[first], 100]]
+        else:
+            found = [[item_names[item], chance] for item, chance in ((first, 50), (second, 5)) if item]
+            if found:
+                held[str(number)] = found
+
+    # --- pictures --------------------------------------------------------------------
+    tiles: dict[str, bytes] = {}
+    have = sorted([list(p) for p in {(x - left, y - top) for x, y in squares} | rock])
+    if draw:
+        print(f"Drawing {len(have)} squares of the overworld from the game's models...", flush=True)
+        world = render_world(rom, headers, grid, left, top, cols, lines, rock)
+        side = SQUARE * DETAIL
+        # The mountain's middle has no map of its own: continue the rock the game
+        # draws around it, taken from a square of plain mountain beside it.
+        if rock:
+            # The mountain's middle has no map of its own, but Spear Pillar, its summit, does.
+            summit = next((row[2] for row in headers if names[row[10]] == "Spear Pillar"), None)
+            pillar = None
+            if summit is not None:
+                pillar = render_world(rom, headers, matrix_grid(matrices[summit]), 0, 0, 2, 2, set(), backdrop=sky)
+
+            # Continue the mountain with the plain rock beside it, from the square that repeats most evenly.
+            def tiling(pos):
+                square = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)))[..., :3].astype(int)
+                mean = square.reshape(-1, 3).mean(0)
+                if not (mean[0] > 170 and 130 < mean[1] < 185 and 120 < mean[2] < 175):
+                    return 1e9
+                return sum(min(np.abs(square - np.roll(square, shift, axis)).mean() for shift in (8, 16)) for axis in (0, 1))
+            donor = min((pos for pos in have if tuple(pos) not in rock), key=tiling)
+            face = world.crop((donor[0] * side, donor[1] * side, (donor[0] + 1) * side, (donor[1] + 1) * side)).convert("RGB")
+            print(f"Mountain rock copied from square {donor}, repeat error {tiling(donor):.2f}")
+            for rx, ry in rock:
+                world.paste(face, (rx * side, ry * side))
+            if pillar is not None:
+                mx = round(sum(x for x, _ in rock) / len(rock) * side + side / 2 - pillar.width / 2)
+                my = round(sum(y for _, y in rock) / len(rock) * side + side / 2 - pillar.height / 2)
+                world.paste(pillar, (mx, my))
+        tidy_filler(world, [(x - left, y - top) for x, y in squares if (x, y) not in owner and (x - left, y - top) not in rock], side)
+        for x, y in have:
+            tiles[f"{x}_{y}.png"] = png(world.crop((x * side, y * side, (x + 1) * side, (y + 1) * side)))
+        small = world.resize((world.width // OVERVIEW_SHRINK, world.height // OVERVIEW_SHRINK), Image.Resampling.BOX)
+        tiles["overview.png"] = png(small)
+
+    pack = {
+        "format": PACK_FORMAT,
+        "look": LOOK,
+        "game": "platinum",
+        "gameCode": rom.code,
+        "revision": rom.revision,
+        "width": cols * SQUARE,
+        "height": lines * SQUARE,
+        "square": SQUARE,
+        # Pictures of the overworld, by square, and how many pixels each tile is in them.
+        "detail": DETAIL,
+        "overview": DETAIL // OVERVIEW_SHRINK,
+        "have": have,
+        "roaming": roaming,
+        "held": held,
+        "areas": sorted(kept, key=lambda a: a["id"]),
+        # Names and evolution families of every wild species, for search and the duplicate rule.
+        "species": {str(n): [game["species"][str(n)]["name"], game["species"][str(n)]["family"]]
+                    for n in sorted(used) if str(n) in game["species"]},
+    }
+    # The same game gives the same fingerprint, so a pack is only ever built once.
+    pack["fingerprint"] = hashlib.sha256(json.dumps(pack, sort_keys=True).encode()).hexdigest()[:20]
+    return pack, tiles
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("rom", help="path to the .nds game file (only read)")
+    parser.add_argument("--publish", action="store_true", help="save the pack in the preview's mock database")
+    parser.add_argument("--no-pictures", action="store_true", help="skip drawing, to check the rest quickly")
+    args = parser.parse_args()
+
+    pack, tiles = build(args.rom, draw=not args.no_pictures)
+    areas = pack["areas"]
+    print(f"{pack['gameCode']} revision {pack['revision']}: map {pack['width']} x {pack['height']} tiles")
+    print(f"areas: {len(areas)} ({sum(1 for a in areas if a['squares'])} on the overworld, "
+          f"{sum(1 for a in areas if a['inside'])} reached through doors)")
+    print(f"areas with wild Pokémon: {sum(1 for a in areas if a['tables'])} | wild species: {len(pack['species'])}")
+    print(f"pack: {len(json.dumps(pack)) / 1024:.0f} KB | pictures: {len(tiles)}, {sum(map(len, tiles.values())) / 2**20:.1f} MB "
+          f"| fingerprint {pack['fingerprint']}")
+
+    if args.publish:
+        from bson import Binary
+
+        from seed_mock_run import MOCK_DATABASE
+        from tracker.config import setting
+        from tracker.storage import MongoStore
+
+        store = MongoStore(setting("MONGODB_URI"), MOCK_DATABASE, one_run_per_player=False)
+        database = store.client[MOCK_DATABASE]
+        key = f"{pack['game']}:{pack['fingerprint']}"
+        database["map_pictures"].delete_many({"pack": key})
+        database["map_pictures"].insert_many(
+            [{"_id": f"{key}:{name}", "pack": key, "name": name, "png": Binary(data)} for name, data in tiles.items()])
+        database["map_packs"].replace_one(
+            {"_id": key}, {"_id": key, "game": pack["game"], "published": datetime.now(timezone.utc), "pack": pack}, upsert=True)
+        print(f"published to the '{MOCK_DATABASE}' database")
+        store.close()
+
+
+if __name__ == "__main__":
+    main()

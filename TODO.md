@@ -1,0 +1,68 @@
+# To do
+
+## Requested features
+
+- [ ] **Level caps, set automatically.** Import each game's gym and Elite Four caps and move to the next one as badges are earned.
+  - Needs badges read from game memory. The Lua script already copies the trainer block that likely holds them; check against a real save.
+  - ROM hacks need their own cap lists: allow importing one.
+  - Today the cap is typed in by hand on the Rules page.
+- [ ] **ROM hack support for types.** Use the hack's own species data (for example, Clefairy as Fairy).
+  - Types, moves, abilities, base stats and the type chart need a per-game data set chosen by the run, with a way to import one.
+  - Team Builder currently uses the Generation 4 chart with no Fairy type.
+- [ ] **DeSmuME mode.** A narrow layout that sits at the side of the screen next to the emulator.
+  - Start from the mini window. A browser Picture-in-Picture window can stay on top, but may not appear over exclusive fullscreen.
+  - Must not cause lag in other games.
+- [ ] **In-depth encounter map.** Started: the game's overworld drawn from a map pack, zoom and drag, areas, wild tables (grass by time, swarm, radar, surf, rods), search, filters and a Missed button.
+  - Map packs are built once per game version with `tools/build_map_pack.py` and shared by everyone. Next: let the first player of an unknown hack build its pack in their browser (without uploading the ROM), and decide who may publish packs.
+  - Match a player's game to its pack by fingerprint (Renegade Platinum shares vanilla's game code).
+  - Views inside caves and buildings; better building shapes and terrain art.
+  - Gifts, statics, trades, honey trees, Great Marsh and Trophy Garden dailies, Feebas.
+  - Live "you are here" markers, and detecting missed encounters automatically.
+  - HeartGold, SoulSilver, Black, White and their sequels.
+- [ ] **Any region must work.** Make the live reader find the save by its structure instead of a US memory address, and test it in DeSmuME (including for lag).
+
+## How collaboration works
+
+- [ ] **Decide and write down how two players share the app**, then build to match. Open questions:
+  - **Joining:** how a partner is invited, and what happens if one leaves, is replaced or returns.
+  - **Who can change what:** links, rules, fallen pairs and blame are shared. Should changing them need both players to agree, or just tell the other?
+  - **Live updates:** how quickly each side sees the other's party, PC and changes, and what is shown when a partner is away or their game data is old.
+  - **Clashes:** what happens when both change the same thing at once, or one undoes what the other did.
+  - **History:** whether every change records who made it, so it can be seen and undone.
+  - **Notifications:** what is worth telling a partner (a death, a new link, a rule change), and where it appears.
+  - **Privacy:** what a partner may see of your game, and whether any of it can be hidden.
+  - **More than two players:** whether runs with three or more are ever wanted, since links and rules assume two today.
+
+## Supporting other games and ROM hacks
+
+The new screens read everything game-specific from one profile per game
+([web/src/preview/games.ts](web/src/preview/games.ts)): type chart, PC size, logo, map and sprites.
+Still tied to Platinum:
+
+- [ ] Reader addresses and game check: `lua/platinum_reader.lua` and `tracker/platinum.py` only accept US Platinum. Choose them by game code.
+- [ ] Pokémon decoding: `tracker/pk4.py` is Generation 4. Black, White and their sequels need their own decoder (different party size, PC layout and encryption details; check against real saves).
+- [ ] Game data: one data file per game instead of `tracker/data/gen4.json`, which a hack can override (species types, stats, moves, abilities).
+- [ ] Rules in code: Team Builder's ability effects, full HP formula and the Generation 4 move categories need to come from the game's data.
+- [ ] Type labels and colors: add art for types Platinum lacks, such as Fairy.
+- [ ] Black/White and Black 2/White 2 profiles: 24 boxes, their own chart, logo and map.
+
+## Making the new design real
+
+The design preview runs on a mock database. None of this is on the live site yet.
+
+- [ ] Review and approve the design, then replace the live site's screens with it.
+- [ ] Run switching: the live site allows one run per player.
+- [ ] Automatic linking: call `same_place_pairs` (tracker/links.py) when new game data arrives, and remember pairs a player unlinked.
+- [ ] Falls: mark pairs automatically when new game data arrives (`who_fell_first` in tracker/links.py), with the Memorial undo.
+- [ ] Save run rules and memorial records.
+- [ ] Ask for the rules when a run is created, and link nothing until they are agreed.
+- [ ] Deploy the tracker's new data: friendship, move types and categories, and full HP for boxed Pokémon.
+- [ ] Check friendship and boxed HP against a real game.
+- [ ] Decide whether to ship the official game logo on the public site (it's Nintendo's trademark).
+
+## Earlier open items
+
+- [ ] Measure what causes lag while another game is running.
+- [ ] Limit the database login to what the site needs.
+- [ ] Confirm the old database password that was in the code is disabled.
+- [ ] Storage limits for each account.

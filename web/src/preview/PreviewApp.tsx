@@ -1,0 +1,460 @@
+// The frame around every screen: the top bar, the current screen and pop-ups.
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useReducedMotion } from "../hooks/useReducedMotion";
+import { itemUrl } from "../lib/sprites";
+import { Boxes } from "./Boxes";
+import { Camp } from "./Camp";
+import { loadRun, send } from "./api";
+import { PARTNER, gameKey, setPartnerName, type RunData } from "./data";
+import { Encounters } from "./Encounters";
+import { GameLogo, gameTitle } from "./GameLogo";
+import { Icon, type IconName } from "./icons";
+import { Journal } from "./Journal";
+import { Linker } from "./Linker";
+import { MiniWindow } from "./MiniWindow";
+import { NavIcon } from "./NavIcon";
+import { PairSheet } from "./PairSheet";
+import { Button, PreviewContext } from "./parts";
+import { RuleSetup } from "./RuleSetup";
+import { paintBackdrop, useSettings } from "./settings";
+import { SettingsMenu, type Page } from "./SettingsMenu";
+import { fromRun, type Action, type State } from "./store";
+import { TeamBuilder } from "./TeamBuilder";
+import { HeaderSky } from "./themes";
+
+// Each screen has an icon, mostly an item from the bag, and its own color.
+const TABS = [
+  ["party", "Poke Ball", "#e2483f", "Party", "Party"],
+  ["boxes", "pc", "#3f86d8", "PC", "PC"],
+  ["team", "versus", "#f08c2e", "Team Builder", "Team"],
+  ["map", "Town Map", "#41a85f", "Map", "Map"],
+  ["journal", "Journal", "#8a62c4", "Journal", "Log"],
+] as const;
+
+type Tab = (typeof TABS)[number][0];
+
+const tabFromAddress = (): Tab =>
+  TABS.find(([id]) => `#${id}` === location.hash)?.[0] ?? "party";
+
+/** How often to look for changes in the database. */
+const REFRESH_MS = 5000;
+const CHOSEN_RUN = "soul-link-preview-run";
+
+export function PreviewApp() {
+  const [chosen, setChosen] = useState(() => localStorage.getItem(CHOSEN_RUN) ?? "");
+  const [run, setRun] = useState<RunData | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  /** Every run seen so far, so going back to one is instant. */
+  const seen = useRef(new Map<string, RunData>());
+  // The latest choice, so a slow reply for another run is ignored.
+  const wanted = useRef(chosen);
+
+  const refresh = useCallback(async () => {
+    const asked = wanted.current;
+    try {
+      const next = await loadRun(asked);
+      seen.current.set(next.run.id, next);
+      if (asked !== wanted.current) return;
+      setPartnerName(next.partner.name);
+      setRun(next);
+      setProblem(null);
+    } catch (error) {
+      setProblem((error as Error).message);
+    }
+  }, []);
+  useEffect(() => {
+    wanted.current = chosen;
+    refresh();
+    const timer = setInterval(() => document.visibilityState === "visible" && refresh(), REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [chosen, refresh]);
+
+  // The other runs are fetched ahead of time.
+  useEffect(() => {
+    for (const other of run?.runs ?? []) {
+      if (!seen.current.has(other.id)) {
+        loadRun(other.id).then((next) => seen.current.set(next.run.id, next)).catch(() => {});
+      }
+    }
+  }, [run]);
+
+  const switchRun = (id: string) => {
+    localStorage.setItem(CHOSEN_RUN, id);
+    wanted.current = id;
+    const kept = seen.current.get(id);
+    if (kept) {
+      setPartnerName(kept.partner.name);
+      setRun(kept);
+    }
+    setChosen(id);
+  };
+
+  const data = useMemo(() => run && fromRun(run), [run]);
+  // The preview has no real sign-in; this stands in for the site's.
+  const [signedIn, setSignedIn] = useState(true);
+  if (!signedIn) {
+    return (
+      <div className="panel mx-auto mt-24 max-w-md space-y-3 p-6 text-center">
+        <h1 className="text-3xl">Signed out</h1>
+        <p className="text-muted">On the real site, this is where you sign in with Discord.</p>
+        <Button variant="primary" className="w-full" onClick={() => setSignedIn(true)}>Sign in with Discord</Button>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <p role="status" className="panel mx-auto mt-20 max-w-xl p-6 text-center">
+        {problem ?? "Loading the run from the database…"}
+      </p>
+    );
+  }
+  // The frame stays put when the run changes; only the screen inside starts afresh.
+  return <Screens data={data} database={run!.database} problem={problem} refresh={refresh}
+    onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={() => setSignedIn(false)} />;
+}
+
+/** The current run's name, opening a list of every run you're in. */
+function RunSwitcher({ state, onSwitch }: { state: State; onSwitch: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !box.current!.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  return (
+    <div ref={box} className="relative">
+      <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex max-w-64 max-sm:max-w-36 items-center gap-2 rounded-lg border-2 border-white/60 bg-[#0b1226]/75 px-3 py-1 hover:border-white">
+        <Icon name="map" />
+        <span className="on-color truncate">{state.runName}</span>
+        <Icon name="right" className="size-4 rotate-90" />
+      </button>
+      {open && (
+        <div className="panel absolute left-0 top-full z-40 mt-2 w-80 p-2 text-ink max-sm:fixed max-sm:inset-x-2 max-sm:top-24 max-sm:w-auto">
+          <p className="eyebrow px-2 pb-1">Your runs</p>
+          <ul className="space-y-1">
+            {state.runs.map((run) => (
+              <li key={run.id}>
+                <button type="button" aria-current={run.id === state.runId}
+                  onClick={() => { setOpen(false); onSwitch(run.id); }}
+                  className={`flex w-full items-center gap-2 rounded-lg border-2 px-2 py-1.5 text-left ${run.id === state.runId ? "border-ink bg-warn-soft" : "border-line bg-white hover:border-ink"}`}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{run.name}</span>
+                    <span className="block truncate text-muted">{gameTitle(run.game)} · with {run.partner}</span>
+                  </span>
+                  {run.id === state.runId && <Icon name="check" className="size-5 text-soul" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A player's Discord picture, or one of Discord's own default ones. */
+function DiscordIcon({ url, fallback }: { url: string | null; fallback: number }) {
+  return <img src={url ?? `https://cdn.discordapp.com/embed/avatars/${fallback}.png`} alt=""
+    className="size-9 rounded-full border-2 border-[#10182c] bg-[#5865f2]" />;
+}
+
+/** Your partner, drawn as one more menu item: their name under a signal that
+    shows whether they're playing. */
+function PartnerTag({ state }: { state: State }) {
+  const status = state.partnerOnline ? "is playing" : "is away";
+  return (
+    <div className="menu-tile partner-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1" title={`${PARTNER} ${status}`}>
+      <span className="grid size-9 place-items-center">
+        <NavIcon name={state.partnerOnline ? "signal" : "nosignal"} className="size-7" />
+      </span>
+      <span className="max-w-28 truncate">{PARTNER}<span className="sr-only"> {status}</span></span>
+    </div>
+  );
+}
+
+/** You: your Discord picture, with a menu under it for logging out. */
+function AccountMenu({ state, onLogOut }: { state: State; onLogOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !box.current!.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  const { name, avatar_url } = state.players.mine;
+  return (
+    <div ref={box} className="menu-tile-wrap relative flex">
+      <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={`Your account, ${name}`}
+        onClick={() => setOpen(!open)}
+        className={`menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1 ${open ? "bg-white/20!" : ""}`}>
+        <span className="grid size-9 place-items-center"><DiscordIcon url={avatar_url} fallback={0} /></span>
+        <span className="max-w-32 truncate">{name}</span>
+      </button>
+      {open && (
+        <div className="panel absolute left-0 top-full z-40 mt-3 w-64 overflow-hidden text-ink max-sm:left-auto max-sm:right-0">
+          <div className="nav-title flex items-center gap-2 px-3 py-2">
+            <DiscordIcon url={avatar_url} fallback={0} />
+            <span className="min-w-0">
+              <span className="block truncate">{name}</span>
+              <span className="block text-[#9fc6f0]">Discord</span>
+            </span>
+          </div>
+          <div className="p-2">
+            <Button className="w-full" onClick={() => { setOpen(false); onLogOut(); }}>
+              <Icon name="right" />Log out
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Screens({ data, database, problem, refresh, onSwitchRun, switching, onLogOut }: {
+  onLogOut: () => void;
+  switching: boolean;
+  data: Omit<State, "toast">;
+  database: string;
+  problem: string | null;
+  refresh: () => Promise<void>;
+  onSwitchRun: (id: string) => void;
+}) {
+  const [toast, setToast] = useState<State["toast"]>(null);
+  // Rule changes show at once, while the database catches up.
+  const [saving, setSaving] = useState<Partial<State["rules"]>>({});
+  const state: State = useMemo(
+    () => ({ ...data, rules: { ...data.rules, ...saving }, toast }), [data, saving, toast]);
+
+  const say = useCallback((icon: IconName, text: string) =>
+    setToast({ id: Date.now(), icon, text }), []);
+
+  // Says so when a pair falls while the page is open.
+  const alreadyFallen = useRef<{ run: string; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    const fallen = data.bonds.filter((bond) => bond.fallen);
+    const before = alreadyFallen.current?.run === data.runId ? alreadyFallen.current.ids : null;
+    const fresh = before && fallen.find((bond) => !before.has(bond.id));
+    alreadyFallen.current = { run: data.runId, ids: new Set(fallen.map((bond) => bond.id)) };
+    if (fresh) say("grave", `${data.mons[fresh.mine].nickname} and ${data.mons[fresh.theirs].nickname} fell.`);
+  }, [data, say]);
+
+  /** Saves what a player did, then reads the run back from the database. */
+  const dispatch = useCallback(async (action: Action) => {
+    const run = data.runId;
+    try {
+      switch (action.type) {
+        case "link":
+          await send("link", run, { mine: gameKey(action.mine), theirs: gameKey(action.theirs) });
+          say("link", "Linked.");
+          break;
+        case "unlink":
+          await send("unlink", run, { id: action.id });
+          say("close", "Link removed.");
+          break;
+        case "missed":
+          await send("missed", run, { area: action.area, missed: action.missed });
+          break;
+        case "fall":
+          await send("fall", run, { id: action.id });
+          break;
+        case "revive":
+          await send("revive", run, { id: action.id });
+          say("check", "Restored. That faint doesn't count.");
+          break;
+        case "blame":
+          await send("blame", run, { id: action.id, first: action.first });
+          break;
+        case "startRun":
+          await send("rules", run, { rules: {}, confirm: true });
+          say("check", "The run has begun!");
+          break;
+        case "rules":
+          setSaving((now) => ({ ...now, ...action.rules }));
+          try {
+            await send("rules", run, { rules: action.rules });
+            await refresh();
+          } finally {
+            // Forget only what this save covered, unless it has changed again since.
+            setSaving((now) => Object.fromEntries(Object.entries(now)
+              .filter(([key, value]) => action.rules[key as keyof typeof action.rules] !== value)));
+          }
+          return;
+      }
+      await refresh();
+    } catch (error) {
+      say("alert", (error as Error).message);
+    }
+  }, [data.runId, refresh, say]);
+
+  const [tab, setTab] = useState<Tab>(tabFromAddress);
+  const [mini, setMini] = useState(false);
+  const [settings, changeSettings] = useSettings();
+  const [menu, setMenu] = useState<Page | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [linker, setLinker] = useState<{ start?: string } | null>(null);
+  const [rulesLater, setRulesLater] = useState(false);
+  // Nothing open for one run carries over to another.
+  useEffect(() => {
+    setOpen(null);
+    setLinker(null);
+    setRulesLater(false);
+    setSaving({});
+    setMapFocus(null);
+  }, [data.runId]);
+  const reducedMotion = useReducedMotion();
+  const motion = settings.motion && !reducedMotion;
+
+  useEffect(() => {
+    const follow = () => setTab(tabFromAddress());
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  useEffect(() => {
+    paintBackdrop(settings.backdrop);
+  }, [settings.backdrop]);
+  useEffect(() => {
+    document.documentElement.dataset.motion = motion ? "on" : "off";
+    document.documentElement.dataset.shadow = settings.textShadow ? "on" : "off";
+  }, [motion, settings.textShadow]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 4200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const goTo = (next: Tab) => {
+    setMapFocus(null);
+    history.replaceState(null, "", `#${next}`);
+    setTab(next);
+    window.scrollTo({ top: 0 });
+  };
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const watcher = new ResizeObserver(() => document.documentElement.style
+      .setProperty("--header-height", `${header.current!.offsetHeight}px`));
+    watcher.observe(header.current!);
+    return () => watcher.disconnect();
+  }, []);
+  const openBond = useCallback((id: string) => setOpen(id), []);
+  // A place asked for from another screen, which the map opens on.
+  const [mapFocus, setMapFocus] = useState<{ place: string; bond?: string; at: number } | null>(null);
+  const openArea = useCallback((place: string, bond?: string) => {
+    setMapFocus({ place, bond, at: Date.now() });
+    history.replaceState(null, "", "#map");
+    setTab("map");
+    window.scrollTo({ top: 0 });
+  }, []);
+  const openLinker = useCallback((start?: string) => setLinker({ start }), []);
+  const preview = useMemo(
+    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea }),
+    [state, dispatch, motion, settings, openBond, openLinker, openArea]);
+
+  return (
+    <PreviewContext.Provider value={preview}>
+      {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
+      <header ref={header} className="top-bar sticky top-0 z-20 text-white max-sm:static">
+        <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
+        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 min-[1500px]:grid min-[1500px]:grid-cols-[1fr_auto_1fr]">
+          {/* The two sides are equally wide, so the menu stays in the middle. The
+              run's name sits halfway between the logo and the menu. */}
+          <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-none">
+            <GameLogo game={state.game} />
+            <div className="flex min-w-0 flex-1 justify-center">
+              <RunSwitcher state={state} onSwitch={onSwitchRun} />
+            </div>
+          </div>
+
+          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-5 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1500px]:order-none min-[1500px]:flex min-[1500px]:w-auto">
+            {TABS.map(([id, item, color, label, short]) => (
+              <button key={id} type="button" onClick={() => goTo(id)} aria-current={tab === id ? "page" : undefined}
+                aria-label={label} style={{ "--tile": color } as CSSProperties}
+                className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-2 pt-1 min-[1500px]:min-w-24 min-[1500px]:px-3">
+                {/* A bag sprite has an empty margin, so the drawn icons are smaller to match. */}
+                <span className="grid size-9 place-items-center">
+                  {item === "pc" || item === "versus"
+                    ? <NavIcon name={item} className="size-[26px]" />
+                    : <img src={itemUrl(item)} alt="" className="sprite size-9" />}
+                </span>
+                <span className="whitespace-nowrap sm:hidden">{short}</span>
+                <span className="hidden whitespace-nowrap sm:inline">{label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="flex items-stretch gap-3 max-sm:gap-1.5 min-[1500px]:justify-self-end">
+          <div className="menu-bar flex items-stretch gap-1">
+            <AccountMenu state={state} onLogOut={onLogOut} />
+            {([
+              ["window", "Mini", "Mini window", mini, () => setMini(!mini)],
+              ["gear", "Settings", "Settings", false, () => setMenu("bar")],
+            ] as const).map(([icon, label, title, pressed, onClick]) => (
+              <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
+                className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2.5 pb-2 pt-1 ${pressed ? "bg-white/20!" : ""}`}>
+                <span className="grid size-9 place-items-center"><Icon name={icon} className="size-7" /></span>
+                <span className="max-sm:sr-only">{label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="menu-bar flex items-stretch">
+            <PartnerTag state={state} />
+          </div>
+          </div>
+        </div>
+      </header>
+
+      {problem && <p role="alert" className="panel mx-auto mt-4 max-w-xl bg-bad-soft! p-3 text-center">{problem}</p>}
+
+      <main className={tab === "boxes" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
+        : tab === "map" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
+        : tab === "party" ? "party-main mx-auto max-w-6xl px-4 pb-4 pt-5 max-sm:px-2" : "mx-auto max-w-6xl px-4 pb-4 pt-8 max-sm:px-2"}>
+        <div key={state.runId} className={`run-view ${switching ? "run-leaving" : ""}`}>
+        {tab === "party" && <Camp goTo={goTo} />}
+        {tab === "team" && <TeamBuilder />}
+        {tab === "boxes" && <Boxes />}
+        {tab === "map" && <Encounters key={mapFocus?.at ?? 0} focus={mapFocus} />}
+        {tab === "journal" && <Journal />}
+        </div>
+      </main>
+      {/* The PC screen fills the window exactly, so nothing goes below it. */}
+      {tab !== "boxes" && tab !== "map" && (
+        <p className={`on-color px-4 pb-24 text-center max-sm:pb-28 ${tab === "party" ? "party-note" : ""}`}>
+          Design preview of a mock run, read from the {database} database. The live site is unchanged.
+        </p>
+      )}
+
+      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 max-sm:bottom-28">
+        {state.toast && (
+          <p key={state.toast.id} className="panel rise flex items-center gap-2.5 px-4 py-2">
+            <Icon name={state.toast.icon} className="size-5 text-accent" />{state.toast.text}
+          </p>
+        )}
+      </div>
+
+      {mini && <MiniWindow onClose={() => setMini(false)} />}
+      {open && <PairSheet key={open} id={open} onClose={() => setOpen(null)} />}
+      {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} />}
+      {!state.rulesSet && !rulesLater && !menu && <RuleSetup onLater={() => setRulesLater(true)} />}
+      {linker && <Linker start={linker.start} onClose={() => setLinker(null)} />}
+    </PreviewContext.Provider>
+  );
+}

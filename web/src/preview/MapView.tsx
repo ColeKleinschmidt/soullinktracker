@@ -1,0 +1,305 @@
+// The zoomable, draggable pixel map. The painted overworld is drawn on a canvas;
+// labels and markers sit over it so they stay sharp at any zoom.
+import {
+  useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent,
+} from "react";
+import { Button } from "./parts";
+import type { LoadedMap, MapArea } from "./mapPack";
+import { hasEncounters, pictureUrl } from "./mapPack";
+import { PetSprite } from "./pokemon";
+import type { Pokemon } from "../types";
+
+export type AreaStatus = "caught" | "open" | "missed" | "fallen" | "none";
+
+/** Screen pixels for each game tile. */
+const MOST_ZOOM = 16;
+/** A drag shorter than this still counts as a click. */
+const CLICK_SLOP = 6;
+
+/** A symbol made of whole pixels, so it matches the rest of the game's lettering. */
+function PixelGlyph({ path }: { path: string }) {
+  return <svg viewBox="0 0 7 7" shapeRendering="crispEdges" aria-hidden className="size-4"><path d={path} fill="currentColor" /></svg>;
+}
+
+interface View { zoom: number; x: number; y: number }
+
+export function MapView({ map, selected, showSelected = true, found, matches, status, catches, onSelect }: {
+  map: LoadedMap;
+  selected: number | null;
+  /** False while filtering, so the chosen area doesn't compete with the results. */
+  showSelected?: boolean;
+  /** Areas to point out, such as where a pair was caught. */
+  found: Set<number>;
+  /** When searching, the only areas of interest. */
+  matches: Set<number> | null;
+  status: (id: number) => AreaStatus;
+  /** Your Pokémon from each area, drawn on the map when zoomed in. */
+  catches: Map<number, Pokemon[]>;
+  onSelect: (id: number) => void;
+}) {
+  const { pack } = map;
+  // The whole overworld, small, is there at once; each square's detailed picture
+  // is fetched the first time it's close enough to matter.
+  const overview = useRef<HTMLImageElement | null>(null);
+  const details = useRef(new Map<string, HTMLImageElement | "loading">());
+  const [drawn, setDrawn] = useState(0);
+  useEffect(() => {
+    const image = new Image();
+    image.onload = () => { overview.current = image; setDrawn((count) => count + 1); };
+    image.src = pictureUrl(pack, "overview.png");
+    const loadedDetails = details.current;
+    return () => { image.onload = null; loadedDetails.clear(); };
+  }, [pack]);
+  const frame = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [view, setView] = useState<View | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+
+  const squareArea = useMemo(() => {
+    const index = new Map<string, number>();
+    for (const area of pack.areas) {
+      for (const [x, y] of area.squares) index.set(`${x},${y}`, area.id);
+    }
+    return index;
+  }, [pack]);
+
+  const leastZoom = size.width ? Math.min(size.width / pack.width, size.height / pack.height) : 0.5;
+
+  /** Keeps the map from being zoomed or dragged out of sight. */
+  const settle = useCallback((next: View): View => {
+    const zoom = Math.max(leastZoom, Math.min(MOST_ZOOM, next.zoom));
+    const hold = (position: number, mapSize: number, frameSize: number) =>
+      mapSize <= frameSize ? (frameSize - mapSize) / 2 : Math.min(0, Math.max(frameSize - mapSize, position));
+    return { zoom, x: hold(next.x, pack.width * zoom, size.width), y: hold(next.y, pack.height * zoom, size.height) };
+  }, [leastZoom, pack, size]);
+
+  const zoomAt = useCallback((factor: number, px: number, py: number) => setView((now) => {
+    if (!now) return now;
+    const zoom = Math.max(leastZoom, Math.min(MOST_ZOOM, now.zoom * factor));
+    // The point under the cursor stays where it is.
+    return settle({ zoom, x: px - ((px - now.x) / now.zoom) * zoom, y: py - ((py - now.y) / now.zoom) * zoom });
+  }), [leastZoom, settle]);
+
+  const centreOn = useCallback((area: MapArea, zoom: number) => {
+    if (!area.at) return;
+    setView(settle({ zoom, x: size.width / 2 - (area.at[0] + 0.5) * zoom, y: size.height / 2 - (area.at[1] + 0.5) * zoom }));
+  }, [settle, size]);
+
+  useEffect(() => {
+    const watcher = new ResizeObserver(([entry]) =>
+      setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    watcher.observe(frame.current!);
+    return () => watcher.disconnect();
+  }, []);
+
+  // Open on the chosen area, close enough to read.
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!size.width) return;
+    if (!placed.current) {
+      placed.current = true;
+      const area = pack.areas.find((one) => one.id === selected);
+      if (area) {
+        // Fit the whole area in view with room around it; places with no ground are shown close.
+        const xs = area.squares.map(([x]) => x), ys = area.squares.map(([, y]) => y);
+        const fit = area.squares.length
+          ? Math.min(size.width / ((Math.max(...xs) - Math.min(...xs) + 1) * pack.square * 1.4),
+            size.height / ((Math.max(...ys) - Math.min(...ys) + 1) * pack.square * 1.4)) : 8;
+        centreOn(area, Math.max(leastZoom, Math.min(MOST_ZOOM, Math.max(5, fit))));
+      }
+      else setView(settle({ zoom: leastZoom, x: 0, y: 0 }));
+    } else setView((now) => now && settle(now));
+  }, [size, pack, selected, centreOn, leastZoom, settle]);
+
+  // A new choice made elsewhere, such as by searching, is brought into view.
+  const last = useRef(selected);
+  useEffect(() => {
+    if (selected === last.current) return;
+    last.current = selected;
+    const area = pack.areas.find((one) => one.id === selected);
+    if (!area?.at || !view) return;
+    const x = view.x + area.at[0] * view.zoom;
+    const y = view.y + area.at[1] * view.zoom;
+    if (x < 40 || y < 40 || x > size.width - 40 || y > size.height - 40) centreOn(area, view.zoom);
+  }, [selected, pack, view, size, centreOn]);
+
+  useEffect(() => {
+    const context = canvas.current?.getContext("2d");
+    if (!context || !view) return;
+    const sharp = window.devicePixelRatio || 1;
+    canvas.current!.width = size.width * sharp;
+    canvas.current!.height = size.height * sharp;
+    context.setTransform(sharp, 0, 0, sharp, 0, 0);
+    context.imageSmoothingEnabled = view.zoom * sharp < pack.detail / 2;
+    context.fillStyle = "#3f7ec4";
+    context.fillRect(0, 0, size.width, size.height);
+    if (overview.current) context.drawImage(overview.current, view.x, view.y, pack.width * view.zoom, pack.height * view.zoom);
+    if (view.zoom * sharp > pack.overview) {
+      const side = pack.square * view.zoom;
+      for (const [sx, sy] of pack.have) {
+        const x = view.x + sx * side;
+        const y = view.y + sy * side;
+        if (x > size.width || y > size.height || x + side < 0 || y + side < 0) continue;
+        const name = `${sx}_${sy}.png`;
+        const one = details.current.get(name);
+        if (one === undefined) {
+          details.current.set(name, "loading");
+          const image = new Image();
+          image.onload = () => { details.current.set(name, image); setDrawn((count) => count + 1); };
+          image.src = pictureUrl(pack, name);
+        } else if (one !== "loading") {
+          context.drawImage(one, x, y, side + 0.5, side + 0.5);
+        }
+      }
+    }
+
+    const outline = (id: number | null, fill: string, stroke: string, thick: number) => {
+      const area = pack.areas.find((one) => one.id === id);
+      if (!area) return;
+      const side = pack.square * view.zoom;
+      const has = new Set(area.squares.map(([x, y]) => `${x},${y}`));
+      for (const [sx, sy] of area.squares) {
+        const x = view.x + sx * side;
+        const y = view.y + sy * side;
+        context.fillStyle = fill;
+        context.fillRect(x, y, side + 0.5, side + 0.5);
+        context.fillStyle = stroke;
+        // Only the outside edges, so a long route reads as one shape.
+        if (!has.has(`${sx},${sy - 1}`)) context.fillRect(x, y, side, thick);
+        if (!has.has(`${sx},${sy + 1}`)) context.fillRect(x, y + side - thick, side, thick);
+        if (!has.has(`${sx - 1},${sy}`)) context.fillRect(x, y, thick, side);
+        if (!has.has(`${sx + 1},${sy}`)) context.fillRect(x + side - thick, y, thick, side);
+      }
+    };
+    if (matches) {
+      context.fillStyle = "#0b122699";
+      context.fillRect(0, 0, size.width, size.height);
+      for (const id of matches) outline(id, "#ffd23f55", "#ffd23f", 3);
+    }
+    for (const id of found) outline(id, "#ffffff22", "#ffffff", 3);
+    if (hovered !== selected || !showSelected) outline(hovered, "#ffffff26", "#ffffffcc", 2);
+    if (showSelected) outline(selected, "#ff9f1c1f", "#ff9f1c", 4);
+  }, [view, size, drawn, pack, selected, showSelected, hovered, found, matches]);
+
+  /** The area under a point of the frame, if any. */
+  const areaAt = (px: number, py: number) => {
+    if (!view) return null;
+    const side = pack.square * view.zoom;
+    return squareArea.get(`${Math.floor((px - view.x) / side)},${Math.floor((py - view.y) / side)}`) ?? null;
+  };
+  const local = (event: { clientX: number; clientY: number }) => {
+    const box = frame.current!.getBoundingClientRect();
+    return [event.clientX - box.left, event.clientY - box.top] as const;
+  };
+
+  // The wheel zooms the map instead of scrolling the page.
+  useEffect(() => {
+    const element = frame.current!;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      zoomAt(Math.exp(-event.deltaY * 0.0016), ...local(event));
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [zoomAt]);
+
+  const pointers = useRef(new Map<number, [number, number]>());
+  const travelled = useRef(0);
+  const down = (event: PointerEvent) => {
+    if ((event.target as Element).closest("button")) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (!pointers.current.size) travelled.current = 0;
+    pointers.current.set(event.pointerId, [...local(event)]);
+  };
+  const move = (event: PointerEvent) => {
+    const [px, py] = local(event);
+    const before = pointers.current.get(event.pointerId);
+    if (!before) {
+      setHovered(areaAt(px, py));
+      return;
+    }
+    const others = [...pointers.current].filter(([id]) => id !== event.pointerId);
+    pointers.current.set(event.pointerId, [px, py]);
+    travelled.current += Math.abs(px - before[0]) + Math.abs(py - before[1]);
+    if (others.length) {
+      // Two fingers: pinch to zoom around the point between them.
+      const [ox, oy] = others[0][1];
+      const was = Math.hypot(before[0] - ox, before[1] - oy);
+      if (was > 0) zoomAt(Math.hypot(px - ox, py - oy) / was, (px + ox) / 2, (py + oy) / 2);
+    } else {
+      setView((now) => now && settle({ zoom: now.zoom, x: now.x + px - before[0], y: now.y + py - before[1] }));
+    }
+  };
+  const up = (event: PointerEvent) => {
+    if (!pointers.current.delete(event.pointerId)) return;
+    if (!pointers.current.size && travelled.current < CLICK_SLOP && event.type === "pointerup") {
+      const id = areaAt(...local(event));
+      if (id !== null) onSelect(id);
+    }
+  };
+  const keys = (event: KeyboardEvent) => {
+    const step: Record<string, [number, number]> = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] };
+    if (step[event.key]) {
+      event.preventDefault();
+      setView((now) => now && settle({ zoom: now.zoom, x: now.x + step[event.key][0], y: now.y + step[event.key][1] }));
+    } else if (event.key === "+" || event.key === "=") zoomAt(1.4, size.width / 2, size.height / 2);
+    else if (event.key === "-") zoomAt(1 / 1.4, size.width / 2, size.height / 2);
+  };
+
+  const zoom = view?.zoom ?? 1;
+  /** What gets a marker or a name at this zoom, so the map never gets crowded. */
+  const shows = (area: MapArea) => {
+    const state = status(area.id);
+    const chosen = (showSelected && area.id === selected) || area.id === hovered || found.has(area.id) || !!matches?.has(area.id);
+    const town = /City|Town|League/.test(area.name);
+    const route = /^(Sea )?Route \d+$/.test(area.name);
+    const interesting = state !== "none" && (state !== "open" || hasEncounters(area));
+    // Big places entered by door are landmarks, named even from far away.
+    const landmark = area.inside && /^(Mt\. Coronet|Great Marsh|Victory Road|Lake \w+|Spear Pillar|Wayward Cave)$/.test(area.name);
+    return {
+      label: chosen || landmark || (town && zoom >= 0.9) || (route && zoom >= 1.7) || (!area.inside && zoom >= 3.2) || (area.inside && zoom >= 5),
+      marker: chosen || landmark || (interesting && (!area.inside || zoom >= 1.8 || state !== "open")),
+    };
+  };
+
+  return (
+    <div ref={frame} tabIndex={0} role="application" aria-label="Map. Drag to move, scroll or use plus and minus to zoom."
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+      onPointerLeave={() => setHovered(null)} onKeyDown={keys}
+      onDoubleClick={(event) => zoomAt(1.8, ...local(event))}
+      className="map-frame relative size-full touch-none select-none overflow-hidden">
+      <canvas ref={canvas} className="absolute inset-0 size-full" />
+      {view && pack.areas.filter((area) => area.at).map((area) => {
+        const { label, marker } = shows(area);
+        if (!label && !marker) return null;
+        const x = view.x + (area.at![0] + 0.5) * view.zoom;
+        const y = view.y + (area.at![1] + 0.5) * view.zoom;
+        if (x < -80 || y < -40 || x > size.width + 80 || y > size.height + 40) return null;
+        const state = status(area.id);
+        const mine = catches.get(area.id) ?? [];
+        const chosen = showSelected && area.id === selected;
+        return (
+          <div key={area.id} className={`map-spot ${chosen || area.id === hovered ? "z-20" : mine.length ? "z-10" : ""}`}
+            style={{ left: x, top: y }}>
+            {marker && (
+              <button type="button" aria-label={area.name} onClick={() => onSelect(area.id)}
+                onPointerEnter={() => setHovered(area.id)}
+                className={`map-pin map-pin-${state} ${area.inside ? "map-pin-inside" : ""} ${found.has(area.id) ? "area-found" : ""} ${chosen ? "map-pin-chosen" : ""}`}>
+                {mine.length > 0 && zoom >= 1.6
+                  ? <PetSprite mon={mine[0]} className="size-full" bare />
+                  : state === "missed" ? "×" : null}
+              </button>
+            )}
+            {label && <span className={`map-label ${chosen ? "map-label-chosen" : ""}`}>{area.name}</span>}
+          </div>
+        );
+      })}
+      <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">
+        <Button aria-label="Zoom in" className="size-10 p-0!" onClick={() => zoomAt(1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M3 0h1v7H3zM0 3h7v1H0z" /></Button>
+        <Button aria-label="Zoom out" className="size-10 p-0!" onClick={() => zoomAt(1 / 1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M0 3h7v1H0z" /></Button>
+        <Button aria-label="Show the whole map" className="h-10 px-1.5! py-0!" onClick={() => setView(settle({ zoom: leastZoom, x: 0, y: 0 }))}>All</Button>
+      </div>
+    </div>
+  );
+}

@@ -32,10 +32,12 @@ def make_pokemon(
     experience: int = 135, met_location: int = 16, trainer: tuple[int, int] = (12345, 54321),
     ivs: tuple[int, ...] = (31, 20, 15, 10, 5, 0), evs: tuple[int, ...] = (4, 12, 0, 8, 0, 0),
     gender: int = 0, is_egg: bool = False, held_item: int = 0, moves: tuple[int, ...] = (33,), ability: int = 65,
+    friendship: int = 70, trainer_name: str = "Dawn", met_level: int = 5, status: int = 0,
 ) -> bytes:
     """Build an encrypted Pokémon. `party` is (level, hp, max_hp)."""
     data = bytearray(pk4.BOX_SIZE)
     struct.pack_into("<HHHHI", data, 0x08, species, held_item, *trainer, experience)
+    data[0x14] = friendship
     data[0x15] = ability
     data[0x18:0x1E] = bytes(evs)
     data[0x40] = gender << 1
@@ -45,8 +47,8 @@ def make_pokemon(
     struct.pack_into("<I", data, 0x38, iv_word | (is_egg << 30) | (1 << 31))
     struct.pack_into("<H", data, 0x46, met_location)
     data[0x48:0x5E] = encode_string(nickname, 22)
-    data[0x68:0x78] = encode_string("Dawn", 16)
-    data[0x84] = 5
+    data[0x68:0x78] = encode_string(trainer_name, 16)
+    data[0x84] = met_level
 
     blocks = [bytes(data[8 + i * 32 : 40 + i * 32]) for i in range(4)]
     stored = [b""] * 4
@@ -59,18 +61,19 @@ def make_pokemon(
     if party:
         level, hp, max_hp = party
         stats = bytearray(pk4.PARTY_SIZE - pk4.BOX_SIZE)
-        struct.pack_into("<IBBHH", stats, 0, 0, level, 0, hp, max_hp)
+        struct.pack_into("<IBBHH", stats, 0, status, level, 0, hp, max_hp)
         result += pk4.crypt(bytes(stats), pid)
     return result
 
 
-def make_snapshot(party: list[bytes], boxes: dict[tuple[int, int], bytes]) -> str:
+def make_snapshot(party: list[bytes], boxes: dict[tuple[int, int], bytes],
+                  trainer_name: str = "Dawn", trainer_ids: tuple[int, int] = (12345, 54321)) -> str:
     """`boxes` maps (box number, slot number), both starting at 1, to data."""
     pc = bytearray(platinum.PC_BYTES)
     for (box, slot), raw in boxes.items():
         start = ((box - 1) * platinum.BOX_SLOTS + slot - 1) * pk4.BOX_SIZE
         pc[start : start + pk4.BOX_SIZE] = raw
-    trainer = encode_string("Dawn", 16) + struct.pack("<HH", 12345, 54321)
+    trainer = encode_string(trainer_name, 16) + struct.pack("<HH", *trainer_ids)
     return json.dumps({
         "format": platinum.SNAPSHOT_FORMAT,
         "sequence": 1,

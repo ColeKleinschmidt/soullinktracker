@@ -141,7 +141,8 @@ class MemoryStore:
 
 
 class MongoStore:
-    def __init__(self, uri: str, database: str, timeout_ms: int = 8000) -> None:
+    def __init__(self, uri: str, database: str, timeout_ms: int = 8000,
+                 one_run_per_player: bool = True) -> None:
         from pymongo import MongoClient
 
         try:
@@ -153,8 +154,10 @@ class MongoStore:
             self._sessions = db["sessions"]
             self._runs = db["runs"]
             self._links = db["links"]
-            # The database itself enforces one run per player.
-            self._runs.create_index("members", unique=True)
+            # The database itself enforces one run per player. Only the design
+            # preview's mock data turns this off.
+            if one_run_per_player:
+                self._runs.create_index("members", unique=True)
             self._runs.create_index("invite", unique=True)
             self._sessions.create_index("expires_at", expireAfterSeconds=0)
             # Unique over every entry in the list: one link per Pokémon.

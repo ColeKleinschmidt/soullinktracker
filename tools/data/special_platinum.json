@@ -1,0 +1,5932 @@
+{
+ "Eterna City": [
+  {
+   "species": "togepi",
+   "id": 175,
+   "method": "gift-egg",
+   "min": 1,
+   "max": 1,
+   "chance": 100,
+   "conditions": [
+    "story-progress-defeat-jupiter"
+   ]
+  },
+  {
+   "species": "chatot",
+   "id": 441,
+   "method": "npc-trade",
+   "min": 1,
+   "max": 100,
+   "chance": 100,
+   "conditions": [
+    "trade-buizel"
+   ]
+  }
+ ],
+ "Valley Windworks": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "drifloon",
+   "id": 425,
+   "method": "static",
+   "min": 15,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "story-progress-defeat-mars"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Eterna Forest": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Fuego Ironworks": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Great Marsh": [
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 30,
+   "max": 30,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 29,
+   "max": 29,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "paras",
+   "id": 46,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "exeggcute",
+   "id": 102,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tangela",
+   "id": 114,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kangaskhan",
+   "id": 115,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "yanma",
+   "id": 193,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "wooper",
+   "id": 194,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-before-national-dex"
+   ]
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "quagsire",
+   "id": 195,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "shroomish",
+   "id": 285,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "gulpin",
+   "id": 316,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "kecleon",
+   "id": 352,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "tropius",
+   "id": 357,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "skorupi",
+   "id": 451,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "drapion",
+   "id": 452,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "croagunk",
+   "id": 453,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "toxicroak",
+   "id": 454,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 27,
+   "max": 27,
+   "chance": 5,
+   "conditions": []
+  },
+  {
+   "species": "carnivine",
+   "id": 455,
+   "method": "daily",
+   "min": 28,
+   "max": 28,
+   "chance": 5,
+   "conditions": []
+  }
+ ],
+ "Stark Mountain": [
+  {
+   "species": "heatran",
+   "id": 485,
+   "method": "static",
+   "min": 50,
+   "max": 50,
+   "chance": 100,
+   "conditions": []
+  }
+ ],
+ "Turnback Cave": [
+  {
+   "species": "giratina-altered",
+   "id": 487,
+   "method": "static",
+   "min": 47,
+   "max": 47,
+   "chance": 100,
+   "conditions": [
+    "other-giratina-not-caught-in-distortion-world"
+   ]
+  }
+ ],
+ "Snowpoint Temple": [
+  {
+   "species": "regigigas",
+   "id": 486,
+   "method": "static",
+   "min": 1,
+   "max": 1,
+   "chance": 100,
+   "conditions": [
+    "other-regirock-regice-registeel-in-party"
+   ]
+  }
+ ],
+ "Trophy Garden": [
+  {
+   "species": "clefairy",
+   "id": 35,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "clefairy",
+   "id": 35,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "jigglypuff",
+   "id": 39,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "jigglypuff",
+   "id": 39,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "meowth",
+   "id": 52,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "meowth",
+   "id": 52,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "chansey",
+   "id": 113,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "chansey",
+   "id": 113,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "ditto",
+   "id": 132,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "ditto",
+   "id": 132,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "eevee",
+   "id": 133,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "eevee",
+   "id": 133,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "cleffa",
+   "id": 173,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "cleffa",
+   "id": 173,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "igglybuff",
+   "id": 174,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "igglybuff",
+   "id": 174,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "marill",
+   "id": 183,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "marill",
+   "id": 183,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "azurill",
+   "id": 298,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "azurill",
+   "id": 298,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "plusle",
+   "id": 311,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "plusle",
+   "id": 311,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "minun",
+   "id": 312,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "minun",
+   "id": 312,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "castform",
+   "id": 351,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "castform",
+   "id": 351,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "bonsly",
+   "id": 438,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "bonsly",
+   "id": 438,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "mime-jr",
+   "id": 439,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "mime-jr",
+   "id": 439,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "happiny",
+   "id": 440,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  },
+  {
+   "species": "happiny",
+   "id": 440,
+   "method": "daily",
+   "min": 22,
+   "max": 22,
+   "chance": 5,
+   "conditions": [
+    "story-progress-national-dex"
+   ]
+  }
+ ],
+ "Iron Island": [
+  {
+   "species": "riolu",
+   "id": 447,
+   "method": "gift-egg",
+   "min": 1,
+   "max": 1,
+   "chance": 100,
+   "conditions": [
+    "story-progress-beat-team-galactic-iron-island"
+   ]
+  }
+ ],
+ "Old Chateau": [
+  {
+   "species": "rotom",
+   "id": 479,
+   "method": "static",
+   "min": 20,
+   "max": 20,
+   "chance": 100,
+   "conditions": [
+    "time-night"
+   ]
+  }
+ ],
+ "Lake Valor": [
+  {
+   "species": "azelf",
+   "id": 482,
+   "method": "static",
+   "min": 50,
+   "max": 50,
+   "chance": 100,
+   "conditions": []
+  }
+ ],
+ "Lake Acuity": [
+  {
+   "species": "uxie",
+   "id": 480,
+   "method": "static",
+   "min": 50,
+   "max": 50,
+   "chance": 100,
+   "conditions": []
+  }
+ ],
+ "Route 201": [
+  {
+   "species": "turtwig",
+   "id": 387,
+   "method": "gift",
+   "min": 5,
+   "max": 5,
+   "chance": 100,
+   "conditions": []
+  },
+  {
+   "species": "chimchar",
+   "id": 390,
+   "method": "gift",
+   "min": 5,
+   "max": 5,
+   "chance": 100,
+   "conditions": []
+  },
+  {
+   "species": "piplup",
+   "id": 393,
+   "method": "gift",
+   "min": 5,
+   "max": 5,
+   "chance": 100,
+   "conditions": []
+  }
+ ],
+ "Route 205": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 206": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 207": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 208": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 209": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "spiritomb",
+   "id": 442,
+   "method": "static",
+   "min": 25,
+   "max": 25,
+   "chance": 100,
+   "conditions": [
+    "item-odd-keystone",
+    "other-talked-to-32-people-underground"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 210": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 211": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 212": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 213": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 214": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 215": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 218": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 221": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Route 222": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Sea Route 226": [
+  {
+   "species": "magikarp",
+   "id": 129,
+   "method": "npc-trade",
+   "min": 1,
+   "max": 100,
+   "chance": 100,
+   "conditions": [
+    "trade-finneon"
+   ]
+  }
+ ],
+ "Oreburgh City": [
+  {
+   "species": "omanyte",
+   "id": 138,
+   "method": "gift",
+   "min": 20,
+   "max": 20,
+   "chance": 100,
+   "conditions": [
+    "item-helix-fossil"
+   ]
+  },
+  {
+   "species": "kabuto",
+   "id": 140,
+   "method": "gift",
+   "min": 20,
+   "max": 20,
+   "chance": 100,
+   "conditions": [
+    "item-dome-fossil"
+   ]
+  },
+  {
+   "species": "aerodactyl",
+   "id": 142,
+   "method": "gift",
+   "min": 20,
+   "max": 20,
+   "chance": 100,
+   "conditions": [
+    "item-old-amber"
+   ]
+  },
+  {
+   "species": "lileep",
+   "id": 345,
+   "method": "gift",
+   "min": 20,
+   "max": 20,
+   "chance": 100,
+   "conditions": [
+    "item-root-fossil"
+   ]
+  },
+  {
+   "species": "anorith",
+   "id": 347,
+   "method": "gift",
+   "min": 20,
+   "max": 20,
+   "chance": 100,
+   "conditions": [
+    "item-claw-fossil"
+   ]
+  },
+  {
+   "species": "cranidos",
+   "id": 408,
+   "method": "gift",
+   "min": 20,
+   "max": 20,
+   "chance": 100,
+   "conditions": [
+    "item-skull-fossil"
+   ]
+  },
+  {
+   "species": "shieldon",
+   "id": 410,
+   "method": "gift",
+   "min": 20,
+   "max": 20,
+   "chance": 100,
+   "conditions": [
+    "item-armor-fossil"
+   ]
+  },
+  {
+   "species": "abra",
+   "id": 63,
+   "method": "npc-trade",
+   "min": 1,
+   "max": 100,
+   "chance": 100,
+   "conditions": [
+    "trade-machop"
+   ]
+  }
+ ],
+ "Hearthome City": [
+  {
+   "species": "eevee",
+   "id": 133,
+   "method": "gift",
+   "min": 20,
+   "max": 20,
+   "chance": 100,
+   "conditions": []
+  }
+ ],
+ "Veilstone City": [
+  {
+   "species": "porygon",
+   "id": 137,
+   "method": "gift",
+   "min": 25,
+   "max": 25,
+   "chance": 100,
+   "conditions": []
+  }
+ ],
+ "Snowpoint City": [
+  {
+   "species": "haunter",
+   "id": 93,
+   "method": "npc-trade",
+   "min": 37,
+   "max": 100,
+   "chance": 100,
+   "conditions": [
+    "trade-medicham"
+   ]
+  }
+ ],
+ "Spear Pillar": [
+  {
+   "species": "dialga",
+   "id": 483,
+   "method": "static",
+   "min": 70,
+   "max": 70,
+   "chance": 100,
+   "conditions": [
+    "item-adamant-orb",
+    "other-talk-to-cynthias-grandmother",
+    "story-progress-hall-of-fame"
+   ]
+  },
+  {
+   "species": "palkia",
+   "id": 484,
+   "method": "static",
+   "min": 70,
+   "max": 70,
+   "chance": 100,
+   "conditions": [
+    "item-lustrous-orb",
+    "other-talk-to-cynthias-grandmother",
+    "story-progress-hall-of-fame"
+   ]
+  }
+ ],
+ "Floaroma Meadow": [
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "aipom",
+   "id": 190,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "heracross",
+   "id": 214,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 5,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "wurmple",
+   "id": 265,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "burmy",
+   "id": 412,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 40,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "combee",
+   "id": 415,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 20,
+   "conditions": [
+    "honey-tree-group-b"
+   ]
+  },
+  {
+   "species": "cherubi",
+   "id": 420,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 10,
+   "conditions": [
+    "honey-tree-group-a"
+   ]
+  },
+  {
+   "species": "munchlax",
+   "id": 446,
+   "method": "honey-tree",
+   "min": 5,
+   "max": 15,
+   "chance": 100,
+   "conditions": [
+    "honey-tree-group-c"
+   ]
+  }
+ ],
+ "Flower Paradise": [
+  {
+   "species": "shaymin-land",
+   "id": 492,
+   "method": "static",
+   "min": 30,
+   "max": 30,
+   "chance": 100,
+   "conditions": []
+  }
+ ],
+ "Newmoon Island": [
+  {
+   "species": "darkrai",
+   "id": 491,
+   "method": "static",
+   "min": 50,
+   "max": 50,
+   "chance": 100,
+   "conditions": []
+  }
+ ],
+ "Hall of Origin": [
+  {
+   "species": "arceus",
+   "id": 493,
+   "method": "static",
+   "min": 80,
+   "max": 80,
+   "chance": 100,
+   "conditions": []
+  }
+ ],
+ "Distortion World": [
+  {
+   "species": "giratina-altered",
+   "id": 487,
+   "method": "static",
+   "min": 47,
+   "max": 47,
+   "chance": 100,
+   "conditions": []
+  }
+ ],
+ "Roaming Sinnoh": [
+  {
+   "species": "articuno",
+   "id": 144,
+   "method": "roaming-grass",
+   "min": 60,
+   "max": 60,
+   "chance": 25,
+   "conditions": [
+    "story-progress-oak-eterna-city"
+   ]
+  },
+  {
+   "species": "articuno",
+   "id": 144,
+   "method": "roaming-water",
+   "min": 60,
+   "max": 60,
+   "chance": 25,
+   "conditions": [
+    "story-progress-oak-eterna-city"
+   ]
+  },
+  {
+   "species": "zapdos",
+   "id": 145,
+   "method": "roaming-grass",
+   "min": 60,
+   "max": 60,
+   "chance": 25,
+   "conditions": [
+    "story-progress-oak-eterna-city"
+   ]
+  },
+  {
+   "species": "zapdos",
+   "id": 145,
+   "method": "roaming-water",
+   "min": 60,
+   "max": 60,
+   "chance": 25,
+   "conditions": [
+    "story-progress-oak-eterna-city"
+   ]
+  },
+  {
+   "species": "moltres",
+   "id": 146,
+   "method": "roaming-grass",
+   "min": 60,
+   "max": 60,
+   "chance": 25,
+   "conditions": [
+    "story-progress-oak-eterna-city"
+   ]
+  },
+  {
+   "species": "moltres",
+   "id": 146,
+   "method": "roaming-water",
+   "min": 60,
+   "max": 60,
+   "chance": 25,
+   "conditions": [
+    "story-progress-oak-eterna-city"
+   ]
+  },
+  {
+   "species": "mesprit",
+   "id": 481,
+   "method": "roaming-grass",
+   "min": 50,
+   "max": 50,
+   "chance": 25,
+   "conditions": [
+    "story-progress-beat-galactic-coronet"
+   ]
+  },
+  {
+   "species": "mesprit",
+   "id": 481,
+   "method": "roaming-water",
+   "min": 50,
+   "max": 50,
+   "chance": 25,
+   "conditions": [
+    "story-progress-beat-galactic-coronet"
+   ]
+  },
+  {
+   "species": "cresselia",
+   "id": 488,
+   "method": "roaming-grass",
+   "min": 50,
+   "max": 50,
+   "chance": 25,
+   "conditions": [
+    "story-progress-cure-eldritch-nightmares"
+   ]
+  },
+  {
+   "species": "cresselia",
+   "id": 488,
+   "method": "roaming-water",
+   "min": 50,
+   "max": 50,
+   "chance": 25,
+   "conditions": [
+    "story-progress-cure-eldritch-nightmares"
+   ]
+  }
+ ]
+}

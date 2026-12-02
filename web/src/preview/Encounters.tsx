@@ -1,0 +1,586 @@
+// The encounter map: the game's own overworld, with what each player has caught,
+// what's still open, and every area's wild Pokémon.
+import { useMemo, useState, type ReactNode } from "react";
+import { spriteUrl } from "../lib/sprites";
+import type { Pokemon } from "../types";
+import { AreaPlate } from "./AreaPlate";
+import { linkBlock } from "./battle";
+import { PARTNER, ownerOf, type Owner } from "./data";
+import { Icon } from "./icons";
+import { hasEncounters, useMapPack, type AreaTable, type EncounterRow, type LoadedMap, type MapArea } from "./mapPack";
+import { MapView, type AreaStatus } from "./MapView";
+import { Button, Chip, Choices, usePreview } from "./parts";
+import { ItemIcon } from "../components/PokemonVisuals";
+import { NavIcon, type NavArt } from "./NavIcon";
+import { Peek, PetSprite } from "./pokemon";
+import { bondFor } from "./store";
+import { wildPicture } from "./wildMon";
+
+export interface MapFocus { place: string; bond?: string }
+
+const STATUS: Record<AreaStatus, { label: string; chip: string }> = {
+  caught: { label: "Caught here", chip: "bg-soul-soft text-soul" },
+  open: { label: "Uncaught", chip: "bg-warn-soft text-warn" },
+  missed: { label: "Missed", chip: "bg-bad-soft text-bad" },
+  fallen: { label: "Fallen", chip: "bg-raised text-muted" },
+  none: { label: "No wild Pokémon", chip: "bg-raised text-muted" },
+};
+
+const METHODS = [
+  ["grass", "Grass"], ["surf", "Surf"], ["oldRod", "Old Rod"], ["goodRod", "Good Rod"], ["superRod", "Super Rod"],
+] as const;
+type Time = "morning" | "day" | "night";
+
+const allRows = (table: AreaTable): EncounterRow[] => METHODS.flatMap(([method]) => {
+  if (method !== "grass") return table[method]?.rows ?? [];
+  const grass = table.grass;
+  return grass ? [...grass.morning, ...grass.day, ...grass.night, ...grass.swarm, ...grass.radar] : [];
+});
+
+/** The Pokémon from an area, by the number each one records. */
+function monsByArea(mons: Pokemon[]) {
+  const found = new Map<number, Pokemon[]>();
+  for (const mon of mons) {
+    if (mon.met_location_id === undefined) continue;
+    found.set(mon.met_location_id, [...(found.get(mon.met_location_id) ?? []), mon]);
+  }
+  return found;
+}
+
+function Met({ mon, who, area }: { mon?: Pokemon; who: string; area: number }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      {mon ? <Peek mon={mon} className="shrink-0"><PetSprite mon={mon} className="size-12" itemClass="size-5" /></Peek>
+        : <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full border-2 border-dashed border-line text-muted">?</span>}
+      <span className="min-w-0">
+        <span className="block truncate">{mon?.nickname ?? "—"}</span>
+        <span className="block truncate text-muted">{who}</span>
+        {mon && mon.met_location_id !== area && <span className="block truncate text-warn">From {mon.met_location}</span>}
+      </span>
+    </div>
+  );
+}
+
+/** What each player has from an area, with linking and the Missed button. */
+function RunHere({ area, focus }: { area: MapArea; focus: MapFocus | null }) {
+  const { state, dispatch, openBond, openLinker } = usePreview();
+  const here = Object.values(state.mons).filter((mon) => mon.met_location_id === area.id);
+  const pairs = [...new Set(here.flatMap((mon) => bondFor(state, mon.key) ?? []))];
+  const loose = (owner: Owner) => here.filter((mon) => ownerOf(mon.key) === owner && !bondFor(state, mon.key));
+  const [mine, theirs] = [loose("mine"), loose("theirs")];
+  const iHave = here.some((mon) => ownerOf(mon.key) === "mine");
+  const iMissed = state.missed.mine.includes(area.id);
+  const partnerMissed = state.missed.theirs.includes(area.id);
+  return (
+    <div className="space-y-2">
+      {pairs.map((bond) => (
+        <div key={bond.id} className={`space-y-1 rounded-xl border-2 p-2 ${bond.id === focus?.bond ? "border-[#ff9f1c] bg-warn-soft/60 ring-4 ring-[#ff9f1c]" : "border-line"}`}>
+          <div className="grid grid-cols-2 gap-2">
+            <Met mon={state.mons[bond.mine]} who="You" area={area.id} />
+            <Met mon={state.mons[bond.theirs]} who={PARTNER} area={area.id} />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <Chip className={bond.fallen ? "bg-bad-soft text-bad" : "bg-soul-soft text-soul"}>{bond.fallen ? "Fallen" : "Linked"}</Chip>
+            <Button className="py-0!" onClick={() => openBond(bond.id)}>Open</Button>
+          </div>
+        </div>
+      ))}
+      {Array.from({ length: Math.max(mine.length, theirs.length) }, (_, i) => {
+        const [a, b] = [mine[i], theirs[i]];
+        const blocked = a && b && linkBlock(state.rules, a, b);
+        return (
+          <div key={(a ?? b).key} className="space-y-1 rounded-xl border-2 border-line p-2">
+            <div className="grid grid-cols-2 gap-2">
+              <Met mon={a} who="You" area={area.id} />
+              <Met mon={b} who={PARTNER} area={area.id} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <Chip className={blocked ? "bg-bad-soft text-bad" : "bg-warn-soft text-warn"}>
+                {blocked ? `Both ${blocked}` : "Not linked"}
+              </Chip>
+              {a && b && !blocked
+                ? <Button variant="primary" className="py-0!" onClick={() => dispatch({ type: "link", mine: a.key, theirs: b.key })}>Link them</Button>
+                : <Button className="py-0!" onClick={() => openLinker((a ?? b).key)}>Link…</Button>}
+            </div>
+          </div>
+        );
+      })}
+      {!here.length && <p className="text-muted">Neither of you has a Pokémon from here.</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-muted">
+          {partnerMissed ? `${PARTNER} missed this one.` : ""}
+        </span>
+        {!iHave && hasEncounters(area) && (
+          <Button className={iMissed ? "bg-bad-soft!" : ""} aria-pressed={iMissed}
+            onClick={() => dispatch({ type: "missed", area: area.id, missed: !iMissed })}>
+            <Icon name={iMissed ? "check" : "close"} />{iMissed ? "Marked missed — undo" : "Mark my encounter missed"}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The game writes some items as one word (TwistedSpoon). */
+const itemWords = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1 $2");
+
+/** Several parts of an area merged: each species once, with its widest levels and best chance. */
+function mergeParts(lists: EncounterRow[][]): { rows: EncounterRow[]; seen: Map<number, number> } {
+  const byMon = new Map<number, EncounterRow>();
+  const seen = new Map<number, number>();
+  for (const list of lists) {
+    for (const [species, low, high, chance] of list) {
+      seen.set(species, (seen.get(species) ?? 0) + 1);
+      const before = byMon.get(species);
+      byMon.set(species, before ? [species, Math.min(before[1], low), Math.max(before[2], high), Math.max(before[3], chance)] : [species, low, high, chance]);
+    }
+  }
+  return { rows: [...byMon.values()].sort((a, b) => b[3] - a[3] || a[0] - b[0]), seen };
+}
+
+/** How likely an encounter is: the percent, a row of ten blocks (one for each 10%) and a word for it. */
+function Odds({ chance }: { chance: number }) {
+  const [word, color] = chance >= 30 ? ["Common", "#2fb36e"] : chance >= 15 ? ["Frequent", "#7bbf3a"]
+    : chance >= 5 ? ["Uncommon", "#e8a317"] : chance >= 2 ? ["Rare", "#e2662f"] : ["Very rare", "#cf4a42"];
+  return (
+    <span className="w-28 shrink-0 whitespace-nowrap py-1.5 text-right" title={`${chance}% of encounters`}>
+      <span className="block leading-none tabular-nums">{chance}%</span>
+      <span aria-hidden className="mt-1 flex justify-end gap-px">
+        {Array.from({ length: 10 }, (_, i) => {
+          const fill = Math.max(0, Math.min(1, chance / 10 - i));
+          return (
+            <span key={i} className="block h-2 w-2.5 bg-line" style={{ outline: "1px solid #7a8bb033" }}>
+              <span className="block h-full" style={{ width: `${Math.max(fill > 0 ? 25 : 0, fill * 100)}%`, background: color }} />
+            </span>
+          );
+        })}
+      </span>
+      <span className="block text-sm leading-tight" style={{ color }}>{word}</span>
+    </span>
+  );
+}
+
+function EncounterList({ map, rows, area, seen, parts }: {
+  map: LoadedMap; rows: EncounterRow[]; area: number; seen?: Map<number, number>; parts?: number;
+}) {
+  const { state } = usePreview();
+  // Families you already have, which the duplicate rule would count against.
+  const owned = useMemo(() => new Set(Object.values(state.mons)
+    .filter((mon) => ownerOf(mon.key) === "mine").map((mon) => mon.family)), [state.mons]);
+  const caughtHere = new Set(Object.values(state.mons)
+    .filter((mon) => ownerOf(mon.key) === "mine" && mon.met_location_id === area).map((mon) => mon.species_id));
+  return (
+    <ul className="space-y-1">
+      {rows.map(([species, low, high, chance]) => {
+        const [name, family] = map.pack.species[String(species)] ?? [`#${species}`, -1];
+        const here = caughtHere.has(species);
+        const dupe = state.rules.dupesWarning && !here && owned.has(family);
+        const over = state.rules.levelCap > 0 && low > state.rules.levelCap;
+        return (
+          <li key={species} className={`flex items-center gap-2 rounded-lg border-2 px-1.5 ${here ? "border-soul bg-soul-soft" : "border-line bg-white"}`}>
+            <img src={spriteUrl(wildPicture(species))} alt="" loading="lazy" className={`sprite -my-1 size-12 shrink-0 ${dupe ? "opacity-40 grayscale" : ""}`} />
+            <span className="min-w-0 flex-1">
+              <span className={`flex items-center gap-1.5 truncate ${dupe ? "text-muted" : ""}`}>
+                {name}
+                {here && <Icon name="check" className="size-4 text-soul" />}
+                {dupe && <span className="rounded bg-raised px-1 text-muted">Dupe</span>}
+              </span>
+              <span className={`block ${over ? "text-bad" : "text-muted"}`}>
+                Lv {low === high ? low : `${low}–${high}`}
+                {seen && parts && seen.get(species)! < parts && ` · ${seen.get(species)} of ${parts} parts`}
+              </span>
+              {map.pack.held?.[String(species)]?.map(([item, odds]) => (
+                <span key={item} className="flex items-center gap-1 text-muted">
+                  <ItemIcon name={itemWords(item)} className="size-5" />{itemWords(item)} <span className="text-sm">{odds}%</span>
+                </span>
+              ))}
+            </span>
+            <Odds chance={chance} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+type Way = "grass" | "surf" | "fish";
+const RODS = [["oldRod", "Old Rod"], ["goodRod", "Good Rod"], ["superRod", "Super Rod"]] as const;
+
+function Wild({ map, area }: { map: LoadedMap; area: MapArea }) {
+  // Caves and big routes are several game maps under one name. Everything is shown
+  // together by default; a part, a way of finding them or a time can narrow it.
+  const [part, setPart] = useState<number | "all">("all");
+  const [way, setWay] = useState<Way | "all">("all");
+  const [time, setTime] = useState<Time | "all">("all");
+  if (!area.tables.length) return <p className="text-muted">No wild Pokémon appear here.</p>;
+  const tables = part === "all" ? area.tables : [area.tables[Math.min(part, area.tables.length - 1)]];
+  const grassTables = tables.filter((table) => table.grass);
+  const hasWay = (id: Way) => id === "fish" ? tables.some((table) => RODS.some(([rod]) => table[rod])) : tables.some((table) => table[id]);
+  const ways = (["grass", "surf", "fish"] as const).filter(hasWay);
+
+  const same = (a: EncounterRow[], b: EncounterRow[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+  /** Times only matter if the grass really changes with them. */
+  const timesDiffer = grassTables.some((table) => !same(table.grass!.morning, table.grass!.day) || !same(table.grass!.day, table.grass!.night));
+  const times = (time === "all" || !timesDiffer ? (timesDiffer ? ["morning", "day", "night"] : ["day"]) : [time]) as Time[];
+
+  const show = (id: Way) => way === "all" || way === id;
+  const section = (title: ReactNode, lists: EncounterRow[][], parts: number, key: string, tally = true) => {
+    const { rows, seen } = mergeParts(lists);
+    if (!rows.length) return null;
+    return (
+      <div key={key} className="space-y-1">
+        {title}
+        <EncounterList map={map} rows={rows} area={area.id} seen={tally ? seen : undefined} parts={tally ? parts : undefined} />
+      </div>
+    );
+  };
+  const heading = (icon: ReactNode, text: string) => ways.length > 1 || way !== "all" || text.endsWith("Rod") ? (
+    <p className="eyebrow flex items-center gap-1.5">{icon}{text}</p>
+  ) : null;
+  const icon = (art: NavArt) => <NavIcon name={art} className="size-5 shrink-0" />;
+  const rodIcon = (name: string) => <ItemIcon name={name} className="size-6" />;
+
+  const grassLists = grassTables.flatMap((table) => times.map((one) => table.grass![one]));
+  const sections = [
+    show("grass") && section(heading(icon("grass"), "Grass & Caves"), grassLists, grassTables.length * times.length, "grass", times.length === 1),
+    show("surf") && section(heading(icon("water"), "Surfing"), tables.filter((t) => t.surf).map((t) => t.surf!.rows), tables.filter((t) => t.surf).length, "surf"),
+    ...(show("fish") ? RODS.map(([rod, label]) => section(heading(rodIcon(label), label),
+      tables.filter((t) => t[rod]).map((t) => t[rod]!.rows), tables.filter((t) => t[rod]).length, rod)) : []),
+  ];
+
+  const pick = <Id extends string>(now: Id | "all", set: (id: Id | "all") => void) => (id: Id) => set(id === now ? "all" : id);
+  const wayIcons: Record<Way, ReactNode> = { grass: icon("grass"), surf: icon("water"), fish: rodIcon("Good Rod") };
+  const timeIcons = { morning: icon("dawn"), day: icon("day"), night: icon("night") };
+  return (
+    <div className="space-y-2">
+      {area.tables.length > 1 && (
+        <label className="flex items-center gap-2">
+          <span className="text-muted">Looking at</span>
+          <select value={part} onChange={(event) => setPart(event.target.value === "all" ? "all" : Number(event.target.value))}
+            className="py-0.5! text-base!">
+            <option value="all">Everywhere here</option>
+            {area.tables.map((_, i) => <option key={i} value={i}>Part {i + 1} of {area.tables.length}</option>)}
+          </select>
+        </label>
+      )}
+      <div className="space-y-1.5">
+        <Choices full label="How to find them" value={way as Way} onChange={pick(way, setWay)}
+          options={[["grass", "Grass"], ["surf", "Surfing"], ["fish", "Fishing"]]} icons={wayIcons}
+          disabled={(["grass", "surf", "fish"] as const).filter((id) => !ways.includes(id))} />
+        <Choices full label="Time of day" value={time as Time} onChange={pick(time, setTime)}
+          options={[["morning", "Morning"], ["day", "Day"], ["night", "Night"]]} icons={timeIcons}
+          disabled={timesDiffer && (way === "all" || way === "grass") ? [] : ["morning", "day", "night"]} />
+      </div>
+      {sections}
+    </div>
+  );
+}
+
+/** Swarms and the Poké Radar change what grass holds, which is rarely what you're after. */
+function Swarms({ map, area }: { map: LoadedMap; area: MapArea }) {
+  const grass = area.tables.filter((table) => table.grass);
+  const swarm = mergeParts(grass.map((table) => table.grass!.swarm));
+  const radar = mergeParts(grass.map((table) => table.grass!.radar));
+  const count = (swarm.rows.length ? 1 : 0) + (radar.rows.length ? 1 : 0);
+  // Open from the start only if this is the one way to meet anything here.
+  const normal = area.tables.some((table) => !!(table.surf || table.oldRod || table.goodRod || table.superRod
+    || (table.grass && [...table.grass.morning, ...table.grass.day, ...table.grass.night].length)));
+  if (!count) return null;
+  return (
+    <Fold title="Swarms & Poké Radar" count={count} icon={<ItemIcon name="Poké Radar" className="size-5" />}
+      defaultOpen={!normal && !area.special?.length}>
+      {swarm.rows.length > 0 && (
+        <div className="space-y-1">
+          <p className="eyebrow">During a Swarm</p>
+          <EncounterList map={map} rows={swarm.rows} area={area.id} />
+        </div>
+      )}
+      {radar.rows.length > 0 && (
+        <div className="space-y-1">
+          <p className="eyebrow">With the Poké Radar</p>
+          <EncounterList map={map} rows={radar.rows} area={area.id} />
+        </div>
+      )}
+    </Fold>
+  );
+}
+
+/** A section that starts closed, for things most people don't need most of the time. */
+function Fold({ title, count, icon, defaultOpen = false, children }: {
+  title: string; count: number; icon: ReactNode; defaultOpen?: boolean; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="space-y-1">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 text-left">
+        <span aria-hidden className="fold-arrow" />
+        {icon}
+        <span className="eyebrow">{title}</span>
+        <span className="text-muted">{count}</span>
+      </button>
+      {open && children}
+    </div>
+  );
+}
+
+/** A gift or static taken is saved in the same list as missed areas, under a number no area has. */
+const takenKey = (area: number, species: number) => 1_000_000 + area * 1000 + species;
+
+/** What the data's condition names mean, in proper sentences. */
+const CONDITIONS: Record<string, string> = {
+  "item-adamant-orb": "With the Adamant Orb", "item-lustrous-orb": "With the Lustrous Orb",
+  "item-odd-keystone": "With the Odd Keystone",
+  "item-armor-fossil": "Needs the Armor Fossil", "item-claw-fossil": "Needs the Claw Fossil",
+  "item-dome-fossil": "Needs the Dome Fossil", "item-helix-fossil": "Needs the Helix Fossil",
+  "item-root-fossil": "Needs the Root Fossil", "item-skull-fossil": "Needs the Skull Fossil",
+  "item-old-amber": "Needs the Old Amber",
+  "other-giratina-not-caught-in-distortion-world": "If you didn't catch Giratina in the Distortion World",
+  "other-regirock-regice-registeel-in-party": "With Regirock, Regice and Registeel in your party",
+  "other-talk-to-cynthias-grandmother": "After talking to Cynthia's grandmother",
+  "other-talked-to-32-people-underground": "After talking to 32 people underground",
+  "story-progress-beat-galactic-coronet": "After beating Team Galactic on Mt. Coronet",
+  "story-progress-beat-team-galactic-iron-island": "After beating Team Galactic on Iron Island",
+  "story-progress-before-national-dex": "Before you get the National Dex",
+  "story-progress-cure-eldritch-nightmares": "After curing the nightmares",
+  "story-progress-defeat-jupiter": "After defeating Jupiter",
+  "story-progress-defeat-mars": "After defeating Mars",
+  "story-progress-hall-of-fame": "After entering the Hall of Fame",
+  "story-progress-national-dex": "After you get the National Dex",
+  "story-progress-oak-eterna-city": "After meeting Professor Oak in Eterna City",
+  "time-night": "At night",
+};
+
+function describe(conditions: string[]): string[] {
+  return conditions.flatMap((one) => {
+    if (one.startsWith("honey-tree-group")) return [];
+    if (one.startsWith("trade-")) return [`In exchange for a ${one.slice(6)[0].toUpperCase()}${one.slice(7)}`];
+    return [CONDITIONS[one] ?? one.replace(/^[a-z]+-/, "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())];
+  });
+}
+
+function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
+  const { state, dispatch } = usePreview();
+  const caught = new Set(Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine").map((mon) => mon.species_id));
+  // A tree can give a species at different levels and odds; one card each is enough.
+  const trees = [...area.special!.filter((one) => one.kind === "Honey tree" || one.kind === "Daily").reduce((all, one) => {
+    const before = all.get(one.species);
+    return all.set(one.species, before ? { ...before, low: Math.min(before.low, one.low), high: Math.max(before.high, one.high) } : one);
+  }, new Map<number, (typeof area.special & object)[number]>()).values()];
+  const rest = area.special!.filter((one) => one.kind !== "Honey tree" && one.kind !== "Daily");
+  const oneOff = (kind: string) => kind !== "Honey tree" && kind !== "Daily";
+  const card = (one: (typeof rest)[number], key: string) => {
+    const name = map.pack.species[String(one.species)]?.[0] ?? `#${one.species}`;
+    const have = caught.has(one.species);
+    const taking = takenKey(area.id, one.species);
+    const taken = state.missed.mine.includes(taking);
+    const notes = describe(one.conditions);
+    return (
+      <li key={key} className={`flex items-center gap-2 rounded-lg border-2 px-1.5 py-1 ${have ? "border-soul bg-soul-soft" : "border-line bg-white"} ${taken ? "opacity-60" : ""}`}>
+        <img src={spriteUrl(wildPicture(one.species))} alt="" loading="lazy" className={`sprite size-12 shrink-0 self-center ${taken ? "grayscale" : ""}`} />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2">
+            {name}
+            {have && <Icon name="check" className="size-4 text-soul" />}
+            <span className="rounded bg-raised px-1 text-muted">{one.kind.replace("tree", "Tree")}</span>
+          </span>
+          <span className="block text-muted">Lv {one.low === one.high ? one.low : `${one.low}–${one.high}`}</span>
+          {notes.length > 0 && (
+            <ul className="text-left text-muted">
+              {notes.map((note) => <li key={note} className="flex gap-1.5"><span aria-hidden>·</span>{note}</li>)}
+            </ul>
+          )}
+        </span>
+        {oneOff(one.kind) && !have && (
+          <input type="checkbox" checked={taken} title={taken ? "Taken. Click to undo." : "Mark as taken"}
+            aria-label={`${name} taken`} onChange={() => dispatch({ type: "missed", area: taking, missed: !taken })} />
+        )}
+      </li>
+    );
+  };
+  return (
+    <div className="space-y-2">
+      <ul className="space-y-1">{rest.map((one, i) => card(one, `${one.kind}-${one.species}-${i}`))}</ul>
+      {trees.length > 0 && (
+        <>
+          <Fold title={trees[0].kind === "Daily" ? "Changes Every Day" : "Honey Trees"} count={trees.length}
+            icon={trees[0].kind === "Daily" ? <NavIcon name="day" className="size-5 shrink-0" /> : <ItemIcon name="Honey" className="size-5" />}
+            defaultOpen={!rest.length && !area.tables.length}>
+            <ul className="space-y-1">{trees.map((one, i) => card(one, `tree-${one.species}-${i}`))}</ul>
+          </Fold>
+        </>
+      )}
+    </div>
+  );
+}
+
+const FILTERS = [["all", "All"], ["open", "Uncaught"], ["caught", "Caught"], ["missed", "Missed"]] as const;
+type Filter = (typeof FILTERS)[number][0];
+
+const KINDS = [["any", "All"], ["Wild", "Wild"], ["Gift", "Gift"], ["Egg", "Egg"], ["Static", "Static"],
+  ["Trade", "Trade"], ["Honey tree", "Honey Tree"], ["Daily", "Daily"]] as const;
+type Kind = (typeof KINDS)[number][0];
+
+/** The game's own pictures for each kind: its items, and the pixel scenes drawn for the rest. */
+const picture = (name: string) => <ItemIcon name={name} className="size-5" />;
+const KIND_ICONS: Partial<Record<Kind, ReactNode>> = {
+  Wild: <NavIcon name="grass" className="size-5 shrink-0" />,
+  Gift: picture("Premier Ball"),
+  Egg: picture("Mystery Egg"),
+  Static: picture("Sprayduck"),
+  Trade: picture("Pal Pad"),
+  "Honey tree": picture("Honey"),
+  Daily: <NavIcon name="day" className="size-5 shrink-0" />,
+};
+const STATUS_ICONS: Partial<Record<Filter, ReactNode>> = {
+  open: picture("Poké Ball"),
+  caught: <NavIcon name="tick" className="size-4 shrink-0 text-soul" />,
+  missed: <Icon name="close" className="size-4 shrink-0" />,
+};
+
+function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
+  const { state } = usePreview();
+  const { pack } = map;
+  const byName = (name: string) => pack.areas.find((area) => area.name === name)?.id;
+  const mons = Object.values(state.mons);
+  // Games and the pack number areas the same way, even where they spell names differently.
+  const idOfPlace = (place: string) => mons.find((mon) => mon.met_location === place)?.met_location_id ?? byName(place);
+  const [selected, setSelected] = useState<number | null>(
+    () => (focus ? idOfPlace(focus.place) : undefined) ?? byName("Route 201") ?? pack.areas[0]?.id ?? null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [kind, setKind] = useState<Kind>("any");
+  const [roamers, setRoamers] = useState(false);
+
+  const mine = useMemo(() => monsByArea(Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine")), [state.mons]);
+  const status = (id: number): AreaStatus => {
+    const caught = mine.get(id);
+    if (caught) return caught.every((mon) => bondFor(state, mon.key)?.fallen) ? "fallen" : "caught";
+    if (state.missed.mine.includes(id)) return "missed";
+    const here = pack.areas.find((area) => area.id === id);
+    return here && hasEncounters(here) ? "open" : "none";
+  };
+
+  /** With a kind chosen, only caught Pokémon of that kind keep their picture on the map. */
+  const shownCatches = useMemo(() => {
+    if (kind === "any") return mine;
+    const fits = new Map<number, Pokemon[]>();
+    for (const [id, list] of mine) {
+      const here = pack.areas.find((one) => one.id === id);
+      const keep = list.filter((mon) => kind === "Wild"
+        ? here?.tables.some((table) => allRows(table).some(([species]) => species === mon.species_id))
+        : here?.special?.some((one) => one.kind === kind && one.species === mon.species_id));
+      if (keep.length) fits.set(id, keep);
+    }
+    return fits;
+  }, [kind, mine, pack]);
+
+  const asked = state.bonds.find((bond) => bond.id === focus?.bond);
+  const found = new Set<number>((asked ? [asked.mine, asked.theirs].map((key) => state.mons[key].met_location_id) : [])
+    .filter((id): id is number => id !== undefined));
+
+  const query = search.trim().toLowerCase();
+  const species = query ? Object.entries(pack.species).filter(([, [name]]) => name.toLowerCase().includes(query)) : [];
+  const wanted = new Set(species.map(([id]) => Number(id)));
+  /** Areas matching the search (by Pokémon or place) and the filter. */
+  const hasKind = (area: MapArea) => kind === "any" || (kind === "Wild" ? area.tables.length > 0
+    : !!area.special?.some((one) => one.kind === kind));
+  const matching = pack.areas.filter((area) => (filter === "all" || status(area.id) === filter) && hasKind(area)
+    && (!query || area.name.toLowerCase().includes(query)
+      || area.tables.some((table) => allRows(table).some(([one]) => wanted.has(one)))
+      || area.special?.some((one) => wanted.has(one.species))));
+  const matches = query || filter !== "all" || kind !== "any" ? new Set(matching.map((area) => area.id)) : null;
+
+  const area = pack.areas.find((one) => one.id === selected);
+  const counts = pack.areas.reduce((all, one) => {
+    const kind = status(one.id);
+    return { ...all, [kind]: (all[kind] ?? 0) + 1 };
+  }, {} as Partial<Record<AreaStatus, number>>);
+
+  const section = (title: string, children: ReactNode) => (
+    <section className="space-y-2">
+      <h3 className="section-bar">{title}</h3>
+      {children}
+    </section>
+  );
+
+  return (
+    <div className="map-screen">
+      <section aria-label="Map" className="panel flex min-h-0 flex-col overflow-hidden">
+        <div className="nav-title flex flex-wrap items-center gap-2 px-3 py-2">
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+            placeholder="Where can I find… (Pokémon or place)" aria-label="Search the map"
+            className="min-w-40 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink [text-shadow:none]" />
+          <span className="text-ink [text-shadow:none]">
+            <Choices label="Show areas" value={filter} onChange={(id) => setFilter(id === filter ? "all" : id)} options={FILTERS} icons={STATUS_ICONS} />
+          </span>
+          <span className="text-ink [text-shadow:none]">
+            <Choices label="Kind of encounter" value={kind} onChange={(id) => setKind(id === kind ? "any" : id)} options={KINDS} icons={KIND_ICONS} />
+          </span>
+        </div>
+        {matches && (
+          <ul className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto border-b-[3px] border-ink bg-raised p-2">
+            {matching.map((one) => (
+              <li key={one.id}>
+                <Button className="py-0!" aria-pressed={one.id === selected} onClick={() => setSelected(one.id)}>{one.name}</Button>
+              </li>
+            ))}
+            {!matching.length && <li className="text-muted">Nothing matches.</li>}
+          </ul>
+        )}
+        <div className="relative min-h-0 flex-1">
+          {roamers && pack.roaming?.length > 0 && (
+            <p className="pointer-events-none absolute inset-x-2 top-2 z-30 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-2 border-ink bg-white/95 px-2 py-1">
+              {pack.roaming.map(([id, low, high]) => (
+                <span key={id} className="flex items-center gap-1">
+                  <img src={spriteUrl(wildPicture(id))} alt="" className="sprite -my-2 size-9" />
+                  {pack.species[String(id)]?.[0] ?? `#${id}`} <span className="text-muted">Lv {low === high ? low : `${low}–${high}`}</span>
+                </span>
+              ))}
+            </p>
+          )}
+          <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} onSelect={setSelected} />
+        </div>
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t-[3px] border-ink px-3 py-1.5">
+          {(["caught", "open", "missed", "fallen"] as const).map((kind) => (
+            <li key={kind} className="flex items-center gap-1.5">
+              <span aria-hidden className={`map-pin map-pin-${kind} !static !size-4 !translate-none`} />
+              {STATUS[kind].label} <span className="text-muted">{counts[kind] ?? 0}</span>
+            </li>
+          ))}
+        <li className="ml-auto">
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={roamers} onChange={() => setRoamers(!roamers)} />
+              Roaming Pokémon
+            </label>
+          </li>
+        </ul>
+      </section>
+
+      <section aria-label={area?.name ?? "Area"} className="panel flex min-h-0 flex-col overflow-hidden">
+        {area ? (
+          <>
+            <div className="nav-title flex items-center justify-between gap-2 px-3 py-2">
+              <AreaPlate name={area.name} />
+              <Chip className={`${STATUS[status(area.id)].chip} [text-shadow:none]`}>{STATUS[status(area.id)].label}</Chip>
+            </div>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+              {section("Your run here", <RunHere area={area} focus={focus} />)}
+              {section("Wild Pokémon", <Wild key={area.id} map={map} area={area} />)}
+              {area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null}
+              <Swarms map={map} area={area} />
+            </div>
+          </>
+        ) : <p className="p-4 text-muted">Choose an area on the map.</p>}
+      </section>
+    </div>
+  );
+}
+
+export function Encounters({ focus = null }: { focus?: MapFocus | null }) {
+  const { state } = usePreview();
+  const { map, problem } = useMapPack(state.game);
+  if (!map) {
+    return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">{problem ?? "Loading the map…"}</p>;
+  }
+  return <Loaded key={map.pack.fingerprint} map={map} focus={focus} />;
+}

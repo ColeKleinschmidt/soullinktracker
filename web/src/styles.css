@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The design preview has its own styles and is not part of the live site. */
+@source not "./preview";
 
 @theme {
   --color-canvas: #0a0c11;

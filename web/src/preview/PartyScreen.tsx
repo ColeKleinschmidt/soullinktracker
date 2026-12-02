@@ -1,0 +1,249 @@
+// Both parties side by side, drawn like an in-game party menu, with a dotted
+// line from each Pokémon to its linked partner.
+import { useState } from "react";
+import type { Pokemon } from "../types";
+import { PARTNER, type Owner } from "./data";
+import { Icon } from "./icons";
+import { Jolt } from "./Jolt";
+import { Choices, Gender, HpMeter, PetName, Pokeball, usePreview } from "./parts";
+import { PARTY_SIZE, partyRows, type PartyOrder } from "./party";
+import { Peek, PetSprite } from "./pokemon";
+import { bondFor } from "./store";
+
+/** The vertical middle of a row, as a percentage of the party's height. */
+const middle = (row: number) => ((row + 0.5) / PARTY_SIZE) * 100;
+
+function Health({ mon }: { mon: Pokemon }) {
+  const { settings } = usePreview();
+  const ratio = mon.max_hp ? mon.hp! / mon.max_hp : 0;
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1">
+      <HpMeter ratio={ratio} className="min-w-0 flex-1" />
+      {settings.showHpNumbers && <span className="hidden tabular-nums sm:inline">{mon.hp}/{mon.max_hp}</span>}
+    </span>
+  );
+}
+
+function Slot({ mon, side, lit, onPoint }: {
+  mon: Pokemon;
+  side: Owner;
+  lit: boolean;
+  onPoint: (bondId: string | null) => void;
+}) {
+  const { state, motion, openBond, openLinker } = usePreview();
+  const bond = bondFor(state, mon.key);
+  const partner = bond && state.mons[side === "mine" ? bond.theirs : bond.mine];
+  const lost = !!bond?.fallen;
+  const split = !lost && !!partner && partner.location !== "party";
+  const fainted = mon.hp === 0 || lost;
+  return (
+    <Peek outside mon={mon} align={side === "mine" ? "start" : "end"} className="h-full">
+      <button type="button" onClick={() => bond ? openBond(bond.id) : openLinker(mon.key)}
+        onMouseEnter={() => onPoint(bond?.id ?? null)} onMouseLeave={() => onPoint(null)}
+        onFocus={() => onPoint(bond?.id ?? null)} onBlur={() => onPoint(null)}
+        aria-label={`${mon.nickname}, level ${mon.level}${split ? `, partner in Box ${partner.box}` : ""}`}
+        className={`slot flex h-full w-full flex-col items-center justify-center px-1.5 text-center sm:gap-2.5 sm:px-3 sm:text-left ${side === "mine" ? "sm:flex-row-reverse" : "sm:flex-row"} ${fainted ? "slot-fainted" : ""} ${lit ? "slot-lit" : ""}`}>
+        <span className="relative shrink-0">
+          {/* Yours are mirrored so the two parties face each other. */}
+          <span className={`relative block ${fainted ? "opacity-50 grayscale" : ""}`}>
+            <span className={`block ${side === "mine" ? "[&_.pet-art]:-scale-x-100" : ""}`}>
+              <PetSprite mon={mon} className="size-12 sm:size-[4.5rem]" animate={motion && !fainted} itemClass="size-4 sm:size-7" />
+            </span>
+          </span>
+        </span>
+        <span className="slot-text w-full min-w-0 space-y-0.5 sm:w-auto sm:flex-1 sm:space-y-1">
+          <span className="slot-name flex items-center justify-center gap-2 leading-none sm:justify-start">
+            <PetName mon={mon} /><Gender mon={mon} />
+          </span>
+          <span className="slot-meta flex items-center justify-between gap-1">
+            <span className="text-[#c9d4e6]">Lv{mon.level}</span>
+            {state.rules.levelCap > 0 && mon.level > state.rules.levelCap && (
+              <span className="rounded bg-bad px-1 text-[10px] leading-[14px] sm:text-[20px] sm:leading-[20px]">OVER CAP</span>
+            )}
+            {lost && <span className="rounded bg-bad px-1 text-[10px] leading-[14px] sm:text-[20px] sm:leading-[20px]">KO</span>}
+            {split && <span className="rounded bg-[#ffd23f] px-1 text-[10px] leading-[14px] text-[#3a2b00] [text-shadow:none] sm:text-[20px] sm:leading-[20px]">SPLIT</span>}
+            {!bond && <span className="rounded bg-white/90 px-1 text-[10px] leading-[14px] text-ink [text-shadow:none] sm:text-[20px] sm:leading-[20px]">NO LINK</span>}
+          </span>
+          <span className="slot-hp flex"><Health mon={mon} /></span>
+        </span>
+      </button>
+    </Peek>
+  );
+}
+
+/** A partner waiting in the PC, on a short line from the Pokémon in `side`'s
+    party that it's linked to. */
+function Boxed({ mon, side, row }: { mon: Pokemon; side: Owner; row: number }) {
+  const { state, openBond } = usePreview();
+  const bond = bondFor(state, mon.key)!;
+  return (
+    <span className={`absolute hidden -translate-y-1/2 md:block ${side === "mine" ? "left-[11%]" : "right-[11%]"}`}
+      style={{ top: `${middle(row)}%` }}>
+      <Peek mon={mon} align={side === "mine" ? "start" : "end"}>
+        <button type="button" onClick={() => openBond(bond.id)}
+          aria-label={`${mon.nickname}, waiting in Box ${mon.box}`}
+          className="relative grid size-16 place-items-center rounded-full border-[3px] border-dashed border-[#e0a800] bg-[#fff6d6]">
+          <PetSprite mon={mon} className="size-[3.6rem]" itemClass="size-5" />
+          <span className="absolute -bottom-5 whitespace-nowrap rounded border border-ink bg-[#ffd23f] px-1 leading-[20px] text-[#3a2b00]">Box {mon.box}</span>
+        </button>
+      </Peek>
+    </span>
+  );
+}
+
+/** A link drawn as a game link cable, with data passing along it. */
+function Cable({ path, lit, faded, boxed = false }: {
+  path: string;
+  lit: boolean;
+  faded: boolean;
+  /** Leads to a partner waiting in the PC. */
+  boxed?: boolean;
+}) {
+  return (
+    <g className={`cable ${lit ? "cable-lit" : ""} ${boxed ? "cable-boxed" : ""}`} opacity={faded ? 0.4 : 1} fill="none">
+      {["cable-edge", "cable-body", "cable-ridge", "cable-core", "cable-pulse"].map((layer) => (
+        <path key={layer} d={path} className={layer} vectorEffect="non-scaling-stroke" />
+      ))}
+    </g>
+  );
+}
+
+/** How far each half of a snapped cable reaches toward the other, in percent. */
+const SNAPPED_AT = 47;
+
+/** A fallen pair's cable: straight, and broken in the middle. */
+function SnappedCable({ from, to, faded }: { from: number; to: number; faded: boolean }) {
+  const at = (x: number) => `${x} ${from + ((to - from) * x) / 100}`;
+  const halves = [`M${at(0)} L${at(SNAPPED_AT)}`, `M${at(100 - SNAPPED_AT)} L${at(100)}`];
+  return (
+    <g className="cable cable-broken" opacity={faded ? 0.4 : 1} fill="none">
+      {halves.map((half) => ["cable-edge", "cable-body", "cable-ridge"].map((layer) => (
+        <path key={`${half}-${layer}`} d={half} className={layer} vectorEffect="non-scaling-stroke" />
+      )))}
+    </g>
+  );
+}
+
+/** The cable's plug, seated in the side of a party slot. */
+function Plug({ end, top, lit, dead = false }: { end: "left" | "right"; top: number; lit: boolean; dead?: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 22 20" shapeRendering="crispEdges"
+      className={`pointer-events-none absolute h-5 w-[22px] -translate-y-1/2 ${end === "left" ? "-left-1" : "-right-1 -scale-x-100"}`}
+      style={{ top: `${top}%` }}>
+      <path d="M0 5h6v10H0Z" fill="#10182c" />
+      <path d="M1 7h5v2H1Zm0 4h5v2H1Z" fill={dead ? "#9a9484" : "#ffd23f"} />
+      <path d="M5 1h13v2h3v14h-3v2H5Z" fill="#10182c" />
+      <path d="M7 3h9v2h3v10h-3v2H7Z" fill={dead ? "#6b6f7e" : lit ? "#ff9f1c" : "#7b6fc4"} />
+      <path d="M7 3h9v3H7Z" fill="#ffffff55" />
+      <path d="M11 7h2v6h-2Zm4 0h2v6h-2Z" fill="#10182c66" />
+    </svg>
+  );
+}
+
+function PlaceTag({ place, top }: { place: string; top: number }) {
+  // A pair caught in two areas names one on each line.
+  const lines = place.split(" + ");
+  const longest = Math.max(...lines.map((line) => line.length));
+  const size = longest <= 10 ? 20 : longest <= 14 ? 16 : 13;
+  return (
+    <span className="plate pointer-events-none absolute left-1/2 z-10 hidden max-w-[92%] -translate-x-1/2 -translate-y-1/2 rounded-xl! md:flex"
+      style={{ top: `${top}%`, fontSize: size, lineHeight: 1.15, padding: "0.25rem 0.6rem" }}>
+      <Icon name="link" className="size-3.5" />
+      <span className="text-center">
+        {lines.map((line) => <span key={line} className="block whitespace-nowrap">{line}</span>)}
+      </span>
+    </span>
+  );
+}
+
+export function PartyScreen() {
+  const { state, settings, motion } = usePreview();
+  const [order, setOrder] = useState<PartyOrder>(settings.partyOrder);
+  const [pointed, setPointed] = useState<string | null>(null);
+  const { mine, theirs, lines } = partyRows(state.mons, state.bonds, order);
+  const active = lines.find((line) => line.bondId === pointed);
+  const activeBond = state.bonds.find((bond) => bond.id === pointed);
+
+  const column = (side: Owner, rows: (Pokemon | null)[]) => (
+    <ol aria-label={side === "mine" ? "Your party" : `${PARTNER}'s party`} className="party-column min-w-0">
+      {rows.map((mon, row) => (
+        <li key={mon?.key ?? `empty-${row}`} className="h-32 py-1 sm:h-24">
+          {mon ? (
+            <Slot mon={mon} side={side} onPoint={setPointed}
+              lit={!!pointed && bondFor(state, mon.key)?.id === pointed} />
+          ) : <div className="slot-empty grid h-full place-items-center ">Empty</div>}
+        </li>
+      ))}
+    </ol>
+  );
+
+  /** Party members whose partner is waiting in the PC. */
+  const waiting = (side: Owner, rows: (Pokemon | null)[]) => rows.flatMap((mon, row) => {
+    const bond = mon && bondFor(state, mon.key);
+    if (!bond || bond.fallen) return [];
+    const partner = state.mons[side === "mine" ? bond.theirs : bond.mine];
+    return partner.location === "party" ? [] : [{ row, partner, bondId: bond.id }];
+  });
+  const stubs = [
+    ...waiting("mine", mine).map((w) => ({ ...w, side: "mine" as const })),
+    ...waiting("theirs", theirs).map((w) => ({ ...w, side: "theirs" as const })),
+  ];
+
+  return (
+    <section data-popup-bounds aria-label="Linked parties" className="party-screen parties space-y-2 p-2 sm:p-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+        <h2 className="plate justify-self-start whitespace-nowrap"><Pokeball className="size-4" /><span className="sm:hidden">Yours</span><span className="hidden sm:inline">Your party</span></h2>
+        <div className="hidden sm:block">
+          <Choices label="Party order" value={order} onChange={setOrder}
+            options={[["linked", "Line up links"], ["game", "In-game order"]]} />
+        </div>
+        <span className="sm:hidden" />
+        <h2 className="plate justify-self-end whitespace-nowrap">{PARTNER}<span className="-ml-1.5 hidden sm:inline">'s party</span><Pokeball className="size-4" /></h2>
+      </div>
+      <div className="flex justify-center sm:hidden">
+        <Choices label="Party order" value={order} onChange={setOrder}
+          options={[["linked", "Line up links"], ["game", "In-game order"]]} />
+      </div>
+
+      <div className="party-grid grid grid-cols-[minmax(0,1fr)_1.75rem_minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_13rem_minmax(0,1fr)]">
+        {column("mine", mine)}
+        <div className="relative">
+          <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+            {lines.map((line) => line.broken ? (
+              <SnappedCable key={line.bondId} from={middle(line.mine)} to={middle(line.theirs)}
+                faded={!!pointed && line.bondId !== pointed} />
+            ) : (
+              <Cable key={line.bondId} lit={line.bondId === pointed} faded={!!pointed && line.bondId !== pointed}
+                path={`M0 ${middle(line.mine)} C50 ${middle(line.mine)} 50 ${middle(line.theirs)} 100 ${middle(line.theirs)}`} />
+            ))}
+            {stubs.map((stub) => (
+              <g key={`${stub.side}-${stub.bondId}`} className="max-md:hidden">
+                <Cable boxed lit={false} faded={!!pointed && pointed !== stub.bondId}
+                  path={`M${stub.side === "mine" ? 0 : 100} ${middle(stub.row)} H${stub.side === "mine" ? 14 : 86}`} />
+              </g>
+            ))}
+          </svg>
+          {lines.flatMap((line) => ([["left", line.mine], ["right", line.theirs]] as const).map(([end, row]) => (
+            <Plug key={`${line.bondId}-${end}`} end={end} top={middle(row)} lit={line.bondId === pointed} dead={line.broken} />
+          )))}
+          {stubs.map((stub) => (
+            <Plug key={`plug-${stub.side}-${stub.bondId}`} end={stub.side === "mine" ? "left" : "right"}
+              top={middle(stub.row)} lit={false} />
+          ))}
+          <Jolt on={motion && settings.rotomVisits} cables={lines.filter((line) => !line.broken).map((line) => ({ from: middle(line.mine), to: middle(line.theirs) }))} />
+          {stubs.map((stub) => (
+            <Boxed key={`${stub.side}-${stub.bondId}`} mon={stub.partner} row={stub.row}
+              side={stub.side} />
+          ))}
+          {active && activeBond && (
+            <PlaceTag place={activeBond.place} top={(middle(active.mine) + middle(active.theirs)) / 2} />
+          )}
+        </div>
+        {column("theirs", theirs)}
+      </div>
+      <p className="party-hint on-color text-center">
+        Point at a Pokémon for its summary. Select it to compare the linked pair.
+      </p>
+    </section>
+  );
+}

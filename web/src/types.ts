@@ -17,10 +17,24 @@ export type Me =
 
 export type StatKey = "hp" | "attack" | "defense" | "speed" | "sp_attack" | "sp_defense";
 
+export interface MoveDetail {
+  name: string;
+  type: string | null;
+  category: "physical" | "special" | "status" | null;
+  /** Damage that type strengths don't change. */
+  fixed_damage: boolean;
+  /** Null when the move has no set power, or can't miss. */
+  power?: number | null;
+  accuracy?: number | null;
+  pp?: number | null;
+}
+
 export interface Pokemon {
   key: string;
   species_id: number;
   species: string;
+  /** Shared by every Pokémon in one evolution family. */
+  family?: number;
   nickname: string;
   is_egg: boolean;
   is_shiny: boolean;
@@ -33,12 +47,19 @@ export interface Pokemon {
   ivs?: Record<StatKey, number>;
   evs?: Record<StatKey, number>;
   ability: string;
+  /** Null for an egg. Missing from saves made before it was read. */
+  friendship?: number | null;
   held_item: string | null;
   moves: string[];
+  /** The same moves with their Generation 4 type and category. */
+  move_details?: MoveDetail[];
+  met_location_id?: number;
   met_location: string;
   met_level: number;
   egg_location: string | null;
   original_trainer: string;
+  /** Most HP it can have. The only HP known for a Pokémon in the PC. */
+  full_hp?: number;
   hp: number | null;
   max_hp: number | null;
   status: string | null;
