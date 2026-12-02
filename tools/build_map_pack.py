@@ -470,12 +470,12 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
         cls = used_classes.setdefault(data[1], len(used_classes))
         rows.append([number, cls, names[number], places.index(where[number]), mons])
     # A double battle is one fight: both trainers' Pokémon go on the first one's sheet.
-    pairs: dict[str, int] = {}
+    pairs: dict[str, list[int]] = {}
     for first, second in DOUBLE_BATTLES.items():
         one = next((r for r in rows if r[0] == first), None)
         other = next((r for r in rows if r[0] == second), None)
         if one and other:
-            pairs[str(first)] = other[1]
+            pairs[str(first)] = [other[1], len(one[4])]
             one[2] = f"{one[2]} & {other[2]}"
             one[4] = one[4] + other[4]
             rows.remove(other)

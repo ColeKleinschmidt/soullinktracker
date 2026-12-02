@@ -1,4 +1,5 @@
 // The pieces of the Trainers screen: a trainer's Pokémon laid out as a team sheet.
+import { memo } from "react";
 import { Sprite } from "../components/PokemonVisuals";
 import { itemUrl } from "../lib/sprites";
 import { type LoadedMap, type TrainerMon } from "./mapPack";
@@ -16,13 +17,17 @@ function wash(types: string[]) {
 }
 
 /** One of a trainer's Pokémon: picture, name, types and level, what it holds, and what it knows. */
-function MonCard({ mon, pack, shown, large, animate }: { mon: TrainerMon; pack: Pack; shown: boolean; large: boolean; animate: boolean }) {
+function MonCard({ mon, pack, shown, large, animate, accent }: {
+  mon: TrainerMon; pack: Pack; shown: boolean; large: boolean; animate: boolean; accent?: string;
+}) {
   const names = pack.trainers!.names;
   const [species, level, moves, item, ability] = mon;
-  const frame = "flex min-w-0 flex-col overflow-hidden rounded-xl border-2";
+  const frame = "relative flex min-w-0 flex-col overflow-hidden rounded-xl border-2";
+  const strip = accent ? <span aria-hidden className="absolute inset-x-0 top-0 z-10 h-1.5" style={{ background: accent }} /> : null;
   if (!shown) {
     return (
       <div className={`${frame} border-line bg-raised`}>
+        {strip}
         <div className="grid h-28 place-items-center text-5xl text-muted">?</div>
         <p className="border-t-2 border-line px-2 py-1 text-center text-muted">Hidden</p>
       </div>
@@ -34,8 +39,9 @@ function MonCard({ mon, pack, shown, large, animate }: { mon: TrainerMon; pack: 
   const known = moves.filter(Boolean).slice(0, 4);
   return (
     <div className={`${frame} border-ink bg-white shadow-[0_3px_0_#1c294733]`}>
+      {strip}
       <div className="relative grid place-items-center px-2 pb-1 pt-4" style={{ background: wash(types) }}>
-        <span className="absolute left-2 top-1.5 rounded-md border-2 border-ink bg-white px-1.5 leading-5">Lv {level}</span>
+        <span className="absolute left-2 top-2.5 z-10 rounded-md border-2 border-ink bg-white px-1.5 leading-5">Lv {level}</span>
         <span aria-hidden className={`absolute bottom-2 rounded-full bg-white/45 ${large ? "size-20" : "size-16"}`} />
         <Sprite mon={wildPicture(species)} animate={animate} className={`drop-shadow-[0_3px_0_rgba(16,24,44,0.25)] ${large ? "size-24" : "size-20"}`} />
       </div>
@@ -48,7 +54,7 @@ function MonCard({ mon, pack, shown, large, animate }: { mon: TrainerMon; pack: 
           <dt className="sr-only">Holds</dt>
           <dd className="flex min-w-0 items-center gap-1">
             {itemName
-              ? <><img src={itemUrl(itemName)} alt="" className="sprite size-5 shrink-0" /><span className="truncate">{itemName}</span></>
+              ? <><img src={itemUrl(itemName)} alt="" loading="lazy" className="sprite size-5 shrink-0" /><span className="truncate">{itemName}</span></>
               : <span className="text-muted/60">No item</span>}
           </dd>
         </div>
@@ -67,8 +73,9 @@ function MonCard({ mon, pack, shown, large, animate }: { mon: TrainerMon; pack: 
             <li key={index} title={`${move[0]}: ${move[1]}, ${move[2]}${move[3] ? `, power ${move[3]}` : ""}`}
               className="move-card on-color flex min-w-0 items-center gap-1 rounded-md border-2 border-ink/70 px-1 leading-7 shadow-[inset_0_2px_0_#ffffff55]"
               style={{ background: typeFill(move[1]) }}>
-              <CategoryIcon category={move[2]} />
-              <Squeeze>{move[0]}</Squeeze>
+              <CategoryIcon category={move[2]} className={large ? "h-5 w-8 shrink-0" : "h-4 w-6 shrink-0"} />
+              {/* Squeezing a long name looks odd on narrow cards, so there it is cut short instead. */}
+              {large ? <Squeeze>{move[0]}</Squeeze> : <span className="min-w-0 flex-1 truncate text-center text-sm">{move[0]}</span>}
             </li>
           );
         })}
@@ -77,17 +84,34 @@ function MonCard({ mon, pack, shown, large, animate }: { mon: TrainerMon; pack: 
   );
 }
 
-/** A trainer's whole team: always six places on one line, blank where they have fewer. */
-export function Team({ mons, pack, shown, large = false, animate = false }: {
+const SIDES = ["#4f8cf0", "#ef6a5a"] as const;
+
+/** A trainer's whole team: always six places on one line, blank where they have fewer.
+    In a double battle, `sides` names the two trainers and the first one's Pokémon are marked blue and the other's red. */
+export const Team = memo(function Team({ mons, pack, shown, large = false, animate = false, sides, split = 0 }: {
   mons: TrainerMon[]; pack: Pack; shown: boolean; large?: boolean; animate?: boolean;
+  sides?: [string, string]; split?: number;
 }) {
   return (
     <div className="overflow-x-auto">
-      <div className="grid min-w-[52rem] grid-cols-6 gap-2">
-        {Array.from({ length: 6 }, (_, index) => mons[index]
-          ? <MonCard key={index} mon={mons[index]} pack={pack} shown={shown} large={large} animate={animate} />
-          : <div key={index} aria-hidden className="min-h-40 rounded-xl border-[3px] border-dashed border-line" />)}
+      <div className="min-w-[52rem] space-y-1.5">
+        {sides && (
+          <div className="grid grid-cols-6 gap-2">
+            {sides.map((name, side) => (
+              <p key={side} className="truncate rounded-md px-2 text-center text-white [text-shadow:none]"
+                style={{ background: SIDES[side], gridColumn: side === 0 ? `span ${split}` : `span ${mons.length - split}` }}>
+                {name}
+              </p>
+            ))}
+          </div>
+        )}
+        <div className="grid grid-cols-6 gap-2">
+          {Array.from({ length: 6 }, (_, index) => mons[index]
+            ? <MonCard key={index} mon={mons[index]} pack={pack} shown={shown} large={large} animate={animate}
+                accent={sides ? SIDES[index < split ? 0 : 1] : undefined} />
+            : <div key={index} aria-hidden className="min-h-40 rounded-xl border-[3px] border-dashed border-line" />)}
+        </div>
       </div>
     </div>
   );
-}
+});

@@ -9,7 +9,7 @@ const KINDS: [AreaKind, RegExp][] = [
   ["ghost", /chateau|lavender|pok[eé]mon tower|lost tower|burned tower|graveyard|cemetery|distortion|haunt|celestial tower|relic/i],
   ["water", /lake|\bsea\b|\bbay\b|beach|shore|spring|river|pond|harbor|port\b|island|falls/i],
   ["forest", /forest|woods|garden|meadow|marsh|jungle|grove/i],
-  ["cave", /cave|cavern|\bmine\b|\bmt\.?\s|mountain|\bgate\b|tunnel|coronet|ruins|depths|chargestone/i],
+  ["cave", /cave|cavern|pillar|\bmine\b|\bmt\.?\s|mountain|\bgate\b|tunnel|coronet|ruins|depths|chargestone/i],
   ["building", /works|plant|building|factory|mansion|\bhq\b|headquarters|\blab|tower|gym|museum|center|mart/i],
   ["route", /route|\broad\b|\bpath\b|trail/i],
   ["town", /town|city|village|league/i],
