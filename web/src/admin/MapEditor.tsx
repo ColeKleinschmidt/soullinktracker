@@ -7,6 +7,7 @@
 // arrow keys nudge a block you are placing, Space or right mouse button to drag the view.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMapPack, pictureUrl, type MapArea } from "../preview/mapPack";
+import { apiBase } from "../preview/api";
 import { Button } from "../preview/parts";
 import { listPacks, revertAll, revertPicture, saveMarkers, savePicture, type PackInfo } from "./editorApi";
 import { MapDocument, single, type Stamp } from "./editorCore";
@@ -104,7 +105,7 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   const [gap, setGap] = useState<Gap>("sea");
   const [withMarkers, setWithMarkers] = useState(true);
   const [markersDirty, setMarkersDirty] = useState(false);
-  const [, setRevision] = useState(0);
+  const [revision, setRevision] = useState(0);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -481,32 +482,52 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
     try {
       pack.edits ??= {};
       let done = 0;
+      const failed: string[] = [];
       const queue = [...changed];
+      // Every square is tried, so one that fails leaves the others saved. A failed one stays unsaved.
       await Promise.all(Array.from({ length: 4 }, async () => {
         for (let name = queue.shift(); name; name = queue.shift()) {
-          const { version } = await savePicture(pack.game, pack.fingerprint, name, await doc.png(name));
-          pack.edits![name] = version;
-          setStatus(`Saved ${++done} of ${changed.length}`);
+          try {
+            const { version } = await savePicture(pack.game, pack.fingerprint, name, await doc.png(name));
+            pack.edits![name] = version;
+            doc.dirty.delete(name);
+            setStatus(`Saved ${++done} of ${changed.length}`);
+          } catch {
+            failed.push(name);
+          }
         }
       }));
-      if (changed.length) {
-        const { version } = await savePicture(pack.game, pack.fingerprint, "overview.png", await doc.overview(changed));
+      if (done) {
+        const { version } = await savePicture(pack.game, pack.fingerprint, "overview.png", await doc.overview(changed.filter((name) => !failed.includes(name))));
         pack.edits["overview.png"] = version;
-        for (const name of changed) doc.dirty.delete(name);
       }
       if (markersDirty) {
         await saveMarkers(pack.game, pack.fingerprint, markers.current);
         for (const area of pack.areas) if (markers.current[area.id]) area.at = markers.current[area.id];
         setMarkersDirty(false);
       }
-      setMessage(`Saved${changed.length ? ` ${changed.length} square${changed.length === 1 ? "" : "s"}` : ""}${markersDirty ? `${changed.length ? " and" : ""} the markers` : ""}.`);
+      // Ask the server what it has, so a save that didn't land is noticed now and not after a reload.
+      const fresh = await fetch(`${apiBase()}/map?game=${encodeURIComponent(pack.game)}`, { cache: "no-store" }).then((r) => r.json());
+      const behind = changed.filter((name) => !failed.includes(name) && fresh.edits?.[name] !== pack.edits![name]);
+      if (failed.length) setMessage(`${failed.length} square${failed.length === 1 ? "" : "s"} did not save (${failed.slice(0, 6).join(", ")}${failed.length > 6 ? "…" : ""}). They are still marked unsaved and will be tried again.`);
+      else if (behind.length) setMessage(`Saved, but the server still has an older picture of ${behind.length} square${behind.length === 1 ? "" : "s"} (${behind.slice(0, 6).join(", ")}). Save again.`);
+      else setMessage(`Saved ${done} square${done === 1 ? "" : "s"}${markersDirty ? " and the markers" : ""} at ${new Date().toLocaleTimeString()}.`);
     } catch (error) {
-      setMessage((error as Error).message);
+      setMessage(`Couldn't save: ${(error as Error).message} Your edits are still here and unsaved.`);
     } finally {
       setBusy(false);
       redraw();
     }
   }, [doc, pack, busy, redraw, markersDirty]);
+
+  // Edits are saved by themselves a little after the last change, and tried again if the server was away.
+  const saveNow = useRef(save);
+  saveNow.current = save;
+  useEffect(() => {
+    if (busy || !(doc.dirty.size || markersDirty)) return;
+    const timer = setTimeout(() => saveNow.current(), 12000);
+    return () => clearTimeout(timer);
+  }, [busy, markersDirty, revision, doc]);
 
   const revertSquare = async () => {
     const at = lastTile.current;
