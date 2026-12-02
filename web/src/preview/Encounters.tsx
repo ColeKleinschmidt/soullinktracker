@@ -510,7 +510,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
       <section aria-label="Map" className="panel flex min-h-0 flex-col overflow-hidden">
         <div className="nav-title flex flex-wrap items-center gap-2 px-3 py-2">
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
-            placeholder="Where can I find… (Pokémon or place)" aria-label="Search the map"
+            placeholder="Search…" aria-label="Search the map"
             className="min-w-40 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink [text-shadow:none]" />
           <span className="text-ink [text-shadow:none]">
             <Choices label="Show areas" value={filter} onChange={(id) => setFilter(id === filter ? "all" : id)} options={FILTERS} icons={STATUS_ICONS} />

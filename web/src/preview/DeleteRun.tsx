@@ -11,16 +11,18 @@ export function DeleteRunButton({ runName, alone, onDelete }: {
   onDelete: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const close = () => { setOpen(false); setTyped(""); setError(null); };
+  const close = () => { setOpen(false); setReady(false); setError(null); };
   useEffect(() => {
     if (!open) return;
+    // The delete button only appears after a pause, so it can't be hit by accident.
+    const timer = window.setTimeout(() => setReady(true), 2000);
     const escape = (event: KeyboardEvent) => event.key === "Escape" && close();
     window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
+    return () => { window.clearTimeout(timer); window.removeEventListener("keydown", escape); };
   }, [open]);
 
   async function remove() {
@@ -49,15 +51,11 @@ export function DeleteRunButton({ runName, alone, onDelete }: {
               history, and the saved copies of the games it has read. Your games themselves are not touched.
               It can't be undone.
             </p>
-            <label className="block space-y-1">
-              <span>Type the run's name to confirm</span>
-              <input className="w-full" value={typed} onChange={(event) => setTyped(event.target.value)}
-                placeholder={runName} autoComplete="off" spellCheck={false} autoFocus />
-            </label>
             {error && <p role="alert" className="rounded-lg bg-bad-soft p-2">{error}</p>}
             <span className="flex justify-end gap-2">
               <Button onClick={close}>Keep it</Button>
-              <Button variant="primary" disabled={busy || typed.trim() !== runName} onClick={remove}>Delete run</Button>
+              <Button variant="primary" disabled={busy || !ready} onClick={remove}
+                className={`transition-opacity duration-700 ${ready ? "opacity-100" : "pointer-events-none opacity-0"}`}>Delete run</Button>
             </span>
           </div>
         </div>
