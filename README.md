@@ -1,6 +1,6 @@
 # Soul Link Tracker
 
-A soul link tracker for **Pokémon Platinum (US English)** running in DeSmuME.
+A soul link tracker for Nintendo DS Pokémon games running in DeSmuME. Pokémon Platinum (US English) is supported today; more games and ROM hacks are planned.
 
 It is a website that can be [hosted](#hosting) or run on your own computer.
 You sign in with Discord and create or join a two-player run. Each player sees

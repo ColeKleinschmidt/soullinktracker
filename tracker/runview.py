@@ -23,7 +23,7 @@ from .storage import MongoStore
 # A run's soul link rules, until its players change them.
 DEFAULT_RULES = {
     "autoLink": True, "autoFall": True, "typeClause": True, "shinyExemption": False, "dupesWarning": True,
-    "nicknameWarning": True, "levelCap": 0,
+    "nicknameWarning": True, "levelCap": 0, "levelCapAuto": False, "capTrainer": 0,
     "firstEncounter": True, "staticsCount": True, "giftsCount": False, "tradesAllowed": False,
     "setMode": False, "noBattleItems": False, "wipeEndsRun": True,
 }
@@ -213,6 +213,8 @@ class RunViews:
                 raise HTTPException(400, "Unknown rule.")
         if not 0 <= rules.get("levelCap", 0) <= 100:
             raise HTTPException(400, "The level cap must be from 0 to 100.")
+        if not 0 <= rules.get("capTrainer", 0) <= 5000:
+            raise HTTPException(400, "That trainer does not exist.")
         change = {f"rules.{name}": value for name, value in rules.items()}
         if confirm:
             change["rulesSet"] = True

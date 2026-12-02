@@ -1,1 +1,1 @@
-"""Soul link tracker for Pokémon Platinum running in DeSmuME."""
+"""Soul link tracker for Nintendo DS Pokémon games running in DeSmuME."""

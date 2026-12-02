@@ -1,8 +1,8 @@
-SOUL LINK TRACKER - Pokemon Platinum (US) in DeSmuME
-=====================================================
+SOUL LINK TRACKER - Nintendo DS Pokemon games in DeSmuME
+========================================================
 
 You need: a Windows PC, desktop Chrome or Edge, DeSmuME and your Pokemon
-Platinum (US English) game.
+game. Pokemon Platinum (US English) is supported today; more games are coming.
 
 FIRST TIME
 ----------
@@ -18,7 +18,7 @@ FIRST TIME
    or click "Choose folder" and pick it. If your browser asks whether the site
    may view the files, allow it.
 
-4. Open Pokemon Platinum in DeSmuME and load your save.
+4. Open your Pokemon game in DeSmuME and load your save.
 
 5. In DeSmuME's top menu, choose
        Tools > Lua Scripting > New Lua Script Window

@@ -11,6 +11,7 @@ import { Encounters } from "./Encounters";
 import { GameLogo, gameTitle } from "./GameLogo";
 import { Icon, type IconName } from "./icons";
 import { Journal } from "./Journal";
+import { CapProvider } from "./levelCap";
 import { Linker } from "./Linker";
 import { MiniWindow } from "./MiniWindow";
 import { NavIcon } from "./NavIcon";
@@ -65,7 +66,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onHome
   /** The player's game isn't connected yet, so the screens point them to the steps. */
   setupNeeded?: boolean;
 }) {
-  const [chosen, setChosen] = useState(() => localStorage.getItem(CHOSEN_RUN) ?? "");
+  const [chosen, setChosen] = useState(() => localStorage.getItem(`${CHOSEN_RUN}:${mode}`) ?? "");
   const [run, setRun] = useState<RunData | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   /** Every run seen so far, so going back to one is instant. */
@@ -78,6 +79,13 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onHome
     try {
       const next = await loadRun(asked);
       seen.current.set(next.run.id, next);
+      // Asked for a run this page can't show (the example, or one that's gone): show the one it
+      // gave, not a screen that waits for the other forever.
+      if (asked && next.run.id !== asked && asked === wanted.current) {
+        wanted.current = next.run.id;
+        setChosen(next.run.id);
+        localStorage.setItem(`${CHOSEN_RUN}:${mode}`, next.run.id);
+      }
       if (asked !== wanted.current) return;
       setPartnerName(next.partner.name);
       setRun(next);
@@ -85,7 +93,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onHome
     } catch (error) {
       setProblem((error as Error).message);
     }
-  }, []);
+  }, [mode]);
   useEffect(() => {
     wanted.current = chosen;
     refresh();
@@ -103,7 +111,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onHome
   }, [run]);
 
   const switchRun = (id: string) => {
-    localStorage.setItem(CHOSEN_RUN, id);
+    localStorage.setItem(`${CHOSEN_RUN}:${mode}`, id);
     wanted.current = id;
     const kept = seen.current.get(id);
     if (kept) {
@@ -146,9 +154,9 @@ function RunSwitcher({ state, onSwitch, onNewRun }: { state: State; onSwitch: (i
     };
   }, [open]);
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative flex">
       <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex max-w-64 max-sm:max-w-36 items-center gap-2 rounded-lg border-2 border-white/60 bg-[#0b1226]/75 px-3 py-1 hover:border-white">
+        className="flex h-full max-w-64 max-sm:max-w-36 items-center gap-2 rounded-lg border-2 border-white/60 bg-[#0b1226]/75 px-3 py-1 hover:border-white">
         <Icon name="map" />
         <span className="on-color truncate">{state.runName}</span>
         <Icon name="right" className="size-4 rotate-90" />
@@ -269,7 +277,7 @@ function AccountMenu({ state, onLogOut, onSwitchAccount, onHome }: {
             {onSwitchAccount && (
               <Button className="w-full justify-start!" title="Signs you out and opens Discord, where you can choose another account"
                 onClick={() => { setOpen(false); onSwitchAccount(); }}>
-                <NavIcon name="switch" className="size-6" />Switch account
+                Switch account
               </Button>
             )}
             <Button className="w-full justify-start!" onClick={() => { setOpen(false); onLogOut(); }}>
@@ -430,6 +438,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
   return (
     <PreviewContext.Provider value={preview}>
+      <CapProvider>
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
       <header ref={header} className="top-bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
@@ -438,7 +447,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
               run's name sits halfway between the logo and the menu. */}
           <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-none">
             <GameLogo game={state.game} />
-            <div className="flex min-w-0 flex-1 justify-center">
+            <div className="flex min-w-0 flex-1 items-stretch justify-center gap-2">
               <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} />
               {onDeleteRun && (
                 <DeleteRunButton runName={state.runName} onDelete={onDeleteRun}
@@ -531,6 +540,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} />}
       {!state.rulesSet && !rulesLater && !menu && <RuleSetup onLater={() => setRulesLater(true)} />}
       {linker && <Linker start={linker.start} onClose={() => setLinker(null)} />}
+      </CapProvider>
     </PreviewContext.Provider>
   );
 }
