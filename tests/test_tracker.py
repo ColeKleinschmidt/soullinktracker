@@ -139,6 +139,35 @@ class DecodingTests(unittest.TestCase):
         self.assertEqual(data.types(413, 2), ["Bug", "Steel"])  # Wormadam Trash
 
 
+class TrainerFlagTests(unittest.TestCase):
+    def test_reads_defeated_trainers_from_flags(self):
+        flags = bytearray(platinum.FLAG_BYTES)
+        for number in (3, 322, 323, 927):
+            flag = platinum.TRAINER_FLAG_BASE + number
+            flags[flag // 8] |= 1 << flag % 8
+        flags[0] = 0xFF  # other flags, below the trainer ones, are not trainers
+        self.assertEqual(platinum.defeated_trainers(bytes(flags)), [3, 322, 323, 927])
+
+    def test_the_lass_fights_seen_in_a_real_save(self):
+        # Trainer 323 set bit 3 and trainer 322 set bit 2 of the byte at 0x10BE, counted
+        # from the flags at 0xFEC.
+        flags = bytearray(platinum.FLAG_BYTES)
+        flags[0x10BE - 0xFEC] = 0b1100
+        self.assertEqual(platinum.defeated_trainers(bytes(flags)), [322, 323])
+
+    def test_a_snapshot_without_flags_still_parses(self):
+        state = platinum.parse_snapshot(make_snapshot([], {}))
+        self.assertIsNone(state.defeated)
+
+    def test_a_snapshot_with_flags_lists_them(self):
+        data = json.loads(make_snapshot([], {}))
+        flags = bytearray(platinum.FLAG_BYTES)
+        flag = platinum.TRAINER_FLAG_BASE + 5
+        flags[flag // 8] |= 1 << flag % 8
+        data["trainer_flags"] = flags.hex()
+        self.assertEqual(platinum.parse_snapshot(json.dumps(data)).defeated, [5])
+
+
 class SnapshotTests(unittest.TestCase):
     def test_party_and_box_positions(self):
         text = make_snapshot([sample(1, party=(5, 20, 20))], {(18, 30): sample(2)})

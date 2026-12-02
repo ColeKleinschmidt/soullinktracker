@@ -24,6 +24,12 @@ PC_BYTES = BOX_COUNT * BOX_SLOTS * pk4.BOX_SIZE
 # damaged Pokémon.
 MAX_UNREADABLE = 5
 
+# Event flags: a trainer's "defeated" flag is flag TRAINER_FLAG_BASE + their number in the
+# game's trainer list. Found by comparing saves before and after fights.
+TRAINER_FLAG_BASE = 1360
+TRAINER_COUNT = 928
+FLAG_BYTES = 286  # flags 0 to 2287, one bit each
+
 
 class SnapshotError(ValueError):
     """The snapshot cannot be used. The message is shown to the player."""
@@ -55,6 +61,14 @@ class GameState:
     unreadable: list[str] = field(default_factory=list)
     # Details of each unreadable slot, for diagnosing decoder problems.
     failures: list[dict] = field(default_factory=list)
+    # Numbers of the trainers beaten, or None if this snapshot has no flags (an older reader).
+    defeated: list[int] | None = None
+
+
+def defeated_trainers(flags: bytes) -> list[int]:
+    """The numbers of the trainers whose defeated flag is set."""
+    return [number for number in range(TRAINER_COUNT)
+            if flags[(TRAINER_FLAG_BASE + number) // 8] >> ((TRAINER_FLAG_BASE + number) % 8) & 1]
 
 
 def _field(snapshot: dict, name: str, size: int) -> bytes:
@@ -99,6 +113,8 @@ def parse_snapshot(text: str) -> GameState:
     )
 
     state = GameState(trainer=trainer)
+    if "trainer_flags" in snapshot:
+        state.defeated = defeated_trainers(_field(snapshot, "trainer_flags", FLAG_BYTES))
     party = _field(snapshot, "party", PARTY_BYTES)
     for index in range(count):
         raw = party[index * pk4.PARTY_SIZE : (index + 1) * pk4.PARTY_SIZE]

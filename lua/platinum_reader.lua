@@ -17,6 +17,10 @@ local TRAINER_OFFSET, TRAINER_BYTES = 0x68, 0x20
 local PARTY_HEADER_OFFSET, PARTY_HEADER_BYTES = 0x98, 8
 local PARTY_OFFSET, PARTY_BYTES = 0xA0, 6 * 236
 local PC_OFFSET, PC_BYTES = 0xCF30, 18 * 30 * 136
+-- The game's event flags. A trainer's "defeated" flag is flag 1360 plus their number in
+-- the game's trainer list (928 trainers), so 2288 flags, one bit each. Found by comparing
+-- the save before and after fights (see save_dump.lua).
+local FLAGS_OFFSET, FLAGS_BYTES = 0xFEC, 286
 
 local script_path = debug.getinfo(1, "S").source
 local script_dir = script_path:match("^@(.*[/\\])") or ""
@@ -70,6 +74,7 @@ local function build_snapshot(sequence)
         ',"state":"ok"',
         ',"trainer":"', read_hex(save + TRAINER_OFFSET, TRAINER_BYTES), '"',
         ',"party_header":"', read_hex(save + PARTY_HEADER_OFFSET, PARTY_HEADER_BYTES), '"',
+        ',"trainer_flags":"', read_hex(save + FLAGS_OFFSET, FLAGS_BYTES), '"',
         ',"party":"', read_hex(save + PARTY_OFFSET, PARTY_BYTES), '"',
         ',"pc":"', read_hex(save + PC_OFFSET, PC_BYTES), '"}',
     }

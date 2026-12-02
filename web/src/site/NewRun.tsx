@@ -4,8 +4,10 @@ import { errorText, post } from "../api";
 import { Button } from "../preview/parts";
 import type { User } from "../types";
 
-export function NewRun({ user, onChanged, onSignOut }: {
+export function NewRun({ user, onChanged, onSignOut, onCancel }: {
   user: User;
+  /** Goes back to the runs you already have. */
+  onCancel?: () => void;
   onChanged: () => Promise<void>;
   onSignOut: () => void;
 }) {
@@ -34,6 +36,7 @@ export function NewRun({ user, onChanged, onSignOut }: {
         <h1 className="text-3xl">Set up your run</h1>
         <span className="flex items-center gap-3">
           <span className="text-muted">Signed in as {user.name}</span>
+          {onCancel && <Button onClick={onCancel}>Back to my runs</Button>}
           <Button onClick={onSignOut}>Log out</Button>
         </span>
       </header>

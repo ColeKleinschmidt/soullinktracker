@@ -12,3 +12,6 @@ web/dist/
 # Game data written when the script is run from the repository
 lua/snapshot.json
 lua/snapshot.json.tmp
+# Dumps of a running game made by lua/save_dump.lua
+lua/dumps/
+lua/dump.txt

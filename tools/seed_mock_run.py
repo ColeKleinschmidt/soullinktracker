@@ -159,8 +159,10 @@ def build_save(user: str, game: GameData, players: dict, mons: dict) -> tuple[st
         else:
             boxes[(where["box"], where["slot"])] = raw
         keys[nickname] = f"{pid:08x}-{secret_id:04x}{trainer_id:04x}"
+    # The first player has beaten a few trainers on Route 203 and Roark; the other fewer.
+    defeated = (3, 322, 323, 355, 246) if user == next(iter(players)) else (3, 322)
     snapshot = make_snapshot([in_party[slot] for slot in sorted(in_party)], boxes,
-                             trainer_name, (trainer_id, secret_id))
+                             trainer_name, (trainer_id, secret_id), defeated=defeated)
     return snapshot, keys
 
 

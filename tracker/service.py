@@ -100,6 +100,9 @@ class TrackerService:
         changed = previous is None or document.get("trainer") != trainer_info
         document["trainer"] = trainer_info
         changed |= apply_snapshot(document["pokemon"], state, self._game_data, now)
+        if state.defeated is not None and document.get("defeated") != state.defeated:
+            document["defeated"] = state.defeated
+            changed = True
         if not state.unreadable:
             changed |= settle(document["pokemon"], now)
 

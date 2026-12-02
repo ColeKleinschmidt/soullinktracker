@@ -360,12 +360,18 @@ class Model:
             self.parts.append((material, np.array(points), np.array(coords), shades))
 
 
+# Textures the game draws as see-through water, over a bed of the sea's own colours.
+WATER_TEXTURES = ("lake", "puddle")
+
+
 class Canvas:
     """A picture seen from above, which remembers how high each pixel is."""
 
     def __init__(self, width: int, height: int) -> None:
         self.color = np.zeros((height, width, 3), np.uint8)
         self.depth = np.full((height, width), -np.inf, np.float32)
+        #: Gives the colours of the sea at the pixels (rows, columns), for lakes drawn over it.
+        self.water_under = None
 
     def draw(self, model: Model, textures: Textures, place: np.ndarray, per_unit: float,
              origin: tuple[float, float], tilt: float) -> None:
@@ -431,12 +437,13 @@ class Canvas:
                     texel = image[wrap(v, tall, 1), wrap(u, wide, 0)][nearer]
                     rgb = texel[:, :3] * shade[nearer]
                     alpha = texel[:, 3] / 255 * see_through
-                solid = alpha > 0.35
+                watery = image is not None and self.water_under is not None and material["texture"].startswith(WATER_TEXTURES)
+                solid = np.ones(len(alpha), bool) if watery else alpha > 0.35
                 if not solid.any():
                     continue
                 rows, columns = np.nonzero(nearer)
                 rows, columns = rows[solid] + top, columns[solid] + left
                 strength = alpha[solid][:, None]
-                below = self.color[rows, columns]
+                below = self.water_under(rows, columns) if watery else self.color[rows, columns]
                 self.color[rows, columns] = np.clip(rgb[solid] * strength + below * (1 - strength), 0, 255).astype(np.uint8)
                 self.depth[rows, columns] = depth[nearer][solid]
