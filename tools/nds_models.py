@@ -438,7 +438,13 @@ class Canvas:
                     rgb = texel[:, :3] * shade[nearer]
                     alpha = texel[:, 3] / 255 * see_through
                 watery = image is not None and self.water_under is not None and material["texture"].startswith(WATER_TEXTURES)
-                solid = np.ones(len(alpha), bool) if watery else alpha > 0.35
+                # A shadow is a dark see-through patch, not a coloured picture: painted with the
+                # texture's own colours it shows up as pale speckled stripes (under bridges, on water).
+                shadow = "shadow" in material["texture"].lower()
+                if shadow:
+                    rgb = np.zeros_like(rgb)
+                    alpha = alpha * 0.4
+                solid = np.ones(len(alpha), bool) if watery else alpha > (0.03 if shadow else 0.35)
                 if not solid.any():
                     continue
                 rows, columns = np.nonzero(nearer)
@@ -446,4 +452,5 @@ class Canvas:
                 strength = alpha[solid][:, None]
                 below = self.water_under(rows, columns) if watery else self.color[rows, columns]
                 self.color[rows, columns] = np.clip(rgb[solid] * strength + below * (1 - strength), 0, 255).astype(np.uint8)
-                self.depth[rows, columns] = depth[nearer][solid]
+                if not shadow:
+                    self.depth[rows, columns] = depth[nearer][solid]

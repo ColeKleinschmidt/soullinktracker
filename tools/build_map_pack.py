@@ -792,6 +792,10 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
                 # Only a strip: a square that is mostly sea really is the sea.
                 if not water.any() or water.mean() > 0.4:
                     continue
+                # A square with real water in it (a lake, a stream) is not a gap in the map: its sea-coloured
+                # pixels are the game's own water, and filling them with rock draws a stripe across it.
+                if ((pixels[..., 2].astype(int) > pixels[..., 0].astype(int) + 60) & ~same).mean() > 0.08:
+                    continue
                 for _ in range(2):  # take in the soft edge where the water meets the land
                     grown = water.copy()
                     grown[1:] |= water[:-1]
@@ -811,14 +815,6 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
             mw, mh = marsh_grid[0], marsh_grid[1]
             gate = marsh_area["at"]
             named = {(x - left, y - top) for x, y in owner}
-            water_cache: dict = {}
-
-            def open_water(pos: tuple) -> bool:
-                """Whether the square is almost all open water, whatever area it is filed under."""
-                if pos not in water_cache:
-                    here = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB")).reshape(-1, 3)
-                    water_cache[pos] = bool(((here[:, 2].astype(int) > here[:, 0].astype(int) + 60).mean()) > 0.75)
-                return water_cache[pos]
             best = None
             # A position chosen by hand in tools/data/layout_platinum.json wins over the automatic one.
             chosen = layout.get("greatMarsh", {}).get("square")
@@ -832,9 +828,11 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
                     # Behind (north of) the gate, and not over mountain.
                     if cy + mh - 1 >= gate[1] // SQUARE or any(pos in rock for pos in block):
                         continue
-                    # Named squares can only give their open water, so each one counts against the spot.
-                    crowd = sum(1 for pos in block if pos in named and not open_water(pos))
-                    far = math.dist(((cx + mw / 2) * SQUARE, (cy + mh) * SQUARE), gate) + 60 * crowd
+                    # Never over a square that belongs to an area, water or not: painted onto the water beside a
+                    # town it looks like a second copy of the town sunk in a lake.
+                    if any(pos in named for pos in block):
+                        continue
+                    far = math.dist(((cx + mw / 2) * SQUARE, (cy + mh) * SQUARE), gate)
                     if best is None or far < best[0]:
                         best = (far, cx, cy)
             if best:
@@ -845,11 +843,6 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
                     for j in range(mh):
                         pos = (cx + i, cy + j)
                         part = picture[j * side:(j + 1) * side, i * side:(i + 1) * side]
-                        if pos in named:
-                            # Keep the land of the area that is there; take only its open water.
-                            there = np.array(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB"))
-                            water = there[..., 2].astype(int) > there[..., 0].astype(int) + 50
-                            part = np.where(water[..., None], part, there)
                         world.paste(Image.fromarray(part), (pos[0] * side, pos[1] * side))
                 reserved = {(cx + i, cy + j) for i in range(mw) for j in range(mh)}
                 have = sorted([list(pos) for pos in {tuple(q) for q in have} | reserved])
@@ -979,6 +972,45 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     return pack, tiles
 
 
+def carry_edits(database, old_key: str, key: str, tiles: dict[str, bytes]) -> None:
+    """Brings the map editor's edits from the previous pack to this one, wherever this build left a
+    square exactly as the previous build had it. A square this build changed keeps the new picture,
+    so the fixes of the build are not undone by an old edit; those squares are listed instead."""
+    from bson import Binary
+
+    carried, skipped = [], []
+    for edit in database["map_overrides"].find({"pack": old_key}):
+        name = edit["name"]
+        if name == "overview.png":
+            continue
+        old_base = database["map_pictures"].find_one({"_id": f"{old_key}:{name}"}, {"png": 1})
+        if old_base and bytes(old_base["png"]) == tiles.get(name):
+            database["map_overrides"].replace_one({"_id": f"{key}:{name}"}, {**edit, "_id": f"{key}:{name}", "pack": key}, upsert=True)
+            carried.append(name)
+        else:
+            skipped.append(name)
+    if carried:
+        # The overview shows the carried squares too.
+        overview = Image.open(io.BytesIO(tiles["overview.png"])).convert("RGB")
+        small = SQUARE * DETAIL // OVERVIEW_SHRINK
+        for name in carried:
+            sx, sy = (int(n) for n in name.replace(".png", "").split("_"))
+            edited = database["map_overrides"].find_one({"_id": f"{key}:{name}"})
+            picture = Image.open(io.BytesIO(bytes(edited["png"]))).convert("RGB").resize((small, small), Image.Resampling.BOX)
+            overview.paste(picture, (sx * small, sy * small))
+        out = io.BytesIO()
+        overview.save(out, "PNG")
+        database["map_overrides"].replace_one(
+            {"_id": f"{key}:overview.png"},
+            {"_id": f"{key}:overview.png", "pack": key, "name": "overview.png", "png": Binary(out.getvalue()),
+             "updated_at": datetime.now(timezone.utc)}, upsert=True)
+    moved = database["map_markers"].find_one({"_id": old_key})
+    if moved:
+        database["map_markers"].replace_one({"_id": key}, {**moved, "_id": key, "pack": key}, upsert=True)
+    print(f"Editor edits carried over: {len(carried)} squares{', markers' if moved else ''}."
+          + (f" Not carried, because this build changed them: {', '.join(sorted(skipped))}." if skipped else ""))
+
+
 def write_review(pack: dict) -> None:
     """docs/trainer-review.md: the trainers whose place needs checking, and why."""
     trainers = pack.get("trainers", {})
@@ -1020,12 +1052,16 @@ def main() -> None:
         store = MongoStore(setting("MONGODB_URI"), MOCK_DATABASE, one_run_per_player=False)
         database = store.client[MOCK_DATABASE]
         key = f"{pack['game']}:{pack['fingerprint']}"
+        # The pack that was newest until now, whose editor edits may carry over.
+        previous = database["map_packs"].find_one({"game": pack["game"], "_id": {"$ne": key}}, sort=[("published", -1)])
         database["map_pictures"].delete_many({"pack": key})
         database["map_pictures"].insert_many(
             [{"_id": f"{key}:{name}", "pack": key, "name": name, "png": Binary(data)} for name, data in tiles.items()])
         database["map_packs"].replace_one(
             {"_id": key}, {"_id": key, "game": pack["game"], "published": datetime.now(timezone.utc), "pack": pack}, upsert=True)
         print(f"published to the '{MOCK_DATABASE}' database")
+        if previous:
+            carry_edits(database, previous["_id"], key, tiles)
         store.close()
 
 
