@@ -211,9 +211,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         if request.headers.get("host") != address.netloc:
             return RedirectResponse(f"{origin}/auth/discord/login", 303)
         state = secrets.token_urlsafe(24)
-        # Switching accounts needs Discord's own screen, where the account can be changed.
-        prompt = "consent" if request.query_params.get("switch") else "none"
-        response = RedirectResponse(sign_in.authorize_url(redirect_uri, state, prompt), 303)
+        response = RedirectResponse(sign_in.authorize_url(redirect_uri, state), 303)
         response.set_cookie(STATE_COOKIE, state, max_age=STATE_SECONDS, path="/auth",
                             httponly=True, secure=secure, samesite="lax")
         return response
