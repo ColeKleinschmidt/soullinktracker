@@ -20,14 +20,16 @@ import { paintBackdrop, useSettings } from "./settings";
 import { SettingsMenu, type Page } from "./SettingsMenu";
 import { fromRun, type Action, type State } from "./store";
 import { TeamBuilder } from "./TeamBuilder";
+import { Trainers } from "./Trainers";
 import { HeaderSky } from "./themes";
 
 // Each screen has an icon, mostly an item from the bag, and its own color.
 const TABS = [
   ["party", "Poke Ball", "#e2483f", "Party", "Party"],
   ["boxes", "pc", "#3f86d8", "PC", "PC"],
-  ["team", "versus", "#f08c2e", "Team Builder", "Team"],
   ["map", "Town Map", "#41a85f", "Map", "Map"],
+  ["trainers", "Vs Recorder", "#d4a017", "Trainers", "Trainers"],
+  ["team", "versus", "#f08c2e", "Team Builder", "Team"],
   ["journal", "Journal", "#8a62c4", "Journal", "Log"],
 ] as const;
 
@@ -43,8 +45,10 @@ const REFRESH_MS = { preview: 5000, live: 3000, example: 60000 };
 export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp({ mode = "preview", onLogOut, runPage, setupNeeded = false }: {
+export function PreviewApp({ mode = "preview", onLogOut, onNewRun, runPage, setupNeeded = false }: {
   mode?: Mode;
+  /** Starts or joins another run. Without it the run list has no button for that. */
+  onNewRun?: () => void;
   /** Signs the player out, on the website. */
   onLogOut?: () => void;
   /** What the settings menu's Run page holds: the invite, connecting the game and leaving. */
@@ -109,12 +113,12 @@ export function PreviewApp({ mode = "preview", onLogOut, runPage, setupNeeded = 
     );
   }
   // The frame stays put when the run changes; only the screen inside starts afresh.
-  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded}
+  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun}
     onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut} />;
 }
 
 /** The current run's name, opening a list of every run you're in. */
-function RunSwitcher({ state, onSwitch }: { state: State; onSwitch: (id: string) => void }) {
+function RunSwitcher({ state, onSwitch, onNewRun }: { state: State; onSwitch: (id: string) => void; onNewRun?: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -142,7 +146,8 @@ function RunSwitcher({ state, onSwitch }: { state: State; onSwitch: (id: string)
       {open && (
         <div className="panel absolute left-0 top-full z-40 mt-2 w-80 p-2 text-ink max-sm:fixed max-sm:inset-x-2 max-sm:top-24 max-sm:w-auto">
           <p className="eyebrow px-2 pb-1">Your runs</p>
-          <ul className="space-y-1">
+          {/* Three runs show at once; the rest scroll. */}
+          <ul className="no-scrollbar max-h-[11rem] space-y-1 overflow-y-auto">
             {state.runs.map((run) => (
               <li key={run.id}>
                 <button type="button" aria-current={run.id === state.runId}
@@ -157,6 +162,15 @@ function RunSwitcher({ state, onSwitch }: { state: State; onSwitch: (id: string)
               </li>
             ))}
           </ul>
+          {onNewRun && (
+            <>
+              <hr className="my-2 border-t-2 border-line" />
+              <button type="button" onClick={() => { setOpen(false); onNewRun(); }}
+                className="flex w-full items-center gap-2 rounded-lg border-2 border-dashed border-line bg-white px-2 py-1.5 text-left hover:border-ink">
+                <Icon name="plus" className="size-5" />Start new run
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -239,8 +253,9 @@ function AccountMenu({ state, onLogOut }: { state: State; onLogOut?: () => void 
   );
 }
 
-function Screens({ data, mode, problem, refresh, onSwitchRun, switching, onLogOut, runPage, setupNeeded }: {
+function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, switching, onLogOut, runPage, setupNeeded }: {
   setupNeeded?: boolean;
+  onNewRun?: () => void;
   onLogOut?: () => void;
   switching: boolean;
   data: Omit<State, "toast">;
@@ -391,11 +406,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, switching, onLogOu
           <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-none">
             <GameLogo game={state.game} />
             <div className="flex min-w-0 flex-1 justify-center">
-              <RunSwitcher state={state} onSwitch={onSwitchRun} />
+              <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} />
             </div>
           </div>
 
-          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-5 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1500px]:order-none min-[1500px]:flex min-[1500px]:w-auto">
+          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-6 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1500px]:order-none min-[1500px]:flex min-[1500px]:w-auto">
             {TABS.map(([id, item, color, label, short]) => (
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={tab === id ? "page" : undefined}
                 aria-label={label} style={{ "--tile": color } as CSSProperties}
@@ -447,6 +462,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, switching, onLogOu
         : tab === "party" ? "party-main mx-auto max-w-6xl px-4 pb-4 pt-5 max-sm:px-2" : "mx-auto max-w-6xl px-4 pb-4 pt-8 max-sm:px-2"}>
         <div key={state.runId} className={`run-view ${switching ? "run-leaving" : ""}`}>
         {tab === "party" && <Camp goTo={goTo} />}
+        {tab === "trainers" && <Trainers />}
         {tab === "team" && <TeamBuilder />}
         {tab === "boxes" && <Boxes />}
         {tab === "map" && <Encounters key={mapFocus?.at ?? 0} focus={mapFocus} />}

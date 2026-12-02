@@ -106,16 +106,16 @@ function RunHere({ area, focus }: { area: MapArea; focus: MapFocus | null }) {
         );
       })}
       {!here.length && <p className="text-muted">Neither of you has a Pokémon from here.</p>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-muted">
-          {partnerMissed ? `${PARTNER} missed this one.` : ""}
-        </span>
+      <div className="flex flex-wrap items-center justify-start gap-2">
         {!iHave && hasEncounters(area) && (
           <Button className={iMissed ? "bg-bad-soft!" : ""} aria-pressed={iMissed}
             onClick={() => dispatch({ type: "missed", area: area.id, missed: !iMissed })}>
             <Icon name={iMissed ? "check" : "close"} />{iMissed ? "Marked missed — undo" : "Mark my encounter missed"}
           </Button>
         )}
+        <span className="text-muted">
+          {partnerMissed ? `${PARTNER} missed this one.` : ""}
+        </span>
       </div>
     </div>
   );
@@ -433,7 +433,7 @@ const KIND_ICONS: Partial<Record<Kind, ReactNode>> = {
 };
 const STATUS_ICONS: Partial<Record<Filter, ReactNode>> = {
   open: picture("Poké Ball"),
-  caught: <NavIcon name="tick" className="size-4 shrink-0 text-soul" />,
+  caught: <NavIcon name="tick" className="size-[18px] shrink-0 text-soul" />,
   missed: <Icon name="close" className="size-4 shrink-0" />,
 };
 

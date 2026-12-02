@@ -7,7 +7,7 @@ import { useFolderSync } from "../hooks/useFolderSync";
 import { setupSteps } from "../lib/setup";
 import { configureApi } from "../preview/api";
 import { PreviewApp } from "../preview/PreviewApp";
-import type { Me, Run } from "../types";
+import type { Me, Run, User } from "../types";
 import { NewRun } from "./NewRun";
 import { RunPanel } from "./RunPanel";
 
@@ -58,22 +58,28 @@ function Screen({ me, refresh, onSignOut }: { me: Me; refresh: () => Promise<voi
   }
   if (!me.run || !me.player) return <NewRun user={me.user} onChanged={refresh} onSignOut={onSignOut} />;
   // The key restarts everything when the account or run changes.
-  return <Live key={me.player} player={me.player} run={me.run} refresh={refresh} onSignOut={onSignOut} />;
+  return <Live key={me.player} player={me.player} user={me.user} run={me.run} refresh={refresh} onSignOut={onSignOut} />;
 }
 
-function Live({ player, run, refresh, onSignOut }: {
+function Live({ player, user, run, refresh, onSignOut }: {
   player: string;
+  user: User;
   run: Run;
   refresh: () => Promise<void>;
   onSignOut: () => void;
 }) {
   configureApi({ base: "/api", kind: "live" });
+  const [adding, setAdding] = useState(false);
   // The game stays connected while any screen is open.
   const sync = useFolderSync(player);
   const connected = setupSteps({ folder: sync.folderState, sync: sync.sync, game: null })
     .slice(0, 2).every((step) => step.state === "done");
+  if (adding) {
+    return <NewRun user={user} onSignOut={onSignOut} onCancel={() => setAdding(false)}
+      onChanged={async () => { await refresh(); setAdding(false); }} />;
+  }
   return (
-    <PreviewApp mode="live" onLogOut={onSignOut} setupNeeded={sync.folderState !== "loading" && !connected}
+    <PreviewApp mode="live" onLogOut={onSignOut} onNewRun={() => setAdding(true)} setupNeeded={sync.folderState !== "loading" && !connected}
       runPage={<RunPanel run={run} sync={sync} onChanged={refresh} />} />
   );
 }

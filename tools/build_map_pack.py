@@ -38,7 +38,7 @@ from tracker.game_data import GameData  # noqa: E402
 
 PACK_FORMAT = 2
 # Bump when the pictures are drawn differently, so a new pack replaces the old.
-LOOK = 13
+LOOK = 17
 SQUARE = 32  # tiles along each side of one square of the overworld
 
 # Terrain kinds, used only to find the middle of each area's open ground.
@@ -46,7 +46,7 @@ SEA, GROUND, TREE = 0, 1, 7
 # Pixels for each game tile in the detailed pictures, and how much they're tilted.
 DETAIL = 8
 TILT = 0.45
-OVERVIEW_SHRINK = 4
+OVERVIEW_SHRINK = 2
 
 # How often each slot is picked, in percent, in Generation 4.
 LAND_ODDS = (20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1)
@@ -69,6 +69,22 @@ def text_bank(blob: bytes) -> list[str]:
         for j in range(length):
             characters.append(struct.unpack_from("<H", blob, offset + 2 * j)[0] ^ char_key)
             char_key = (char_key + 0x493D) & 0xFFFF
+        if characters and characters[0] == 0xF100:
+            # Compressed: letters packed 9 bits at a time into the low 15 bits of each word.
+            packed, held, characters = 0, 0, characters[1:]
+            letters = []
+            for word in characters:
+                packed |= (word & 0x7FFF) << held
+                held += 15
+                while held >= 9:
+                    code = packed & 0x1FF
+                    packed >>= 9
+                    held -= 9
+                    if code == 0x1FF:
+                        held = 0
+                        break
+                    letters.append(code)
+            characters = letters
         lines.append(pk4.decode_string(struct.pack(f"<{len(characters)}H", *characters)))
     return lines
 
@@ -166,6 +182,15 @@ WAVES = ["..abbbcc", "c..aabbc", "ccc.acbb", "bbcc.acb", "bbcc..ab", "abbcc..a",
 WATER_COLORS = {".": (98, 164, 255), "a": (74, 148, 246), "b": (32, 106, 213), "c": (41, 115, 230)}
 
 
+def sea_under(rows: np.ndarray, columns: np.ndarray) -> np.ndarray:
+    """The sea's own colours at those pixels, for water that is drawn over it."""
+    weave = np.array([[ord(c) for c in row] for row in WAVES], np.uint8)[rows % 8, columns % 8]
+    out = np.empty((len(rows), 3), np.float32)
+    for mark, color in WATER_COLORS.items():
+        out[weave == ord(mark)] = color
+    return out
+
+
 def ocean(x0: int, y0: int, width: int, height: int) -> np.ndarray:
     """Open water drawn like the game's own, the same wherever it's cut from the picture."""
     ys, xs = np.mgrid[y0:y0 + height, x0:x0 + width]
@@ -195,16 +220,29 @@ def tidy_filler(world: Image.Image, nameless: list[tuple[int, int]], side: int) 
 
 
 def sky(x0: int, y0: int, width: int, height: int) -> np.ndarray:
-    """Open sky with a few wisps of cloud, for places that float above the ground."""
+    """Open sky with soft clouds, for places that float above the ground."""
     ys, xs = np.mgrid[y0:y0 + height, x0:x0 + width]
-    cell = ((xs // 40) * 73856093 ^ (ys // 24) * 19349663) & 255
-    dx, dy = xs % 40, ys % 24
-    start, row = cell % 20, cell % 18 + 2
-    along = (dx >= start) & (dx < start + 14)
-    out = np.empty((height, width, 3), np.uint8)
-    out[:] = (136, 190, 238)
-    out[along & ((dy == row) | (dy == row + 1))] = (186, 218, 247)
-    return out
+
+    def lattice(ix: np.ndarray, iy: np.ndarray, seed: int) -> np.ndarray:
+        h = ix.astype(np.uint32) * np.uint32(374761393) + iy.astype(np.uint32) * np.uint32(668265263) + np.uint32(seed * 2147483647 % 2**32)
+        h = (h ^ (h >> np.uint32(13))) * np.uint32(1274126177)
+        h ^= h >> np.uint32(16)
+        return (h % np.uint32(65536)) / 65535.0
+
+    def noise(cell: int, seed: int) -> np.ndarray:
+        """Smooth value noise: random heights on a grid, blended between."""
+        fx, fy = xs / cell, ys / cell
+        ix, iy = np.floor(fx).astype(np.int64), np.floor(fy).astype(np.int64)
+        tx, ty = fx - ix, fy - iy
+        tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+        top = lattice(ix, iy, seed) * (1 - tx) + lattice(ix + 1, iy, seed) * tx
+        bottom = lattice(ix, iy + 1, seed) * (1 - tx) + lattice(ix + 1, iy + 1, seed) * tx
+        return top * (1 - ty) + bottom * ty
+
+    cloud = np.clip((noise(96, 5) * 0.65 + noise(40, 6) * 0.35 - 0.5) * 3.5, 0, 1)
+    sky_blue = np.array([104, 160, 226])
+    white = np.array([240, 246, 253])
+    return (sky_blue + (white - sky_blue) * cloud[..., None]).astype(np.uint8)
 
 
 def rock_face(x0: int, y0: int, width: int, height: int, base: tuple) -> np.ndarray:
@@ -234,6 +272,7 @@ def render_world(rom: Rom, headers: list[tuple], grid: tuple, left: int, top: in
     buildings = archive(rom.file("fielddata/build_model/build_model.narc"))
     side = SQUARE * DETAIL
     canvas = Canvas(cols * side, lines * side)
+    canvas.water_under = sea_under
     # Anywhere the game draws nothing is open sea.
     canvas.color[..., :3] = (backdrop or ocean)(0, 0, cols * side, lines * side)
     maps: dict = {}
@@ -283,6 +322,106 @@ def png(image: Image.Image) -> bytes:
     # 256 colors is plenty for pixel art and keeps each picture small.
     image.convert("RGB").quantize(colors=256, dither=Image.Dither.NONE).save(out, "PNG", optimize=True)
     return out.getvalue()
+
+
+def box_all(mask: np.ndarray, radius: int) -> np.ndarray:
+    """Pixels whose whole square neighbourhood (radius pixels each way) is set."""
+    size = 2 * radius + 1
+    total = np.pad(mask, radius).astype(np.int32).cumsum(0).cumsum(1)
+    total = np.pad(total, ((1, 0), (1, 0)))
+    count = total[size:, size:] - total[:-size, size:] - total[size:, :-size] + total[:-size, :-size]
+    return count == size * size
+
+
+def box_any(mask: np.ndarray, radius: int) -> np.ndarray:
+    return ~box_all(~mask, radius)
+
+
+# The gym leaders and the Elite Four, in the order the game wants them beaten. A hack
+# with other names gets no milestones until it supplies its own list.
+MILESTONES = [("Roark", "Oreburgh Gym"), ("Gardenia", "Eterna Gym"), ("Fantina", "Hearthome Gym"),
+              ("Maylene", "Veilstone Gym"), ("Wake", "Pastoria Gym"), ("Byron", "Canalave Gym"),
+              ("Candice", "Snowpoint Gym"), ("Volkner", "Sunyshore Gym"), ("Aaron", "Pokémon League"),
+              ("Bertha", "Pokémon League"), ("Flint", "Pokémon League"), ("Lucian", "Pokémon League"),
+              ("Cynthia", "Pokémon League")]
+MILESTONE_CLASSES = {"Leader", "Elite Four", "Champion"}
+
+
+def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: list[str], name_id: dict) -> dict:
+    """Every trainer that stands somewhere in the game, with the Pokémon they carry."""
+    trdata = archive(rom.file("poketool/trainer/trdata.narc"))
+    trpoke = archive(rom.file("poketool/trainer/trpoke.narc"))
+    banks = archive(rom.file("msgdata/pl_msg.narc"))
+    classes = next((lines for lines in (text_bank(blob) for blob in banks if len(blob) > 4 and struct.unpack_from("<H", blob)[0] < 300)
+                    if "Lass" in lines and "Youngster" in lines), [])
+    names = next((lines for lines in (text_bank(blob) for blob in banks
+                                      if len(blob) > 4 and struct.unpack_from("<H", blob)[0] == len(trdata))
+                  if "Roark" in lines), [])
+    if not classes or not names:
+        return {"classes": [], "places": [], "list": [], "milestones": []}
+
+    # A trainer on the map is a person whose script is 3000 plus their number.
+    where: dict[int, str] = {}
+    for index, row in enumerate(headers):
+        if place[index] == "Mystery Zone":
+            continue
+        blob = events[row[9]]
+        at = 4 + struct.unpack_from("<I", blob, 0)[0] * 20
+        count = struct.unpack_from("<I", blob, at)[0]
+        for k in range(count):
+            person = struct.unpack_from("<16H", blob, at + 4 + 32 * k)
+            if person[3] == 1 and 3000 <= person[5] < 3000 + len(trdata):
+                where.setdefault(person[5] - 3000, name_id[row[10]])
+
+    # Leaders and the Elite Four start their battles from scripts, not as people on the map.
+    # Each is the first trainer of that name and class (later ones are the rematches).
+    milestone_ids = []
+    for wanted, spot in MILESTONES:
+        found = next((number for number in range(len(trdata)) if names[number] == wanted
+                      and classes[trdata[number][1]] in MILESTONE_CLASSES), None)
+        if found is not None:
+            where[found] = spot
+            milestone_ids.append(found)
+
+    places = sorted({where[number] for number in where})
+    used_classes: dict[int, int] = {}
+    rows = []
+    for number in sorted(where):
+        data, party = trdata[number], trpoke[number]
+        count = data[3]
+        if not count or not names[number].strip():
+            continue
+        size = len(party) // count
+        mons = [[struct.unpack_from("<H", party, i * size + 4)[0] & 0x3FF, struct.unpack_from("<H", party, i * size + 2)[0]]
+                for i in range(count)]
+        cls = used_classes.setdefault(data[1], len(used_classes))
+        rows.append([number, cls, names[number], places.index(where[number]), mons])
+    class_names = [""] * len(used_classes)
+    for original, index in used_classes.items():
+        class_names[index] = classes[original]
+    milestones = [number for number in milestone_ids if any(row[0] == number for row in rows)]
+    return {"classes": class_names, "places": places, "list": rows, "milestones": milestones}
+
+
+def main_piece(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The biggest group of ground tiles that join up, allowing for gaps of a tile or two."""
+    left = set(points)
+    best: list[tuple[int, int]] = []
+    while left:
+        start = left.pop()
+        piece, queue = [start], deque([start])
+        while queue:
+            x, y = queue.popleft()
+            for dy in range(-2, 3):
+                for dx in range(-2, 3):
+                    near = (x + dx, y + dy)
+                    if near in left:
+                        left.discard(near)
+                        piece.append(near)
+                        queue.append(near)
+        if len(piece) > len(best):
+            best = piece
+    return best
 
 
 def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
@@ -337,13 +476,15 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         points = [(x, y) for sx, sy in entry["squares"]
                   for y, x in zip(*np.nonzero(walkable[sy * SQUARE:(sy + 1) * SQUARE, sx * SQUARE:(sx + 1) * SQUARE] == 1))
                   for x, y in [(sx * SQUARE + int(x), sy * SQUARE + int(y))]]
-        xs, ys = [s[0] for s in entry["squares"]], [s[1] for s in entry["squares"]]
-        if len(entry["squares"]) <= 4 and max(xs) - min(xs) <= 1 and max(ys) - min(ys) <= 1:
-            # A town: the middle of the squares it fills.
+        xs, ys = [q[0] for q in entry["squares"]], [q[1] for q in entry["squares"]]
+        if len(entry["squares"]) <= 4 and len(entry["squares"]) == (max(xs) - min(xs) + 1) * (max(ys) - min(ys) + 1):
+            # A town that fills a whole block of squares: the middle of the block.
             entry["at"] = [round((min(xs) + max(xs) + 1) * SQUARE / 2), round((min(ys) + max(ys) + 1) * SQUARE / 2)]
         elif points:
-            cx, cy = sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
-            entry["at"] = list(min(points, key=lambda p: (p[0] - cx) ** 2 + (p[1] - cy) ** 2))
+            # Routes come in pieces. The label goes in the middle of the biggest one.
+            piece = main_piece(points)
+            cx, cy = sum(p[0] for p in piece) / len(piece), sum(p[1] for p in piece) / len(piece)
+            entry["at"] = list(min(piece, key=lambda p: (p[0] - cx) ** 2 + (p[1] - cy) ** 2))
         else:
             sx, sy = entry["squares"][0]
             entry["at"] = [sx * SQUARE + SQUARE // 2, sy * SQUARE + SQUARE // 2]
@@ -387,8 +528,12 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         if inside:
             # Something with many doors, like a mountain, sits in the middle of them.
             spread = max(math.dist(a, b) for a in inside for b in inside)
-            entry["at"] = [round(sum(p[0] for p in inside) / len(inside)), round(sum(p[1] for p in inside) / len(inside))] \
-                if spread > 48 else list(inside[0])
+            middle = (sum(p[0] for p in inside) / len(inside), sum(p[1] for p in inside) / len(inside))
+            if spread > 48 and entry["name"] == "Mt. Coronet":
+                entry["at"] = [round(middle[0]), round(middle[1])]
+            else:
+                # Marked at a door you really can enter by.
+                entry["at"] = list(min(inside, key=lambda s: math.dist(s, middle)) if spread > 48 else inside[0])
             entry["inside"] = True
 
     # The middle of Mt. Coronet has no overworld of its own. The empty block of
@@ -437,9 +582,9 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     for entry in sorted((a for a in areas.values() if a["inside"]), key=lambda a: a["id"]):
         x, y = entry["at"]
         for turn in range(40):
-            if all(math.dist((x, y), other) >= 14 for other in placed):
+            if all(math.dist((x, y), other) >= 9 for other in placed):
                 break
-            angle, reach = turn * 2.4, 9 + 2.5 * turn
+            angle, reach = turn * 2.4, 5 + 2 * turn
             x, y = entry["at"][0] + reach * math.cos(angle), entry["at"][1] + reach * math.sin(angle)
         entry["at"] = [round(x), round(y)]
         placed.append(entry["at"])
@@ -452,6 +597,9 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         entry = area(row[10])
         if table and table not in entry["tables"]:
             entry["tables"].append(table)
+
+    # --- trainers: who they are, where they stand and what they carry ---------------------
+    trainers = read_trainers(rom, headers, events, place, name_id)
 
     # --- gifts, static Pokémon, trades and the like (tools/fetch_special_encounters.py) ---
     kinds = {"gift": "Gift", "gift-egg": "Egg", "static": "Static", "npc-trade": "Trade", "honey-tree": "Honey tree", "daily": "Daily"}
@@ -485,6 +633,7 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     used = {row[0] for a in kept for table in a["tables"] for part in table.values()
             for key, value in part.items() if key != "rate" for row in value}
     used |= {one["species"] for a in kept for one in a.get("special", [])} | {row[0] for row in roaming}
+    used |= {mon[0] for row in trainers["list"] for mon in row[4]}
 
     # --- what wild Pokémon may be holding -----------------------------------------------
     # The game's own data: the first item is held half the time, the second one in twenty.
@@ -536,7 +685,134 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
                 mx = round(sum(x for x, _ in rock) / len(rock) * side + side / 2 - pillar.width / 2)
                 my = round(sum(y for _, y in rock) / len(rock) * side + side / 2 - pillar.height / 2)
                 world.paste(pillar, (mx, my))
-        tidy_filler(world, [(x - left, y - top) for x, y in squares if (x, y) not in owner and (x - left, y - top) not in rock], side)
+            # Where the game draws nothing beside the mountain, the sea behind shows through as
+            # strips of water. Inland, that is rock: swap the sea's own pixels in squares that touch the
+            # mountain for the mountain's rock.
+            face_pixels = np.asarray(face)
+            xs, ys = [x for x, _ in rock], [y for _, y in rock]
+
+            def rocky(sx: int, sy: int, band: tuple) -> bool:
+                """Whether the strip of that square (a few pixels along one edge) is mountain rock."""
+                if (sx, sy) in rock:
+                    return True
+                if not (0 <= sx < cols and 0 <= sy < lines):
+                    return False
+                part = np.asarray(world.crop((sx * side + band[0], sy * side + band[1], sx * side + band[2], sy * side + band[3])).convert("RGB")).reshape(-1, 3).mean(0)
+                return part[0] > 150 and part[0] > part[2] + 25 and part[0] > part[1] + 10
+
+            for x, y in squares:
+                sx, sy = x - left, y - top
+                if (sx, sy) in rock or not (min(xs) - 2 <= sx <= max(xs) + 2 and min(ys) - 2 <= sy <= max(ys) + 2):
+                    continue
+                beside = (rocky(sx, sy - 1, (0, side - 6, side, side)) or rocky(sx, sy + 1, (0, 0, side, 6))
+                          or rocky(sx - 1, sy, (side - 6, 0, side, side)) or rocky(sx + 1, sy, (0, 0, 6, side)))
+                if not beside:
+                    continue
+                box = (sx * side, sy * side, (sx + 1) * side, (sy + 1) * side)
+                pixels = np.array(world.crop(box).convert("RGB"))
+                same = (pixels == ocean(sx * side, sy * side, side, side)).all(axis=2)
+                # The game's own water has the same colours, so some of its pixels match by chance.
+                # Only a solid patch of matches is the empty sea showing through.
+                water = box_any(box_all(same, 3), 3) & same
+                # Only a strip: a square that is mostly sea really is the sea.
+                if not water.any() or water.mean() > 0.4:
+                    continue
+                for _ in range(2):  # take in the soft edge where the water meets the land
+                    grown = water.copy()
+                    grown[1:] |= water[:-1]
+                    grown[:-1] |= water[1:]
+                    grown[:, 1:] |= water[:, :-1]
+                    grown[:, :-1] |= water[:, 1:]
+                    water = grown
+                pixels[water] = face_pixels[water]
+                world.paste(Image.fromarray(pixels), box[:2])
+        # The Great Marsh is a map of its own behind a gate, with nothing of it on the overworld.
+        # Behind the gate there is only open water, so draw the marsh there.
+        reserved: set = set()
+        marsh_area = next((a for a in areas.values() if a["name"] == "Great Marsh" and a["inside"] and not a["squares"]), None)
+        marsh_row = next((row for row in headers if names[row[10]] == "Great Marsh"), None)
+        if marsh_area and marsh_row:
+            marsh_grid = matrix_grid(matrices[marsh_row[2]])
+            mw, mh = marsh_grid[0], marsh_grid[1]
+            gate = marsh_area["at"]
+            named = {(x - left, y - top) for x, y in owner}
+            water_cache: dict = {}
+
+            def open_water(pos: tuple) -> bool:
+                """Whether the square is almost all open water, whatever area it is filed under."""
+                if pos not in water_cache:
+                    here = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB")).reshape(-1, 3)
+                    water_cache[pos] = bool(((here[:, 2].astype(int) > here[:, 0].astype(int) + 60).mean()) > 0.75)
+                return water_cache[pos]
+            best = None
+            for cy in range(lines - mh + 1):
+                for cx in range(cols - mw + 1):
+                    block = [(cx + i, cy + j) for i in range(mw) for j in range(mh)]
+                    # Behind (north of) the gate, and not over mountain.
+                    if cy + mh - 1 >= gate[1] // SQUARE or any(pos in rock for pos in block):
+                        continue
+                    # Named squares can only give their open water, so each one counts against the spot.
+                    crowd = sum(1 for pos in block if pos in named and not open_water(pos))
+                    far = math.dist(((cx + mw / 2) * SQUARE, (cy + mh) * SQUARE), gate) + 60 * crowd
+                    if best is None or far < best[0]:
+                        best = (far, cx, cy)
+            if best:
+                _, cx, cy = best
+                print(f"Great Marsh drawn at square ({cx}, {cy})")
+                picture = np.array(render_world(rom, headers, marsh_grid, 0, 0, mw, mh, set()).convert("RGB"))
+                for i in range(mw):
+                    for j in range(mh):
+                        pos = (cx + i, cy + j)
+                        part = picture[j * side:(j + 1) * side, i * side:(i + 1) * side]
+                        if pos in named:
+                            # Keep the land of the area that is there; take only its open water.
+                            there = np.array(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB"))
+                            water = there[..., 2].astype(int) > there[..., 0].astype(int) + 50
+                            part = np.where(water[..., None], part, there)
+                        world.paste(Image.fromarray(part), (pos[0] * side, pos[1] * side))
+                reserved = {(cx + i, cy + j) for i in range(mw) for j in range(mh)}
+                have = sorted([list(pos) for pos in {tuple(q) for q in have} | reserved])
+                marsh_area["at"] = [round((cx + mw / 2) * SQUARE), round((cy + mh / 2) * SQUARE)]
+
+        # The forest the game leaves around its map has bare gaps between its trees, where the sea
+        # shows through, and brighter trees than the routes'. Use the routes' trees instead.
+        filler = [(x - left, y - top) for x, y in squares if (x, y) not in owner and (x - left, y - top) not in rock
+                  and (x - left, y - top) not in reserved]
+        stats: dict = {}
+        for pos in filler:
+            here = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB"))
+            sea = (here == ocean(pos[0] * side, pos[1] * side, side, side)).all(axis=2)
+            land = here[~sea]
+            if len(land) < 0.4 * side * side:
+                continue
+            mean = land.mean(0)
+            if mean[1] > mean[0] + 20 and mean[1] > mean[2] + 20:
+                stats[pos] = (sea.mean(), here)
+        good = {}
+        for x, y in squares:
+            pos = (x - left, y - top)
+            if pos in rock or pos in reserved or pos in stats and stats[pos][0] > 0.002:
+                continue
+            here = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB"))
+            if (here == ocean(pos[0] * side, pos[1] * side, side, side)).all(axis=2).any():
+                continue
+            mean = here.reshape(-1, 3).mean(0)
+            # Dense dark trees, not grass, sand or rock.
+            if mean[1] > mean[0] + 25 and mean[1] > mean[2] + 25 and 90 < mean[1] < 140 and here.reshape(-1, 3).std(0).max() < 60:
+                good[pos] = here
+
+        def repeat_error(square: np.ndarray) -> float:
+            square = square.astype(int)
+            return sum(min(np.abs(square - np.roll(square, shift, axis)).mean() for shift in (8, 16)) for axis in (0, 1))
+        if good:
+            donor = min(good, key=lambda pos: repeat_error(good[pos]))
+            print(f"Forest trees copied from square {donor}")
+            for pos, (sea_share, _) in stats.items():
+                if sea_share > 0.002:
+                    world.paste(Image.fromarray(good[donor]), (pos[0] * side, pos[1] * side))
+                    reserved.add(pos)
+        tidy_filler(world, [(x - left, y - top) for x, y in squares if (x, y) not in owner and (x - left, y - top) not in rock
+                            and (x - left, y - top) not in reserved], side)
         for x, y in have:
             tiles[f"{x}_{y}.png"] = png(world.crop((x * side, y * side, (x + 1) * side, (y + 1) * side)))
         small = world.resize((world.width // OVERVIEW_SHRINK, world.height // OVERVIEW_SHRINK), Image.Resampling.BOX)
@@ -556,6 +832,7 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         "overview": DETAIL // OVERVIEW_SHRINK,
         "have": have,
         "roaming": roaming,
+        "trainers": trainers,
         "held": held,
         "areas": sorted(kept, key=lambda a: a["id"]),
         # Names and evolution families of every wild species, for search and the duplicate rule.

@@ -739,3 +739,7 @@ dialog::backdrop { background: rgb(8 20 40 / 0.75); }
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+
+/* Scrolls without showing a bar. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

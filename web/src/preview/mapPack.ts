@@ -52,6 +52,16 @@ export interface MapArea {
   special?: SpecialEncounter[];
 }
 
+/** Everyone you can battle: their class, name, where they stand and what they carry. */
+export interface TrainerPack {
+  classes: string[];
+  places: string[];
+  /** [the game's number for them, class, name, place, [[species, level], ...]] */
+  list: [number, number, string, number, [number, number][]][];
+  /** Gym leaders, the Elite Four and the champion, in the order they are fought. */
+  milestones: number[];
+}
+
 export interface MapPack {
   format: number;
   game: string;
@@ -70,6 +80,8 @@ export interface MapPack {
   roaming: [number, number, number][];
   /** By species number: the items a wild one may hold, and the chance of each. */
   held: Record<string, [item: string, chance: number][]>;
+  /** Absent in packs built before trainers were added. */
+  trainers?: TrainerPack;
   /** By species number: its name and evolution family. */
   species: Record<string, [name: string, family: number]>;
 }

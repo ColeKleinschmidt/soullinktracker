@@ -6,6 +6,10 @@
   - Needs badges read from game memory. The Lua script already copies the trainer block that likely holds them; check against a real save.
   - ROM hacks need their own cap lists: allow importing one.
   - Today the cap is typed in by hand on the Rules page.
+- [ ] **Trainers tab, and the level cap at the top of the party screen.** Shown when the level cap rule is on.
+  - Done: the reader sends the game's event flags and the tracker stores each player's beaten trainer numbers (`defeated`: flag 1360 + trainer number, found with `lua/save_dump.lua` and confirmed on two fights). Check it on a few more trainers, including a gym leader.
+  - Next: read every trainer's party and levels from the game file into the map pack, keep an ordered milestone list per game (gym leaders, Elite Four, champion; hacks bring their own), and show the next unbeaten milestone's highest level as the cap.
+  - The tab lists trainers with their parties, so nobody looks them up elsewhere.
 - [ ] **ROM hack support for types.** Use the hack's own species data (for example, Clefairy as Fairy).
   - Types, moves, abilities, base stats and the type chart need a per-game data set chosen by the run, with a way to import one.
   - Team Builder currently uses the Generation 4 chart with no Fairy type.
@@ -19,6 +23,14 @@
   - Gifts, statics, trades, honey trees, Great Marsh and Trophy Garden dailies, Feebas.
   - Live "you are here" markers, and detecting missed encounters automatically.
   - HeartGold, SoulSilver, Black, White and their sequels.
+- [ ] **Revisit the map and make it perfect.** A full pass over the Platinum map pack, then the same bar for every new game.
+  - Check every area's marker sits on its entrance or the middle of its ground (Oreburgh Gate's door is unconfirmed).
+  - Leftover small water slivers beside the Coronet rock; the Great Marsh sits in the sea behind Pastoria's gate and borrows water from three named squares.
+  - Lakes and ponds were changed to draw over the game's sea texture: compare them with the game.
+  - Clouds around Spear Pillar and the copied forest trees are stand-ins for what the game draws.
+  - Tall-grass patches and other scenery that is not in the texture sets.
+  - Views inside caves and buildings.
+
 - [ ] **Any region must work.** Make the live reader find the save by its structure instead of a US memory address, and test it in DeSmuME (including for lag).
 
 ## How collaboration works
