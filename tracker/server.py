@@ -122,8 +122,9 @@ def report_fields(headers) -> tuple[str, float]:
 
 
 def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
-               public_url: str, web_dir: Path = WEB_DIR) -> FastAPI:
-    """`public_url` is the address players use, such as https://example.com."""
+               public_url: str, web_dir: Path = WEB_DIR, admin_ids: tuple[str, ...] = ()) -> FastAPI:
+    """`public_url` is the address players use, such as https://example.com. `admin_ids` are the
+    Discord user numbers allowed to edit the map."""
     address = urlsplit(public_url)
     origin = f"{address.scheme}://{address.netloc}"
     secure = address.scheme == "https"
@@ -170,6 +171,15 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         sent_from = request.headers.get("origin")
         if sent_from and sent_from != origin:
             raise HTTPException(403, "Wrong origin.")
+
+    admins = {f"discord:{one}" for one in admin_ids}
+
+    def require_admin(request: Request) -> None:
+        player = accounts.player(request.cookies.get(session_cookie))
+        if not player:
+            raise HTTPException(401, "Sign in first.")
+        if player.user["_id"] not in admins:
+            raise HTTPException(403, "Only an administrator can do that.")
 
     def current_player(request: Request) -> Player:
         player = accounts.player(request.cookies.get(session_cookie))
@@ -254,7 +264,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     @app.get("/api/me")
     def me(request: Request):
         player = accounts.player(request.cookies.get(session_cookie))
-        return accounts.describe(player) if player else {"user": None}
+        return {**accounts.describe(player), "admin": player.user["_id"] in admins} if player else {"user": None}
 
     @app.post("/api/runs")
     async def create_run(request: Request):
@@ -335,7 +345,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
 
     views = RunViews(accounts.store, accounts, trackers) if hasattr(accounts.store, "extras") else None
     if views:
-        add_run_routes(app, views, "/api", run_member, require_own_page)
+        add_run_routes(app, views, "/api", run_member, require_own_page, require_admin)
         shown: dict = {}
 
         @app.get("/api/example")

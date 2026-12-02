@@ -86,6 +86,10 @@ export interface MapPack {
   held: Record<string, [item: string, chance: number][]>;
   /** Absent in packs built before trainers were added. */
   trainers?: TrainerPack;
+  /** The sheet of repeated game tiles the map editor paints with (tileset.png), if the pack has one. */
+  tileset?: { tile: number; columns: number; count: number } | null;
+  /** Pictures the map editor has changed, by name, with a version that changes when they do. */
+  edits?: Record<string, number>;
   /** By species number: its name and evolution family. */
   species: Record<string, [name: string, family: number]>;
 }
@@ -93,7 +97,8 @@ export interface MapPack {
 export interface LoadedMap { pack: MapPack }
 
 export function pictureUrl(pack: MapPack, name: string) {
-  return `${apiBase()}/map-picture?game=${encodeURIComponent(pack.game)}&fingerprint=${pack.fingerprint}&name=${name}`;
+  const version = pack.edits?.[name];
+  return `${apiBase()}/map-picture?game=${encodeURIComponent(pack.game)}&fingerprint=${pack.fingerprint}&name=${name}${version ? `&v=${version}` : ""}`;
 }
 
 // A game's map never changes while the page is open, so each is fetched once.

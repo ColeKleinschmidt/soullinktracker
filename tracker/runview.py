@@ -8,6 +8,7 @@ website and the local design preview.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -224,8 +225,15 @@ class RunViews:
         return self._update(player, {"$set": change}) if change else {}
 
 
+PICTURE_NAME = re.compile(r"^(\d{1,3}_\d{1,3}|overview)\.png$")
+PACK_PART = re.compile(r"^[a-z0-9-]{1,40}$")
+FINGERPRINT = re.compile(r"^[0-9a-f]{20}$")
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+MAX_PICTURE_BYTES = 8 * 1024 * 1024
+
+
 def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callable[[Request], Player],
-                   guard: Callable[[Request], None]) -> None:
+                   guard: Callable[[Request], None], admin: Callable[[Request], None] | None = None) -> None:
     """The routes the run screens use. `player_of` says who is asking and `guard`
     refuses requests that didn't come from the app's own page."""
     database = views.extras.database
@@ -272,13 +280,75 @@ def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callab
         found = database["map_packs"].find_one({"game": game}, sort=[("published", -1)])
         if not found:
             raise HTTPException(404, "No map has been built for this game yet.")
-        return found["pack"]
+        # Pictures the map's editor has changed, with when, so browsers fetch the new ones.
+        key = found["_id"]
+        edits = {doc["name"]: int(doc["updated_at"].timestamp() * 1000)
+                 for doc in database["map_overrides"].find({"pack": key}, {"name": 1, "updated_at": 1})}
+        return {**found["pack"], "edits": edits} if edits else found["pack"]
 
     @app.get(f"{prefix}/map-picture")
     def read_map_picture(game: str, fingerprint: str, name: str):
-        found = database["map_pictures"].find_one({"_id": f"{game}:{fingerprint}:{name}"})
+        # An edited picture takes the place of the one the pack was built with.
+        found = (database["map_overrides"].find_one({"_id": f"{game}:{fingerprint}:{name}"})
+                 or database["map_pictures"].find_one({"_id": f"{game}:{fingerprint}:{name}"}))
         if not found:
             raise HTTPException(404, "No such picture.")
         # A pack never changes, so browsers can keep its pictures for good.
         return Response(bytes(found["png"]), media_type="image/png",
                         headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+    if admin is None:
+        return
+
+    # The map editor. Only whoever `admin` lets through may change pictures; everyone else is refused.
+    def pack_key(game: str, fingerprint: str) -> str:
+        if not PACK_PART.match(game) or not FINGERPRINT.match(fingerprint):
+            raise HTTPException(400, "That isn't a map pack.")
+        key = f"{game}:{fingerprint}"
+        if not database["map_packs"].find_one({"_id": key}, {"_id": 1}):
+            raise HTTPException(404, "No such map pack.")
+        return key
+
+    @app.get(f"{prefix}/admin/packs")
+    def list_packs(request: Request):
+        admin(request)
+        packs = database["map_packs"].find({}, {"game": 1, "published": 1, "pack.fingerprint": 1, "pack.width": 1,
+                                                  "pack.height": 1}).sort("published", -1)
+        return [{"game": one["game"], "fingerprint": one["pack"]["fingerprint"], "published": one["published"].isoformat(),
+                 "edited": database["map_overrides"].count_documents({"pack": one["_id"]})} for one in packs]
+
+    @app.put(f"{prefix}/admin/map-picture")
+    async def put_picture(request: Request, game: str, fingerprint: str, name: str):
+        admin(request)
+        guard(request)
+        key = pack_key(game, fingerprint)
+        if not PICTURE_NAME.match(name):
+            raise HTTPException(400, "That isn't a picture of the map.")
+        data = await request.body()
+        if not data.startswith(PNG_SIGNATURE) or len(data) > MAX_PICTURE_BYTES:
+            raise HTTPException(400, "That isn't a PNG, or it is too big.")
+        from bson import Binary
+
+        now = datetime.now(timezone.utc)
+        database["map_overrides"].replace_one(
+            {"_id": f"{key}:{name}"},
+            {"_id": f"{key}:{name}", "pack": key, "name": name, "png": Binary(data), "updated_at": now}, upsert=True)
+        return {"version": int(now.timestamp() * 1000)}
+
+    @app.delete(f"{prefix}/admin/map-picture")
+    def revert_picture(request: Request, game: str, fingerprint: str, name: str):
+        admin(request)
+        guard(request)
+        key = pack_key(game, fingerprint)
+        if not PICTURE_NAME.match(name):
+            raise HTTPException(400, "That isn't a picture of the map.")
+        database["map_overrides"].delete_one({"_id": f"{key}:{name}"})
+        return {}
+
+    @app.delete(f"{prefix}/admin/map-edits")
+    def revert_all(request: Request, game: str, fingerprint: str):
+        admin(request)
+        guard(request)
+        key = pack_key(game, fingerprint)
+        database["map_overrides"].delete_many({"pack": key})
+        return {}

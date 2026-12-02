@@ -75,7 +75,8 @@ def main() -> None:
     # A host's disk is temporary, so failed slots are only recorded locally.
     trackers = Trackers(store, on_failures=None if args.hosted else log_failures)
     app = create_app(Accounts(store), trackers,
-                     DiscordSignIn(client_id, client_secret), where.public_url)
+                     DiscordSignIn(client_id, client_secret), where.public_url,
+                     admin_ids=tuple(one.strip() for one in setting("ADMIN_DISCORD_IDS").split(",") if one.strip()))
     # No access log: sign-in codes appear in callback addresses.
     uvicorn.run(app, host=where.host, port=where.port, log_level="warning",
                 access_log=False)

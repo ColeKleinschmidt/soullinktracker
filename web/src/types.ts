@@ -13,7 +13,7 @@ export interface Run {
 
 export type Me =
   | { user: null }
-  | { user: User; run: Run | null; player: string | null };
+  | { user: User; run: Run | null; player: string | null; admin?: boolean };
 
 export type StatKey = "hp" | "attack" | "defense" | "speed" | "sp_attack" | "sp_defense";
 

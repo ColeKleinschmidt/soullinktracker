@@ -62,7 +62,9 @@ def create_app(store: MongoStore) -> FastAPI:
                      "partner": (store.user(next((m for m in one["members"] if m != ME), "")) or {}).get("name", "No partner yet")}
                     for one in database["runs"].find({"members": ME}).sort("created_at", -1)]
 
-    add_run_routes(app, MockViews(store, Accounts(store), Trackers(store), live_status=False), "/preview-api", viewer, own_page)
+    # This server only runs on your own computer, so the one viewer may edit the map.
+    add_run_routes(app, MockViews(store, Accounts(store), Trackers(store), live_status=False), "/preview-api", viewer, own_page,
+                   lambda request: None)
 
     return app
 

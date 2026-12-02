@@ -48,7 +48,9 @@ const REFRESH_MS = { preview: 5000, live: 3000, example: 60000 };
 export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onHome, onReconnect, onNewRun, onDeleteRun, runPage, setupNeeded = false }: {
+export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onEditor, onHome, onReconnect, onNewRun, onDeleteRun, runPage, setupNeeded = false }: {
+  /** Opens the map editor. Only given to the administrator. */
+  onEditor?: () => void;
   /** Signs out and goes straight to Discord to pick another account. */
   onSwitchAccount?: () => void;
   /** Back to the start page, for someone looking at the example. */
@@ -133,7 +135,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onHome
   // The frame stays put when the run changes; only the screen inside starts afresh.
   return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun} onDeleteRun={onDeleteRun}
     onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut}
-    onSwitchAccount={onSwitchAccount} onHome={onHome} onReconnect={onReconnect} />;
+    onSwitchAccount={onSwitchAccount} onEditor={onEditor} onHome={onHome} onReconnect={onReconnect} />;
 }
 
 /** The current run's name, opening a list of every run you're in. */
@@ -217,8 +219,9 @@ function PartnerTag({ state }: { state: State }) {
 }
 
 /** You: your Discord picture, with a menu under it for logging out. */
-function AccountMenu({ state, onLogOut, onSwitchAccount, onHome }: {
+function AccountMenu({ state, onLogOut, onSwitchAccount, onHome, onEditor }: {
   state: State;
+  onEditor?: () => void;
   onLogOut?: () => void;
   onSwitchAccount?: () => void;
   onHome?: () => void;
@@ -275,6 +278,9 @@ function AccountMenu({ state, onLogOut, onSwitchAccount, onHome }: {
             </span>
           </div>
           <div className="space-y-1.5 p-2">
+            {onEditor && (
+              <Button className="w-full justify-start!" onClick={() => { setOpen(false); onEditor(); }}>Map editor</Button>
+            )}
             {onSwitchAccount && (
               <Button className="w-full justify-start!" title="Signs you out and opens Discord, where you can choose another account"
                 onClick={() => { setOpen(false); onSwitchAccount(); }}>
@@ -291,8 +297,9 @@ function AccountMenu({ state, onLogOut, onSwitchAccount, onHome }: {
   );
 }
 
-function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, switching, onLogOut, onSwitchAccount, onHome, onReconnect, runPage, setupNeeded }: {
+function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, switching, onLogOut, onSwitchAccount, onEditor, onHome, onReconnect, runPage, setupNeeded }: {
   setupNeeded?: boolean;
+  onEditor?: () => void;
   onSwitchAccount?: () => void;
   onHome?: () => void;
   onReconnect?: () => void;
@@ -476,7 +483,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
           <div className="flex items-stretch gap-3 max-sm:gap-1.5 min-[1500px]:justify-self-end">
           <div className="menu-bar flex items-stretch gap-1">
-            <AccountMenu state={state} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} />
+            <AccountMenu state={state} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onEditor={onEditor} />
             {([
               ["window", "Mini", "Mini window", mini, () => setMini(!mini)],
               ["gear", "Settings", "Settings", false, () => setMenu("bar")],
