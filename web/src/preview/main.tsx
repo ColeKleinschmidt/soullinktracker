@@ -18,7 +18,8 @@ function Root() {
   }, []);
   if (page === "#editor") return <MapEditor onExit={() => { location.hash = "#admin"; }} />;
   if (page === "#admin") return <AdminDashboard onEditor={() => { location.hash = "#editor"; }} onExit={() => { location.hash = ""; }} />;
-  return <PreviewApp onAdmin={() => { location.hash = "#admin"; }} />;
+  // Nothing in the preview links to the admin pages: open them by their address.
+  return <PreviewApp />;
 }
 
 createRoot(document.getElementById("root")!).render(
