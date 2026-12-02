@@ -80,7 +80,9 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   const view = useRef<View>({ x: 0, y: 0, zoom: 4 });
   const hover = useRef<{ gx: number; gy: number } | null>(null);
   const selection = useRef<Box | null>(null);
-  const drag = useRef<null | { kind: "pan" | "paint" | "rect" | "marker"; lastX: number; lastY: number; gx?: number; gy?: number; id?: number }>(null);
+  const panning = useRef<{ x: number; y: number } | null>(null);
+  const lastTile = useRef<{ gx: number; gy: number } | null>(null);
+  const drag = useRef<null | { kind: "paint" | "rect" | "marker"; lastX: number; lastY: number; gx?: number; gy?: number; id?: number }>(null);
   const space = useRef(false);
   const queued = useRef(false);
   // A block just lifted off the map, waiting to be put down: where it came from, to move markers with it.
@@ -254,19 +256,18 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   useEffect(() => { doc.loadAll(); }, [doc]);
   useEffect(redraw, [redraw]);
 
-  // Start with the whole map in view.
+  // Start with the whole map in view. This runs once: choosing a tool or a tile must not move the view.
+  const redrawNow = useRef(redraw);
+  redrawNow.current = redraw;
   useEffect(() => {
     const element = frame.current!;
-    const fit = () => {
-      const zoom = Math.min(element.clientWidth / pack.width, element.clientHeight / pack.height);
-      view.current = { zoom, x: (element.clientWidth - pack.width * zoom) / 2, y: (element.clientHeight - pack.height * zoom) / 2 };
-      redraw();
-    };
-    fit();
-    const watcher = new ResizeObserver(redraw);
+    const zoom = Math.min(element.clientWidth / pack.width, element.clientHeight / pack.height);
+    view.current = { zoom, x: (element.clientWidth - pack.width * zoom) / 2, y: (element.clientHeight - pack.height * zoom) / 2 };
+    redrawNow.current();
+    const watcher = new ResizeObserver(() => redrawNow.current());
     watcher.observe(element);
     return () => watcher.disconnect();
-  }, [pack, redraw]);
+  }, [pack]);
 
   // --- doing things -------------------------------------------------------------------
 
@@ -355,7 +356,7 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
     canvas.current!.setPointerCapture(event.pointerId);
     const at = tileAt(event);
     if (event.button === 1 || space.current || event.button === 2) {
-      drag.current = { kind: "pan", lastX: event.clientX, lastY: event.clientY };
+      panning.current = { x: event.clientX, y: event.clientY };
       return;
     }
     if (tool === "markers") {
@@ -401,16 +402,22 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   };
 
   const onPointerMove = (event: React.PointerEvent) => {
+    // The view can be dragged with the right or middle button (or Space) at any time, also while a
+    // selection or a stroke is under way: the browser only reports the extra button here.
+    if ((event.buttons & 6) || (space.current && event.buttons)) {
+      if (panning.current) {
+        view.current.x += event.clientX - panning.current.x;
+        view.current.y += event.clientY - panning.current.y;
+      }
+      panning.current = { x: event.clientX, y: event.clientY };
+    } else panning.current = null;
     const at = tileAt(event);
     hover.current = { gx: at.gx, gy: at.gy };
+    lastTile.current = { gx: at.gx, gy: at.gy };
     const area = areaAt(at.gx, at.gy);
     setStatus(`Tile ${at.gx}, ${at.gy} · square ${Math.floor(at.gx / pack.square)}, ${Math.floor(at.gy / pack.square)}${area ? ` · ${area.name}` : ""}`);
     const action = drag.current;
-    if (action?.kind === "pan") {
-      view.current.x += event.clientX - action.lastX;
-      view.current.y += event.clientY - action.lastY;
-      action.lastX = event.clientX; action.lastY = event.clientY;
-    } else if (action?.kind === "paint") {
+    if (action?.kind === "paint") {
       if (tool === "pixel") {
         along({ x: action.lastX, y: action.lastY }, { x: at.px, y: at.py }, (px, py) => doc.paintPixel(px, py, colour));
         action.lastX = at.px; action.lastY = at.py;
@@ -426,7 +433,10 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
     redraw();
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (event: React.PointerEvent) => {
+    // Letting go of the right button only ends the dragging of the view.
+    if (event.button === 1 || event.button === 2) { panning.current = null; return; }
+    panning.current = null;
     const action = drag.current;
     drag.current = null;
     if (action?.kind === "paint") doc.endStroke();
@@ -499,11 +509,11 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   }, [doc, pack, busy, redraw, markersDirty]);
 
   const revertSquare = async () => {
-    const at = hover.current;
+    const at = lastTile.current;
     if (!at) return;
     const sx = Math.floor(at.gx / pack.square), sy = Math.floor(at.gy / pack.square);
     const name = `${sx}_${sy}.png`;
-    if (!pack.edits?.[name] && !doc.dirty.has(name)) { setMessage("That square has no edits."); return; }
+    if (!pack.edits?.[name] && !doc.dirty.has(name)) { setMessage(`Square ${sx}, ${sy} has no edits. Hover the square you want, then click Revert square.`); return; }
     setBusy(true);
     try {
       await revertPicture(pack.game, pack.fingerprint, name);
@@ -578,7 +588,7 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   }, [doc, markersDirty]);
 
   const unsaved = doc.dirty.size + (markersDirty ? 1 : 0);
-  const cursor = space.current || drag.current?.kind === "pan" ? "grabbing" : tool === "pick" ? "copy" : tool === "markers" ? "move" : "crosshair";
+  const cursor = space.current || panning.current ? "grabbing" : tool === "pick" ? "copy" : tool === "markers" ? "move" : "crosshair";
   const selected = box && ordered(box);
 
   return (
@@ -614,7 +624,7 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
         <Button disabled={!doc.canRedo} onClick={() => doc.redo()} title="Redo (Ctrl+Y)">Redo</Button>
         <Button onClick={() => setGrid(!grid)} aria-pressed={grid} title="Show the grid (G)">Grid</Button>
         <span className="flex-1" />
-        <Button onClick={revertSquare} disabled={busy} title="Take the edits off the square under the cursor">Revert square</Button>
+        <Button onClick={revertSquare} disabled={busy} title="Take the edits off the last square you pointed at">Revert square</Button>
         <Button onClick={revertEverything} disabled={busy}>Revert all</Button>
         <Button variant="primary" onClick={save} disabled={busy || !unsaved} title="Ctrl+S">
           {busy ? "Saving…" : unsaved ? `Save${doc.dirty.size ? ` ${doc.dirty.size} square${doc.dirty.size === 1 ? "" : "s"}` : ""}${markersDirty ? `${doc.dirty.size ? " +" : ""} markers` : ""}` : "Saved"}
