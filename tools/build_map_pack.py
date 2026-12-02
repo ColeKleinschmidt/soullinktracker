@@ -343,6 +343,7 @@ def box_any(mask: np.ndarray, radius: int) -> np.ndarray:
 KEY_CLASSES = {"Leader", "Elite Four", "Champion", "Commander", "Galactic Boss"}
 FIRST_REMATCH = 850
 # Where the game starts these battles from a script rather than from a person on the map.
+KEY_PLACE_IDS: set[int] = set()
 KEY_PLACES = {"Roark": "Oreburgh Gym", "Gardenia": "Eterna Gym", "Fantina": "Hearthome Gym",
               "Maylene": "Veilstone Gym", "Wake": "Pastoria Gym", "Byron": "Canalave Gym",
               "Candice": "Snowpoint Gym", "Volkner": "Sunyshore Gym", "Aaron": "Pokémon League",
@@ -361,10 +362,11 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
                                       if len(blob) > 4 and struct.unpack_from("<H", blob)[0] == len(trdata))
                   if "Roark" in lines), [])
     if not classes or not names:
-        return {"classes": [], "places": [], "list": [], "milestones": []}
+        return {"classes": [], "classIds": [], "places": [], "list": [], "milestones": [], "review": {}}
 
     # A trainer on the map is a person whose script is 3000 plus their number.
     where: dict[int, str] = {}
+    seen_at: dict[int, set] = {}
     for index, row in enumerate(headers):
         if place[index] == "Mystery Zone":
             continue
@@ -375,11 +377,15 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
             person = struct.unpack_from("<16H", blob, at + 4 + 32 * k)
             if person[3] == 1 and 3000 <= person[5] < 3000 + len(trdata):
                 where.setdefault(person[5] - 3000, name_id[row[10]])
+                seen_at.setdefault(person[5] - 3000, set()).add(name_id[row[10]])
 
     # Key trainers start some battles from scripts, so they may not stand anywhere on the map.
     key_ids = [number for number in range(min(FIRST_REMATCH, len(trdata)))
                if names[number].strip() and classes[trdata[number][1]] in KEY_CLASSES]
+    guessed: set[int] = set()
     for number in key_ids:
+        if number not in where and names[number] not in KEY_PLACES:
+            guessed.add(number)
         where.setdefault(number, KEY_PLACES.get(names[number], "Team Galactic"))
         if names[number] in KEY_PLACES:
             where[number] = KEY_PLACES[names[number]]
@@ -403,7 +409,43 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
     # In the order the story gets to them: the Pokémon they carry get stronger as it goes.
     top = {row[0]: max(mon[1] for mon in row[4]) for row in rows}
     milestones = sorted((number for number in key_ids if number in top), key=lambda number: (top[number], number))
-    return {"classes": class_names, "places": places, "list": rows, "milestones": milestones}
+
+    # Places that need a second look. A trainer is flagged if the game puts them in more than one
+    # place, if their place had to be guessed, or if their Pokémon are far stronger or weaker than
+    # everyone else's there.
+    review: dict[str, str] = {}
+    for number in guessed:
+        review[str(number)] = "No spot on the map: the place is a guess."
+    for number, spots in seen_at.items():
+        if len(spots) > 1 and number in top:
+            review[str(number)] = "The game puts them in several places: " + ", ".join(sorted(spots)) + "."
+    by_place: dict[str, list[int]] = {}
+    for row in rows:
+        by_place.setdefault(places[row[3]], []).append(top[row[0]])
+    for row in rows:
+        levels = sorted(by_place[places[row[3]]])
+        median = levels[len(levels) // 2]
+        if str(row[0]) not in review and len(levels) >= 3 and abs(top[row[0]] - median) >= 20 and row[0] not in KEY_PLACE_IDS:
+            review[str(row[0])] = f"Level {top[row[0]]} is far from the {median} typical of {places[row[3]]}."
+    return {"classes": class_names, "classIds": list(used_classes), "places": places, "list": rows,
+            "milestones": milestones, "review": review}
+
+
+def trainer_pictures(rom: Rom) -> dict[str, bytes]:
+    """A battle sprite and a head icon for every trainer class, as PNGs with see-through backgrounds."""
+    from nds_sprites import class_sprite, head_icon
+
+    files = archive(rom.file("poketool/trgra/trfgra.narc"))
+    pictures: dict[str, bytes] = {}
+    for number in range(len(files) // 5):
+        sprite = class_sprite(files, number)
+        if sprite is None:
+            continue
+        for name, image in ((f"trainers/{number}.png", sprite), (f"trainers/{number}-icon.png", head_icon(sprite))):
+            out = io.BytesIO()
+            Image.fromarray(image).save(out, "PNG", optimize=True)
+            pictures[name] = out.getvalue()
+    return pictures
 
 
 def main_piece(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -820,6 +862,7 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
             tiles[f"{x}_{y}.png"] = png(world.crop((x * side, y * side, (x + 1) * side, (y + 1) * side)))
         small = world.resize((world.width // OVERVIEW_SHRINK, world.height // OVERVIEW_SHRINK), Image.Resampling.BOX)
         tiles["overview.png"] = png(small)
+        tiles.update(trainer_pictures(rom))
 
     pack = {
         "format": PACK_FORMAT,
@@ -847,6 +890,20 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     return pack, tiles
 
 
+def write_review(pack: dict) -> None:
+    """docs/trainer-review.md: the trainers whose place needs checking, and why."""
+    trainers = pack.get("trainers", {})
+    rows = {str(row[0]): row for row in trainers.get("list", [])}
+    lines = ["# Trainers to review", "",
+             "Written by tools/build_map_pack.py. Each trainer here has a place that might be wrong.", "",
+             "| Number | Trainer | Place now | Top level | Why |", "|---|---|---|---|---|"]
+    for number, reason in sorted(trainers.get("review", {}).items(), key=lambda item: int(item[0])):
+        row = rows[number]
+        lines.append(f"| {number} | {trainers['classes'][row[1]]} {row[2]} | {trainers['places'][row[3]]} | "
+                     f"{max(mon[1] for mon in row[4])} | {reason} |")
+    (ROOT / "docs" / "trainer-review.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("rom", help="path to the .nds game file (only read)")
@@ -863,6 +920,7 @@ def main() -> None:
     print(f"pack: {len(json.dumps(pack)) / 1024:.0f} KB | pictures: {len(tiles)}, {sum(map(len, tiles.values())) / 2**20:.1f} MB "
           f"| fingerprint {pack['fingerprint']}")
 
+    write_review(pack)
     if args.publish:
         from bson import Binary
 

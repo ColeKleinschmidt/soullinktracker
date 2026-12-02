@@ -58,8 +58,12 @@ export interface TrainerPack {
   places: string[];
   /** [the game's number for them, class, name, place, [[species, level], ...]] */
   list: [number, number, string, number, [number, number][]][];
-  /** Gym leaders, the Elite Four and the champion, in the order they are fought. */
+  /** Key trainers, in the order the story gets to them. */
   milestones: number[];
+  /** The game's number for each row's trainer class, to find its picture: trainers/<number>.png and -icon.png. */
+  classIds?: number[];
+  /** Trainers whose place needs a second look, by number, with the reason. */
+  review?: Record<string, string>;
 }
 
 export interface MapPack {

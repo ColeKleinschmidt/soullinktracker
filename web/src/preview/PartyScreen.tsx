@@ -5,9 +5,9 @@ import type { Pokemon } from "../types";
 import { PARTNER, type Owner } from "./data";
 import { Icon } from "./icons";
 import { Jolt } from "./Jolt";
-import { Choices, Gender, HpMeter, PetName, Pokeball, usePreview } from "./parts";
+import { Gender, HpMeter, PetName, Pokeball, usePreview } from "./parts";
 import { PARTY_SIZE, partyRows, type PartyOrder } from "./party";
-import { useCap } from "./levelCap";
+import { LevelCapBadge, useCap } from "./levelCap";
 import { Peek, PetSprite } from "./pokemon";
 import { bondFor } from "./store";
 
@@ -160,7 +160,8 @@ function PlaceTag({ place, top }: { place: string; top: number }) {
 
 export function PartyScreen() {
   const { state, settings, motion } = usePreview();
-  const [order, setOrder] = useState<PartyOrder>(settings.partyOrder);
+  // Links stay lined up unless the player chose the game's own order in Settings.
+  const order: PartyOrder = settings.partyOrder;
   const [pointed, setPointed] = useState<string | null>(null);
   const { mine, theirs, lines } = partyRows(state.mons, state.bonds, order);
   const active = lines.find((line) => line.bondId === pointed);
@@ -195,17 +196,11 @@ export function PartyScreen() {
     <section data-popup-bounds aria-label="Linked parties" className="party-screen parties space-y-2 p-2 sm:p-4">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
         <h2 className="plate justify-self-start whitespace-nowrap"><Pokeball className="size-4" /><span className="sm:hidden">Yours</span><span className="hidden sm:inline">Your party</span></h2>
-        <div className="hidden sm:block">
-          <Choices label="Party order" value={order} onChange={setOrder}
-            options={[["linked", "Line up links"], ["game", "In-game order"]]} />
-        </div>
+        <div className="hidden justify-self-center sm:block"><LevelCapBadge /></div>
         <span className="sm:hidden" />
         <h2 className="plate justify-self-end whitespace-nowrap">{PARTNER}<span className="-ml-1.5 hidden sm:inline">'s party</span><Pokeball className="size-4" /></h2>
       </div>
-      <div className="flex justify-center sm:hidden">
-        <Choices label="Party order" value={order} onChange={setOrder}
-          options={[["linked", "Line up links"], ["game", "In-game order"]]} />
-      </div>
+      <div className="flex justify-center sm:hidden"><LevelCapBadge /></div>
 
       <div className="party-grid grid grid-cols-[minmax(0,1fr)_1.75rem_minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_13rem_minmax(0,1fr)]">
         {column("mine", mine)}

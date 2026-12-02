@@ -119,6 +119,9 @@ function Loaded({ map }: { map: LoadedMap }) {
                         </span>
                       ))}
                     </span>
+                    {trainers.review?.[row[0]] && (
+                      <Chip className="bg-warn-soft text-ink"><span title={trainers.review[row[0]]}>Check place</span></Chip>
+                    )}
                     {big && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
                   </li>
                 );
