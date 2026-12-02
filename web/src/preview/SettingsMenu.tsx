@@ -118,7 +118,7 @@ export function SettingsMenu({ settings, onChange, start = "bar", onClose, runPa
       <>
         <Group title="Party screen">
           <p>Starting order</p>
-          <Choices label="Starting party order" value={settings.partyOrder} onChange={(partyOrder) => onChange({ partyOrder })}
+          <Choices label="Party order" value={settings.partyOrder} onChange={(partyOrder) => onChange({ partyOrder })}
             options={[["linked", "Line up links"], ["game", "In-game order"]]} />
           <Toggle label="Show HP numbers" checked={settings.showHpNumbers} onChange={(showHpNumbers) => onChange({ showHpNumbers })} />
         </Group>

@@ -7,7 +7,7 @@ import { PARTNER, ownerOf } from "./data";
 import { gameProfile } from "./games";
 import { Icon, type IconName } from "./icons";
 import { NavIcon, type NavArt } from "./NavIcon";
-import { LevelCapBar, useNextTrainer } from "./levelCap";
+import { useNextTrainer } from "./levelCap";
 import { useMapPack } from "./mapPack";
 import { Button, Pokeball, usePreview } from "./parts";
 import { PartyScreen } from "./PartyScreen";
@@ -61,7 +61,6 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
 
   return (
     <div className="one-screen space-y-3">
-      <LevelCapBar />
       <PartyScreen />
 
       <div className="summary-cards grid auto-rows-fr gap-3 lg:grid-cols-3">

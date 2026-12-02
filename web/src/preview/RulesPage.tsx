@@ -77,21 +77,20 @@ function Answer({ text, chosen, label, onClick }: {
 
 export function RulesPage() {
   const { state, dispatch } = usePreview();
-  const [section, setSection] = useState<Kind>("linking");
   const [help, setHelp] = useState<string | null>(null);
   const change = (rules: Partial<Rules>) => dispatch({ type: "rules", rules });
-  const current = SECTIONS.find((one) => one.id === section)!;
   const cap = useCap();
   const row = "option-row flex flex-wrap items-center justify-between gap-x-2 px-3 py-0.5";
+  const jump = (id: Kind) => document.getElementById(`rules-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
     <div className="space-y-2" onMouseLeave={() => setHelp(null)}>
-      <div role="group" aria-label="Kind of rule" className="menu-bar grid grid-cols-3 gap-2">
+      {/* The three kinds of rule; each button jumps to where they are below. */}
+      <div role="group" aria-label="Jump to a kind of rule" className="menu-bar sticky top-0 z-10 grid grid-cols-3 gap-2">
         {SECTIONS.map((one) => {
           const on = RULES.filter((rule) => rule.kind === one.id && state.rules[rule.key]).length;
           return (
-            <button key={one.id} type="button" aria-current={section === one.id ? "true" : undefined}
-              onClick={() => { setSection(one.id); setHelp(null); }}
+            <button key={one.id} type="button" onClick={() => jump(one.id)}
               style={{ "--tile": "#d23b34" } as CSSProperties}
               className="menu-tile flex items-center justify-center gap-2 px-2 pb-1.5 pt-0.5">
               <span className="grid size-8 place-items-center">
@@ -105,37 +104,41 @@ export function RulesPage() {
         })}
       </div>
 
-      <div className="options-window">
-        <p className="options-title"><Icon name={current.icon} className="size-5" />{current.name} options</p>
-        <ul className="space-y-0.5 p-1.5">
-        {RULES.filter((rule) => rule.kind === section).map((rule) => (
-          <li key={rule.key} className={row}
-            onMouseEnter={() => setHelp(rule.detail)} onFocus={() => setHelp(rule.detail)}>
-            <span className="flex min-w-40 flex-1 items-center gap-2">
-              {rule.title}
-              {rule.key === "levelCapAuto" && (
-                <span title="Set by the next key trainer. It can't be changed by hand."
-                  aria-label={cap ? `Level cap ${cap.cap}, locked` : "No level cap yet"}
-                  className="grid min-w-12 place-items-center rounded-md border-[3px] border-[#3d445c] bg-[#e8e2cf] px-2 leading-7 text-[#c4332b]">
-                  {cap ? cap.cap : "–"}
+      {SECTIONS.map((one) => (
+        <div key={one.id} id={`rules-${one.id}`} className="options-window scroll-mt-20">
+          <p className="options-title"><Icon name={one.icon} className="size-5" />{one.name} options</p>
+          <ul className="space-y-0.5 p-1.5">
+            {RULES.filter((rule) => rule.kind === one.id).map((rule) => (
+              <li key={rule.key} className={row}
+                onMouseEnter={() => setHelp(rule.detail)} onFocus={() => setHelp(rule.detail)}>
+                <span className="flex min-w-40 flex-1 items-center gap-2">
+                  {rule.title}
+                  {rule.key === "levelCapAuto" && (
+                    <span title="Set by the next key trainer. It can't be changed by hand."
+                      aria-label={cap ? `Level cap ${cap.cap}, locked` : "No level cap yet"}
+                      className="grid min-w-10 place-items-center rounded-md border-2 border-ink bg-white px-2 leading-6 text-ink">
+                      {cap ? cap.cap : "–"}
+                    </span>
+                  )}
                 </span>
-              )}
-            </span>
-            <span className="flex gap-1">
-              {(rule.answers ? [[rule.answers[0], true], [rule.answers[1], false]] as const
-                : [["On", true], ["Off", false]] as const).map(([text, value]) => (
-                <Answer key={text} text={text} label={`${rule.title}: ${text}`}
-                  chosen={state.rules[rule.key] === value}
-                  onClick={() => state.rules[rule.key] !== value && change({ [rule.key]: value })} />
-              ))}
-            </span>
-          </li>
-        ))}
-        </ul>
-      </div>
+                <span className="flex gap-1">
+                  {(rule.answers ? [[rule.answers[0], true], [rule.answers[1], false]] as const
+                    : [["On", true], ["Off", false]] as const).map(([text, value]) => (
+                    <Answer key={text} text={text} label={`${rule.title}: ${text}`}
+                      chosen={state.rules[rule.key] === value}
+                      onClick={() => state.rules[rule.key] !== value && change({ [rule.key]: value })} />
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
 
-      {/* The games explain the option under the cursor in a box like this. */}
-      <p className="message-box min-h-16 px-4 py-2" aria-live="polite">{help ?? current.blurb}</p>
+      {/* The games explain the option under the cursor in a box like this. It stays in view. */}
+      <p className="message-box sticky bottom-0 min-h-16 px-4 py-2" aria-live="polite">
+        {help ?? "Point at a rule to read what it does."}
+      </p>
     </div>
   );
 }
