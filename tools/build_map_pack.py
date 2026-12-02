@@ -37,6 +37,8 @@ from tracker import pk4  # noqa: E402
 from tracker.game_data import GameData  # noqa: E402
 
 PACK_FORMAT = 2
+# Squares whose picture a build changed on purpose, so an older edit over them is not brought across.
+SKIP_EDITS: set[str] = set()
 GAME = "platinum"
 # Bump when the pictures are drawn differently, so a new pack replaces the old.
 LOOK = 17
@@ -738,12 +740,7 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         # The mountain's middle has no map of its own: continue the rock the game
         # draws around it, taken from a square of plain mountain beside it.
         if rock:
-            # The mountain's middle has no map of its own, but Spear Pillar, its summit, does.
-            summit = next((row[2] for row in headers if names[row[10]] == "Spear Pillar"), None)
-            pillar = None
-            if summit is not None:
-                pillar = render_world(rom, headers, matrix_grid(matrices[summit]), 0, 0, 2, 2, set(), backdrop=sky)
-
+            # The mountain's middle is plain rock. (Spear Pillar's own map used to be drawn here.)
             # Continue the mountain with the plain rock beside it, from the square that repeats most evenly.
             def tiling(pos):
                 square = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)))[..., :3].astype(int)
@@ -756,10 +753,11 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
             print(f"Mountain rock copied from square {donor}, repeat error {tiling(donor):.2f}")
             for rx, ry in rock:
                 world.paste(face, (rx * side, ry * side))
-            if pillar is not None:
-                mx = round(sum(x for x, _ in rock) / len(rock) * side + side / 2 - pillar.width / 2)
-                my = round(sum(y for _, y in rock) / len(rock) * side + side / 2 - pillar.height / 2)
-                world.paste(pillar, (mx, my))
+            # Where Spear Pillar's picture used to sit, so edits made over it are not carried to a map without it.
+            cx = round(sum(x for x, _ in rock) / len(rock) * side + side / 2 - side)
+            cy = round(sum(y for _, y in rock) / len(rock) * side + side / 2 - side)
+            SKIP_EDITS.update(f"{sx}_{sy}.png" for sy in range(cy // side, (cy + 2 * side - 1) // side + 1)
+                              for sx in range(cx // side, (cx + 2 * side - 1) // side + 1))
             # Where the game draws nothing beside the mountain, the sea behind shows through as
             # strips of water. Inland, that is rock: swap the sea's own pixels in squares that touch the
             # mountain for the mountain's rock.
@@ -972,23 +970,31 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     return pack, tiles
 
 
-def carry_edits(database, old_key: str, key: str, tiles: dict[str, bytes]) -> None:
-    """Brings the map editor's edits from the previous pack to this one, wherever this build left a
-    square exactly as the previous build had it. A square this build changed keeps the new picture,
-    so the fixes of the build are not undone by an old edit; those squares are listed instead."""
+def carry_edits(database, old_key: str, key: str, tiles: dict[str, bytes], source=None, only_unchanged: bool = True,
+                skip: set[str] = frozenset(), skip_markers: set[str] = frozenset(), names: dict[int, str] | None = None) -> None:
+    """Brings the map editor's edits from an older pack (`old_key`, in `source`, or `database`) to this one.
+
+    By default only squares this build left exactly as the older build had them are brought across, so the
+    build's own fixes are not undone by an old edit. With `only_unchanged` off every edited square comes, as
+    the person who made the edits wants their map kept. Squares in `skip` never come."""
     from bson import Binary
 
+    source = source if source is not None else database
     carried, skipped = [], []
-    for edit in database["map_overrides"].find({"pack": old_key}):
+    for edit in source["map_overrides"].find({"pack": old_key}):
         name = edit["name"]
         if name == "overview.png":
             continue
-        old_base = database["map_pictures"].find_one({"_id": f"{old_key}:{name}"}, {"png": 1})
-        if old_base and bytes(old_base["png"]) == tiles.get(name):
-            database["map_overrides"].replace_one({"_id": f"{key}:{name}"}, {**edit, "_id": f"{key}:{name}", "pack": key}, upsert=True)
-            carried.append(name)
-        else:
+        if name in skip:
             skipped.append(name)
+            continue
+        if only_unchanged:
+            old_base = source["map_pictures"].find_one({"_id": f"{old_key}:{name}"}, {"png": 1})
+            if not (old_base and bytes(old_base["png"]) == tiles.get(name)):
+                skipped.append(name)
+                continue
+        database["map_overrides"].replace_one({"_id": f"{key}:{name}"}, {**edit, "_id": f"{key}:{name}", "pack": key}, upsert=True)
+        carried.append(name)
     if carried:
         # The overview shows the carried squares too.
         overview = Image.open(io.BytesIO(tiles["overview.png"])).convert("RGB")
@@ -1004,11 +1010,13 @@ def carry_edits(database, old_key: str, key: str, tiles: dict[str, bytes]) -> No
             {"_id": f"{key}:overview.png"},
             {"_id": f"{key}:overview.png", "pack": key, "name": "overview.png", "png": Binary(out.getvalue()),
              "updated_at": datetime.now(timezone.utc)}, upsert=True)
-    moved = database["map_markers"].find_one({"_id": old_key})
+    moved = source["map_markers"].find_one({"_id": old_key})
     if moved:
-        database["map_markers"].replace_one({"_id": key}, {**moved, "_id": key, "pack": key}, upsert=True)
+        positions = {area: spot for area, spot in moved.get("positions", {}).items()
+                     if not (names and names.get(int(area)) in skip_markers)}
+        database["map_markers"].replace_one({"_id": key}, {"_id": key, "pack": key, "positions": positions}, upsert=True)
     print(f"Editor edits carried over: {len(carried)} squares{', markers' if moved else ''}."
-          + (f" Not carried, because this build changed them: {', '.join(sorted(skipped))}." if skipped else ""))
+          + (f" Not carried: {', '.join(sorted(skipped))}." if skipped else ""))
 
 
 def write_review(pack: dict) -> None:
@@ -1029,6 +1037,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("rom", help="path to the .nds game file (only read)")
     parser.add_argument("--publish", action="store_true", help="save the pack in the preview's mock database")
+    parser.add_argument("--import-edits-from", metavar="DATABASE",
+                        help="keep the map edits made in that database (for example the site's) on this build")
     parser.add_argument("--no-pictures", action="store_true", help="skip drawing, to check the rest quickly")
     args = parser.parse_args()
 
@@ -1060,8 +1070,18 @@ def main() -> None:
         database["map_packs"].replace_one(
             {"_id": key}, {"_id": key, "game": pack["game"], "published": datetime.now(timezone.utc), "pack": pack}, upsert=True)
         print(f"published to the '{MOCK_DATABASE}' database")
-        if previous:
-            carry_edits(database, previous["_id"], key, tiles)
+        area_names = {area["id"]: area["name"] for area in pack["areas"]}
+        if args.import_edits_from:
+            # Someone's edited map (on the site's database, say) is the one to keep: every square they edited
+            # comes, apart from where the build removed something on purpose, and the Great Marsh keeps the
+            # place the build chose for it.
+            theirs = store.client[args.import_edits_from]
+            newest = theirs["map_packs"].find_one({"game": pack["game"]}, sort=[("published", -1)])
+            if newest and newest["_id"] != key:
+                carry_edits(database, newest["_id"], key, tiles, source=theirs, only_unchanged=False,
+                            skip=SKIP_EDITS, skip_markers={"Great Marsh"}, names=area_names)
+        elif previous:
+            carry_edits(database, previous["_id"], key, tiles, skip=SKIP_EDITS)
         store.close()
 
 

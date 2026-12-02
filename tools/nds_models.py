@@ -444,7 +444,8 @@ class Canvas:
                 if shadow:
                     rgb = np.zeros_like(rgb)
                     alpha = alpha * 0.4
-                solid = np.ones(len(alpha), bool) if watery else alpha > (0.03 if shadow else 0.35)
+                # See-through parts (the glass of a bridge, say) are blended, not dropped, so they show.
+                solid = np.ones(len(alpha), bool) if watery else alpha > (0.03 if shadow else 0.06)
                 if not solid.any():
                     continue
                 rows, columns = np.nonzero(nearer)
@@ -452,5 +453,8 @@ class Canvas:
                 strength = alpha[solid][:, None]
                 below = self.water_under(rows, columns) if watery else self.color[rows, columns]
                 self.color[rows, columns] = np.clip(rgb[solid] * strength + below * (1 - strength), 0, 255).astype(np.uint8)
-                if not shadow:
-                    self.depth[rows, columns] = depth[nearer][solid]
+                # Only solid things hide what is behind them. Water and glass and shadow let trees and
+                # buildings that stand in or behind them draw over, as they should.
+                if not (shadow or watery):
+                    firm = alpha[solid] > 0.35
+                    self.depth[rows[firm], columns[firm]] = depth[nearer][solid][firm]
