@@ -145,7 +145,7 @@ export function findTheme(game: string, id: string): Theme {
 }
 
 /** Twice over, so sliding it by half lands on an identical picture. */
-const gradient = ([a, b, c, d]: Theme["sky"]) =>
+export const gradient = ([a, b, c, d]: Theme["sky"]) =>
   `linear-gradient(90deg, ${a}, ${b} 12.5%, ${c} 25%, ${d} 37.5%, ${a} 50%, ${b} 62.5%, ${c} 75%, ${d} 87.5%, ${a})`;
 
 /** A wave that repeats every quarter of its width. */

@@ -1,9 +1,24 @@
 // Choosing the banner: a searchable list of full-width designs, grouped by game
 // into sections that open and close. A design plays while you point at it.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import type { Settings } from "./settings";
-import { HeaderSky, bannerGroups, findTheme, type BannerGroup, type Theme } from "./themes";
+import { HeaderSky, bannerGroups, findTheme, gradient, type BannerGroup, type Theme } from "./themes";
+
+/** True once the element has come near the screen. Banners are heavy (waves, scenery, particles),
+    so only the ones you can see are built, and the rest are a flat colour until you scroll to them. */
+function useNearScreen() {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const watcher = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: "120px" });
+    watcher.observe(element);
+    return () => watcher.disconnect();
+  }, []);
+  return [ref, near] as const;
+}
 
 function Banner({ game, design, chosen, onChoose }: {
   game: string;
@@ -12,12 +27,15 @@ function Banner({ game, design, chosen, onChoose }: {
   onChoose: () => void;
 }) {
   const [live, setLive] = useState(false);
+  const [ref, near] = useNearScreen();
   return (
-    <button type="button" aria-pressed={chosen} onClick={onChoose}
+    <button ref={ref} type="button" aria-pressed={chosen} onClick={onChoose}
       onMouseEnter={() => setLive(true)} onMouseLeave={() => setLive(false)}
       onFocus={() => setLive(true)} onBlur={() => setLive(false)}
       className={`relative block h-24 w-full overflow-hidden rounded-xl border-[3px] text-left ${chosen ? "border-ink ring-4 ring-[#ff9f1c]" : "border-ink/60 hover:border-ink"}`}>
-      <HeaderSky game={game} settings={{ theme: design.id, movingBar: live }} />
+      {near
+        ? <HeaderSky game={game} settings={{ theme: design.id, movingBar: live }} />
+        : <span aria-hidden className="absolute inset-0 block" style={{ background: gradient(design.sky) }} />}
       <span className="absolute bottom-2 left-2 rounded-lg border-2 border-white/70 bg-[#0b1226]/80 px-2.5 py-0.5 text-white">
         {design.name}
       </span>

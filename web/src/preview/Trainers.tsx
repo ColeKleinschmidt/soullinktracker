@@ -6,7 +6,7 @@ import { PARTNER } from "./data";
 import { Icon } from "./icons";
 import { type LoadedMap, type TrainerPack, pictureUrl, useMapPack } from "./mapPack";
 import { NavIcon } from "./NavIcon";
-import { Button, Chip, Choices, Heading, usePreview } from "./parts";
+import { Chip, Choices, Heading, usePreview } from "./parts";
 import { Team } from "./TrainerParts";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
@@ -19,8 +19,8 @@ type Filter = (typeof FILTERS)[number][0];
 const highest = (row: Row) => Math.max(...row[4].map((mon) => mon[1]));
 
 /** The trainer's picture, or the head of it. */
-function Portrait({ pack, row, icon = false, className }: { pack: Pack; row: Row; icon?: boolean; className: string }) {
-  const classId = pack.trainers!.classIds?.[row[1]];
+function Portrait({ pack, row, icon = false, className, cls }: { pack: Pack; row: Row; icon?: boolean; className: string; cls?: number }) {
+  const classId = pack.trainers!.classIds?.[cls ?? row[1]];
   if (classId === undefined) return <span className={`grid place-items-center text-muted ${className}`}>?</span>;
   return <img src={pictureUrl(pack, `trainers/${classId}${icon ? "-icon" : ""}.png`)} alt="" loading="lazy" className={`sprite ${className}`} />;
 }
@@ -34,23 +34,40 @@ function vibe(pack: Pack, row: Row) {
   return `linear-gradient(115deg, color-mix(in srgb, ${first} 35%, #101a30) 0%, color-mix(in srgb, ${first} 60%, #1c2947) 55%, color-mix(in srgb, ${second ?? first} 70%, #2f4170) 100%)`;
 }
 
+/** The name of the marker on the map for a place, if it has one. */
+function markerFor(pack: Pack, place: string) {
+  const name = pack.trainers!.spots?.[place] ?? place;
+  return pack.areas.some((area) => area.name === name && area.at) ? name : undefined;
+}
+
+/** A place, as a bordered button that shows it on the map. */
+function PlaceButton({ pack, place, className = "" }: { pack: Pack; place: string; className?: string }) {
+  const { openArea } = usePreview();
+  const marker = markerFor(pack, place);
+  const inner = <><NavIcon name="flag" className="size-5" />{place}{marker && <span className="text-xs opacity-80">· map</span>}</>;
+  const look = `flex items-center gap-1.5 rounded-md border-2 px-2 ${className}`;
+  return marker
+    ? <button type="button" title="Show on the map" onClick={() => openArea(marker)} className={`${look} hover:brightness-125`}>{inner}</button>
+    : <span className={`${look} opacity-80`}>{inner}</span>;
+}
+
 /** The next key trainer, big: who they are, how strong, and what they carry. */
 function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextId, onPick }: {
   pack: Pack; row: Row; number: number; total: number; beaten: Set<number>; teams: boolean;
   isNext: boolean; nextId?: number; onPick: (id: number) => void;
 }) {
-  const { openArea } = usePreview();
   const trainers = pack.trainers!;
   const place = trainers.places[row[3]];
-  const onMap = pack.areas.some((area) => area.name === place && area.at);
+  const partner = trainers.pairs?.[String(row[0])];
   return (
     <section aria-label="Next key trainer" className="overflow-hidden rounded-2xl border-2 border-ink bg-white shadow-[0_4px_0_#1c2947]">
       <div className="relative grid gap-x-6 gap-y-3 overflow-hidden px-5 py-4 text-white sm:grid-cols-[auto_minmax(0,1fr)_auto]"
         style={{ background: vibe(pack, row) }}>
         <span aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-64 -translate-y-1/2 rounded-full bg-white/10" />
-        <div className="relative grid w-40 place-items-center self-end max-sm:mx-auto">
+        <div className="relative flex min-w-40 items-end justify-center self-end max-sm:mx-auto">
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
           <Portrait pack={pack} row={row} className="relative h-44 w-auto drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />
+          {partner !== undefined && <Portrait pack={pack} row={row} cls={partner} className="relative -ml-10 h-44 w-auto drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
         </div>
         <div className="relative min-w-0 space-y-2 self-start pt-2">
           <p className="flex h-7 flex-wrap items-center gap-2">
@@ -60,8 +77,8 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
           <h2 className="text-4xl leading-none max-sm:text-3xl">{row[2]}</h2>
           <p className="flex h-8 flex-wrap items-center gap-2">
             <span className="rounded-md border-2 border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>
-            <span className="flex items-center gap-1 text-[#cfe3ff]"><NavIcon name="flag" className="size-5" />{place}</span>
-            {onMap && <Button className="py-0!" onClick={() => openArea(place)}>Show on the map</Button>}
+            {partner !== undefined && <span className="rounded-md border-2 border-white/50 bg-white/10 px-2">Double battle</span>}
+            <PlaceButton pack={pack} place={place} className="border-white/50 bg-white/10 text-[#cfe3ff]" />
           </p>
           {/* How far through the key trainers you are: a box for each, ticked as it is beaten. */}
           <ol aria-label="Key trainers" className="flex flex-wrap gap-1.5 pt-1">
@@ -122,6 +139,7 @@ function TrainerCard({ pack, row, beaten, partnerBeat, isKey, open, onToggle, te
           </span>
         )}
         {trainers.review?.[row[0]] && <Chip className="bg-warn-soft text-ink"><span title={trainers.review[row[0]]}>Check place</span></Chip>}
+        {trainers.pairs?.[String(row[0])] !== undefined && <Chip className="bg-white text-ink">Double battle</Chip>}
         {isKey && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
         <span className="shrink-0 text-muted">Lv {highest(row)}</span>
         <Icon name="right" className={`size-5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />
@@ -234,7 +252,7 @@ function Loaded({ map }: { map: LoadedMap }) {
         return (
           <section key={place.name} className={`space-y-2 ${readMine && finished(place.rows) ? "opacity-60" : ""}`}>
             <div className="nav-title flex items-center justify-between gap-2 rounded-xl px-3 py-1.5">
-              <span>{place.name}</span>
+              <PlaceButton pack={pack} place={place.name} className="border-white/60" />
               <span>{readMine ? `${beaten}/${place.rows.length}` : place.rows.length}</span>
             </div>
             {shown.map((row) => (

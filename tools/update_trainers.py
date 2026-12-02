@@ -42,7 +42,18 @@ def main() -> None:
         if not newest:
             print(f"'{name}' has no {pack['game']} map.")
             continue
-        packs.update_one({"_id": newest["_id"]}, {"$set": {"pack.trainers": pack["trainers"], "pack.species": pack["species"]}})
+        # Markers for gyms and the like: added beside the place that holds them, if not there already.
+        areas = newest["pack"]["areas"]
+        have = {a["name"]: a for a in areas}
+        added = []
+        for number, (label, (anchor, dx, dy)) in enumerate(build_map_pack.EXTRA_MARKERS.items(), 1000):
+            if label not in have and anchor in have and have[anchor]["at"]:
+                added.append({"id": number, "name": label, "squares": [], "inside": True, "tables": [],
+                              "at": [have[anchor]["at"][0] + dx, have[anchor]["at"][1] + dy]})
+        change = {"pack.trainers": pack["trainers"], "pack.species": pack["species"]}
+        if added:
+            change["pack.areas"] = sorted(areas + added, key=lambda a: a["id"])
+        packs.update_one({"_id": newest["_id"]}, {"$set": change})
         print(f"'{name}': trainers updated on {newest['_id'].split(':')[1][:8]} ({len(pack['trainers']['list'])} trainers).")
         store.close()
 

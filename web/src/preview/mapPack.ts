@@ -69,6 +69,10 @@ export interface TrainerPack {
   classIds?: number[];
   /** Trainers whose place needs a second look, by number, with the reason. */
   review?: Record<string, string>;
+  /** Fights that are double battles: the first trainer's number, and the class of the one beside them. */
+  pairs?: Record<string, number>;
+  /** For a place with a longer name than its marker: the marker's name. */
+  spots?: Record<string, string>;
 }
 
 export interface MapPack {

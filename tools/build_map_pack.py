@@ -346,7 +346,24 @@ def box_any(mask: np.ndarray, radius: int) -> np.ndarray:
 KEY_CLASSES = {"Leader", "Elite Four", "Champion", "Commander", "Galactic Boss"}
 FIRST_REMATCH = 850
 # Where the game starts these battles from a script rather than from a person on the map.
-KEY_PLACE_IDS: set[int] = set()
+# Team Galactic's battles are scripted, so the game doesn't say where they happen. Cyrus's first one is a
+# rematch-range number (913) but is part of the story, so it counts as a key battle too.
+SCRIPTED_PLACES = {295: "Valley Windworks", 406: "Team Galactic Eterna Building", 405: "Lake Verity", 408: "Valor Cavern",
+                   913: "Celestic Ruins", 407: "Spear Pillar", 528: "Spear Pillar", 403: "Galactic HQ",
+                   409: "Galactic HQ", 404: "Distortion World"}
+EXTRA_KEY_IDS = {913}
+# Fought together: the second joins the first's battle, which is a double battle.
+DOUBLE_BATTLES = {407: 528}
+KEY_PLACE_IDS: set[int] = set(SCRIPTED_PLACES)
+# What the game calls a place, and the longer name the Trainers screen shows for it.
+PLACE_LABELS = {"T.G. Eterna Bldg": "Team Galactic Eterna Building"}
+# Places inside a building, a cave or another world have no marker of their own on the overworld:
+# each is marked beside the place that holds it (the name of that place, then a nudge in pixels).
+EXTRA_MARKERS = {"Oreburgh Gym": ("Oreburgh City", 14, -10), "Eterna Gym": ("Eterna City", 14, -10),
+                 "Hearthome Gym": ("Hearthome City", 14, -10), "Veilstone Gym": ("Veilstone City", 14, -10),
+                 "Pastoria Gym": ("Pastoria City", 14, -10), "Canalave Gym": ("Canalave City", 14, -10),
+                 "Snowpoint Gym": ("Snowpoint City", 14, -10), "Sunyshore Gym": ("Sunyshore City", 14, -10),
+                 "Celestic Ruins": ("Celestic Town", 14, -10), "Distortion World": ("Spear Pillar", 14, 12)}
 KEY_PLACES = {"Roark": "Oreburgh Gym", "Gardenia": "Eterna Gym", "Fantina": "Hearthome Gym",
               "Maylene": "Veilstone Gym", "Wake": "Pastoria Gym", "Byron": "Canalave Gym",
               "Candice": "Snowpoint Gym", "Volkner": "Sunyshore Gym", "Aaron": "Pokémon League",
@@ -384,14 +401,16 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
 
     # Key trainers start some battles from scripts, so they may not stand anywhere on the map.
     key_ids = [number for number in range(min(FIRST_REMATCH, len(trdata)))
-               if names[number].strip() and classes[trdata[number][1]] in KEY_CLASSES]
+               if names[number].strip() and (classes[trdata[number][1]] in KEY_CLASSES or number in EXTRA_KEY_IDS)]
+    key_ids = sorted(set(key_ids) | EXTRA_KEY_IDS)
     guessed: set[int] = set()
     for number in key_ids:
-        if number not in where and names[number] not in KEY_PLACES:
+        if number not in where and names[number] not in KEY_PLACES and number not in SCRIPTED_PLACES:
             guessed.add(number)
         where.setdefault(number, KEY_PLACES.get(names[number], "Team Galactic"))
         if names[number] in KEY_PLACES:
             where[number] = KEY_PLACES[names[number]]
+    where.update(SCRIPTED_PLACES)
 
     places = sorted({where[number] for number in where})
 
@@ -450,21 +469,31 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
                 used_abilities.add(ability)
         cls = used_classes.setdefault(data[1], len(used_classes))
         rows.append([number, cls, names[number], places.index(where[number]), mons])
+    # A double battle is one fight: both trainers' Pokémon go on the first one's sheet.
+    pairs: dict[str, int] = {}
+    for first, second in DOUBLE_BATTLES.items():
+        one = next((r for r in rows if r[0] == first), None)
+        other = next((r for r in rows if r[0] == second), None)
+        if one and other:
+            pairs[str(first)] = other[1]
+            one[2] = f"{one[2]} & {other[2]}"
+            one[4] = one[4] + other[4]
+            rows.remove(other)
     class_names = [""] * len(used_classes)
     for original, index in used_classes.items():
         class_names[index] = classes[original]
     # In the order the story gets to them: the Pokémon they carry get stronger as it goes.
     top = {row[0]: max(mon[1] for mon in row[4]) for row in rows}
-    milestones = sorted((number for number in key_ids if number in top), key=lambda number: (top[number], number))
+    milestones = sorted((number for number in key_ids if number in top and number not in DOUBLE_BATTLES.values()), key=lambda number: (top[number], number))
 
     # Places that need a second look. A trainer is flagged if the game puts them in more than one
     # place, if their place had to be guessed, or if their Pokémon are far stronger or weaker than
     # everyone else's there.
     review: dict[str, str] = {}
-    for number in guessed:
+    for number in guessed - set(SCRIPTED_PLACES):
         review[str(number)] = "No spot on the map: the place is a guess."
     for number, spots in seen_at.items():
-        if len(spots) > 1 and number in top:
+        if len(spots) > 1 and number in top and number not in SCRIPTED_PLACES:
             review[str(number)] = "The game puts them in several places: " + ", ".join(sorted(spots)) + "."
     by_place: dict[str, list[int]] = {}
     for row in rows:
@@ -474,8 +503,10 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
         median = levels[len(levels) // 2]
         if str(row[0]) not in review and len(levels) >= 3 and abs(top[row[0]] - median) >= 20 and row[0] not in KEY_PLACE_IDS:
             review[str(row[0])] = f"Level {top[row[0]]} is far from the {median} typical of {places[row[3]]}."
-    return {"classes": class_names, "classIds": list(used_classes), "places": places, "list": rows,
-            "milestones": milestones, "review": review,
+    return {"classes": class_names, "classIds": list(used_classes), "places": [PLACE_LABELS.get(p, p) for p in places], "list": rows,
+            "milestones": milestones, "review": review, "pairs": pairs,
+            # For each place above: the name of the map marker that shows it.
+            "spots": {PLACE_LABELS.get(p, p): p for p in places if p in PLACE_LABELS or p in EXTRA_MARKERS},
             # The names of the moves, items and abilities the Pokémon above use, by number.
             "names": {
                 # Each move as [name, type, category, power or None].
@@ -756,6 +787,16 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
                 same["conditions"] = sorted(set(same["conditions"]) | set(row["conditions"]))
             else:
                 have.append(row)
+
+    # Gyms, ruins and other worlds the trainers stand in get a marker beside the place that holds them.
+    # Open the map editor to drag one onto its exact door.
+    for number, (name, (anchor, dx, dy)) in enumerate(EXTRA_MARKERS.items(), 1000):
+        holder = by_name.get(anchor)
+        if name in by_name or not holder or not holder["at"]:
+            continue
+        areas[number] = {"id": number, "name": name, "squares": [], "inside": True, "tables": [],
+                         "at": [holder["at"][0] + dx, holder["at"][1] + dy]}
+        by_name[name] = areas[number]
 
     kept = [a for a in areas.values() if a["name"] != nowhere and a["at"]]
     game = GameData()._data
