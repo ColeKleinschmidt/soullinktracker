@@ -33,6 +33,20 @@
 
 - [ ] **Any region must work.** Make the live reader find the save by its structure instead of a US memory address, and test it in DeSmuME (including for lag).
 
+## Friendlier sign-in, invites and setup
+
+Found by reading the code, not yet built:
+
+- [ ] **Reconnecting the game folder on every visit.** The folder is remembered, but Chrome drops its read permission when the page reloads, so a click is needed each time.
+  - Tell players to choose "Allow on every visit" in Chrome's prompt (Chrome 122+), and say so in the Reconnect prompt.
+  - Make the reconnect one obvious button, shown the moment the page opens, not buried in the Run page.
+  - Consider the app being installable (PWA), and a helper that doesn't need the browser to read the folder.
+- [ ] **Discord sign-in after logging out.** The 30-day session cookie already keeps people signed in. After a log out Discord shows its approval screen again. Ask Discord to skip it for people who already approved (`prompt=none`), falling back to the normal screen.
+  - Keep people signed in longer, and extend the session while they use the site.
+  - Say what logging out does, and offer "log out of this device" separately from switching account.
+- [ ] **Inviting a partner.** Replace the typed invite code with a link to send (and a code as a fallback), and show who has joined and whether their game is connected.
+- [ ] **Run setup as one guided path.** Create or join, then the rules, then connect the game, then a "you're ready" screen, with each step showing what is done and what is left.
+
 ## How collaboration works
 
 - [ ] **Decide and write down how two players share the app**, then build to match. Open questions:
