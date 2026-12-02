@@ -253,10 +253,18 @@ function AccountMenu({ state, onLogOut, onSwitchAccount, onHome, onEditor }: {
             <span className="whitespace-nowrap">Back</span>
           </button>
         )}
-        <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
-          <span className="grid size-9 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
-          <span className="whitespace-nowrap">Sign in</span>
-        </a>
+        {onEditor ? (
+          // Only the local design preview passes this without a sign-in, and it has no sign-in page.
+          <button type="button" onClick={onEditor} className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
+            <span className="grid size-9 place-items-center"><Icon name="map" className="size-7" /></span>
+            <span className="whitespace-nowrap">Map editor</span>
+          </button>
+        ) : (
+          <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
+            <span className="grid size-9 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
+            <span className="whitespace-nowrap">Sign in</span>
+          </a>
+        )}
       </>
     );
   }

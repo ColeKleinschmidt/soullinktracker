@@ -16,7 +16,7 @@ function Root() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  return editing ? <MapEditor onExit={() => { location.hash = ""; }} /> : <PreviewApp />;
+  return editing ? <MapEditor onExit={() => { location.hash = ""; }} /> : <PreviewApp onEditor={() => { location.hash = "#editor"; }} />;
 }
 
 createRoot(document.getElementById("root")!).render(
