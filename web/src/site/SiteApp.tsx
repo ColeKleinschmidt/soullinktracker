@@ -20,12 +20,17 @@ const PROBLEMS: Record<string, string> = {
   failed: "Discord sign-in failed. Try again in a moment.",
 };
 const EXAMPLE = "#example";
+// Set while signed in. Someone coming back to the start page with it set is sent straight
+// through Discord, which (having approved the site before) sends them back at once.
+export const RETURNING = "soul-link-returning";
 
 export function SiteApp() {
   const { me, error, refresh } = useAccount();
   const [messages, setMessages] = useState<string[]>(() => {
     // Read once from the address Discord sent the player back to.
     const text = PROBLEMS[new URLSearchParams(location.search).get("signin") ?? ""];
+    // A failed or cancelled attempt shouldn't be retried by itself.
+    if (text) localStorage.removeItem(RETURNING);
     return text ? [text] : [];
   });
   const tell = (text: string) => setMessages((now) => (now.includes(text) ? now : [...now, text]));
@@ -40,6 +45,7 @@ export function SiteApp() {
   }, [messages]);
 
   async function signOut() {
+    localStorage.removeItem(RETURNING);
     try {
       await post("/auth/logout");
       await refresh();
@@ -50,12 +56,17 @@ export function SiteApp() {
 
   // Logging out, then straight to Discord's own screen, where another account can be chosen.
   async function switchAccount() {
+    localStorage.removeItem(RETURNING);
     try {
       await post("/auth/logout");
     } finally {
       location.href = "/auth/discord/login?switch=1";
     }
   }
+
+  useEffect(() => {
+    if (me?.user) localStorage.setItem(RETURNING, "1");
+  }, [me?.user]);
 
   // A run that was there and is gone: deleted, possibly by the partner.
   const hasRun = !!me?.user && !!me.run;
