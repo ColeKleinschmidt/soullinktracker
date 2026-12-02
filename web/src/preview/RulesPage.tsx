@@ -16,40 +16,56 @@ interface Rule {
   key: Flag;
   kind: Kind;
   title: string;
-  detail: string;
+  /** What happens with the rule on, and with it off. */
+  on: string;
+  off: string;
   /** What the two choices are called, if not On and Off. */
   answers?: [on: string, off: string];
 }
 
 const RULES: Rule[] = [
   { key: "autoFall", kind: "linking", title: "Auto-mark deaths",
-    detail: "A pair falls as soon as either Pokémon faints. When off, you mark it yourself from the pair window." },
+    on: "A pair is marked fallen the moment either Pokémon in it faints.",
+    off: "Nothing falls by itself. You mark a pair fallen from its pair window." },
   { key: "autoLink", kind: "linking", title: "Auto-link same area",
-    detail: "Links your catches when you each have exactly one unlinked Pokémon from an area." },
+    on: "When you each have exactly one unlinked Pokémon from the same area, the two are linked for you.",
+    off: "You link every pair yourself." },
   { key: "typeClause", kind: "linking", title: "Partner type clause",
-    detail: "Linked partners need different primary types. Either team may still repeat types." },
+    on: "Linked partners must have different primary types. Each team may still repeat types among its own Pokémon.",
+    off: "Partners may share a type." },
   { key: "shinyExemption", kind: "linking", title: "Shiny type exemption",
-    detail: "A shiny may link to any type." },
+    on: "A shiny Pokémon may link to a partner of any type, even when the type clause would stop it.",
+    off: "Shiny Pokémon follow the type clause like all the others." },
   { key: "levelCapAuto", kind: "limits", title: "Level cap",
-    detail: "The cap is the highest level of the next key trainer you haven't beaten: gym leaders, the Elite Four, the champion and Team Galactic's bosses, the ones the story won't go past. It moves on by itself as you beat them, and shows at the top of the party screen." },
+    on: "A level cap shows at the top of the Party screen: the highest level of the next key trainer you haven't beaten. Key trainers are the ones the story won't go past (gym leaders, Elite Four, champion, Team Galactic's bosses). It moves on by itself as you beat them.",
+    off: "No level cap is shown." },
   { key: "dupesWarning", kind: "limits", title: "Duplicate warning",
-    detail: "Warns you when linking an evolution family you've already linked." },
+    on: "You get a warning when you link an evolution family you have already linked.",
+    off: "No warning for repeated families." },
   { key: "nicknameWarning", kind: "limits", title: "Nickname warning",
-    detail: "Warns you when linking a Pokémon that has no nickname." },
+    on: "You get a warning when you link a Pokémon that has no nickname.",
+    off: "No warning for Pokémon without nicknames." },
   { key: "firstEncounter", kind: "agreement", title: "First encounter only",
-    detail: "You may only catch the first Pokémon you meet in each area." },
+    on: "You promise to catch only the first Pokémon you meet in each area.",
+    off: "You may catch any Pokémon you meet in an area." },
   { key: "staticsCount", kind: "agreement", title: "Static encounters",
-    detail: "Pokémon standing in the world may be used." },
+    on: "Pokémon standing in the world, such as legendaries, may be used in the run.",
+    off: "Pokémon standing in the world may not be used." },
   { key: "giftsCount", kind: "agreement", title: "Gift Pokémon",
-    detail: "Pokémon given to you may be used." },
+    on: "Pokémon handed to you, such as starters and eggs, may be used in the run.",
+    off: "Gift Pokémon may not be used." },
   { key: "tradesAllowed", kind: "agreement", title: "In-game trades",
-    detail: "You may use Pokémon traded by characters." },
+    on: "Pokémon you get by trading with characters in the game may be used.",
+    off: "Pokémon from in-game trades may not be used." },
   { key: "setMode", kind: "agreement", title: "Battle style", answers: ["Set", "Switch"],
-    detail: "No free switch when your opponent sends out their next Pokémon." },
+    on: "You may not switch Pokémon for free when your opponent sends out their next one.",
+    off: "You may switch Pokémon whenever your opponent sends out their next one." },
   { key: "noBattleItems", kind: "agreement", title: "No bag items in battle",
-    detail: "Held items are still fine." },
+    on: "You may not use items from the bag during battles. Held items are still fine.",
+    off: "Bag items may be used in battle." },
   { key: "wipeEndsRun", kind: "agreement", title: "Whiteout ends run",
-    detail: "If either player whites out, the run is over for both." },
+    on: "If either of you whites out, the run is over for both of you.",
+    off: "A whiteout does not end the run." },
 ];
 
 const SECTIONS: { id: Kind; name: string; icon: IconName; blurb: string }[] = [
@@ -77,7 +93,7 @@ function Answer({ text, chosen, label, onClick }: {
 
 export function RulesPage() {
   const { state, dispatch } = usePreview();
-  const [help, setHelp] = useState<string | null>(null);
+  const [help, setHelp] = useState<Rule | null>(null);
   const change = (rules: Partial<Rules>) => dispatch({ type: "rules", rules });
   const cap = useCap();
   const row = "option-row flex flex-wrap items-center justify-between gap-x-2 px-3 py-0.5";
@@ -110,13 +126,13 @@ export function RulesPage() {
           <ul className="space-y-0.5 p-1.5">
             {RULES.filter((rule) => rule.kind === one.id).map((rule) => (
               <li key={rule.key} className={row}
-                onMouseEnter={() => setHelp(rule.detail)} onFocus={() => setHelp(rule.detail)}>
+                onMouseEnter={() => setHelp(rule)} onFocus={() => setHelp(rule)}>
                 <span className="flex min-w-40 flex-1 items-center gap-2">
                   {rule.title}
                   {rule.key === "levelCapAuto" && (
                     <span title="Set by the next key trainer. It can't be changed by hand."
                       aria-label={cap ? `Level cap ${cap.cap}, locked` : "No level cap yet"}
-                      className="grid min-w-10 place-items-center rounded-md border-2 border-ink bg-white px-2 leading-6 text-ink">
+                      className="grid min-w-10 place-items-center rounded-md border-2 border-ink bg-[#ffd23f] px-2 leading-6 text-[#1b2540] [text-shadow:none]">
                       {cap ? cap.cap : "–"}
                     </span>
                   )}
@@ -136,9 +152,16 @@ export function RulesPage() {
       ))}
 
       {/* The games explain the option under the cursor in a box like this. It stays in view. */}
-      <p className="message-box sticky bottom-0 min-h-16 px-4 py-2" aria-live="polite">
-        {help ?? "Point at a rule to read what it does."}
-      </p>
+      {/* A fixed size, so the rows above never move whatever the rule says. */}
+      <div className="message-box sticky bottom-0 h-40 space-y-1 overflow-y-auto px-4 py-2" aria-live="polite">
+        {help ? (
+          <>
+            <p className="text-lg">{help.title}</p>
+            <p><span className="mr-1 rounded bg-[#2f9e5b] px-1.5 text-white [text-shadow:none]">{help.answers?.[0] ?? "On"}</span>{help.on}</p>
+            <p><span className="mr-1 rounded bg-[#8a93ab] px-1.5 text-white [text-shadow:none]">{help.answers?.[1] ?? "Off"}</span>{help.off}</p>
+          </>
+        ) : <p>Point at a rule to read what it does when it is on and when it is off.</p>}
+      </div>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 // of place. Selecting it shows that place on the encounter map.
 import { NavIcon, type NavArt } from "./NavIcon";
 
-export type AreaKind = "ghost" | "water" | "forest" | "cave" | "building" | "route" | "town" | "other";
+export type AreaKind = "ghost" | "water" | "forest" | "cave" | "gym" | "factory" | "building" | "route" | "town" | "other";
 
 // Judged by the name, so it works for any game or hack. The first match wins.
 const KINDS: [AreaKind, RegExp][] = [
@@ -10,7 +10,9 @@ const KINDS: [AreaKind, RegExp][] = [
   ["water", /lake|\bsea\b|\bbay\b|beach|shore|spring|river|pond|harbor|port\b|island|falls/i],
   ["forest", /forest|woods|garden|meadow|marsh|jungle|grove/i],
   ["cave", /cave|cavern|pillar|\bmine\b|\bmt\.?\s|mountain|\bgate\b|tunnel|coronet|ruins|depths|chargestone/i],
-  ["building", /works|plant|building|factory|mansion|\bhq\b|headquarters|\blab|tower|gym|museum|center|mart/i],
+  ["gym", /\bgym\b/i],
+  ["factory", /works|plant|factory/i],
+  ["building", /building|bldg|mansion|\bhq\b|headquarters|\blab|tower|museum|center|mart|store|house/i],
   ["route", /route|\broad\b|\bpath\b|trail/i],
   ["town", /town|city|village|league/i],
 ];
@@ -20,7 +22,7 @@ export const areaKind = (name: string): AreaKind =>
 
 const ICONS: Record<AreaKind, NavArt> = {
   ghost: "ghost", water: "water", forest: "tree", cave: "rock",
-  building: "works", route: "grass", town: "house", other: "flag",
+  gym: "gym", factory: "works", building: "building", route: "grass", town: "house", other: "flag",
 };
 
 export function AreaPlate({ name, onOpen, small = false }: {

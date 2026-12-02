@@ -586,7 +586,11 @@ input[type="checkbox"]:checked {
 .area-cave { background: radial-gradient(circle, #00000033 22%, transparent 24%) 0 0 / 11px 11px, linear-gradient(#a8825a, #6e5038); }
 .area-water { background: repeating-linear-gradient(0deg, transparent 0 6px, #ffffff33 6px 8px), linear-gradient(#5ab4ee, #2f6fc4); }
 .area-town { background: repeating-linear-gradient(90deg, #ffffff14 0 2px, transparent 2px 12px), linear-gradient(#7d9ccc, #4e6a9c); }
-.area-building { background: repeating-linear-gradient(45deg, #00000024 0 6px, transparent 6px 12px), linear-gradient(#c9a23f, #8f6e22); }
+.area-factory { background: repeating-linear-gradient(45deg, #00000024 0 6px, transparent 6px 12px), linear-gradient(#c9a23f, #8f6e22); }
+/* Inside an ordinary building: plain grey. */
+.area-building { background: repeating-linear-gradient(90deg, #ffffff12 0 3px, transparent 3px 10px), linear-gradient(#8e98ae, #566178); }
+/* A gym: the red of its emblem. */
+.area-gym { background: repeating-linear-gradient(135deg, #ffffff1a 0 5px, transparent 5px 10px), linear-gradient(#e2584f, #a8302b); }
 /* Old houses and towers of the dead get a purple haze. */
 .area-ghost { background: radial-gradient(ellipse at 25% 110%, #c9a8ff66, transparent 60%), radial-gradient(ellipse at 80% -10%, #8f6fd066, transparent 55%), linear-gradient(#4b3a72, #251c40); }
 .area-other { background: linear-gradient(#7a86a6, #505b7a); }

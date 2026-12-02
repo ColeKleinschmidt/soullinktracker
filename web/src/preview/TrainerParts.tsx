@@ -41,9 +41,12 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace }: {
     <div className={`${frame} bg-white ${ace ? "border-[#e0a800] shadow-[0_0_0_2px_#ffd23f,0_3px_0_#1c294733]" : "border-ink shadow-[0_3px_0_#1c294733]"}`}>
       {strip}
       <div className="relative grid place-items-center px-2 pb-1 pt-4" style={{ background: wash(types) }}>
-        <span className={`absolute left-2 top-2.5 z-10 flex items-center gap-1 rounded-md border-2 border-ink px-1.5 leading-5 ${ace ? "bg-[#ffcc33] text-[#1b2540]" : "bg-white"}`}>
-          {ace && <span title="This trainer's ace: their highest-level Pokémon">★ Ace</span>}Lv {level}
-        </span>
+        <span className="absolute left-2 top-2.5 z-10 rounded-md border-2 border-ink bg-white px-1.5 leading-5">Lv {level}</span>
+        {ace && (
+          <span role="img" aria-label="Ace" title="Ace: this trainer's highest-level Pokémon"
+            className="absolute right-2 top-1.5 z-10 text-3xl leading-none text-[#ffcc33]"
+            style={{ textShadow: "2px 0 #1c2947, -2px 0 #1c2947, 0 2px #1c2947, 0 -2px #1c2947, 2px 2px #1c2947, -2px -2px #1c2947, 2px -2px #1c2947, -2px 2px #1c2947" }}>★</span>
+        )}
         <span aria-hidden className={`absolute bottom-2 rounded-full bg-white/45 ${large ? "size-20" : "size-16"}`} />
         <Sprite mon={wildPicture(species)} animate={animate} className={`drop-shadow-[0_3px_0_rgba(16,24,44,0.25)] ${large ? "size-24" : "size-20"}`} />
       </div>
