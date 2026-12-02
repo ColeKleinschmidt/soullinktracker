@@ -1,5 +1,6 @@
-// The level cap. When it's on, it is the highest level of the next big trainer (gym leader,
-// Elite Four member or champion) that you haven't beaten, and it moves on as you beat them.
+// The level cap. When it's on, it is the highest level of the next key trainer (one the story
+// won't go past until you beat them: gym leaders, the Elite Four, the champion, Team Galactic's
+// commanders and boss) that you haven't beaten, and it moves on as you beat them.
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { type MapPack, useMapPack } from "./mapPack";
 import { usePreview } from "./parts";
@@ -25,11 +26,11 @@ export interface LevelCap {
 
 interface Context {
   cap: LevelCap | null;
-  /** The next big trainer, whether or not the cap is on. */
+  /** The next key trainer, whether or not the cap is on. */
   next: TrainerInfo | null;
 }
 
-/** The next gym leader, Elite Four member or champion not yet beaten. */
+/** The next key trainer not yet beaten. */
 export function nextBigTrainer(defeated: number[] | undefined, pack: MapPack | undefined): TrainerInfo | null {
   const trainers = pack?.trainers;
   if (!trainers?.list.length) return null;

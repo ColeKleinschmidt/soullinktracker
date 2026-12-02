@@ -28,6 +28,9 @@ DEFAULT_RULES = {
     "setMode": False, "noBattleItems": False, "wipeEndsRun": True,
 }
 
+# Rules that existed briefly and are gone. Pages still holding them are not an error.
+RETIRED_RULES = {"capTrainer"}
+
 
 class RunViews:
     def __init__(self, store: MongoStore, accounts: Accounts, trackers: Trackers, live_status: bool = True) -> None:
@@ -80,7 +83,7 @@ class RunViews:
         return {
             "runs": self.summaries(player),
             "run": {"id": run_id, "name": described["run"]["name"], "game": player.run["game"]},
-            "rules": {**DEFAULT_RULES, **app_data.get("rules", {})},
+            "rules": {**DEFAULT_RULES, **{name: value for name, value in app_data.get("rules", {}).items() if name in DEFAULT_RULES}},
             "rulesSet": app_data.get("rulesSet", False),
             # Areas each player has marked as a lost encounter, by the game's area number.
             "missed": {who: app_data.get("missed", {}).get(owner.split("/")[-1], []) if owner else []
@@ -109,7 +112,7 @@ class RunViews:
         """Links what both players met in one area, as new data arrives."""
         run_id = player.run["_id"]
         app_data = self.extras.find_one({"_id": run_id}) or {}
-        rules = {**DEFAULT_RULES, **app_data.get("rules", {})}
+        rules = {**DEFAULT_RULES, **{name: value for name, value in app_data.get("rules", {}).items() if name in DEFAULT_RULES}}
         # Nothing links until the players have agreed on the rules.
         if not app_data.get("rulesSet", False) or not rules["autoLink"] or not player.partner_key:
             return
@@ -208,6 +211,8 @@ class RunViews:
         return self._update(player, {"$addToSet" if missed else "$pull": {f"missed.{player.user['_id']}": area}})
 
     def rules(self, player: Player, rules: dict, confirm: bool) -> dict:
+        # A rule that was tried and dropped may still be in what an open page sends back.
+        rules = {name: value for name, value in rules.items() if name not in RETIRED_RULES}
         for name, value in rules.items():
             if name not in DEFAULT_RULES or type(value) is not type(DEFAULT_RULES[name]):
                 raise HTTPException(400, "Unknown rule.")

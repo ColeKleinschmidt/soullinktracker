@@ -31,7 +31,7 @@ const RULES: Rule[] = [
   { key: "shinyExemption", kind: "linking", title: "Shiny type exemption",
     detail: "A shiny may link to any type." },
   { key: "levelCapAuto", kind: "limits", title: "Level cap",
-    detail: "The cap is the highest level of the next gym leader, Elite Four member or champion you haven't beaten. It moves on by itself as you beat them, and shows at the top of the party screen." },
+    detail: "The cap is the highest level of the next key trainer you haven't beaten: gym leaders, the Elite Four, the champion and Team Galactic's bosses, the ones the story won't go past. It moves on by itself as you beat them, and shows at the top of the party screen." },
   { key: "dupesWarning", kind: "limits", title: "Duplicate warning",
     detail: "Warns you when linking an evolution family you've already linked." },
   { key: "nicknameWarning", kind: "limits", title: "Nickname warning",
@@ -111,7 +111,16 @@ export function RulesPage() {
         {RULES.filter((rule) => rule.kind === section).map((rule) => (
           <li key={rule.key} className={row}
             onMouseEnter={() => setHelp(rule.detail)} onFocus={() => setHelp(rule.detail)}>
-            <span className="min-w-40 flex-1">{rule.title}</span>
+            <span className="flex min-w-40 flex-1 items-center gap-2">
+              {rule.title}
+              {rule.key === "levelCapAuto" && (
+                <span title="Set by the next key trainer. It can't be changed by hand."
+                  aria-label={cap ? `Level cap ${cap.cap}, locked` : "No level cap yet"}
+                  className="grid min-w-12 place-items-center rounded-md border-[3px] border-[#3d445c] bg-[#e8e2cf] px-2 leading-7 text-[#c4332b]">
+                  {cap ? cap.cap : "–"}
+                </span>
+              )}
+            </span>
             <span className="flex gap-1">
               {(rule.answers ? [[rule.answers[0], true], [rule.answers[1], false]] as const
                 : [["On", true], ["Off", false]] as const).map(([text, value]) => (
@@ -119,12 +128,6 @@ export function RulesPage() {
                   chosen={state.rules[rule.key] === value}
                   onClick={() => state.rules[rule.key] !== value && change({ [rule.key]: value })} />
               ))}
-              {rule.key === "levelCapAuto" && (
-                <span title="Set by the next big trainer. It can't be changed by hand." aria-label={cap ? `Level cap ${cap.cap}, locked` : "No level cap yet"}
-                  className="grid min-w-14 place-items-center rounded-md border-[3px] border-[#3d445c] bg-[#e8e2cf] px-2 text-[#c4332b]">
-                  {cap ? cap.cap : "–"}
-                </span>
-              )}
             </span>
           </li>
         ))}

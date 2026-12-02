@@ -71,7 +71,7 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
           <Line icon="grave"><span className="text-muted">Fallen pairs</span>{state.bonds.length - living}</Line>
         </Card>
 
-        <Card title="Next trainer" button="Open Trainers" onOpen={() => goTo("trainers")}
+        <Card title="Next key trainer" button="Open Trainers" onOpen={() => goTo("trainers")}
           icon={<img src={itemUrl("Vs Recorder")} alt="" className="sprite size-7" />}>
           {next ? (
             <>
