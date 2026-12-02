@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Copy the mock run into a database as the example run anyone can look at.
+
+    .venv/Scripts/python tools/publish_example.py                       # the site's database
+    .venv/Scripts/python tools/publish_example.py --database soullink_mock
+
+The example is the mock "Sinnoh Run" with its two made-up players renamed, so it
+can never be mistaken for a real account. Running it again replaces the example.
+It never touches any other run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+
+from seed_mock_run import APP_COLLECTION, ME, MOCK_DATABASE, PARTNER, RUN_ID  # noqa: E402
+
+from tracker.config import DEFAULT_DATABASE, setting  # noqa: E402
+from tracker.server import EXAMPLE_RUN  # noqa: E402
+from tracker.storage import MongoStore, StorageError  # noqa: E402
+
+YOU, FRIEND = "example:you", "example:sunny"
+RENAMES = {RUN_ID: EXAMPLE_RUN, ME: YOU, PARTNER: FRIEND, "mocklink": "examplelink"}
+NAMES = {YOU: "Dawn", FRIEND: "Sunny"}
+
+
+def renamed(value):
+    """The same document with the mock run's ids swapped for the example's."""
+    if isinstance(value, str):
+        for old, new in RENAMES.items():
+            value = value.replace(old, new)
+        return value
+    if isinstance(value, dict):
+        return {renamed(key): renamed(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [renamed(item) for item in value]
+    return value
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--database", default=setting("MONGODB_DB", DEFAULT_DATABASE))
+    args = parser.parse_args()
+    uri = setting("MONGODB_URI")
+    if not uri:
+        raise SystemExit("Set MONGODB_URI in .env.")
+    try:
+        mock = MongoStore(uri, MOCK_DATABASE, one_run_per_player=False)
+        target = mock if args.database == MOCK_DATABASE else MongoStore(uri, args.database)
+    except StorageError as error:
+        raise SystemExit(str(error))
+    source, destination = mock.client[MOCK_DATABASE], target.client[args.database]
+
+    run = source["runs"].find_one({"_id": RUN_ID})
+    if not run:
+        raise SystemExit("Seed the mock run first: tools/seed_mock_run.py")
+    # Out with the old example, wherever it is stored.
+    destination["runs"].delete_many({"_id": EXAMPLE_RUN})
+    destination["saves"].delete_many({"owner": {"$regex": f"^{EXAMPLE_RUN}/"}})
+    destination["links"].delete_many({"run_id": EXAMPLE_RUN})
+    destination[APP_COLLECTION].delete_many({"_id": EXAMPLE_RUN})
+    destination["users"].delete_many({"_id": {"$in": [YOU, FRIEND]}})
+
+    for user in (YOU, FRIEND):
+        destination["users"].insert_one({"_id": user, "name": NAMES[user], "avatar": None})
+    destination["runs"].insert_one({**renamed(run), "invite": "EXAMPLE-RUN-NOT-FOR-JOINING"})
+    # Links made in the app have their own ids; the copy gets new ones, so both can share a database.
+    for link in source["links"].find({"run_id": RUN_ID}):
+        RENAMES.setdefault(link["_id"], "ex" + link["_id"])
+    for name, query in (("saves", {"owner": {"$regex": f"^{RUN_ID}/"}}), ("links", {"run_id": RUN_ID})):
+        found = [renamed(one) for one in source[name].find(query)]
+        if found:
+            destination[name].insert_many(found)
+    extras = source[APP_COLLECTION].find_one({"_id": RUN_ID})
+    if extras:
+        destination[APP_COLLECTION].insert_one(renamed(extras))
+    # The map the example uses, which every run of that game shares.
+    if args.database != MOCK_DATABASE:
+        newest = source["map_packs"].find_one({"game": "platinum"}, sort=[("published", -1)])
+        if newest:
+            key = newest["_id"]
+            destination["map_pictures"].delete_many({"pack": key})
+            pictures = list(source["map_pictures"].find({"pack": key}))
+            for start in range(0, len(pictures), 100):
+                destination["map_pictures"].insert_many(pictures[start:start + 100])
+            destination["map_packs"].replace_one({"_id": key}, newest, upsert=True)
+            print(f"The Platinum map ({len(pictures)} pictures) is in '{args.database}'.")
+    print(f"The example run is in '{args.database}'.")
+
+
+if __name__ == "__main__":
+    main()

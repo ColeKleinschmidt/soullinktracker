@@ -2,6 +2,7 @@
 // stored in the database and shared by everyone playing that game. The overworld
 // itself is pictures drawn from the game's own models, fetched as they're needed.
 import { useEffect, useState } from "react";
+import { apiBase } from "./api";
 
 /** [species, lowest level, highest level, chance in percent] */
 export type EncounterRow = [number, number, number, number];
@@ -76,7 +77,7 @@ export interface MapPack {
 export interface LoadedMap { pack: MapPack }
 
 export function pictureUrl(pack: MapPack, name: string) {
-  return `/preview-api/map-picture?game=${encodeURIComponent(pack.game)}&fingerprint=${pack.fingerprint}&name=${name}`;
+  return `${apiBase()}/map-picture?game=${encodeURIComponent(pack.game)}&fingerprint=${pack.fingerprint}&name=${name}`;
 }
 
 // A game's map never changes while the page is open, so each is fetched once.
@@ -85,7 +86,7 @@ const loaded = new Map<string, Promise<LoadedMap>>();
 function fetchMap(game: string): Promise<LoadedMap> {
   let pending = loaded.get(game);
   if (!pending) {
-    pending = fetch(`/preview-api/map?game=${encodeURIComponent(game)}`).then(async (response) => {
+    pending = fetch(`${apiBase()}/map?game=${encodeURIComponent(game)}`).then(async (response) => {
       const reply = await response.json().catch(() => null);
       if (!response.ok || !reply) throw new Error(reply?.detail ?? "The map couldn't be loaded.");
       return { pack: reply as MapPack };

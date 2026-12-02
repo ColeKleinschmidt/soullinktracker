@@ -59,13 +59,13 @@ function Numbered({ number, title, children }: {
 
 /** Something to click or type, picked out from the sentence around it. */
 function Ui({ children }: { children: ReactNode }) {
-  return <strong className="font-semibold text-slate-100">{children}</strong>;
+  return <strong className="font-semibold text-ink">{children}</strong>;
 }
 
 function MissingDll() {
   return (
     <details className="rounded-lg border border-line bg-canvas/60 px-3 py-2">
-      <summary className="cursor-pointer text-slate-100">
+      <summary className="cursor-pointer text-ink">
         DeSmuME says <code>lua51.dll was not found</code>?
       </summary>
       <ol className="mt-2 list-decimal space-y-1 pl-5">
@@ -139,7 +139,7 @@ export function SetupGuide({ sync, steps, dragging, showAll }: {
             <Numbered number={3} title="Connect that folder to this page">
               {folderState === "none" && (
                 <div className={`flex flex-col items-center rounded-xl border-2 border-dashed px-4 py-5 text-center transition-colors ${dragging ? "border-accent bg-accent/15" : "border-line bg-canvas/60"}`}>
-                  <p className="font-medium text-slate-100">
+                  <p className="font-medium text-ink">
                     {dragging ? "Drop it here" : "Drag the SoulLinkTracker folder onto this page"}
                   </p>
                   <p className="my-1">or</p>
