@@ -481,7 +481,8 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
             rows.remove(other)
     class_names = [""] * len(used_classes)
     for original, index in used_classes.items():
-        class_names[index] = classes[original]
+        # "Pokémon Breeder" is stored with two special letters (PK, MN) the text reader doesn't know.
+        class_names[index] = classes[original].replace("\ufffd\ufffd ", "Pokémon ", 1)
     # In the order the story gets to them: the Pokémon they carry get stronger as it goes.
     top = {row[0]: max(mon[1] for mon in row[4]) for row in rows}
     milestones = sorted((number for number in key_ids if number in top and number not in DOUBLE_BATTLES.values()), key=lambda number: (top[number], number))

@@ -589,6 +589,12 @@ input[type="checkbox"]:checked {
 .area-factory { background: repeating-linear-gradient(45deg, #00000024 0 6px, transparent 6px 12px), linear-gradient(#c9a23f, #8f6e22); }
 /* Inside an ordinary building: plain grey. */
 .area-building { background: repeating-linear-gradient(90deg, #ffffff12 0 3px, transparent 3px 10px), linear-gradient(#8e98ae, #566178); }
+/* The windmill's sky, old sandstone, the Distortion World's swirl, the pillar's cold stone and the League's gold on blue. */
+.area-windmill { background: radial-gradient(circle at 85% 30%, #ffffff55 0 14%, transparent 15%), linear-gradient(#6fc3f0, #3e8ed0 70%, #6fb35a 70%); }
+.area-ruins { background: repeating-linear-gradient(90deg, #00000018 0 4px, transparent 4px 14px), linear-gradient(#cdb27a, #8d7444); }
+.area-distortion { background: repeating-conic-gradient(from 0deg at 50% 50%, #6a4ab0 0 20deg, #2a1c52 20deg 40deg); }
+.area-pillar { background: repeating-linear-gradient(90deg, #ffffff22 0 3px, transparent 3px 16px), linear-gradient(#a9b8e8, #5b6fae); }
+.area-league { background: repeating-linear-gradient(90deg, #ffd23f33 0 2px, transparent 2px 14px), linear-gradient(#3a5fc4, #1d2f78); }
 /* A gym: the red of its emblem. */
 .area-gym { background: repeating-linear-gradient(135deg, #ffffff1a 0 5px, transparent 5px 10px), linear-gradient(#e2584f, #a8302b); }
 /* Old houses and towers of the dead get a purple haze. */
