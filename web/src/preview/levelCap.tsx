@@ -2,7 +2,7 @@
 // won't go past until you beat them: gym leaders, the Elite Four, the champion, Team Galactic's
 // commanders and boss) that you haven't beaten, and it moves on as you beat them.
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { type MapPack, useMapPack } from "./mapPack";
+import { type MapPack, type TrainerMon, useMapPack } from "./mapPack";
 import { usePreview } from "./parts";
 import type { Rules } from "./data";
 
@@ -13,7 +13,7 @@ export interface TrainerInfo {
   className: string;
   place: string;
   /** [species, level] for each Pokémon they carry. */
-  mons: [number, number][];
+  mons: TrainerMon[];
   /** The highest level among them. */
   level: number;
 }

@@ -52,12 +52,17 @@ export interface MapArea {
   special?: SpecialEncounter[];
 }
 
+/** A trainer's Pokémon: species, level, four moves (0 for none), held item and ability (0 for none or not known). */
+export type TrainerMon = [species: number, level: number, moves: number[], item: number, ability: number];
+
 /** Everyone you can battle: their class, name, where they stand and what they carry. */
 export interface TrainerPack {
   classes: string[];
   places: string[];
   /** [the game's number for them, class, name, place, [[species, level], ...]] */
-  list: [number, number, string, number, [number, number][]][];
+  list: [number, number, string, number, TrainerMon[]][];
+  /** The names of the moves, items and abilities used above, by number. */
+  names?: { moves: Record<string, string>; items: Record<string, string>; abilities: Record<string, string> };
   /** Key trainers, in the order the story gets to them. */
   milestones: number[];
   /** The game's number for each row's trainer class, to find its picture: trainers/<number>.png and -icon.png. */

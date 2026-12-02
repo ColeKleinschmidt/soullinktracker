@@ -365,7 +365,7 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
                                       if len(blob) > 4 and struct.unpack_from("<H", blob)[0] == len(trdata))
                   if "Roark" in lines), [])
     if not classes or not names:
-        return {"classes": [], "classIds": [], "places": [], "list": [], "milestones": [], "review": {}}
+        return {"classes": [], "classIds": [], "places": [], "list": [], "milestones": [], "review": {}, "names": {"moves": {}, "items": {}, "abilities": {}}}
 
     # A trainer on the map is a person whose script is 3000 plus their number.
     where: dict[int, str] = {}
@@ -394,16 +394,60 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
             where[number] = KEY_PLACES[names[number]]
 
     places = sorted({where[number] for number in where})
+
+    # What each Pokémon knows and holds. A trainer's moves are listed in their data, or else are the last
+    # four the Pokémon learns by its level; its ability comes from the slot the trainer's data names.
+    game_data = GameData()._data
+    item_names = next((lines for lines in (text_bank(blob) for blob in banks if len(blob) > 4 and 400 < struct.unpack_from("<H", blob)[0] < 600)
+                       if len(lines) > 213 and lines[1] == "Master Ball"), [])
+    personal = archive(rom.file("poketool/personal/pl_personal.narc"))
+    learnsets = archive(rom.file("poketool/personal/wotbl.narc"))
+
+    def learned_moves(species: int, level: int) -> list[int]:
+        known: list[int] = []
+        data = learnsets[species] if species < len(learnsets) else b""
+        for at in range(0, len(data) - 1, 2):
+            value = struct.unpack_from("<H", data, at)[0]
+            if value == 0xFFFF:
+                break
+            move, learned_at = value & 0x1FF, value >> 9
+            if learned_at <= level and move not in known:
+                known.append(move)
+                if len(known) > 4:
+                    known.pop(0)
+        return known + [0] * (4 - len(known))
+
     used_classes: dict[int, int] = {}
     rows = []
+    used_moves: set[int] = set()
+    used_items: set[int] = set()
+    used_abilities: set[int] = set()
     for number in sorted(where):
         data, party = trdata[number], trpoke[number]
         count = data[3]
         if not count or not names[number].strip():
             continue
         size = len(party) // count
-        mons = [[struct.unpack_from("<H", party, i * size + 4)[0] & 0x3FF, struct.unpack_from("<H", party, i * size + 2)[0]]
-                for i in range(count)]
+        mons = []
+        for i in range(count):
+            base = i * size
+            species = struct.unpack_from("<H", party, base + 4)[0] & 0x3FF
+            level = struct.unpack_from("<H", party, base + 2)[0]
+            at, item, moves = base + 6, 0, None
+            if data[0] & 2:
+                item = struct.unpack_from("<H", party, at)[0]
+                at += 2
+            if data[0] & 1:
+                moves = list(struct.unpack_from("<4H", party, at))
+            moves = moves if moves is not None else learned_moves(species, level)
+            slot = party[base + 1] >> 4
+            ability = personal[species][21 + slot] if slot in (1, 2) and species < len(personal) else 0
+            mons.append([species, level, moves, item, ability])
+            used_moves.update(move for move in moves if move)
+            if item:
+                used_items.add(item)
+            if ability:
+                used_abilities.add(ability)
         cls = used_classes.setdefault(data[1], len(used_classes))
         rows.append([number, cls, names[number], places.index(where[number]), mons])
     class_names = [""] * len(used_classes)
@@ -431,7 +475,13 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
         if str(row[0]) not in review and len(levels) >= 3 and abs(top[row[0]] - median) >= 20 and row[0] not in KEY_PLACE_IDS:
             review[str(row[0])] = f"Level {top[row[0]]} is far from the {median} typical of {places[row[3]]}."
     return {"classes": class_names, "classIds": list(used_classes), "places": places, "list": rows,
-            "milestones": milestones, "review": review}
+            "milestones": milestones, "review": review,
+            # The names of the moves, items and abilities the Pokémon above use, by number.
+            "names": {
+                "moves": {str(n): game_data["moves"][str(n)] for n in sorted(used_moves) if str(n) in game_data["moves"]},
+                "items": {str(n): item_names[n] for n in sorted(used_items) if n < len(item_names)},
+                "abilities": {str(n): game_data["abilities"][str(n)] for n in sorted(used_abilities) if str(n) in game_data["abilities"]},
+            }}
 
 
 def make_tileset(world: Image.Image, have: list, side: int, tile: int, columns: int = 128) -> tuple[bytes, dict]:
