@@ -7,7 +7,7 @@ import { Icon } from "./icons";
 import { type LoadedMap, type TrainerPack, pictureUrl, useMapPack } from "./mapPack";
 import { NavIcon } from "./NavIcon";
 import { Button, Chip, Choices, Heading, usePreview } from "./parts";
-import { MonCard } from "./TrainerParts";
+import { Team } from "./TrainerParts";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
 
@@ -35,9 +35,9 @@ function vibe(pack: Pack, row: Row) {
 }
 
 /** The next key trainer, big: who they are, how strong, and what they carry. */
-function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, onPick, onBack }: {
+function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextId, onPick }: {
   pack: Pack; row: Row; number: number; total: number; beaten: Set<number>; teams: boolean;
-  isNext: boolean; onPick: (id: number) => void; onBack: () => void;
+  isNext: boolean; nextId?: number; onPick: (id: number) => void;
 }) {
   const { openArea } = usePreview();
   const trainers = pack.trainers!;
@@ -52,20 +52,19 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, onPic
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
           <Portrait pack={pack} row={row} className="relative h-44 w-auto drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />
         </div>
-        <div className="relative min-w-0 space-y-2 self-center">
-          <p className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 space-y-2 self-start pt-2">
+          <p className="flex h-7 flex-wrap items-center gap-2">
             <span className="rounded-md bg-[#ffcc33] px-2 text-[#1b2540]">{isNext ? "Next key trainer" : beaten.has(row[0]) ? "Key trainer · beaten" : "Key trainer · coming up"}</span>
-            <span className="text-[#cfe3ff]">{number} of {total}</span>
-            {!isNext && <Button className="py-0!" onClick={onBack}>Back to your next one</Button>}
+            <span className="rounded-md border-2 border-white/50 bg-black/25 px-2 text-[#cfe3ff]">{number}/{total}</span>
           </p>
           <h2 className="text-4xl leading-none max-sm:text-3xl">{row[2]}</h2>
-          <p className="flex flex-wrap items-center gap-2">
+          <p className="flex h-8 flex-wrap items-center gap-2">
             <span className="rounded-md border-2 border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>
             <span className="flex items-center gap-1 text-[#cfe3ff]"><NavIcon name="flag" className="size-5" />{place}</span>
             {onMap && <Button className="py-0!" onClick={() => openArea(place)}>Show on the map</Button>}
           </p>
           {/* How far through the key trainers you are: a box for each, ticked as it is beaten. */}
-          <ol aria-label="Key trainers" className="flex flex-wrap gap-1 pt-1">
+          <ol aria-label="Key trainers" className="flex flex-wrap gap-1.5 pt-1">
             {trainers.milestones.map((id, index) => {
               const one = trainers.list.find((entry) => entry[0] === id);
               const done = beaten.has(id);
@@ -73,21 +72,25 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, onPic
               return (
                 <li key={id}>
                   <button type="button" onClick={() => onPick(id)} aria-current={current} title={one ? `${trainers.classes[one[1]]} ${one[2]}` : undefined}
-                    className={`grid size-6 place-items-center rounded-md border-2 text-xs hover:brightness-125 ${done ? "border-white bg-soul" : current ? "border-[#ffcc33] bg-[#ffcc33] text-[#1b2540]" : "border-white/40 bg-white/10 text-white/70"}`}>
-                    {done ? <NavIcon name="tick" className="size-3.5" /> : index + 1}
+                    className={`grid size-9 place-items-center rounded-md border-2 hover:brightness-110 ${
+                      current ? "border-[#ffcc33] bg-[#ffcc33] text-[#1b2540]"
+                      : id === nextId ? "border-[#7be39a] bg-[#3fbf6a] text-[#0d2a18]"
+                      : done ? "border-white bg-white text-[#1b2540]"
+                      : "border-white/40 bg-white/10 text-white/70"}`}>
+                    {done ? <NavIcon name="tick" className="size-5" /> : index + 1}
                   </button>
                 </li>
               );
             })}
           </ol>
         </div>
-        <p className="relative grid min-w-28 place-items-center self-center rounded-2xl border-2 border-white/60 bg-black/25 px-5 py-3 text-center">
+        <p className="relative grid min-w-28 place-items-center self-start rounded-2xl border-2 border-white/60 bg-black/25 px-5 py-3 text-center">
           <span className="text-[#cfe3ff]">Level cap</span>
           <span className="text-6xl leading-none">{highest(row)}</span>
         </p>
       </div>
-      <div className={`flex flex-wrap gap-2 bg-raised p-3 ${isNext ? "" : "opacity-70 saturate-50"}`}>
-        {row[4].map((mon, index) => <MonCard key={`${row[0]}-${index}`} mon={mon} pack={pack} shown={teams} large animate />)}
+      <div className={`bg-raised p-3 ${isNext ? "" : "opacity-70 saturate-50"}`}>
+        <Team key={row[0]} mons={row[4]} pack={pack} shown={teams} large animate />
       </div>
       {!teams && <p className="bg-raised px-3 pb-3 text-muted">{row[4].length} Pokémon · highest level {highest(row)}. Their team is hidden in Settings.</p>}
     </section>
@@ -130,9 +133,7 @@ function TrainerCard({ pack, row, beaten, partnerBeat, isKey, open, onToggle, te
               <Portrait pack={pack} row={row} className="max-h-32 w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex flex-wrap gap-2">
-                {row[4].map((mon, index) => <MonCard key={index} mon={mon} pack={pack} shown={teams} />)}
-              </div>
+              <Team mons={row[4]} pack={pack} shown={teams} />
               {!teams && <p className="text-muted">{row[4].length} Pokémon · highest level {highest(row)}</p>}
             </div>
           </div>
@@ -209,7 +210,7 @@ function Loaded({ map }: { map: LoadedMap }) {
 
       {shownKey ? (
         <NextKeyTrainer pack={pack} row={shownKey} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} teams={teams}
-          isNext={shownKey === next} onPick={(id) => setPeek(id === next?.[0] ? null : id)} onBack={() => setPeek(null)} />
+          isNext={shownKey === next} nextId={next?.[0]} onPick={(id) => setPeek(id === next?.[0] ? null : id)} />
       ) : readMine && trainers.milestones.length > 0 && (
         <p role="status" className="panel p-4 text-center text-xl">Every key trainer is beaten. Well played.</p>
       )}

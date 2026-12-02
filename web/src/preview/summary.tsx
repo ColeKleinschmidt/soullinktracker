@@ -173,7 +173,7 @@ export function CategoryIcon({ category }: { category: string }) {
 
 /** One line of text. If it's too wide it's narrowed to fit, keeping its height,
     as the games do with long names. */
-function Squeeze({ children }: { children: string }) {
+export function Squeeze({ children }: { children: string }) {
   const outer = useRef<HTMLSpanElement>(null);
   const inner = useRef<HTMLSpanElement>(null);
   const [scale, setScale] = useState(1);
