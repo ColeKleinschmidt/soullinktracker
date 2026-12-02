@@ -43,43 +43,41 @@ def box(number, slot):
 
 
 # nickname: species, level, where, met at, item, nature, ability, moves, extras
+# The main run is early in the story, just before Commander Mars at Valley Windworks: nothing is
+# above level 17, nobody has fainted, and the only held items are ones a trainer could have found by then.
 MONS = {
     ME: [
-        ("Sprout", "Turtwig", 18, party(1, 49, 54), "Route 201", "Miracle Seed", "Calm", "Overgrow", ["Razor Leaf", "Bite", "Withdraw", "Absorb"], {"friendship": 168, "gender": 1}),
-        ("Biscuit", "Staravia", 18, party(2, 41, 48), "Route 202", "Oran Berry", "Jolly", "Intimidate", ["Wing Attack", "Quick Attack", "Double Team"], {"gender": 1}),
-        ("Pebble", "Shinx", 15, party(3, 38, 40), "Route 203", "Magnet", "Brave", "Rivalry", ["Spark", "Bite", "Leer"], {}),
-        ("Clover", "Croagunk", 14, party(4, 40, 40), "Route 204", "Soothe Bell", "Adamant", "Anticipation", ["Poison Sting", "Mud-Slap", "Astonish", "Taunt"], {"friendship": 212, "gender": 1}),
-        ("Biff", "Machop", 16, party(5, 22, 46), "Route 205", "Black Belt", "Impish", "Guts", ["Karate Chop", "Low Kick", "Leer", "Focus Energy"], {}),
-        ("Sparkle", "Ponyta", 15, party(6, 42, 42), "Valley Windworks", "Sitrus Berry", "Timid", "Run Away", ["Ember", "Flame Wheel", "Tail Whip", "Stomp"], {"shiny": True, "gender": 1}),
-        ("Chime", "Bronzor", 15, box(1, 1), "Oreburgh Gate", "Metal Coat", "Relaxed", "Levitate", ["Confusion", "Hypnosis", "Tackle"], {"gender": 2}),
+        ("Sprout", "Turtwig", 17, party(1, 49, 52), "Route 201", "Oran Berry", "Calm", "Overgrow", ["Razor Leaf", "Bite", "Withdraw", "Absorb"], {"friendship": 168, "gender": 1}),
+        ("Biscuit", "Staravia", 15, party(2, 41, 44), "Route 202", None, "Jolly", "Intimidate", ["Wing Attack", "Quick Attack", "Double Team"], {"gender": 1}),
+        ("Pebble", "Shinx", 14, party(3, 38, 38), "Route 203", "Cheri Berry", "Brave", "Rivalry", ["Spark", "Bite", "Leer"], {}),
+        ("Clover", "Croagunk", 14, party(4, 40, 40), "Route 204", None, "Adamant", "Anticipation", ["Poison Sting", "Mud-Slap", "Astonish", "Taunt"], {"friendship": 212, "gender": 1}),
+        ("Sparkle", "Ponyta", 15, party(5, 42, 42), "Valley Windworks", None, "Timid", "Run Away", ["Ember", "Tail Whip", "Stomp"], {"shiny": True, "gender": 1}),
+        ("Biff", "Machop", 16, party(6, 22, 46), "Oreburgh Mine", "Pecha Berry", "Impish", "Guts", ["Karate Chop", "Low Kick", "Leer", "Focus Energy"], {}),
+        ("Chime", "Bronzor", 15, box(1, 1), "Oreburgh Gate", None, "Relaxed", "Levitate", ["Confusion", "Hypnosis", "Tackle"], {"gender": 2}),
         ("Midnight", "Zubat", 12, box(1, 2), "Oreburgh Mine", None, "Hasty", "Inner Focus", ["Leech Life", "Bite", "Astonish"], {}),
-        ("Mochi", "Buneary", 14, box(1, 3), "Eterna Forest", "Chesto Berry", "Naive", "Klutz", ["Pound", "Quick Attack", "Defense Curl"], {"gender": 1}),
-        ("Boo", "Gastly", 16, box(1, 8), "Old Chateau", "Spell Tag", "Lonely", "Levitate", ["Lick", "Night Shade", "Hypnosis"], {}),
-        ("Waffle", "Bidoof", 9, box(2, 1), "Route 206", None, "Docile", "Unaware", ["Tackle", "Headbutt"], {}),
+        ("Mochi", "Buneary", 14, box(1, 3), "Floaroma Meadow", "Rawst Berry", "Naive", "Klutz", ["Pound", "Quick Attack", "Defense Curl"], {"gender": 1}),
+        ("Waffle", "Bidoof", 9, box(2, 1), "Route 202", None, "Docile", "Unaware", ["Tackle", "Headbutt"], {}),
     ],
     PARTNER: [
-        ("Bubbles", "Piplup", 18, party(1, 52, 53), "Route 201", "Mystic Water", "Modest", "Torrent", ["Bubble Beam", "Peck", "Growl", "Water Sport"], {"friendship": 154, "gender": 1}),
-        # Fainted, so the preview has a pair waiting to be confirmed.
-        ("Noodle", "Kricketune", 17, party(2, 0, 55), "Route 202", "Silver Powder", "Sassy", "Swarm", ["Fury Cutter", "Leech Life", "Sing", "Growl"], {}),
-        ("Nap", "Abra", 15, party(3, 36, 36), "Route 203", "Twisted Spoon", "Quiet", "Synchronize", ["Teleport", "Thunder Punch"], {"gender": 1}),
-        ("Cocoa", "Cubone", 15, party(4, 41, 41), "Eterna Forest", "Leftovers", "Bold", "Rock Head", ["Bone Club", "Headbutt", "Tail Whip"], {}),
-        ("Goldie", "Onix", 16, party(5, 42, 42), "Route 205", "Exp. Share", "Careful", "Rock Head", ["Rock Throw", "Rock Tomb", "Screech", "Bind"], {"shiny": True, "gender": 1}),
-        ("Balloon", "Drifloon", 15, party(6, 50, 50), "Valley Windworks", "Oran Berry", "Mild", "Unburden", ["Gust", "Astonish", "Minimize"], {"gender": 1}),
-        ("Mitten", "Snorunt", 14, box(1, 1), "Route 204", "Never-Melt Ice", "Rash", "Inner Focus", ["Powder Snow", "Bite", "Leer"], {"gender": 1}),
+        ("Bubbles", "Piplup", 17, party(1, 52, 53), "Route 201", None, "Modest", "Torrent", ["Bubble Beam", "Peck", "Growl", "Water Sport"], {"friendship": 154, "gender": 1}),
+        ("Noodle", "Kricketune", 17, party(2, 55, 55), "Route 202", None, "Sassy", "Swarm", ["Fury Cutter", "Leech Life", "Sing", "Growl"], {}),
+        ("Nap", "Abra", 15, party(3, 36, 36), "Route 203", "Aspear Berry", "Quiet", "Synchronize", ["Teleport", "Thunder Punch"], {"gender": 1}),
+        ("Goldie", "Onix", 16, party(4, 42, 42), "Valley Windworks", None, "Careful", "Rock Head", ["Rock Throw", "Rock Tomb", "Screech", "Bind"], {"shiny": True, "gender": 1}),
+        ("Cocoa", "Cubone", 15, party(5, 41, 41), "Floaroma Meadow", None, "Bold", "Rock Head", ["Bone Club", "Headbutt", "Tail Whip"], {}),
+        ("Slick", "Shellos", 14, party(6, 40, 40), "Route 204", None, "Calm", "Sticky Hold", ["Mud-Slap", "Mud Sport", "Harden"], {}),
+        ("Mitten", "Snorunt", 14, box(1, 1), "Route 204", "Oran Berry", "Rash", "Inner Focus", ["Powder Snow", "Bite", "Leer"], {"gender": 1}),
         ("Chompers", "Gible", 13, box(1, 2), "Oreburgh Gate", None, "Naughty", "Sand Veil", ["Tackle", "Dragon Rage", "Sand Attack", "Sandstorm"], {}),
         ("Twinkle", "Clefairy", 12, box(1, 3), "Oreburgh Mine", None, "Quirky", "Cute Charm", ["Pound", "Double Slap", "Sing"], {"gender": 1}),
-        ("Ember", "Vulpix", 17, box(2, 4), "Route 206", "Charcoal", "Lax", "Flash Fire", ["Ember", "Quick Attack", "Will-O-Wisp"], {"gender": 1}),
-        ("Dusk", "Houndour", 19, box(2, 5), "Route 209", None, "Hasty", "Early Bird", ["Ember", "Bite", "Smog"], {"shiny": True}),
+        ("Ember", "Vulpix", 15, box(2, 4), "Route 202", None, "Lax", "Flash Fire", ["Ember", "Quick Attack", "Will-O-Wisp"], {"gender": 1}),
     ],
 }
 
-# The linked pairs, by nickname, oldest first.
+# The linked pairs, by nickname, oldest first. The two shinies are linked to each other.
 LINKS = [
     ("Sprout", "Bubbles"), ("Biscuit", "Noodle"), ("Pebble", "Nap"), ("Chime", "Chompers"),
-    ("Midnight", "Twinkle"), ("Clover", "Mitten"), ("Sparkle", "Balloon"), ("Mochi", "Cocoa"),
-    ("Biff", "Goldie"),
+    ("Midnight", "Twinkle"), ("Clover", "Mitten"), ("Sparkle", "Goldie"), ("Mochi", "Cocoa"),
 ]
-FALLEN = {"Midnight"}
+FALLEN: set[str] = set()
 
 
 BARRY = "mock:barry"
@@ -108,7 +106,7 @@ FRESH_MONS = {
 
 # name, id, players, their Pokémon, linked nicknames, who fainted first in fallen pairs, age in days
 RUNS = [
-    ("Sinnoh Run", RUN_ID, PLAYERS, MONS, LINKS, {"Midnight": "theirs"}, 9),
+    ("Sinnoh Run", RUN_ID, PLAYERS, MONS, LINKS, {}, 9),
     ("Hardcore Rematch", SECOND_RUN_ID, SECOND_PLAYERS, SECOND_MONS,
      [("Tango", "Rex"), ("Pudding", "Zap"), ("Wisp", "Rocky")], {"Wisp": "mine"}, 30),
     ("Fresh Start", FRESH_RUN_ID, FRESH_PLAYERS, FRESH_MONS, [], {}, 40),

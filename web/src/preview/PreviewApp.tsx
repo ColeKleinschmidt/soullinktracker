@@ -48,9 +48,9 @@ const REFRESH_MS = { preview: 5000, live: 3000, example: 60000 };
 export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onEditor, onHome, onReconnect, onNewRun, onDeleteRun, runPage, setupNeeded = false }: {
-  /** Opens the map editor. Only given to the administrator. */
-  onEditor?: () => void;
+export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, runPage, setupNeeded = false }: {
+  /** Opens the admin dashboard. Only given to the administrator. */
+  onAdmin?: () => void;
   /** Signs out and goes straight to Discord to pick another account. */
   onSwitchAccount?: () => void;
   /** Back to the start page, for someone looking at the example. */
@@ -135,7 +135,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onEdit
   // The frame stays put when the run changes; only the screen inside starts afresh.
   return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun} onDeleteRun={onDeleteRun}
     onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut}
-    onSwitchAccount={onSwitchAccount} onEditor={onEditor} onHome={onHome} onReconnect={onReconnect} />;
+    onSwitchAccount={onSwitchAccount} onAdmin={onAdmin} onHome={onHome} onReconnect={onReconnect} />;
 }
 
 /** The current run's name, opening a list of every run you're in. */
@@ -219,9 +219,9 @@ function PartnerTag({ state }: { state: State }) {
 }
 
 /** You: your Discord picture, with a menu under it for logging out. */
-function AccountMenu({ state, onLogOut, onSwitchAccount, onHome, onEditor }: {
+function AccountMenu({ state, onLogOut, onSwitchAccount, onHome, onAdmin }: {
   state: State;
-  onEditor?: () => void;
+  onAdmin?: () => void;
   onLogOut?: () => void;
   onSwitchAccount?: () => void;
   onHome?: () => void;
@@ -253,18 +253,10 @@ function AccountMenu({ state, onLogOut, onSwitchAccount, onHome, onEditor }: {
             <span className="whitespace-nowrap">Back</span>
           </button>
         )}
-        {onEditor ? (
-          // Only the local design preview passes this without a sign-in, and it has no sign-in page.
-          <button type="button" onClick={onEditor} className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
-            <span className="grid size-9 place-items-center"><Icon name="map" className="size-7" /></span>
-            <span className="whitespace-nowrap">Map editor</span>
-          </button>
-        ) : (
-          <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
-            <span className="grid size-9 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
-            <span className="whitespace-nowrap">Sign in</span>
-          </a>
-        )}
+        <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
+          <span className="grid size-9 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
+          <span className="whitespace-nowrap">Sign in</span>
+        </a>
       </>
     );
   }
@@ -286,8 +278,8 @@ function AccountMenu({ state, onLogOut, onSwitchAccount, onHome, onEditor }: {
             </span>
           </div>
           <div className="space-y-1.5 p-2">
-            {onEditor && (
-              <Button className="w-full justify-start!" onClick={() => { setOpen(false); onEditor(); }}>Map editor</Button>
+            {onAdmin && (
+              <Button className="w-full justify-start!" onClick={() => { setOpen(false); onAdmin(); }}>Admin dashboard</Button>
             )}
             {onSwitchAccount && (
               <Button className="w-full justify-start!" title="Signs you out and opens Discord, where you can choose another account"
@@ -305,9 +297,9 @@ function AccountMenu({ state, onLogOut, onSwitchAccount, onHome, onEditor }: {
   );
 }
 
-function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, switching, onLogOut, onSwitchAccount, onEditor, onHome, onReconnect, runPage, setupNeeded }: {
+function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, switching, onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, runPage, setupNeeded }: {
   setupNeeded?: boolean;
-  onEditor?: () => void;
+  onAdmin?: () => void;
   onSwitchAccount?: () => void;
   onHome?: () => void;
   onReconnect?: () => void;
@@ -491,10 +483,12 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
           <div className="flex items-stretch gap-3 max-sm:gap-1.5 min-[1500px]:justify-self-end">
           <div className="menu-bar flex items-stretch gap-1">
-            <AccountMenu state={state} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onEditor={onEditor} />
+            <AccountMenu state={state} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
             {([
               ["window", "Mini", "Mini window", mini, () => setMini(!mini)],
               ["gear", "Settings", "Settings", false, () => setMenu("bar")],
+              // In the local design preview there is no sign-in, so the dashboard has a tile of its own.
+              ...(onAdmin && !onLogOut ? [["lock", "Admin", "Admin dashboard", false, onAdmin] as const] : []),
             ] as const).map(([icon, label, title, pressed, onClick]) => (
               <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
                 className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2.5 pb-2 pt-1 ${pressed ? "bg-white/20!" : ""}`}>
