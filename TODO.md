@@ -23,6 +23,11 @@
   - Gifts, statics, trades, honey trees, Great Marsh and Trophy Garden dailies, Feebas.
   - Live "you are here" markers, and detecting missed encounters automatically.
   - HeartGold, SoulSilver, Black, White and their sequels.
+- [ ] **Map fixes asked for, not started.**
+  - Cave entrances on the map have a strange black border: redraw them to blend with the ground around them.
+  - Solaceon still shows as underwater, and so does the Valor Lakefront area: the water rule is catching land there.
+  - Several markers for one area, such as Mt. Coronet, which has many entrances: let an area hold more than one marker, in the map editor and in the "show on the map" buttons.
+  - Items on the map: where each item can be found.
 - [ ] **Map editor follow-ups** (see [docs/MAP_EDITOR.md](docs/MAP_EDITOR.md)). It is built but has not been tried in a browser yet.
   - Carry edits across a pack rebuild instead of redoing them.
   - Edit areas and markers (their places, names) as well as pictures.
