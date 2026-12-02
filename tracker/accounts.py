@@ -170,6 +170,13 @@ class Accounts:
         self._store.leave_run(player.user["_id"], new_invite())
         self._forget_cached()
 
+    def delete_run(self, player: Player) -> None:
+        """Deletes the player's whole run for everyone in it."""
+        if not player.run:
+            raise AccountError("You're not in a run.", 404)
+        self._store.delete_run(player.run["_id"])
+        self._forget_cached()
+
     def _count_join_attempt(self, user_id: str) -> None:
         """Slow down anyone guessing invite codes."""
         now = self._clock()

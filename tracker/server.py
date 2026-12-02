@@ -272,6 +272,12 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         accounts.leave_run(current_player(request))
         return {}
 
+    @app.post("/api/runs/delete")
+    def delete_run(request: Request):
+        require_own_page(request)
+        accounts.delete_run(current_player(request))
+        return {}
+
     # The player's own game ----------------------------------------------
 
     @app.get("/api/state")
