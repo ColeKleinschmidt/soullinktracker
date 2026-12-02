@@ -37,6 +37,7 @@ from tracker import pk4  # noqa: E402
 from tracker.game_data import GameData  # noqa: E402
 
 PACK_FORMAT = 2
+GAME = "platinum"
 # Bump when the pictures are drawn differently, so a new pack replaces the old.
 LOOK = 17
 SQUARE = 32  # tiles along each side of one square of the overworld
@@ -496,6 +497,9 @@ def main_piece(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
 
 def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     rom = Rom(path)
+    layout_file = Path(__file__).parent / "data" / f"layout_{GAME}.json"
+    # Where whole parts of the map sit, when they were placed by hand instead of by the builder.
+    layout = json.loads(layout_file.read_text(encoding="utf-8")) if layout_file.exists() else {}
     need = ["fielddata/encountdata/pl_enc_data.narc", "fielddata/mapmatrix/map_matrix.narc",
             "fielddata/land_data/land_data.narc", "fielddata/eventdata/zone_event.narc",
             "fielddata/maptable/mapname.bin", "msgdata/pl_msg.narc", "fielddata/build_model/build_model.narc",
@@ -816,8 +820,14 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
                     water_cache[pos] = bool(((here[:, 2].astype(int) > here[:, 0].astype(int) + 60).mean()) > 0.75)
                 return water_cache[pos]
             best = None
+            # A position chosen by hand in tools/data/layout_platinum.json wins over the automatic one.
+            chosen = layout.get("greatMarsh", {}).get("square")
+            if chosen:
+                best = (0.0, int(chosen[0]), int(chosen[1]))
             for cy in range(lines - mh + 1):
                 for cx in range(cols - mw + 1):
+                    if chosen:
+                        break
                     block = [(cx + i, cy + j) for i in range(mw) for j in range(mh)]
                     # Behind (north of) the gate, and not over mountain.
                     if cy + mh - 1 >= gate[1] // SQUARE or any(pos in rock for pos in block):
@@ -862,26 +872,76 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         good = {}
         for x, y in squares:
             pos = (x - left, y - top)
-            if pos in rock or pos in reserved or pos in stats and stats[pos][0] > 0.002:
+            if pos in rock or pos in reserved:
                 continue
             here = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB"))
             if (here == ocean(pos[0] * side, pos[1] * side, side, side)).all(axis=2).any():
                 continue
             mean = here.reshape(-1, 3).mean(0)
             # Dense dark trees, not grass, sand or rock.
-            if mean[1] > mean[0] + 25 and mean[1] > mean[2] + 25 and 90 < mean[1] < 140 and here.reshape(-1, 3).std(0).max() < 60:
+            has_pond = ((here[..., 2] > 150) & (here[..., 2].astype(int) > here[..., 0].astype(int) + 80)).mean() > 0.002
+            if (mean[1] > mean[0] + 25 and mean[1] > mean[2] + 25 and 90 < mean[1] < 140
+                    and here.reshape(-1, 3).std(0).max() < 60 and not has_pond):
                 good[pos] = here
 
         def repeat_error(square: np.ndarray) -> float:
             square = square.astype(int)
             return sum(min(np.abs(square - np.roll(square, shift, axis)).mean() for shift in (8, 16)) for axis in (0, 1))
-        if good:
-            donor = min(good, key=lambda pos: repeat_error(good[pos]))
-            print(f"Forest trees copied from square {donor}")
-            for pos, (sea_share, _) in stats.items():
-                if sea_share > 0.002:
-                    world.paste(Image.fromarray(good[donor]), (pos[0] * side, pos[1] * side))
-                    reserved.add(pos)
+
+        # Trees repeat every 16 pixels, and 256 is a whole number of those, so a square of them can be
+        # copied beside another and carry on its pattern, if it is slid to the right place first.
+        period = 16
+        pure = {pos: arr for pos, arr in good.items() if repeat_error(arr) < 6}
+        targets = {pos for pos, (share, arr) in stats.items() if share > 0.002 or repeat_error(arr) < 6}
+        if pure and targets:
+            # One of each look, with the squares it was found at, to pick from by how close they are.
+            looks: dict[bytes, list] = {}
+            for pos, arr in pure.items():
+                looks.setdefault(arr.tobytes(), [arr, []])[1].append(pos)
+            tiled = {key: np.tile(look[0].astype(np.int16), (2, 2, 1)) for key, look in looks.items()}
+            on_map = {(x - left, y - top) for x, y in squares} | rock
+            remaining = set(targets)
+            steps = {"nudged": 0, "alone": 0}
+
+            def neighbours(pos):
+                found = {}
+                for name, (dx, dy) in {"L": (-1, 0), "R": (1, 0), "U": (0, -1), "D": (0, 1)}.items():
+                    other = (pos[0] + dx, pos[1] + dy)
+                    if other in on_map and other not in remaining:
+                        found[name] = np.asarray(world.crop((other[0] * side, other[1] * side, (other[0] + 1) * side,
+                                                             (other[1] + 1) * side)).convert("RGB")).astype(np.int16)
+                return found
+
+            def mismatch(shifted, near):
+                """How far the square's edges are from carrying on the squares beside it. The pattern
+                repeats, so each edge is compared with the same stretch one period inside the neighbour."""
+                cost = 0.0
+                bands = {"L": (shifted[:, :period], near.get("L", None)[:, -period:] if "L" in near else None),
+                         "R": (shifted[:, -period:], near["R"][:, :period] if "R" in near else None),
+                         "U": (shifted[:period], near["U"][-period:] if "U" in near else None),
+                         "D": (shifted[-period:], near["D"][:period] if "D" in near else None)}
+                for mine, theirs in bands.values():
+                    if theirs is not None:
+                        cost += np.minimum(np.abs(mine - theirs), 60).mean()
+                return cost
+
+            while remaining:
+                pos = max(remaining, key=lambda one: (len(neighbours(one)), -one[1], -one[0]))
+                near = neighbours(pos)
+                ranked = sorted(looks, key=lambda key: min(max(abs(pos[0] - q[0]), abs(pos[1] - q[1])) for q in looks[key][1]))[:8]
+                if near:
+                    best = min(((mismatch(tiled[key][dy:dy + side, dx:dx + side], near), key, dx, dy)
+                                for key in ranked for dy in range(period) for dx in range(period)), key=lambda row: row[0])
+                    _, key, dx, dy = best
+                    steps["nudged"] += 1
+                else:
+                    key, dx, dy = ranked[0], 0, 0
+                    steps["alone"] += 1
+                square = tiled[key][dy:dy + side, dx:dx + side].astype(np.uint8)
+                world.paste(Image.fromarray(square), (pos[0] * side, pos[1] * side))
+                reserved.add(pos)
+                remaining.discard(pos)
+            print(f"Forest trees laid to carry on their neighbours: {steps}")
         tidy_filler(world, [(x - left, y - top) for x, y in squares if (x, y) not in owner and (x - left, y - top) not in rock
                             and (x - left, y - top) not in reserved], side)
         for x, y in have:
@@ -894,7 +954,7 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     pack = {
         "format": PACK_FORMAT,
         "look": LOOK,
-        "game": "platinum",
+        "game": GAME,
         "gameCode": rom.code,
         "revision": rom.revision,
         "width": cols * SQUARE,

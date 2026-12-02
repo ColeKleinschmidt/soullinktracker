@@ -23,6 +23,8 @@ only uses the pack's pictures, never the game file.
 | Pick | I | Takes the tile under the cursor (Alt-click does this from any tool) |
 | Select | S | Drags a block; Ctrl+C copies it, then click to paste |
 | Pixel | P | Paints single pixels; Alt-click takes a pixel's colour |
+| Markers | K | Drags an area's marker to where it belongs |
+| Move | M | With a block selected: lifts it off the map and puts it down elsewhere |
 
 Scroll to zoom, hold Space or use the right mouse button to drag, G shows the grid, Ctrl+Z and Ctrl+Y undo and
 redo, Ctrl+S saves. The palette on the left holds every game tile that appears at least twice in the map,
@@ -40,3 +42,27 @@ as it was built.
   rebuilt pack.
 - To move edits made on your computer to the site, run `tools/publish_example.py --with-edits`. That
   replaces any edits made on the site itself, so it only happens when asked.
+
+## Moving a whole section
+
+Select a block (for example the Great Marsh), then choose **Move**. The block lifts off the map and follows the
+cursor; click, or press Enter, to put it down. Arrow keys nudge it a tile at a time and Esc puts it back. The place
+it left is filled with **Gap**: the open sea, the tile you picked, or nothing. With **markers too** on, the area markers
+that were inside the block move by the same distance. Copy (Ctrl+C) leaves the block where it is, and then the block
+can be placed any number of times or repeated across a rectangle.
+
+## Markers
+
+Marker positions are saved apart from the pictures, in `map_markers`, and are applied when the map is read. They are
+saved with the same Save button, and **Revert all** clears them too.
+
+## Placing parts by hand in the builder
+
+`tools/build_map_pack.py` reads `tools/data/layout_<game>.json` if it exists. `{"greatMarsh": {"square": [18, 15]}}`
+puts the Great Marsh's top left corner on that square instead of where the builder would choose. Use it when a part is
+in the wrong place for every rebuild, not only this one.
+
+## Putting a rebuilt map on the site
+
+`tools/publish_map.py` copies the newest map pack of each game from the preview database into another one (the site's
+by default), with `--with-edits` to bring the editor's edits as well. It touches nothing else.

@@ -50,6 +50,9 @@ def main() -> None:
         destination["map_packs"].replace_one({"_id": key}, newest, upsert=True)
         print(f"{game}: {len(pictures)} pictures, version {newest['pack']['fingerprint'][:8]}, in '{args.database}'.")
         if args.with_edits:
+            destination["map_markers"].delete_many({"pack": key})
+            for moved in source["map_markers"].find({"pack": key}):
+                destination["map_markers"].insert_one(moved)
             destination["map_overrides"].delete_many({"pack": key})
             edits = list(source["map_overrides"].find({"pack": key}))
             for start in range(0, len(edits), 50):
