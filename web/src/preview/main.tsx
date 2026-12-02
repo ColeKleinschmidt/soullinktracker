@@ -1,22 +1,24 @@
-import { StrictMode } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { configureApi } from "./api";
-import { useEffect, useState } from "react";
+import { AdminDashboard } from "../admin/AdminDashboard";
 import { MapEditor } from "../admin/MapEditor";
+import { configureApi } from "./api";
 import { PreviewApp } from "./PreviewApp";
 import "./preview.css";
 
 configureApi({ base: "/preview-api", kind: "preview" });
 
-/** The design preview, and at #editor the map editor, which here has no sign-in to pass. */
+/** The design preview, and at #admin and #editor the admin pages, which here have no sign-in to pass. */
 function Root() {
-  const [editing, setEditing] = useState(location.hash === "#editor");
+  const [page, setPage] = useState(location.hash);
   useEffect(() => {
-    const change = () => setEditing(location.hash === "#editor");
+    const change = () => setPage(location.hash);
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  return editing ? <MapEditor onExit={() => { location.hash = ""; }} /> : <PreviewApp onEditor={() => { location.hash = "#editor"; }} />;
+  if (page === "#editor") return <MapEditor onExit={() => { location.hash = "#admin"; }} />;
+  if (page === "#admin") return <AdminDashboard onEditor={() => { location.hash = "#editor"; }} onExit={() => { location.hash = ""; }} />;
+  return <PreviewApp onAdmin={() => { location.hash = "#admin"; }} />;
 }
 
 createRoot(document.getElementById("root")!).render(
