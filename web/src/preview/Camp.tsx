@@ -12,6 +12,7 @@ import { useMapPack } from "./mapPack";
 import { Button, Pokeball, usePreview } from "./parts";
 import { PartyScreen } from "./PartyScreen";
 import { Type } from "./summary";
+import { markerFor, showTrainer } from "./trainerLinks";
 import { livingBonds } from "./store";
 
 /** The three cards share one shape; the grid keeps them the same size. */
@@ -48,7 +49,7 @@ function Line({ icon, children }: { icon: IconName | NavArt; children: ReactNode
 }
 
 export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => void }) {
-  const { state, settings } = usePreview();
+  const { state, settings, openArea } = usePreview();
   const next = useNextTrainer();
   const { map } = useMapPack(state.game);
   const living = livingBonds(state).length;
@@ -75,11 +76,18 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
           {next ? (
             <>
               <Line icon="flag">
-                <span className="truncate">{next.className} {next.name}</span>
+                <button type="button" title="Show their trainer card" onClick={() => { showTrainer(next.number); goTo("trainers"); }}
+                  className="min-w-0 truncate text-left underline decoration-dotted underline-offset-4 hover:text-accent">{next.className} {next.name}</button>
                 <span className="whitespace-nowrap text-muted">Lv {next.level}</span>
               </Line>
               <Line icon="info">
-                <span className="truncate text-muted" title={next.place}>{next.place}</span>
+                {(() => {
+                  const marker = map?.pack ? markerFor(map.pack, next.place) : undefined;
+                  return marker
+                    ? <button type="button" title="Show on the map" onClick={() => openArea(marker)}
+                        className="min-w-0 truncate rounded-md border-2 border-line bg-white px-1.5 text-left hover:border-ink">{next.place} · map</button>
+                    : <span className="truncate text-muted" title={next.place}>{next.place}</span>;
+                })()}
                 <span className="flex">
                   {!settings.showTrainerTeams && <span className="whitespace-nowrap text-muted">{next.mons.length} Pokémon</span>}
                   {settings.showTrainerTeams && next.mons.map((mon, index) => (

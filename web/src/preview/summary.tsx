@@ -158,12 +158,12 @@ const CATEGORY_ART: Record<string, string[]> = {
     "aawwaawwwwaawa", "aaawwaaaaaawaa", "aaaaawwwwwwaaa"],
 };
 
-export function CategoryIcon({ category }: { category: string }) {
+export function CategoryIcon({ category, className = "h-5 w-8 shrink-0" }: { category: string; className?: string }) {
   const art = CATEGORY_ART[category];
   if (!art) return null;
   return (
     <svg viewBox="-1 -1 16 10" shapeRendering="crispEdges" role="img" aria-label={category}
-      className="h-5 w-8 shrink-0">
+      className={className}>
       <rect x="-1" y="-1" width="16" height="10" fill={CATEGORY_COLORS.k} />
       {art.flatMap((row, y) => [...row].map((mark, x) =>
         <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill={CATEGORY_COLORS[mark]} />))}

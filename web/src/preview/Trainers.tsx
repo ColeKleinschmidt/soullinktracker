@@ -1,13 +1,19 @@
 // Every trainer in the game with the Pokémon they carry, ticked off as you beat them.
 // Who has been beaten comes from the game's own flags, read by the tracker.
-import { useMemo, useState } from "react";
+//
+// There are hundreds of trainers, so the screen is built to stay light: a trainer's team is only
+// drawn once its card is near the screen and open, cards that aren't changing are not redrawn,
+// and cards far off screen are skipped by the browser.
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { spriteUrl } from "../lib/sprites";
+import { AreaPlate } from "./AreaPlate";
 import { PARTNER } from "./data";
 import { Icon } from "./icons";
 import { type LoadedMap, type TrainerPack, pictureUrl, useMapPack } from "./mapPack";
 import { NavIcon } from "./NavIcon";
 import { Chip, Choices, Heading, usePreview } from "./parts";
 import { Team } from "./TrainerParts";
+import { markerFor, pairOf, takeWantedTrainer } from "./trainerLinks";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
 
@@ -18,11 +24,25 @@ type Filter = (typeof FILTERS)[number][0];
 
 const highest = (row: Row) => Math.max(...row[4].map((mon) => mon[1]));
 
+/** True once the element has come near the screen, and stays true. */
+function useNear(margin = 700) {
+  const ref = useRef<HTMLElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || near) return;
+    const watcher = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), { rootMargin: `${margin}px` });
+    watcher.observe(element);
+    return () => watcher.disconnect();
+  }, [near, margin]);
+  return [ref, near] as const;
+}
+
 /** The trainer's picture, or the head of it. */
 function Portrait({ pack, row, icon = false, className, cls }: { pack: Pack; row: Row; icon?: boolean; className: string; cls?: number }) {
   const classId = pack.trainers!.classIds?.[cls ?? row[1]];
   if (classId === undefined) return <span className={`grid place-items-center text-muted ${className}`}>?</span>;
-  return <img src={pictureUrl(pack, `trainers/${classId}${icon ? "-icon" : ""}.png`)} alt="" loading="lazy" className={`sprite ${className}`} />;
+  return <img src={pictureUrl(pack, `trainers/${classId}${icon ? "-icon" : ""}.png`)} alt="" loading="lazy" decoding="async" className={`sprite ${className}`} />;
 }
 
 /** A background in the colours of the types the trainer's team is mostly made of. */
@@ -31,43 +51,41 @@ function vibe(pack: Pack, row: Row) {
   for (const mon of row[4]) for (const type of pack.species[String(mon[0])]?.[2] ?? []) counts.set(type, (counts.get(type) ?? 0) + 1);
   const [first, second] = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([type]) => TYPE_COLORS[type]).filter(Boolean);
   if (!first) return "linear-gradient(115deg, #1c2947 0%, #2f4170 45%, #5679aa 100%)";
-  return `linear-gradient(115deg, color-mix(in srgb, ${first} 35%, #101a30) 0%, color-mix(in srgb, ${first} 60%, #1c2947) 55%, color-mix(in srgb, ${second ?? first} 70%, #2f4170) 100%)`;
+  return `linear-gradient(115deg, color-mix(in srgb, ${first} 35%, #101a30) 0%, color-mix(in srgb, ${first} 60%, #1c2947) 55%, color-mix(in srgb, ${second} 70%, #2f4170) 100%)`;
 }
 
-/** The name of the marker on the map for a place, if it has one. */
-function markerFor(pack: Pack, place: string) {
-  const name = pack.trainers!.spots?.[place] ?? place;
-  return pack.areas.some((area) => area.name === name && area.at) ? name : undefined;
-}
-
-/** A place, as a bordered button that shows it on the map. */
-function PlaceButton({ pack, place, className = "" }: { pack: Pack; place: string; className?: string }) {
-  const { openArea } = usePreview();
+/** A place, with scenery to match what kind of place it is; selecting it shows it on the map. */
+function PlaceButton({ pack, place, onOpen }: { pack: Pack; place: string; onOpen: (marker: string) => void }) {
   const marker = markerFor(pack, place);
-  const inner = <><NavIcon name="flag" className="size-5" />{place}{marker && <span className="text-xs opacity-80">· map</span>}</>;
-  const look = `flex items-center gap-1.5 rounded-md border-2 px-2 ${className}`;
-  return marker
-    ? <button type="button" title="Show on the map" onClick={() => openArea(marker)} className={`${look} hover:brightness-125`}>{inner}</button>
-    : <span className={`${look} opacity-80`}>{inner}</span>;
+  return <AreaPlate name={place} onOpen={marker ? () => onOpen(marker) : undefined} small />;
+}
+
+/** The two trainers of a double battle, and the sides their Pokémon are marked with. */
+function sidesOf(pack: Pack, row: Row) {
+  const pair = pairOf(pack, row[0]);
+  const names = row[2].split(" & ");
+  return pair && names.length === 2 ? { pair, sides: names as [string, string] } : undefined;
 }
 
 /** The next key trainer, big: who they are, how strong, and what they carry. */
-function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextId, onPick }: {
+function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextId, onPick, onOpenMap }: {
   pack: Pack; row: Row; number: number; total: number; beaten: Set<number>; teams: boolean;
-  isNext: boolean; nextId?: number; onPick: (id: number) => void;
+  isNext: boolean; nextId?: number; onPick: (id: number) => void; onOpenMap: (marker: string) => void;
 }) {
   const trainers = pack.trainers!;
   const place = trainers.places[row[3]];
-  const partner = trainers.pairs?.[String(row[0])];
+  const double = sidesOf(pack, row);
+  const byNumber = useMemo(() => new Map(trainers.list.map((one) => [one[0], one])), [trainers]);
   return (
     <section aria-label="Next key trainer" className="overflow-hidden rounded-2xl border-2 border-ink bg-white shadow-[0_4px_0_#1c2947]">
       <div className="relative grid gap-x-6 gap-y-3 overflow-hidden px-5 py-4 text-white sm:grid-cols-[auto_minmax(0,1fr)_auto]"
         style={{ background: vibe(pack, row) }}>
         <span aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-64 -translate-y-1/2 rounded-full bg-white/10" />
-        <div className="relative flex min-w-40 items-end justify-center self-end max-sm:mx-auto">
+        {/* A fixed width, so a wide picture can't push the writing along. */}
+        <div className={`relative flex items-end justify-center self-end max-sm:mx-auto ${double ? "w-64" : "w-44"}`}>
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
-          <Portrait pack={pack} row={row} className="relative h-44 w-auto drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />
-          {partner !== undefined && <Portrait pack={pack} row={row} cls={partner} className="relative -ml-10 h-44 w-auto drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
+          <Portrait pack={pack} row={row} className={`relative h-44 object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)] ${double ? "max-w-[60%]" : "max-w-full"}`} />
+          {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="relative -ml-8 h-44 max-w-[60%] object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
         </div>
         <div className="relative min-w-0 space-y-2 self-start pt-2">
           <p className="flex h-7 flex-wrap items-center gap-2">
@@ -75,26 +93,26 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
             <span className="rounded-md border-2 border-white/50 bg-black/25 px-2 text-[#cfe3ff]">{number}/{total}</span>
           </p>
           <h2 className="text-4xl leading-none max-sm:text-3xl">{row[2]}</h2>
-          <p className="flex h-8 flex-wrap items-center gap-2">
+          <p className="flex min-h-9 flex-wrap items-center gap-2">
             <span className="rounded-md border-2 border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>
-            {partner !== undefined && <span className="rounded-md border-2 border-white/50 bg-white/10 px-2">Double battle</span>}
-            <PlaceButton pack={pack} place={place} className="border-white/50 bg-white/10 text-[#cfe3ff]" />
+            {double && <span className="rounded-md border-2 border-white/50 bg-white/10 px-2">Double battle</span>}
+            <PlaceButton pack={pack} place={place} onOpen={onOpenMap} />
           </p>
-          {/* How far through the key trainers you are: a box for each, ticked as it is beaten. */}
-          <ol aria-label="Key trainers" className="flex flex-wrap gap-1.5 pt-1">
+          {/* How far through the key trainers you are: a box for each, all on one line. */}
+          <ol aria-label="Key trainers" className="grid gap-1 pt-1" style={{ gridTemplateColumns: `repeat(${trainers.milestones.length}, minmax(0, 1fr))` }}>
             {trainers.milestones.map((id, index) => {
-              const one = trainers.list.find((entry) => entry[0] === id);
+              const one = byNumber.get(id);
               const done = beaten.has(id);
               const current = id === row[0];
               return (
-                <li key={id}>
+                <li key={id} className="min-w-0">
                   <button type="button" onClick={() => onPick(id)} aria-current={current} title={one ? `${trainers.classes[one[1]]} ${one[2]}` : undefined}
-                    className={`grid size-9 place-items-center rounded-md border-2 hover:brightness-110 ${
+                    className={`grid h-9 w-full min-w-0 place-items-center rounded-md border-2 text-sm hover:brightness-110 ${
                       current ? "border-[#ffcc33] bg-[#ffcc33] text-[#1b2540]"
                       : id === nextId ? "border-[#7be39a] bg-[#3fbf6a] text-[#0d2a18]"
                       : done ? "border-white bg-white text-[#1b2540]"
                       : "border-white/40 bg-white/10 text-white/70"}`}>
-                    {done ? <NavIcon name="tick" className="size-5" /> : index + 1}
+                    {done ? <NavIcon name="tick" className="size-4" /> : index + 1}
                   </button>
                 </li>
               );
@@ -107,62 +125,65 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
         </p>
       </div>
       <div className={`bg-raised p-3 ${isNext ? "" : "opacity-70 saturate-50"}`}>
-        <Team key={row[0]} mons={row[4]} pack={pack} shown={teams} large animate />
+        <Team key={row[0]} mons={row[4]} pack={pack} shown={teams} large animate sides={double?.sides} split={double?.pair.split} />
       </div>
       {!teams && <p className="bg-raised px-3 pb-3 text-muted">{row[4].length} Pokémon · highest level {highest(row)}. Their team is hidden in Settings.</p>}
     </section>
   );
 }
 
-/** One trainer. A beaten one folds up to a single line; pointing at the line opens it again. */
-function TrainerCard({ pack, row, beaten, partnerBeat, isKey, open, onToggle, teams }: {
-  pack: Pack; row: Row; beaten: boolean; partnerBeat: boolean; isKey: boolean; open: boolean; onToggle: () => void; teams: boolean;
+/** One trainer. A beaten one folds up to a single line; selecting the line opens it again. */
+const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, isKey, open, onToggle, teams }: {
+  pack: Pack; row: Row; beaten: boolean; partnerBeat: boolean; isKey: boolean; open: boolean;
+  onToggle: (number: number, open: boolean) => void; teams: boolean;
 }) {
   const trainers = pack.trainers!;
+  const [ref, near] = useNear();
+  const double = sidesOf(pack, row);
   return (
-    <article className={`overflow-hidden rounded-xl border-2 bg-white ${isKey ? "border-ink shadow-[0_3px_0_#1c2947]" : "border-line"}`}>
-      <button type="button" aria-expanded={open} onClick={onToggle}
+    <article ref={ref} id={`trainer-${row[0]}`}
+      style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${open ? "28rem" : "3.5rem"}` }}
+      className={`scroll-mt-24 overflow-hidden rounded-xl border-2 bg-white ${isKey ? "border-ink shadow-[0_3px_0_#1c2947]" : "border-line"}`}>
+      <button type="button" aria-expanded={open} onClick={() => onToggle(row[0], open)}
         className={`flex w-full items-center gap-3 px-3 py-1.5 text-left ${isKey ? "bg-warn-soft" : "bg-raised"} hover:brightness-95`}>
         <span aria-label={beaten ? "Beaten" : "Not beaten"}
           className={`grid size-7 shrink-0 place-items-center rounded-md border-2 border-ink ${beaten ? "bg-soul text-white" : "bg-white"}`}>
           {beaten && <NavIcon name="tick" className="size-[18px]" />}
         </span>
-        <Portrait pack={pack} row={row} icon className="size-10 shrink-0" />
+        {near && <Portrait pack={pack} row={row} icon className="size-10 shrink-0" />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-lg leading-tight">{row[2]}</span>
           <span className="block truncate text-muted">{trainers.classes[row[1]]}{partnerBeat ? ` · ${PARTNER} beat them too` : ""}</span>
         </span>
         {/* Folded up, the team shows as little pictures so it can still be seen at a glance. */}
-        {!open && teams && (
+        {near && !open && teams && (
           <span className="hidden items-center sm:flex">
-            {row[4].map((mon, index) => <img key={index} src={spriteUrl(wildPicture(mon[0]))} alt="" loading="lazy" className="sprite -mx-0.5 size-9" />)}
+            {row[4].map((mon, index) => <img key={index} src={spriteUrl(wildPicture(mon[0]))} alt="" loading="lazy" decoding="async" className="sprite -mx-0.5 size-9" />)}
           </span>
         )}
         {trainers.review?.[row[0]] && <Chip className="bg-warn-soft text-ink"><span title={trainers.review[row[0]]}>Check place</span></Chip>}
-        {trainers.pairs?.[String(row[0])] !== undefined && <Chip className="bg-white text-ink">Double battle</Chip>}
+        {double && <Chip className="bg-white text-ink">Double battle</Chip>}
         {isKey && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
         <span className="shrink-0 text-muted">Lv {highest(row)}</span>
-        <Icon name="right" className={`size-5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />
+        <Icon name="right" className={`size-5 shrink-0 ${open ? "rotate-90" : ""}`} />
       </button>
-      <div className="grid transition-[grid-template-rows] duration-200 ease-out" style={{ gridTemplateRows: open ? "1fr" : "0fr" }}>
-        <div className="overflow-hidden">
-          <div className="flex gap-3 border-t-2 border-line p-2 max-sm:flex-col">
-            <div className="grid w-32 shrink-0 place-items-center rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full">
-              <Portrait pack={pack} row={row} className="max-h-32 w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <Team mons={row[4]} pack={pack} shown={teams} />
-              {!teams && <p className="text-muted">{row[4].length} Pokémon · highest level {highest(row)}</p>}
-            </div>
+      {open && (near ? (
+        <div className="flex gap-3 border-t-2 border-line p-2 max-sm:flex-col">
+          <div className="grid w-32 shrink-0 place-items-center rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full">
+            <Portrait pack={pack} row={row} className="max-h-32 w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <Team mons={row[4]} pack={pack} shown={teams} sides={double?.sides} split={double?.pair.split} />
+            {!teams && <p className="text-muted">{row[4].length} Pokémon · highest level {highest(row)}</p>}
           </div>
         </div>
-      </div>
+      ) : <div className="h-96 border-t-2 border-line" />)}
     </article>
   );
-}
+});
 
 function Loaded({ map }: { map: LoadedMap }) {
-  const { state, settings } = usePreview();
+  const { state, settings, openArea } = usePreview();
   const { pack } = map;
   const trainers = pack.trainers!;
   const teams = settings.showTrainerTeams;
@@ -177,41 +198,60 @@ function Loaded({ map }: { map: LoadedMap }) {
   const mine = useMemo(() => new Set(readMine ?? []), [readMine]);
   const theirs = useMemo(() => new Set(state.players.theirs.defeated ?? []), [state.players.theirs.defeated]);
   const byNumber = useMemo(() => new Map(trainers.list.map((row) => [row[0], row])), [trainers]);
-  const speciesName = (id: number) => pack.species[String(id)]?.[0] ?? `#${id}`;
+  const keys = useMemo(() => new Set(trainers.milestones), [trainers]);
 
   // Places run in the order the game's trainers get tougher, which is roughly how you'd meet them.
   const places = useMemo(() => {
     const groups = new Map<number, Row[]>();
-    for (const row of trainers.list) groups.set(row[3], [...(groups.get(row[3]) ?? []), row]);
+    for (const row of trainers.list) {
+      const rows = groups.get(row[3]);
+      if (rows) rows.push(row); else groups.set(row[3], [row]);
+    }
     return [...groups.entries()]
       .map(([place, rows]) => ({
         name: trainers.places[place],
-        rows: rows.sort((a, b) => highest(a) - highest(b) || a[0] - b[0]),
+        rows: [...rows].sort((a, b) => highest(a) - highest(b) || a[0] - b[0]),
         toughness: rows.reduce((sum, row) => sum + highest(row), 0) / rows.length,
       }))
       .sort((a, b) => a.toughness - b.toughness);
   }, [trainers]);
   // A place with every trainer beaten drops to the bottom.
-  const finished = (rows: Row[]) => rows.length > 0 && rows.every((row) => mine.has(row[0]));
-  const ordered = [...places].sort((a, b) => Number(finished(a.rows)) - Number(finished(b.rows)));
+  const ordered = useMemo(() => {
+    const finished = (rows: Row[]) => rows.length > 0 && rows.every((row) => mine.has(row[0]));
+    return places.map((place) => ({ ...place, finished: finished(place.rows) }))
+      .sort((a, b) => Number(a.finished) - Number(b.finished));
+  }, [places, mine]);
 
+  // What each trainer can be found by: name, class, place and, unless hidden, their Pokémon.
+  const words = useMemo(() => new Map(trainers.list.map((row) => [row[0], [
+    row[2], trainers.classes[row[1]], trainers.places[row[3]],
+    ...(teams ? row[4].map((mon) => pack.species[String(mon[0])]?.[0] ?? "") : []),
+  ].join("\n").toLowerCase()])), [trainers, pack, teams]);
   const query = search.trim().toLowerCase();
   const matches = (row: Row) => {
     if (filter === "open" && mine.has(row[0])) return false;
     if (filter === "done" && !mine.has(row[0])) return false;
-    if (!query) return true;
-    // With the teams hidden, searching must not give them away.
-    return [row[2], trainers.classes[row[1]], trainers.places[row[3]], ...(teams ? row[4].map((mon) => speciesName(mon[0])) : [])]
-      .some((text) => text.toLowerCase().includes(query));
+    return !query || words.get(row[0])!.includes(query);
   };
-  const isOpen = (row: Row) => chosen[row[0]] ?? !mine.has(row[0]);
+
+  const toggle = useCallback((number: number, open: boolean) => setChosen((now) => ({ ...now, [number]: !open })), []);
   const setAll = (open: boolean) => setChosen(Object.fromEntries(trainers.list.map((row) => [row[0], open])));
+
+  // Coming here from another screen's link to one trainer: open their card and scroll to it.
+  useEffect(() => {
+    const wanted = takeWantedTrainer();
+    if (wanted === null) return;
+    setChosen((now) => ({ ...now, [wanted]: true }));
+    const go = () => document.getElementById(`trainer-${wanted}`)?.scrollIntoView({ block: "start" });
+    const timers = [requestAnimationFrame(go) as unknown as number, window.setTimeout(go, 250)];
+    return () => { cancelAnimationFrame(timers[0]); clearTimeout(timers[1]); };
+  }, []);
 
   const nextIndex = trainers.milestones.findIndex((number) => !mine.has(number));
   const next = nextIndex >= 0 ? byNumber.get(trainers.milestones[nextIndex]) : undefined;
   const shownKey = (peek !== null ? byNumber.get(peek) : undefined) ?? next;
   const shownIndex = shownKey ? trainers.milestones.indexOf(shownKey[0]) : -1;
-  const done = trainers.list.filter((row) => mine.has(row[0])).length;
+  const done = useMemo(() => trainers.list.filter((row) => mine.has(row[0])).length, [trainers, mine]);
 
   return (
     <div className="space-y-4">
@@ -228,7 +268,8 @@ function Loaded({ map }: { map: LoadedMap }) {
 
       {shownKey ? (
         <NextKeyTrainer pack={pack} row={shownKey} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} teams={teams}
-          isNext={shownKey === next} nextId={next?.[0]} onPick={(id) => setPeek(id === next?.[0] ? null : id)} />
+          isNext={shownKey === next} nextId={next?.[0]} onPick={(id) => setPeek(id === next?.[0] ? null : id)}
+          onOpenMap={(marker) => openArea(marker)} />
       ) : readMine && trainers.milestones.length > 0 && (
         <p role="status" className="panel p-4 text-center text-xl">Every key trainer is beaten. Well played.</p>
       )}
@@ -250,15 +291,14 @@ function Loaded({ map }: { map: LoadedMap }) {
         if (!shown.length) return null;
         const beaten = place.rows.filter((row) => mine.has(row[0])).length;
         return (
-          <section key={place.name} className={`space-y-2 ${readMine && finished(place.rows) ? "opacity-60" : ""}`}>
+          <section key={place.name} className={`space-y-2 ${readMine && place.finished ? "opacity-60" : ""}`}>
             <div className="nav-title flex items-center justify-between gap-2 rounded-xl px-3 py-1.5">
-              <PlaceButton pack={pack} place={place.name} className="border-white/60" />
+              <PlaceButton pack={pack} place={place.name} onOpen={openArea} />
               <span>{readMine ? `${beaten}/${place.rows.length}` : place.rows.length}</span>
             </div>
             {shown.map((row) => (
               <TrainerCard key={row[0]} pack={pack} row={row} beaten={mine.has(row[0])} partnerBeat={theirs.has(row[0])}
-                isKey={trainers.milestones.includes(row[0])} open={isOpen(row)} teams={teams}
-                onToggle={() => setChosen((now) => ({ ...now, [row[0]]: !isOpen(row) }))} />
+                isKey={keys.has(row[0])} open={chosen[row[0]] ?? !mine.has(row[0])} teams={teams} onToggle={toggle} />
             ))}
           </section>
         );
