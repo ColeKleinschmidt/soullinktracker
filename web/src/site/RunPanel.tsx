@@ -1,7 +1,7 @@
 // The settings menu's Run page: who is in the run, the invite, connecting the game, leaving.
 import { useState } from "react";
 import { errorText, post } from "../api";
-import { ConnectPanel } from "../components/ConnectPanel";
+import { ConnectGame } from "./ConnectGame";
 import type { FolderSync } from "../hooks/useFolderSync";
 import { useTracker } from "../hooks/useTracker";
 import { Button } from "../preview/parts";
@@ -56,7 +56,7 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
           )}
         </div>
       </section>
-      <ConnectPanel sync={sync} tracker={state} />
+      <ConnectGame sync={sync} tracker={state} />
       <section className="overflow-hidden rounded-xl border-2 border-line bg-white">
         <div className="nav-title px-3 py-1.5">Leave the run</div>
         <div className="space-y-2 p-3">

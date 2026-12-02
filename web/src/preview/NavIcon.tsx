@@ -138,6 +138,33 @@ const TICK = [
   "..##.....",
 ];
 
+// A door with an arrow leaving it, for logging out.
+const EXIT = [
+  "kkkkkkkk......",
+  "kttttttk...k..",
+  "kttttttk...rk.",
+  "kttttttk...rrk",
+  "ktttnttkrrrrrk",
+  "kttttttk...rrk",
+  "kttttttk...rk.",
+  "kttttttk...k..",
+  "kkkkkkkk......",
+];
+
+// Two arrows going opposite ways, for swapping to another account.
+const SWITCH = [
+  ".........k....",
+  ".........rk...",
+  "krrrrrrrrrrk..",
+  ".........rk...",
+  ".........k....",
+  "....k.........",
+  "...ku.........",
+  "..kuuuuuuuuuuk",
+  "...ku.........",
+  "....k.........",
+];
+
 // A trash can, for deleting.
 const TRASH = [
   "....kkkkkk....",
@@ -418,7 +445,7 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 
 const ART = {
   pc: PC, grave: GRAVE, versus: versus(), soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
-  link: CHAIN, unlink: BROKEN, tick: TICK, trash: TRASH,
+  link: CHAIN, unlink: BROKEN, tick: TICK, trash: TRASH, exit: EXIT, switch: SWITCH,
   grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),
 };
