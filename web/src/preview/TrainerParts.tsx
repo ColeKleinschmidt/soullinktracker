@@ -42,7 +42,7 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace }: {
       {strip}
       <div className="relative grid place-items-center px-2 pb-1 pt-4" style={{ background: wash(types) }}>
         <span className={`absolute left-2 top-2.5 z-10 flex items-center gap-1 rounded-md border-2 border-ink px-1.5 leading-5 ${ace ? "bg-[#ffcc33] text-[#1b2540]" : "bg-white"}`}>
-          {ace && <span title="This trainer's ace: their last and strongest Pokémon">★ Ace</span>}Lv {level}
+          {ace && <span title="This trainer's ace: their highest-level Pokémon">★ Ace</span>}Lv {level}
         </span>
         <span aria-hidden className={`absolute bottom-2 rounded-full bg-white/45 ${large ? "size-20" : "size-16"}`} />
         <Sprite mon={wildPicture(species)} animate={animate} className={`drop-shadow-[0_3px_0_rgba(16,24,44,0.25)] ${large ? "size-24" : "size-20"}`} />
@@ -90,10 +90,13 @@ const SIDES = ["#4f8cf0", "#ef6a5a"] as const;
 
 /** A trainer's whole team: always six places on one line, blank where they have fewer.
     In a double battle, `sides` names the two trainers and the first one's Pokémon are marked blue and the other's red. */
-export const Team = memo(function Team({ mons, pack, shown, large = false, animate = false, sides, split = 0 }: {
+export const Team = memo(function Team({ mons, pack, shown, large = false, animate = false, sides, split = 0, aces = false }: {
   mons: TrainerMon[]; pack: Pack; shown: boolean; large?: boolean; animate?: boolean;
   sides?: [string, string]; split?: number;
+  /** Mark the highest-level Pokémon (all of them if tied). Only key trainers have aces. */
+  aces?: boolean;
 }) {
+  const top = Math.max(...mons.map((mon) => mon[1]));
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[52rem] space-y-1.5">
@@ -111,7 +114,7 @@ export const Team = memo(function Team({ mons, pack, shown, large = false, anima
           {Array.from({ length: 6 }, (_, index) => mons[index]
             ? <MonCard key={index} mon={mons[index]} pack={pack} shown={shown} large={large} animate={animate}
                 accent={sides ? SIDES[index < split ? 0 : 1] : undefined}
-                ace={mons.length > 1 && (sides ? index === split - 1 || index === mons.length - 1 : index === mons.length - 1)} />
+                ace={aces && mons[index][1] === top} />
             : <div key={index} aria-hidden className="min-h-40 rounded-xl border-[3px] border-dashed border-line" />)}
         </div>
       </div>
