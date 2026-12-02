@@ -1,5 +1,5 @@
 // The frame around every screen: the top bar, the current screen and pop-ups.
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { itemUrl } from "../lib/sprites";
 import { Boxes } from "./Boxes";
@@ -36,11 +36,22 @@ type Tab = (typeof TABS)[number][0];
 const tabFromAddress = (): Tab =>
   TABS.find(([id]) => `#${id}` === location.hash)?.[0] ?? "party";
 
-/** How often to look for changes in the database. */
-const REFRESH_MS = 5000;
+/** How often to look for changes, by where the run is read from. The example never changes. */
+const REFRESH_MS = { preview: 5000, live: 3000, example: 60000 };
+
+/** Where the run comes from: the website's own, the shared example, or the local design preview. */
+export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp() {
+export function PreviewApp({ mode = "preview", onLogOut, runPage, setupNeeded = false }: {
+  mode?: Mode;
+  /** Signs the player out, on the website. */
+  onLogOut?: () => void;
+  /** What the settings menu's Run page holds: the invite, connecting the game and leaving. */
+  runPage?: ReactNode;
+  /** The player's game isn't connected yet, so the screens point them to the steps. */
+  setupNeeded?: boolean;
+}) {
   const [chosen, setChosen] = useState(() => localStorage.getItem(CHOSEN_RUN) ?? "");
   const [run, setRun] = useState<RunData | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -65,9 +76,9 @@ export function PreviewApp() {
   useEffect(() => {
     wanted.current = chosen;
     refresh();
-    const timer = setInterval(() => document.visibilityState === "visible" && refresh(), REFRESH_MS);
+    const timer = setInterval(() => document.visibilityState === "visible" && refresh(), REFRESH_MS[mode]);
     return () => clearInterval(timer);
-  }, [chosen, refresh]);
+  }, [chosen, refresh, mode]);
 
   // The other runs are fetched ahead of time.
   useEffect(() => {
@@ -90,27 +101,16 @@ export function PreviewApp() {
   };
 
   const data = useMemo(() => run && fromRun(run), [run]);
-  // The preview has no real sign-in; this stands in for the site's.
-  const [signedIn, setSignedIn] = useState(true);
-  if (!signedIn) {
-    return (
-      <div className="panel mx-auto mt-24 max-w-md space-y-3 p-6 text-center">
-        <h1 className="text-3xl">Signed out</h1>
-        <p className="text-muted">On the real site, this is where you sign in with Discord.</p>
-        <Button variant="primary" className="w-full" onClick={() => setSignedIn(true)}>Sign in with Discord</Button>
-      </div>
-    );
-  }
   if (!data) {
     return (
       <p role="status" className="panel mx-auto mt-20 max-w-xl p-6 text-center">
-        {problem ?? "Loading the run from the database…"}
+        {problem ?? "Loading the run…"}
       </p>
     );
   }
   // The frame stays put when the run changes; only the screen inside starts afresh.
-  return <Screens data={data} database={run!.database} problem={problem} refresh={refresh}
-    onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={() => setSignedIn(false)} />;
+  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded}
+    onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut} />;
 }
 
 /** The current run's name, opening a list of every run you're in. */
@@ -184,7 +184,7 @@ function PartnerTag({ state }: { state: State }) {
 }
 
 /** You: your Discord picture, with a menu under it for logging out. */
-function AccountMenu({ state, onLogOut }: { state: State; onLogOut: () => void }) {
+function AccountMenu({ state, onLogOut }: { state: State; onLogOut?: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -202,6 +202,15 @@ function AccountMenu({ state, onLogOut }: { state: State; onLogOut: () => void }
     };
   }, [open]);
   const { name, avatar_url } = state.players.mine;
+  // Someone looking at the example isn't signed in; this is how they would.
+  if (!onLogOut) {
+    return (
+      <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
+        <span className="grid size-9 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
+        <span className="whitespace-nowrap">Sign in</span>
+      </a>
+    );
+  }
   return (
     <div ref={box} className="menu-tile-wrap relative flex">
       <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={`Your account, ${name}`}
@@ -230,11 +239,13 @@ function AccountMenu({ state, onLogOut }: { state: State; onLogOut: () => void }
   );
 }
 
-function Screens({ data, database, problem, refresh, onSwitchRun, switching, onLogOut }: {
-  onLogOut: () => void;
+function Screens({ data, mode, problem, refresh, onSwitchRun, switching, onLogOut, runPage, setupNeeded }: {
+  setupNeeded?: boolean;
+  onLogOut?: () => void;
   switching: boolean;
   data: Omit<State, "toast">;
-  database: string;
+  mode: Mode;
+  runPage?: ReactNode;
   problem: string | null;
   refresh: () => Promise<void>;
   onSwitchRun: (id: string) => void;
@@ -422,6 +433,13 @@ function Screens({ data, database, problem, refresh, onSwitchRun, switching, onL
         </div>
       </header>
 
+      {setupNeeded && runPage && (
+        <p className="panel mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-3 p-3 text-center">
+          Your game isn't connected yet.
+          <Button variant="primary" onClick={() => setMenu("run")}>Set it up</Button>
+        </p>
+      )}
+
       {problem && <p role="alert" className="panel mx-auto mt-4 max-w-xl bg-bad-soft! p-3 text-center">{problem}</p>}
 
       <main className={tab === "boxes" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
@@ -438,7 +456,9 @@ function Screens({ data, database, problem, refresh, onSwitchRun, switching, onL
       {/* The PC screen fills the window exactly, so nothing goes below it. */}
       {tab !== "boxes" && tab !== "map" && (
         <p className={`on-color px-4 pb-24 text-center max-sm:pb-28 ${tab === "party" ? "party-note" : ""}`}>
-          Design preview of a mock run, read from the {database} database. The live site is unchanged.
+          {mode === "example"
+            ? <>This is an example run, the same for everyone. <a href="/auth/discord/login" className="underline">Sign in with Discord</a> to start your own.</>
+            : mode === "preview" ? "Design preview of a mock run. The live site is unchanged." : null}
         </p>
       )}
 
@@ -452,7 +472,7 @@ function Screens({ data, database, problem, refresh, onSwitchRun, switching, onL
 
       {mini && <MiniWindow onClose={() => setMini(false)} />}
       {open && <PairSheet key={open} id={open} onClose={() => setOpen(null)} />}
-      {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} />}
+      {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} />}
       {!state.rulesSet && !rulesLater && !menu && <RuleSetup onLater={() => setRulesLater(true)} />}
       {linker && <Linker start={linker.start} onClose={() => setLinker(null)} />}
     </PreviewContext.Provider>

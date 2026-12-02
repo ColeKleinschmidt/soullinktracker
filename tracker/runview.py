@@ -1,0 +1,277 @@
+"""What the run screens show, and what a player can change there.
+
+Besides the Pokémon read from each game, a run keeps a few things no game holds:
+the soul link rules, pairs confirmed as fallen and areas marked as missed. They are
+saved next to the run in the `run_extras` collection. The same code serves the
+website and the local design preview.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Callable
+
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.responses import Response
+
+from .accounts import AccountError, Accounts, Player
+from .links import Links, is_down, same_place_pairs, who_fell_first
+from .roster import ABSENT_SINCE
+from .service import Trackers
+from .storage import MongoStore
+
+# A run's soul link rules, until its players change them.
+DEFAULT_RULES = {
+    "autoLink": True, "autoFall": True, "typeClause": True, "shinyExemption": False, "dupesWarning": True,
+    "nicknameWarning": True, "levelCap": 0,
+    "firstEncounter": True, "staticsCount": True, "giftsCount": False, "tradesAllowed": False,
+    "setMode": False, "noBattleItems": False, "wipeEndsRun": True,
+}
+
+
+class RunViews:
+    def __init__(self, store: MongoStore, accounts: Accounts, trackers: Trackers, live_status: bool = True) -> None:
+        # `live_status` asks the tracker whether each game is connected; the mock data just says.
+        self.trackers = trackers
+        self.live_status = live_status
+        self.store = store
+        self.accounts = accounts
+        self.links = Links(store, trackers)
+        self.extras = store.extras
+
+    # Reading ------------------------------------------------------------
+
+    def read(self, player: Player, write: bool = True) -> dict:
+        """The run as the player sees it. `write` is false for the public example, which never changes."""
+        run_id = player.run["_id"]
+        if write:
+            self._link_same_areas(player)
+            self._record_falls(player)
+        described = self.accounts.describe(player)
+        app_data = self.extras.find_one({"_id": run_id}) or {}
+        accounts = {one["you"]: one for one in described["run"]["players"]}
+        me = player.user["_id"]
+
+        def side(owner: str | None, account: dict) -> dict:
+            save = (self.store.latest(owner) if owner else None) or {"pokemon": {}}
+            user_id = owner.split("/")[-1] if owner else None
+            status, message = app_data.get("status", {}).get(user_id, "waiting"), ""
+            if write and self.live_status and owner:
+                status, message = self.trackers.get(owner).status()
+            return {
+                "name": account["name"],
+                "avatar_url": account["avatar_url"],
+                "status": status,
+                "message": message,
+                "trainer": save.get("trainer"),
+                "pokemon": [{k: v for k, v in entry.items() if k != ABSENT_SINCE}
+                            for entry in save["pokemon"].values()],
+            }
+
+        created = {link["_id"]: link["created_at"] for link in self.store.links(run_id)}
+        fallen = app_data.get("fallen", {})
+
+        def fall(link_id: str) -> dict | None:
+            record = fallen.get(link_id)
+            return record and {**record, "at": record["at"].isoformat()}
+
+        return {
+            "runs": self.summaries(player),
+            "run": {"id": run_id, "name": described["run"]["name"], "game": player.run["game"]},
+            "rules": {**DEFAULT_RULES, **app_data.get("rules", {})},
+            "rulesSet": app_data.get("rulesSet", False),
+            # Areas each player has marked as a lost encounter, by the game's area number.
+            "missed": {who: app_data.get("missed", {}).get(owner.split("/")[-1], []) if owner else []
+                       for who, owner in (("mine", player.tracking_key), ("theirs", player.partner_key))},
+            "me": side(player.tracking_key, accounts[True]),
+            "partner": side(player.partner_key, accounts.get(False, {"name": "Partner", "avatar_url": None})),
+            "links": [{
+                **link,
+                "created_at": created[link["id"]].isoformat(),
+                "fallen": fall(link["id"]),
+            } for link in self.links.list(player)],
+        }
+
+    def summaries(self, player: Player) -> list[dict]:
+        """The runs the player can switch between. Players of the website have only one."""
+        partner = next((m for m in player.run["members"] if m != player.user["_id"]), None)
+        return [{"id": player.run["_id"], "name": player.run["name"], "game": player.run["game"],
+                 "partner": (self.store.user(partner) or {}).get("name", "No partner yet") if partner else "No partner yet"}]
+
+    def _sides(self, player: Player) -> tuple[dict, dict]:
+        mine, theirs = ((self.store.latest(owner) or {"pokemon": {}})["pokemon"]
+                        for owner in (player.tracking_key, player.partner_key))
+        return mine, theirs
+
+    def _link_same_areas(self, player: Player) -> None:
+        """Links what both players met in one area, as new data arrives."""
+        run_id = player.run["_id"]
+        app_data = self.extras.find_one({"_id": run_id}) or {}
+        rules = {**DEFAULT_RULES, **app_data.get("rules", {})}
+        # Nothing links until the players have agreed on the rules.
+        if not app_data.get("rulesSet", False) or not rules["autoLink"] or not player.partner_key:
+            return
+        mine, theirs = self._sides(player)
+        taken = {(side, link[side]) for link in self.links.list(player) for side in ("mine", "theirs")}
+
+        def allowed(a: dict, b: dict) -> bool:
+            exempt = rules["shinyExemption"] and (a["is_shiny"] or b["is_shiny"])
+            return not rules["typeClause"] or exempt or a["types"][0] != b["types"][0]
+
+        declined = {tuple(pair.split("|")) for pair in app_data.get("declined", [])}
+        for ours, partners in same_place_pairs(mine, theirs, taken, allowed, declined):
+            try:
+                self.links.create(player, ours, partners)
+            except AccountError:
+                pass  # another request linked one of them first
+
+    def _save_fall(self, run_id: str, link_id: str, pair: dict[str, dict]) -> None:
+        # The pair is remembered as it was, so it survives a release or reset.
+        # The filter keeps an earlier record if two requests arrive together.
+        self.extras.update_one({"_id": run_id, f"fallen.{link_id}": {"$exists": False}}, {"$set": {
+            f"fallen.{link_id}": {
+                "at": datetime.now(timezone.utc),
+                "first": who_fell_first(pair["mine"], pair["theirs"]),
+                **{who: {k: v for k, v in entry.items() if k != ABSENT_SINCE} for who, entry in pair.items()},
+            }}})
+
+    def _record_falls(self, player: Player) -> None:
+        """Marks pairs as fallen once either half faints, unless the run's rules turn that off."""
+        run_id = player.run["_id"]
+        app_data = self.extras.find_one({"_id": run_id}) or {}
+        if not app_data.get("rulesSet", False) or not player.partner_key:
+            return
+        automatic = {**DEFAULT_RULES, **app_data.get("rules", {})}["autoFall"]
+        mine, theirs = self._sides(player)
+        for link in self.links.list(player):
+            link_id = link["id"]
+            if link_id in app_data.get("fallen", {}):
+                continue
+            pair = {"mine": mine.get(link["mine"], {}), "theirs": theirs.get(link["theirs"], {})}
+            down = any(is_down(entry) for entry in pair.values())
+            if link_id in app_data.get("dismissed", []):
+                # A player said this faint didn't count. Once both are back on
+                # their feet, the next one counts again.
+                if not down:
+                    self.extras.update_one({"_id": run_id}, {"$pull": {"dismissed": link_id}})
+            elif down and automatic:
+                self._save_fall(run_id, link_id, pair)
+
+    # Changing -----------------------------------------------------------
+
+    def _update(self, player: Player, change: dict) -> dict:
+        self.extras.update_one({"_id": player.run["_id"]}, change, upsert=True)
+        return {}
+
+    def _known_link(self, player: Player, link_id: str) -> dict:
+        found = next((one for one in self.links.list(player) if one["id"] == link_id), None)
+        if not found:
+            raise HTTPException(404, "That link no longer exists.")
+        return found
+
+    def link(self, player: Player, mine: str, theirs: str) -> dict:
+        self.links.create(player, mine, theirs)
+        return self._update(player, {"$pull": {"declined": f"{mine}|{theirs}"}})
+
+    def unlink(self, player: Player, link_id: str) -> dict:
+        pair = self._known_link(player, link_id)
+        self.links.remove(player, link_id)
+        # Remembered, so this pair isn't linked again on its own.
+        return self._update(player, {"$unset": {f"fallen.{link_id}": ""},
+                                     "$addToSet": {"declined": f"{pair['mine']}|{pair['theirs']}"}})
+
+    def fall(self, player: Player, link_id: str) -> dict:
+        pair = self._known_link(player, link_id)
+        mine, theirs = self._sides(player)
+        self._update(player, {"$pull": {"dismissed": link_id}})
+        self._save_fall(player.run["_id"], link_id,
+                        {"mine": mine.get(pair["mine"], {}), "theirs": theirs.get(pair["theirs"], {})})
+        return {}
+
+    def revive(self, player: Player, link_id: str) -> dict:
+        self._known_link(player, link_id)
+        return self._update(player, {"$unset": {f"fallen.{link_id}": ""}, "$addToSet": {"dismissed": link_id}})
+
+    def blame(self, player: Player, link_id: str, first: str) -> dict:
+        self._known_link(player, link_id)
+        if first not in ("mine", "theirs"):
+            raise HTTPException(400, "Choose whose Pokémon fainted first.")
+        return self._update(player, {"$set": {f"fallen.{link_id}.first": first}})
+
+    def missed(self, player: Player, area: int, missed: bool) -> dict:
+        # An area, or a gift or static taken there (1,000,000 + area x 1000 + species).
+        if not (0 < area < 1000 or 1_000_000 < area < 1_000_000 + 1000 * 1000):
+            raise HTTPException(400, "Unknown area.")
+        # Each player marks only their own.
+        return self._update(player, {"$addToSet" if missed else "$pull": {f"missed.{player.user['_id']}": area}})
+
+    def rules(self, player: Player, rules: dict, confirm: bool) -> dict:
+        for name, value in rules.items():
+            if name not in DEFAULT_RULES or type(value) is not type(DEFAULT_RULES[name]):
+                raise HTTPException(400, "Unknown rule.")
+        if not 0 <= rules.get("levelCap", 0) <= 100:
+            raise HTTPException(400, "The level cap must be from 0 to 100.")
+        change = {f"rules.{name}": value for name, value in rules.items()}
+        if confirm:
+            change["rulesSet"] = True
+        return self._update(player, {"$set": change}) if change else {}
+
+
+def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callable[[Request], Player],
+                   guard: Callable[[Request], None]) -> None:
+    """The routes the run screens use. `player_of` says who is asking and `guard`
+    refuses requests that didn't come from the app's own page."""
+    database = views.extras.database
+
+    @app.get(f"{prefix}/run")
+    def read_run(request: Request):
+        return views.read(player_of(request))
+
+    def post(name: str, action):
+        @app.post(f"{prefix}/run/{name}")
+        def handler(request: Request, body: dict = Body()):
+            guard(request)
+            return action(player_of(request), body)
+        return handler
+
+    def text(body: dict, name: str) -> str:
+        value = body.get(name)
+        if not isinstance(value, str):
+            raise HTTPException(400, f"Missing '{name}'.")
+        return value
+
+    post("link", lambda p, b: views.link(p, text(b, "mine"), text(b, "theirs")))
+    post("unlink", lambda p, b: views.unlink(p, text(b, "id")))
+    post("fall", lambda p, b: views.fall(p, text(b, "id")))
+    post("revive", lambda p, b: views.revive(p, text(b, "id")))
+    post("blame", lambda p, b: views.blame(p, text(b, "id"), text(b, "first")))
+
+    def missed(p: Player, b: dict) -> dict:
+        if type(b.get("area")) is not int or type(b.get("missed")) is not bool:
+            raise HTTPException(400, "Missing details.")
+        return views.missed(p, b["area"], b["missed"])
+
+    def rules(p: Player, b: dict) -> dict:
+        if type(b.get("rules")) is not dict:
+            raise HTTPException(400, "Missing rules.")
+        return views.rules(p, b["rules"], b.get("confirm") is True)
+
+    post("missed", missed)
+    post("rules", rules)
+
+    # The map of a game is built once and shared by everyone.
+    @app.get(f"{prefix}/map")
+    def read_map(game: str):
+        found = database["map_packs"].find_one({"game": game}, sort=[("published", -1)])
+        if not found:
+            raise HTTPException(404, "No map has been built for this game yet.")
+        return found["pack"]
+
+    @app.get(f"{prefix}/map-picture")
+    def read_map_picture(game: str, fingerprint: str, name: str):
+        found = database["map_pictures"].find_one({"_id": f"{game}:{fingerprint}:{name}"})
+        if not found:
+            raise HTTPException(404, "No such picture.")
+        # A pack never changes, so browsers can keep its pictures for good.
+        return Response(bytes(found["png"]), media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})

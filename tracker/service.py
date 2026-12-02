@@ -137,6 +137,11 @@ class TrackerService:
         with self._lock:
             return pokemon_key in (self._document or {}).get("pokemon", {})
 
+    def status(self) -> tuple[str, str]:
+        """Whether the game is connected, and a message about it, without the Pokémon."""
+        with self._lock:
+            return self._status()
+
     def state(self, since: str | None = None) -> dict:
         """`pokemon` is left out if nothing has changed from revision `since`."""
         with self._lock:

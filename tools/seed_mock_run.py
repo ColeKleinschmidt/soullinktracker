@@ -27,7 +27,7 @@ from tracker.service import TrackerService  # noqa: E402
 from tracker.storage import MongoStore, StorageError  # noqa: E402
 
 MOCK_DATABASE = "soullink_mock"
-APP_COLLECTION = "preview_app"  # faint decisions and rules, which no game holds
+APP_COLLECTION = "run_extras"  # faint decisions and rules, which no game holds
 RUN_ID = "mockrun00000000000000001"
 ME, PARTNER = "mock:you", "mock:sunny"
 # user id: (account name, trainer name, trainer id, secret id)

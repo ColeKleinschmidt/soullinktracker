@@ -65,6 +65,8 @@ export interface PlayerData {
   name: string;
   avatar_url: string | null;
   status: PartnerState["status"];
+  /** What the tracker says about the game, such as why it isn't being read. */
+  message?: string;
   trainer: PartnerState["trainer"];
   pokemon: Pokemon[];
 }
@@ -77,7 +79,6 @@ export interface RunSummary {
 }
 
 export interface RunData {
-  database: string;
   runs: RunSummary[];
   run: { id: string; name: string; game: string };
   rules: Rules;

@@ -19,7 +19,7 @@ const PAGES = [
   ["comfort", "moon", "Display"],
 ] as const satisfies readonly (readonly [string, IconName, string])[];
 
-export type Page = (typeof PAGES)[number][0];
+export type Page = (typeof PAGES)[number][0] | "run";
 
 function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -80,17 +80,20 @@ function SpriteSample({ file }: { file: string }) {
 /** The page open when the menu was last closed, so it opens there again. */
 let lastPage: Page | null = null;
 
-export function SettingsMenu({ settings, onChange, start = "bar", onClose }: {
+export function SettingsMenu({ settings, onChange, start = "bar", onClose, runPage }: {
+  /** The website adds a page for the run itself: the invite, connecting the game and leaving. */
+  runPage?: ReactNode;
   settings: Settings;
   onChange: (next: Partial<Settings>) => void;
   start?: Page;
   onClose: () => void;
 }) {
   const { state } = usePreview();
-  const [page, setPage] = useState<Page>(lastPage ?? start);
+  const [page, setPage] = useState<Page>(start === "run" ? start : lastPage === "run" && !runPage ? start : lastPage ?? start);
   const open = (next: Page) => { lastPage = next; setPage(next); };
 
   const pages: Record<Page, ReactNode> = {
+    run: runPage,
     bar: <BannerPicker game={state.game} settings={settings} onChange={onChange} />,
     pokemon: (
       <>
@@ -188,7 +191,7 @@ export function SettingsMenu({ settings, onChange, start = "bar", onClose }: {
       </div>
       <div className="grid h-[min(84dvh,40rem)] grid-cols-[auto_minmax(0,1fr)]">
         <nav aria-label="Settings pages" className="space-y-1 overflow-y-auto border-r-[3px] border-ink bg-[#26345c] p-2">
-          {PAGES.map(([id, icon, label]) => (
+          {([...(runPage ? [["run", "map", "Run"] as const] : []), ...PAGES]).map(([id, icon, label]) => (
             <button key={id} type="button" aria-current={page === id ? "page" : undefined} onClick={() => open(id)}
               className={`flex w-full items-center gap-2 rounded-lg border-2 px-3 py-2 text-left ${page === id ? "border-ink bg-white text-ink" : "border-transparent text-white hover:bg-white/15"}`}>
               <Icon name={icon} className="size-5" /><span className="hidden sm:inline">{label}</span>

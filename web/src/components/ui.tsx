@@ -7,8 +7,8 @@ import type { User } from "../types";
 
 const BUTTONS = {
   primary: "bg-accent text-white hover:bg-accent-strong",
-  secondary: "border border-line bg-raised text-slate-100 hover:border-slate-500",
-  ghost: "text-muted hover:bg-raised hover:text-slate-100",
+  secondary: "border border-line bg-raised text-ink hover:border-ink",
+  ghost: "text-muted hover:bg-raised hover:text-ink",
   danger: "bg-bad/90 text-white hover:bg-bad",
   discord: "bg-[#5865f2] text-white hover:bg-[#4752c4]",
 };
@@ -73,7 +73,7 @@ export function Dialog({ onClose, label, className, children }: {
     <dialog
       ref={ref}
       aria-label={label}
-      className={`border border-line bg-surface p-0 text-slate-100 ${className}`}
+      className={`border border-line bg-surface p-0 text-ink ${className}`}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       // A click on the dialog itself, not its contents, is on the backdrop.
       onClick={(event) => event.target === event.currentTarget && onClose()}

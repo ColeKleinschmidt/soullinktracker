@@ -154,6 +154,8 @@ class MongoStore:
             self._sessions = db["sessions"]
             self._runs = db["runs"]
             self._links = db["links"]
+            # Rules, fallen pairs and missed areas, which no game holds (see runview.py).
+            self.extras = db["run_extras"]
             # The database itself enforces one run per player. Only the design
             # preview's mock data turns this off.
             if one_run_per_player:
@@ -208,6 +210,9 @@ class MongoStore:
 
     def run_for(self, user_id: str) -> dict | None:
         return self._run(self._runs.find_one, {"members": user_id})
+
+    def run_by_id(self, run_id: str) -> dict | None:
+        return self._run(self._runs.find_one, {"_id": run_id})
 
     def create_run(self, run: dict) -> None:
         self._run(self._runs.insert_one, dict(run))

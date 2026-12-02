@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import time
 import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -19,6 +20,7 @@ from .accounts import SESSION_SECONDS, AccountError, Accounts, Player
 from .discord import DiscordSignIn, SignInError
 from .kit import FILENAME as KIT_FILENAME, build_kit
 from .links import Links
+from .runview import RunViews, add_run_routes
 from .service import TrackerService, Trackers
 from .storage import StorageError
 
@@ -27,6 +29,9 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 CALLBACK_PATH = "/auth/discord/callback"
 HEALTH_PATH = "/healthz"
+# The run anyone can look at before signing in (see tools/publish_example.py).
+EXAMPLE_RUN = "examplerun000000000000001"
+EXAMPLE_SECONDS = 30
 # Tells browsers to keep using https for a year.
 HSTS = "max-age=31536000"
 STATE_COOKIE = "soul_link_oauth_state"
@@ -44,7 +49,7 @@ PARTNER_FIELDS = ("status", "revision", "trainer", "pokemon")
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; "
-        "img-src 'self' https://raw.githubusercontent.com https://cdn.discordapp.com; "
+        "img-src 'self' data: https://raw.githubusercontent.com https://cdn.discordapp.com; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
@@ -139,9 +144,10 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         response.headers.update(SECURITY_HEADERS)
         if secure:
             response.headers["Strict-Transport-Security"] = HSTS
-        # Built files have their contents hashed into their names, so a browser
-        # can keep them. Everything else must be fetched fresh.
-        if request.url.path.startswith("/assets/") and response.status_code == 200:
+        # Built files have their contents hashed into their names, and a map's pictures
+        # never change, so a browser can keep them. Everything else must be fetched fresh.
+        if response.status_code == 200 and (request.url.path.startswith("/assets/")
+                                            or request.url.path == "/api/map-picture"):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
 
@@ -312,6 +318,24 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         player = await run_in_threadpool(run_member, request)
         await run_in_threadpool(links.remove, player, link_id)
         return {}
+
+    # The run screens: rules, fallen pairs, missed areas and the shared map ------
+
+    views = RunViews(accounts.store, accounts, trackers) if hasattr(accounts.store, "extras") else None
+    if views:
+        add_run_routes(app, views, "/api", run_member, require_own_page)
+        shown: dict = {}
+
+        @app.get("/api/example")
+        def example():
+            """A made-up run for visitors who haven't signed in. It is only ever read."""
+            if not shown or time.monotonic() - shown["at"] > EXAMPLE_SECONDS:
+                run = accounts.store.run_by_id(EXAMPLE_RUN)
+                user = accounts.store.user(run["members"][0]) if run else None
+                if not run or not user:
+                    raise HTTPException(404, "The example run isn't set up yet.")
+                shown.update(at=time.monotonic(), data=views.read(Player(user, run), write=False))
+            return shown["data"]
 
     # Uploads, only ever to the player's own game -------------------------
 
