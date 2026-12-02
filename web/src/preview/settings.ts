@@ -28,7 +28,8 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
-  theme: "distortion", backdrop: "#2f6c9c", movingBar: true, sprites: "animated", motion: true, showItems: true, rotomVisits: true, showIvs: true, showEvs: true, showFriendship: true,
+  // Empty means the game's own first banner, which for Platinum is Platinum Skies.
+  theme: "", backdrop: "#2f6c9c", movingBar: true, sprites: "animated", motion: true, showItems: true, rotomVisits: true, showIvs: true, showEvs: true, showFriendship: true,
   textShadow: true, hoverSize: "small", partyOrder: "linked", showHpNumbers: true,
   popupMs: 700, pcPreviewWhen: "always",
 };
@@ -43,13 +44,18 @@ export function paintBackdrop(color: string) {
 export function useSettings() {
   const [settings, setSettings] = useState<Settings>(() => {
     try {
-      return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SAVED_AS) ?? "{}") };
+      const saved = JSON.parse(localStorage.getItem(SAVED_AS) ?? "{}");
+      // Distortion World used to be the default and was saved along with every other setting,
+      // so it only counts as a choice if it is picked again.
+      if (saved.theme === "distortion" && !localStorage.getItem(`${SAVED_AS}-picked`)) delete saved.theme;
+      return { ...DEFAULTS, ...saved };
     } catch {
       return DEFAULTS;
     }
   });
   const change = (next: Partial<Settings>) => setSettings((old) => {
     const merged = { ...old, ...next };
+    if (next.theme !== undefined) localStorage.setItem(`${SAVED_AS}-picked`, "1");
     localStorage.setItem(SAVED_AS, JSON.stringify(merged));
     return merged;
   });

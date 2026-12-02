@@ -138,6 +138,22 @@ const TICK = [
   "..##.....",
 ];
 
+// A trash can, for deleting.
+const TRASH = [
+  "....kkkkkk....",
+  "....kttttk....",
+  "kkkkkkkkkkkkkk",
+  "kttttttttttttk",
+  "kkkkkkkkkkkkkk",
+  ".kttkttkttktk.",
+  ".kttkttkttktk.",
+  ".ksskssksskck.",
+  ".kttkttkttktk.",
+  ".ksskssksskck.",
+  ".kttkttkttktk.",
+  ".kkkkkkkkkkkk.",
+];
+
 // Little scenes for the area nameplates, each lit from the upper left.
 const GRASS = [
   "................",
@@ -402,7 +418,7 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 
 const ART = {
   pc: PC, grave: GRAVE, versus: versus(), soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
-  link: CHAIN, unlink: BROKEN, tick: TICK,
+  link: CHAIN, unlink: BROKEN, tick: TICK, trash: TRASH,
   grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),
 };

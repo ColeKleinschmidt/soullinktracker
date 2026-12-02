@@ -43,8 +43,8 @@ export const GAME_GROUPS: BannerGroup[] = [
     theme("valor", "Lake Valor", ["#4a2b52", "#a85a86", "#d99ab5", "#6e3f6e"], ["#ffe0ee", "#ffc2dc", "#ffffff"], { particles: "petals", scenery: ["forest", "#3a1f40"] }),
   ]),
   group("platinum", "Pokémon Platinum", ["#4b5268", "#d9deea"], [
-    theme("distortion", "Distortion World", ["#171026", "#4a2670", "#241a45", "#6b2f55"], ["#8a4fd0", "#d9a93a", "#c14b78"], { particles: "shards" }),
     theme("platinum", "Platinum Skies", ["#22345c", "#5679aa", "#8d9fc2", "#3f5f96"], ["#e8eefb", "#9fd3ff", "#ffffff"]),
+    theme("distortion", "Distortion World", ["#171026", "#4a2670", "#241a45", "#6b2f55"], ["#8a4fd0", "#d9a93a", "#c14b78"], { particles: "shards" }),
     theme("spear", "Spear Pillar", ["#0d1b45", "#1f4fa8", "#7a3f98", "#123a72"], ["#49c8ff", "#ff7fc4", "#a9f0ff"], { particles: "stars", scenery: ["ruins", "#0b1030"] }),
     theme("lake", "Lake Verity", ["#0c3b4a", "#12807e", "#3aa58a", "#14587a"], ["#7ff5df", "#bdf29a", "#9ee7ff"], { particles: "bubbles", scenery: ["forest", "#0a2f33"] }),
     theme("snowpoint", "Snowpoint City", ["#2b4670", "#6f93bd", "#a8c2dd", "#4a6c99"], ["#ffffff", "#dcefff", "#ffffff"], { particles: "snow", scenery: ["city", "#e8f2fc"] }),

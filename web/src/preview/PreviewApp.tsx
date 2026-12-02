@@ -6,6 +6,7 @@ import { Boxes } from "./Boxes";
 import { Camp } from "./Camp";
 import { loadRun, send } from "./api";
 import { PARTNER, gameKey, setPartnerName, type RunData } from "./data";
+import { DeleteRunButton } from "./DeleteRun";
 import { Encounters } from "./Encounters";
 import { GameLogo, gameTitle } from "./GameLogo";
 import { Icon, type IconName } from "./icons";
@@ -45,8 +46,10 @@ const REFRESH_MS = { preview: 5000, live: 3000, example: 60000 };
 export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp({ mode = "preview", onLogOut, onNewRun, runPage, setupNeeded = false }: {
+export function PreviewApp({ mode = "preview", onLogOut, onNewRun, onDeleteRun, runPage, setupNeeded = false }: {
   mode?: Mode;
+  /** Deletes the whole run. Without it there is no trash can. */
+  onDeleteRun?: () => Promise<void>;
   /** Starts or joins another run. Without it the run list has no button for that. */
   onNewRun?: () => void;
   /** Signs the player out, on the website. */
@@ -113,7 +116,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onNewRun, runPage, setu
     );
   }
   // The frame stays put when the run changes; only the screen inside starts afresh.
-  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun}
+  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun} onDeleteRun={onDeleteRun}
     onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut} />;
 }
 
@@ -253,8 +256,9 @@ function AccountMenu({ state, onLogOut }: { state: State; onLogOut?: () => void 
   );
 }
 
-function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, switching, onLogOut, runPage, setupNeeded }: {
+function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, switching, onLogOut, runPage, setupNeeded }: {
   setupNeeded?: boolean;
+  onDeleteRun?: () => Promise<void>;
   onNewRun?: () => void;
   onLogOut?: () => void;
   switching: boolean;
@@ -407,6 +411,10 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, switchin
             <GameLogo game={state.game} />
             <div className="flex min-w-0 flex-1 justify-center">
               <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} />
+              {onDeleteRun && (
+                <DeleteRunButton runName={state.runName} onDelete={onDeleteRun}
+                  alone={state.runs.find((run) => run.id === state.runId)?.partner === "No partner yet"} />
+              )}
             </div>
           </div>
 
