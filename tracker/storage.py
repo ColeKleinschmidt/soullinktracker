@@ -40,6 +40,7 @@ class Store(Protocol):
     def create_run(self, run: dict) -> None: ...
     def join_run(self, invite: str, user_id: str, max_players: int) -> bool: ...
     def leave_run(self, user_id: str, new_invite: str) -> None: ...
+    def delete_run(self, run_id: str) -> None: ...
 
     def links(self, run_id: str) -> list[dict]: ...
     def add_link(self, link: dict) -> None: ...
@@ -121,6 +122,14 @@ class MemoryStore:
                         self.link_documents = {
                             key: link for key, link in self.link_documents.items()
                             if link["run_id"] != run["_id"]}
+
+    def delete_run(self, run_id: str) -> None:
+        """Removes the run with its links and everyone's saves made in it."""
+        with self._runs_lock:
+            self.runs.pop(run_id, None)
+        with self._links_lock:
+            self.link_documents = {key: link for key, link in self.link_documents.items() if link["run_id"] != run_id}
+        self.documents = {key: doc for key, doc in self.documents.items() if not doc["owner"].startswith(f"{run_id}/")}
 
     def links(self, run_id: str) -> list[dict]:
         with self._links_lock:
@@ -236,6 +245,14 @@ class MongoStore:
         else:
             self._run(self._runs.update_one, {"members": user_id},
                       {"$pull": {"members": user_id}, "$set": {"invite": new_invite}})
+
+    def delete_run(self, run_id: str) -> None:
+        import re
+
+        self._run(self._runs.delete_one, {"_id": run_id})
+        self._run(self._links.delete_many, {"run_id": run_id})
+        self._run(self._saves.delete_many, {"owner": {"$regex": f"^{re.escape(run_id)}/"}})
+        self._run(self.extras.delete_one, {"_id": run_id})
 
     def links(self, run_id: str) -> list[dict]:
         return self._run(lambda: list(self._links.find({"run_id": run_id})

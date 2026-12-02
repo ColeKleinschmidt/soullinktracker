@@ -631,6 +631,22 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.partner(first[0])[1]["pokemon"], [])
         self.assertEqual(len(self.partner(third)[1]["pokemon"]), 1)
 
+    def test_either_player_can_delete_the_whole_run(self):
+        first, second = self.pair()
+        self.send(first)
+        self.send(second)
+        self.assertEqual(self.post("/api/runs/delete", "")[0], 401)
+        self.assertEqual(self.post("/api/runs/delete", second[0])[0], 200)
+        # Both are out of the run, and nobody can see the other's game.
+        self.assertIsNone(self.me(first[0])["run"])
+        self.assertIsNone(self.me(second[0])["run"])
+        self.assertEqual(self.partner(first[0])[0], 409)
+        # Without a run there is nothing to delete.
+        self.assertEqual(self.post("/api/runs/delete", second[0])[0], 404)
+        # They can start again, and the old games are not carried over.
+        self.assertEqual(self.post("/api/runs", first[0], name="Again")[0], 200)
+        self.assertEqual(self.partner(first[0])[0], 404)
+
     def linkable(self):
         """Two partners, each with two Pokémon. Returns players and their keys."""
         first, second = self.pair()

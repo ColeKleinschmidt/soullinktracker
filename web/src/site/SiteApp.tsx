@@ -1,5 +1,5 @@
 // The website: before signing in you see the example run; after, your own.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorText, post } from "../api";
 import { Spinner } from "../components/ui";
 import { useAccount } from "../hooks/useAccount";
@@ -34,6 +34,18 @@ export function SiteApp() {
       setNotice(errorText(failure));
     }
   }
+
+  // A run that was there and is gone: deleted, possibly by the partner.
+  const hasRun = !!me?.user && !!me.run;
+  const hadRun = useRef(false);
+  useEffect(() => {
+    const gone = hadRun.current && !hasRun && !!me?.user;
+    hadRun.current = hasRun;
+    if (!gone) return;
+    setNotice("Your run was deleted or you are no longer in it.");
+    const timer = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(timer);
+  }, [hasRun, me?.user]);
 
   if (!me) {
     return error

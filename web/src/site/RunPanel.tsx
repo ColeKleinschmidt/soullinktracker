@@ -12,6 +12,8 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
   const { state } = useTracker(onChanged);
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const alone = run.players.length === 1;
 
@@ -31,6 +33,16 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
       await onChanged();
     } catch (problem) {
       setConfirming(false);
+      setError(errorText(problem));
+    }
+  }
+
+  async function remove() {
+    try {
+      await post("/api/runs/delete");
+      await onChanged();
+    } catch (problem) {
+      setDeleting(false);
       setError(errorText(problem));
     }
   }
@@ -70,6 +82,28 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
               </span>
             </>
           ) : <Button onClick={() => setConfirming(true)}>Leave run</Button>}
+        </div>
+      </section>
+      <section className="overflow-hidden rounded-xl border-2 border-bad bg-white">
+        <div className="nav-title px-3 py-1.5">Delete the run</div>
+        <div className="space-y-2 p-3">
+          <p>
+            Deletes {run.name} for {alone ? "you" : "both of you"}: its links, fallen pairs, rules and history, and the
+            saved copies of the games it has read. Your games themselves are not touched. It can't be undone.
+          </p>
+          {deleting ? (
+            <>
+              <label className="block space-y-1">
+                <span>Type the run's name to confirm</span>
+                <input className="w-full" value={typed} onChange={(event) => setTyped(event.target.value)}
+                  placeholder={run.name} autoComplete="off" spellCheck={false} />
+              </label>
+              <span className="flex gap-2">
+                <Button onClick={() => { setDeleting(false); setTyped(""); }}>Keep it</Button>
+                <Button variant="primary" disabled={typed.trim() !== run.name} onClick={remove}>Delete for everyone</Button>
+              </span>
+            </>
+          ) : <Button onClick={() => setDeleting(true)}>Delete run…</Button>}
         </div>
       </section>
     </div>
