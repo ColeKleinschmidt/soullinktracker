@@ -1,5 +1,6 @@
 // The pieces of the Trainers screen: a trainer's Pokémon laid out as a team sheet.
-import { itemUrl, spriteUrl } from "../lib/sprites";
+import { Sprite } from "../components/PokemonVisuals";
+import { itemUrl } from "../lib/sprites";
 import { type LoadedMap, type TrainerMon } from "./mapPack";
 import { Type } from "./summary";
 import { TYPE_COLORS } from "./typeColors";
@@ -17,10 +18,10 @@ function wash(types: string[]) {
 }
 
 /** One of a trainer's Pokémon: picture, name, types and level, what it holds, and what it knows. */
-export function MonCard({ mon, pack, shown, large = false }: { mon: TrainerMon; pack: Pack; shown: boolean; large?: boolean }) {
+export function MonCard({ mon, pack, shown, large = false, animate = false }: { mon: TrainerMon; pack: Pack; shown: boolean; large?: boolean; animate?: boolean }) {
   const names = pack.trainers!.names;
   const [species, level, moves, item, ability] = mon;
-  const width = large ? "min-w-44" : "min-w-40";
+  const width = large ? "min-w-48" : "min-w-44";
   if (!shown) {
     return (
       <div className={`${width} flex flex-1 flex-col overflow-hidden rounded-xl border-2 border-line bg-raised`}>
@@ -37,9 +38,7 @@ export function MonCard({ mon, pack, shown, large = false }: { mon: TrainerMon; 
     <div className={`${width} flex flex-1 flex-col overflow-hidden rounded-xl border-2 border-ink bg-white shadow-[0_3px_0_#1c294733]`}>
       <div className="relative grid place-items-center px-2 pb-1 pt-4" style={{ background: wash(types) }}>
         <span className="absolute left-2 top-1.5 rounded-md border-2 border-ink bg-white px-1.5 leading-5">Lv {level}</span>
-        <span aria-hidden className="absolute bottom-2 size-16 rounded-full bg-white/45" />
-        <img src={spriteUrl(wildPicture(species))} alt={name} loading="lazy"
-          className={`sprite relative drop-shadow-[0_3px_0_rgba(16,24,44,0.25)] ${large ? "size-28" : "size-20"}`} />
+        <Sprite mon={wildPicture(species)} animate={animate} className={`drop-shadow-[0_3px_0_rgba(16,24,44,0.25)] ${large ? "size-24" : "size-20"}`} />
       </div>
       <div className="space-y-1 border-y-2 border-ink bg-white px-2 py-1 text-center">
         <p className={`truncate ${large ? "text-xl" : "text-lg"} leading-tight`}>{name}</p>
@@ -68,14 +67,14 @@ export function MonCard({ mon, pack, shown, large = false }: { mon: TrainerMon; 
           const move = known[index] ? names?.moves[String(known[index])] : undefined;
           return (
             <li key={index} title={move ? `${move[0]}: ${move[1]}, ${move[2]}${move[3] ? `, power ${move[3]}` : ""}` : undefined}
-              className="flex items-center gap-1.5 border-t border-line px-2 py-0.5 first:border-t-0"
+              className="flex items-center gap-1.5 overflow-hidden border-t border-line px-2 py-0.5 first:border-t-0"
               style={{ borderLeft: `5px solid ${move ? TYPE_COLORS[move[1]] ?? "#5b6f93" : "transparent"}` }}>
               {move ? (
                 <>
                   <span className="min-w-0 flex-1 truncate">{move[0]}</span>
-                  <span className="shrink-0 text-xs text-muted">{CATEGORY[move[2]] ?? ""}{move[3] ? ` ${move[3]}` : ""}</span>
+                  <span className="shrink-0 whitespace-nowrap rounded bg-raised px-1 text-xs leading-4 text-muted">{CATEGORY[move[2]] ?? ""}{move[3] ? ` ${move[3]}` : ""}</span>
                 </>
-              ) : <span className="flex-1 text-center text-muted">·</span>}
+              ) : <span className="flex-1 text-center text-xs text-muted/50">no move</span>}
             </li>
           );
         })}

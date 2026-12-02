@@ -8,6 +8,7 @@ import { type LoadedMap, type TrainerPack, pictureUrl, useMapPack } from "./mapP
 import { NavIcon } from "./NavIcon";
 import { Button, Chip, Choices, Heading, usePreview } from "./parts";
 import { MonCard } from "./TrainerParts";
+import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
 
 type Row = TrainerPack["list"][number];
@@ -24,9 +25,19 @@ function Portrait({ pack, row, icon = false, className }: { pack: Pack; row: Row
   return <img src={pictureUrl(pack, `trainers/${classId}${icon ? "-icon" : ""}.png`)} alt="" loading="lazy" className={`sprite ${className}`} />;
 }
 
+/** A background in the colours of the types the trainer's team is mostly made of. */
+function vibe(pack: Pack, row: Row) {
+  const counts = new Map<string, number>();
+  for (const mon of row[4]) for (const type of pack.species[String(mon[0])]?.[2] ?? []) counts.set(type, (counts.get(type) ?? 0) + 1);
+  const [first, second] = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([type]) => TYPE_COLORS[type]).filter(Boolean);
+  if (!first) return "linear-gradient(115deg, #1c2947 0%, #2f4170 45%, #5679aa 100%)";
+  return `linear-gradient(115deg, color-mix(in srgb, ${first} 35%, #101a30) 0%, color-mix(in srgb, ${first} 60%, #1c2947) 55%, color-mix(in srgb, ${second ?? first} 70%, #2f4170) 100%)`;
+}
+
 /** The next key trainer, big: who they are, how strong, and what they carry. */
-function NextKeyTrainer({ pack, row, number, total, beaten, teams }: {
+function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, onPick, onBack }: {
   pack: Pack; row: Row; number: number; total: number; beaten: Set<number>; teams: boolean;
+  isNext: boolean; onPick: (id: number) => void; onBack: () => void;
 }) {
   const { openArea } = usePreview();
   const trainers = pack.trainers!;
@@ -35,7 +46,7 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams }: {
   return (
     <section aria-label="Next key trainer" className="overflow-hidden rounded-2xl border-2 border-ink bg-white shadow-[0_4px_0_#1c2947]">
       <div className="relative grid gap-x-6 gap-y-3 overflow-hidden px-5 py-4 text-white sm:grid-cols-[auto_minmax(0,1fr)_auto]"
-        style={{ background: "linear-gradient(115deg, #1c2947 0%, #2f4170 45%, #5679aa 100%)" }}>
+        style={{ background: vibe(pack, row) }}>
         <span aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-64 -translate-y-1/2 rounded-full bg-white/10" />
         <div className="relative grid w-40 place-items-center self-end max-sm:mx-auto">
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
@@ -43,8 +54,9 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams }: {
         </div>
         <div className="relative min-w-0 space-y-2 self-center">
           <p className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-[#ffcc33] px-2 text-[#1b2540]">Next key trainer</span>
-            <span className="text-[#9fc6f0]">{number} of {total}</span>
+            <span className="rounded-md bg-[#ffcc33] px-2 text-[#1b2540]">{isNext ? "Next key trainer" : beaten.has(row[0]) ? "Key trainer · beaten" : "Key trainer · coming up"}</span>
+            <span className="text-[#cfe3ff]">{number} of {total}</span>
+            {!isNext && <Button className="py-0!" onClick={onBack}>Back to your next one</Button>}
           </p>
           <h2 className="text-4xl leading-none max-sm:text-3xl">{row[2]}</h2>
           <p className="flex flex-wrap items-center gap-2">
@@ -59,22 +71,23 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams }: {
               const done = beaten.has(id);
               const current = id === row[0];
               return (
-                <li key={id} title={one ? `${trainers.classes[one[1]]} ${one[2]}` : undefined}
-                  className={`grid size-6 place-items-center rounded-md border-2 text-xs ${done ? "border-white bg-soul" : current ? "border-[#ffcc33] bg-[#ffcc33] text-[#1b2540]" : "border-white/40 bg-white/10 text-white/70"}`}>
-                  {done ? <NavIcon name="tick" className="size-3.5" /> : index + 1}
+                <li key={id}>
+                  <button type="button" onClick={() => onPick(id)} aria-current={current} title={one ? `${trainers.classes[one[1]]} ${one[2]}` : undefined}
+                    className={`grid size-6 place-items-center rounded-md border-2 text-xs hover:brightness-125 ${done ? "border-white bg-soul" : current ? "border-[#ffcc33] bg-[#ffcc33] text-[#1b2540]" : "border-white/40 bg-white/10 text-white/70"}`}>
+                    {done ? <NavIcon name="tick" className="size-3.5" /> : index + 1}
+                  </button>
                 </li>
               );
             })}
           </ol>
         </div>
         <p className="relative grid min-w-28 place-items-center self-center rounded-2xl border-2 border-white/60 bg-black/25 px-5 py-3 text-center">
-          <span className="text-[#9fc6f0]">Level cap</span>
+          <span className="text-[#cfe3ff]">Level cap</span>
           <span className="text-6xl leading-none">{highest(row)}</span>
-          <span className="text-xs text-[#9fc6f0]">their highest</span>
         </p>
       </div>
-      <div className="flex flex-wrap gap-2 bg-raised p-3">
-        {row[4].map((mon, index) => <MonCard key={index} mon={mon} pack={pack} shown={teams} large />)}
+      <div className={`flex flex-wrap gap-2 bg-raised p-3 ${isNext ? "" : "opacity-70 saturate-50"}`}>
+        {row[4].map((mon, index) => <MonCard key={`${row[0]}-${index}`} mon={mon} pack={pack} shown={teams} large animate />)}
       </div>
       {!teams && <p className="bg-raised px-3 pb-3 text-muted">{row[4].length} Pokémon · highest level {highest(row)}. Their team is hidden in Settings.</p>}
     </section>
@@ -138,6 +151,8 @@ function Loaded({ map }: { map: LoadedMap }) {
   const [search, setSearch] = useState("");
   // Cards the player opened or folded by hand. Without a choice, a beaten trainer is folded.
   const [chosen, setChosen] = useState<Record<number, boolean>>({});
+  // A key trainer picked to look at instead of the next one.
+  const [peek, setPeek] = useState<number | null>(null);
 
   const readMine = state.players.mine.defeated;
   const mine = useMemo(() => new Set(readMine ?? []), [readMine]);
@@ -157,6 +172,9 @@ function Loaded({ map }: { map: LoadedMap }) {
       }))
       .sort((a, b) => a.toughness - b.toughness);
   }, [trainers]);
+  // A place with every trainer beaten drops to the bottom.
+  const finished = (rows: Row[]) => rows.length > 0 && rows.every((row) => mine.has(row[0]));
+  const ordered = [...places].sort((a, b) => Number(finished(a.rows)) - Number(finished(b.rows)));
 
   const query = search.trim().toLowerCase();
   const matches = (row: Row) => {
@@ -172,6 +190,8 @@ function Loaded({ map }: { map: LoadedMap }) {
 
   const nextIndex = trainers.milestones.findIndex((number) => !mine.has(number));
   const next = nextIndex >= 0 ? byNumber.get(trainers.milestones[nextIndex]) : undefined;
+  const shownKey = (peek !== null ? byNumber.get(peek) : undefined) ?? next;
+  const shownIndex = shownKey ? trainers.milestones.indexOf(shownKey[0]) : -1;
   const done = trainers.list.filter((row) => mine.has(row[0])).length;
 
   return (
@@ -187,8 +207,9 @@ function Loaded({ map }: { map: LoadedMap }) {
         </p>
       )}
 
-      {next ? (
-        <NextKeyTrainer pack={pack} row={next} number={nextIndex + 1} total={trainers.milestones.length} beaten={mine} teams={teams} />
+      {shownKey ? (
+        <NextKeyTrainer pack={pack} row={shownKey} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} teams={teams}
+          isNext={shownKey === next} onPick={(id) => setPeek(id === next?.[0] ? null : id)} onBack={() => setPeek(null)} />
       ) : readMine && trainers.milestones.length > 0 && (
         <p role="status" className="panel p-4 text-center text-xl">Every key trainer is beaten. Well played.</p>
       )}
@@ -198,16 +219,19 @@ function Loaded({ map }: { map: LoadedMap }) {
           placeholder={teams ? "Find a trainer, place or Pokémon" : "Find a trainer or place"} aria-label="Search trainers"
           className="min-w-40 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
         <Choices label="Show trainers" value={filter} onChange={setFilter} options={FILTERS} />
-        <Button onClick={() => setAll(true)}>Open all</Button>
-        <Button onClick={() => setAll(false)}>Fold all</Button>
+        <div role="group" aria-label="Open or close every trainer" className="flex w-fit gap-1 rounded-lg border-2 border-ink bg-white p-0.5">
+          {([["Open all", true], ["Close all", false]] as const).map(([text, open]) => (
+            <button key={text} type="button" onClick={() => setAll(open)} className="rounded-md px-2.5 py-0.5 text-muted hover:bg-raised">{text}</button>
+          ))}
+        </div>
       </div>
 
-      {places.map((place) => {
+      {ordered.map((place) => {
         const shown = place.rows.filter(matches);
         if (!shown.length) return null;
         const beaten = place.rows.filter((row) => mine.has(row[0])).length;
         return (
-          <section key={place.name} className="space-y-2">
+          <section key={place.name} className={`space-y-2 ${readMine && finished(place.rows) ? "opacity-60" : ""}`}>
             <div className="nav-title flex items-center justify-between gap-2 rounded-xl px-3 py-1.5">
               <span>{place.name}</span>
               <span>{readMine ? `${beaten}/${place.rows.length}` : place.rows.length}</span>
