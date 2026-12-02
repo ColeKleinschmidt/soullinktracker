@@ -431,6 +431,31 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
             "milestones": milestones, "review": review}
 
 
+def make_tileset(world: Image.Image, have: list, side: int, tile: int, columns: int = 128) -> tuple[bytes, dict]:
+    """Every game tile that appears at least twice in the picture of the world, most common first, as
+    one sheet. It is the palette the map editor paints with. A tile seen once belongs to one spot and
+    can still be copied from the map."""
+    pixels = np.asarray(world.convert("RGB"))
+    chunks = []
+    for x, y in have:
+        square = pixels[y * side:(y + 1) * side, x * side:(x + 1) * side]
+        if square.shape[:2] == (side, side):
+            chunks.append(square.reshape(side // tile, tile, side // tile, tile, 3).transpose(0, 2, 1, 3, 4).reshape(-1, tile * tile * 3))
+    every = np.ascontiguousarray(np.concatenate(chunks))
+    keys = every.view(np.dtype((np.void, every.shape[1]))).ravel()
+    _, first, counts = np.unique(keys, return_index=True, return_counts=True)
+    keep = np.nonzero(counts >= 2)[0]
+    order = keep[np.lexsort((first[keep], -counts[keep]))]
+    chosen = every[first[order]]
+    rows = -(-len(chosen) // columns)
+    sheet = np.zeros((rows * columns, tile, tile, 3), np.uint8)
+    sheet[:len(chosen)] = chosen.reshape(-1, tile, tile, 3)
+    sheet = sheet.reshape(rows, columns, tile, tile, 3).transpose(0, 2, 1, 3, 4).reshape(rows * tile, columns * tile, 3)
+    out = io.BytesIO()
+    Image.fromarray(sheet).save(out, "PNG", optimize=True)
+    return out.getvalue(), {"tile": tile, "columns": columns, "count": int(len(chosen))}
+
+
 def trainer_pictures(rom: Rom) -> dict[str, bytes]:
     """A battle sprite and a head icon for every trainer class, as PNGs with see-through backgrounds."""
     from nds_sprites import class_sprite, head_icon
@@ -701,6 +726,7 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     # --- pictures --------------------------------------------------------------------
     tiles: dict[str, bytes] = {}
     have = sorted([list(p) for p in {(x - left, y - top) for x, y in squares} | rock])
+    tileset_info = None
     if draw:
         print(f"Drawing {len(have)} squares of the overworld from the game's models...", flush=True)
         world = render_world(rom, headers, grid, left, top, cols, lines, rock)
@@ -863,6 +889,7 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         small = world.resize((world.width // OVERVIEW_SHRINK, world.height // OVERVIEW_SHRINK), Image.Resampling.BOX)
         tiles["overview.png"] = png(small)
         tiles.update(trainer_pictures(rom))
+        tiles["tileset.png"], tileset_info = make_tileset(world, have, side, DETAIL)
 
     pack = {
         "format": PACK_FORMAT,
@@ -877,6 +904,8 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         "detail": DETAIL,
         "overview": DETAIL // OVERVIEW_SHRINK,
         "have": have,
+        # The sheet of every repeated game tile, for the map editor (tileset.png).
+        "tileset": tileset_info,
         "roaming": roaming,
         "trainers": trainers,
         "held": held,

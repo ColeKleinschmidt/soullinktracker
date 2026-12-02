@@ -9,6 +9,7 @@ import { setupSteps } from "../lib/setup";
 import { configureApi } from "../preview/api";
 import { PreviewApp } from "../preview/PreviewApp";
 import type { Me, Run, User } from "../types";
+import { MapEditor } from "../admin/MapEditor";
 import { Landing } from "./Landing";
 import { NewRun } from "./NewRun";
 import { RunPanel } from "./RunPanel";
@@ -98,17 +99,29 @@ export function SiteApp() {
   );
 }
 
+function Editing() {
+  configureApi({ base: "/api", kind: "live" });
+  return <MapEditor onExit={() => { location.hash = ""; }} />;
+}
+
 function Screen({ me, refresh, onSignOut, onSwitchAccount }: {
   me: Me;
   refresh: () => Promise<void>;
   onSignOut: () => void;
   onSwitchAccount: () => void;
 }) {
+  const [editing, setEditing] = useState(location.hash === "#editor");
+  useEffect(() => {
+    const change = () => setEditing(location.hash === "#editor");
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
   if (!me.user) return <SignedOut />;
+  if (me.admin && editing) return <Editing />;
   if (!me.run || !me.player) return <NewRun user={me.user} onChanged={refresh} onSignOut={onSignOut} />;
   // The key restarts everything when the account or run changes.
   return <Live key={me.player} player={me.player} user={me.user} run={me.run} refresh={refresh}
-    onSignOut={onSignOut} onSwitchAccount={onSwitchAccount} />;
+    onSignOut={onSignOut} onSwitchAccount={onSwitchAccount} onEditor={me.admin ? () => { location.hash = "#editor"; } : undefined} />;
 }
 
 /** The start page, or the example run if that was asked for. The address says which, so Back works. */
@@ -124,7 +137,8 @@ function SignedOut() {
   return <PreviewApp mode="example" onHome={() => { history.pushState(null, "", location.pathname); setExample(false); }} />;
 }
 
-function Live({ player, user, run, refresh, onSignOut, onSwitchAccount }: {
+function Live({ player, user, run, refresh, onSignOut, onSwitchAccount, onEditor }: {
+  onEditor?: () => void;
   player: string;
   user: User;
   run: Run;
@@ -143,7 +157,7 @@ function Live({ player, user, run, refresh, onSignOut, onSwitchAccount }: {
       onChanged={async () => { await refresh(); setAdding(false); }} />;
   }
   return (
-    <PreviewApp mode="live" onLogOut={onSignOut} onSwitchAccount={onSwitchAccount} onNewRun={() => setAdding(true)}
+    <PreviewApp mode="live" onLogOut={onSignOut} onSwitchAccount={onSwitchAccount} onEditor={onEditor} onNewRun={() => setAdding(true)}
       onDeleteRun={async () => { await post("/api/runs/delete"); await refresh(); }}
       setupNeeded={sync.folderState !== "loading" && !connected}
       onReconnect={sync.folderState === "needs-permission" ? sync.reconnect : undefined}

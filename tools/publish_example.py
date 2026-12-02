@@ -45,6 +45,7 @@ def renamed(value):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--database", default=setting("MONGODB_DB", DEFAULT_DATABASE))
+    parser.add_argument("--with-edits", action="store_true", help="also copy the map editor's edits, replacing any made on the destination")
     args = parser.parse_args()
     uri = setting("MONGODB_URI")
     if not uri:
@@ -89,6 +90,14 @@ def main() -> None:
             for start in range(0, len(pictures), 100):
                 destination["map_pictures"].insert_many(pictures[start:start + 100])
             destination["map_packs"].replace_one({"_id": key}, newest, upsert=True)
+            # Edits made in the map editor on this computer. They replace any made on the site itself,
+            # so they only go across when asked.
+            if args.with_edits:
+                destination["map_overrides"].delete_many({"pack": key})
+                edits = list(source["map_overrides"].find({"pack": key}))
+                for start in range(0, len(edits), 50):
+                    destination["map_overrides"].insert_many(edits[start:start + 50])
+                print(f"{len(edits)} map edits copied.")
             print(f"The Platinum map ({len(pictures)} pictures) is in '{args.database}'.")
     print(f"The example run is in '{args.database}'.")
 

@@ -23,6 +23,11 @@
   - Gifts, statics, trades, honey trees, Great Marsh and Trophy Garden dailies, Feebas.
   - Live "you are here" markers, and detecting missed encounters automatically.
   - HeartGold, SoulSilver, Black, White and their sequels.
+- [ ] **Map editor follow-ups** (see [docs/MAP_EDITOR.md](docs/MAP_EDITOR.md)). It is built but has not been tried in a browser yet.
+  - Carry edits across a pack rebuild instead of redoing them.
+  - Edit areas and markers (their places, names) as well as pictures.
+  - Add squares where the pack has none, and edit a game's own tile sheet source.
+  - Tested only by hand so far; add automated checks for the document logic (undo, fill, copy).
 - [ ] **Revisit the map and make it perfect.** A full pass over the Platinum map pack, then the same bar for every new game.
   - Check every area's marker sits on its entrance or the middle of its ground (Oreburgh Gate's door is unconfirmed).
   - Leftover small water slivers beside the Coronet rock; the Great Marsh sits in the sea behind Pastoria's gate and borrows water from three named squares.
