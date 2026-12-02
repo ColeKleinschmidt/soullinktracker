@@ -56,16 +56,6 @@ export function SiteApp() {
     }
   }
 
-  // Logging out, then straight to Discord's own screen, where another account can be chosen.
-  async function switchAccount() {
-    localStorage.removeItem(RETURNING);
-    try {
-      await post("/auth/logout");
-    } finally {
-      location.href = "/auth/discord/login?switch=1";
-    }
-  }
-
   useEffect(() => {
     if (me?.user) localStorage.setItem(RETURNING, "1");
   }, [me?.user]);
@@ -95,7 +85,7 @@ export function SiteApp() {
           </p>
         ))}
       </div>
-      <Screen me={me} refresh={refresh} onSignOut={signOut} onSwitchAccount={switchAccount} />
+      <Screen me={me} refresh={refresh} onSignOut={signOut} />
     </>
   );
 }
@@ -108,11 +98,10 @@ function AdminPages({ page }: { page: string }) {
     : <AdminDashboard onEditor={() => { location.hash = "#editor"; }} onExit={() => { location.hash = ""; }} />;
 }
 
-function Screen({ me, refresh, onSignOut, onSwitchAccount }: {
+function Screen({ me, refresh, onSignOut }: {
   me: Me;
   refresh: () => Promise<void>;
   onSignOut: () => void;
-  onSwitchAccount: () => void;
 }) {
   const [page, setPage] = useState(location.hash);
   useEffect(() => {
@@ -125,7 +114,7 @@ function Screen({ me, refresh, onSignOut, onSwitchAccount }: {
   if (!me.run || !me.player) return <NewRun user={me.user} onChanged={refresh} onSignOut={onSignOut} />;
   // The key restarts everything when the account or run changes.
   return <Live key={me.player} player={me.player} user={me.user} run={me.run} refresh={refresh}
-    onSignOut={onSignOut} onSwitchAccount={onSwitchAccount} onAdmin={me.admin ? () => { location.hash = "#admin"; } : undefined} />;
+    onSignOut={onSignOut} onAdmin={me.admin ? () => { location.hash = "#admin"; } : undefined} />;
 }
 
 /** The start page, or the example run if that was asked for. The address says which, so Back works. */
@@ -141,14 +130,13 @@ function SignedOut() {
   return <PreviewApp mode="example" onHome={() => { history.pushState(null, "", location.pathname); setExample(false); }} />;
 }
 
-function Live({ player, user, run, refresh, onSignOut, onSwitchAccount, onAdmin }: {
+function Live({ player, user, run, refresh, onSignOut, onAdmin }: {
   onAdmin?: () => void;
   player: string;
   user: User;
   run: Run;
   refresh: () => Promise<void>;
   onSignOut: () => void;
-  onSwitchAccount: () => void;
 }) {
   configureApi({ base: "/api", kind: "live" });
   const [adding, setAdding] = useState(false);
@@ -161,7 +149,7 @@ function Live({ player, user, run, refresh, onSignOut, onSwitchAccount, onAdmin 
       onChanged={async () => { await refresh(); setAdding(false); }} />;
   }
   return (
-    <PreviewApp mode="live" onLogOut={onSignOut} onSwitchAccount={onSwitchAccount} onAdmin={onAdmin} onNewRun={() => setAdding(true)}
+    <PreviewApp mode="live" onLogOut={onSignOut} onAdmin={onAdmin} onNewRun={() => setAdding(true)}
       onDeleteRun={async () => { await post("/api/runs/delete"); await refresh(); }}
       setupNeeded={sync.folderState !== "loading" && !connected}
       onReconnect={sync.folderState === "needs-permission" ? sync.reconnect : undefined}

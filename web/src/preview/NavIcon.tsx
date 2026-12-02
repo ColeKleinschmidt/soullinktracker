@@ -140,19 +140,21 @@ const TICK = [
   "..##.....",
 ];
 
-// A door with an arrow leaving it, for logging out.
+// A door with a red arrow leaving it, for logging out.
 const EXIT = [
-  "kkkkkkkkkk......",
-  "ktttttttsk......",
-  "ktttttttsk......",
-  "ktttttttsk...k..",
-  "ktttttttsk...ok.",
-  "ktttttttskoooook",
-  "kttttttysk...ok.",
-  "ktttttttsk...k..",
-  "ktttttttsk......",
-  "ktttttttsk......",
-  "kkkkkkkkkk......",
+  "kkkkkkkkkk..........",
+  "kttttttttk..........",
+  "ktddddddsk..........",
+  "ktdttttdsk.....k....",
+  "ktdttttdsk.....kk...",
+  "ktdttttdskkkkkrrk...",
+  "ktdtttydskrrrrrrrk..",
+  "ktdttttdskkkkkrrk...",
+  "ktdttttdsk.....kk...",
+  "ktddddddsk.....k....",
+  "kttttttttk..........",
+  "kssssssssk..........",
+  "kkkkkkkkkk..........",
 ];
 
 // A trash can, in a soft red so it doesn't shout.
