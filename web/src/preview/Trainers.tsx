@@ -125,7 +125,7 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
         </p>
       </div>
       <div className={`bg-raised p-3 ${isNext ? "" : "opacity-70 saturate-50"}`}>
-        <Team key={row[0]} mons={row[4]} pack={pack} shown={teams} large animate sides={double?.sides} split={double?.pair.split} />
+        <Team key={row[0]} mons={row[4]} pack={pack} shown={teams} large animate aces sides={double?.sides} split={double?.pair.split} />
       </div>
       {!teams && <p className="bg-raised px-3 pb-3 text-muted">{row[4].length} Pokémon · highest level {highest(row)}. Their team is hidden in Settings.</p>}
     </section>
@@ -173,7 +173,7 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
             <Portrait pack={pack} row={row} className="max-h-32 w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <Team mons={row[4]} pack={pack} shown={teams} sides={double?.sides} split={double?.pair.split} />
+            <Team mons={row[4]} pack={pack} shown={teams} aces={isKey} sides={double?.sides} split={double?.pair.split} />
             {!teams && <p className="text-muted">{row[4].length} Pokémon · highest level {highest(row)}</p>}
           </div>
         </div>
