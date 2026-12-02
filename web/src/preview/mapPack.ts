@@ -1,0 +1,114 @@
+// A game's map pack: built once from the game file (tools/build_map_pack.py),
+// stored in the database and shared by everyone playing that game. The overworld
+// itself is pictures drawn from the game's own models, fetched as they're needed.
+import { useEffect, useState } from "react";
+
+/** [species, lowest level, highest level, chance in percent] */
+export type EncounterRow = [number, number, number, number];
+
+export interface GrassTable {
+  rate: number;
+  morning: EncounterRow[];
+  day: EncounterRow[];
+  night: EncounterRow[];
+  /** What a swarm or the Poké Radar adds. */
+  swarm: EncounterRow[];
+  radar: EncounterRow[];
+}
+
+export interface WaterTable { rate: number; rows: EncounterRow[] }
+
+/** One part of an area, such as a floor of a cave. */
+export interface AreaTable {
+  grass?: GrassTable;
+  surf?: WaterTable;
+  oldRod?: WaterTable;
+  goodRod?: WaterTable;
+  superRod?: WaterTable;
+}
+
+/** An encounter that isn't walking through grass or water. */
+export interface SpecialEncounter {
+  kind: "Gift" | "Egg" | "Static" | "Trade" | "Honey tree" | "Daily";
+  species: number;
+  low: number;
+  high: number;
+  /** What it takes, as the data names them (see Encounters.tsx for the wording). */
+  conditions: string[];
+}
+
+export interface MapArea {
+  /** The number a Pokémon records for where it was met. */
+  id: number;
+  name: string;
+  /** The squares of the overworld it covers. Caves and buildings cover none. */
+  squares: [number, number][];
+  /** The tile its label or entrance sits on. */
+  at: [number, number] | null;
+  /** Reached through a door, so it's shown as a marker at the entrance. */
+  inside: boolean;
+  tables: AreaTable[];
+  special?: SpecialEncounter[];
+}
+
+export interface MapPack {
+  format: number;
+  game: string;
+  fingerprint: string;
+  /** The overworld's size in tiles. */
+  width: number;
+  height: number;
+  square: number;
+  /** Pixels per tile in each square's detailed picture, and in the overview. */
+  detail: number;
+  overview: number;
+  /** The squares that have a picture. */
+  have: [number, number][];
+  areas: MapArea[];
+  /** Pokémon that roam the region: [species, lowest level, highest level]. */
+  roaming: [number, number, number][];
+  /** By species number: the items a wild one may hold, and the chance of each. */
+  held: Record<string, [item: string, chance: number][]>;
+  /** By species number: its name and evolution family. */
+  species: Record<string, [name: string, family: number]>;
+}
+
+export interface LoadedMap { pack: MapPack }
+
+export function pictureUrl(pack: MapPack, name: string) {
+  return `/preview-api/map-picture?game=${encodeURIComponent(pack.game)}&fingerprint=${pack.fingerprint}&name=${name}`;
+}
+
+// A game's map never changes while the page is open, so each is fetched once.
+const loaded = new Map<string, Promise<LoadedMap>>();
+
+function fetchMap(game: string): Promise<LoadedMap> {
+  let pending = loaded.get(game);
+  if (!pending) {
+    pending = fetch(`/preview-api/map?game=${encodeURIComponent(game)}`).then(async (response) => {
+      const reply = await response.json().catch(() => null);
+      if (!response.ok || !reply) throw new Error(reply?.detail ?? "The map couldn't be loaded.");
+      return { pack: reply as MapPack };
+    });
+    // A failure isn't remembered, so opening the screen again retries.
+    pending.catch(() => loaded.delete(game));
+    loaded.set(game, pending);
+  }
+  return pending;
+}
+
+export function useMapPack(game: string) {
+  const [result, setResult] = useState<{ map?: LoadedMap; problem?: string }>({});
+  useEffect(() => {
+    let current = true;
+    setResult({});
+    fetchMap(game).then(
+      (map) => current && setResult({ map }),
+      (error: Error) => current && setResult({ problem: error.message }));
+    return () => { current = false; };
+  }, [game]);
+  return result;
+}
+
+/** Whether anything can be met here at all. */
+export const hasEncounters = (area: MapArea) => area.tables.length > 0 || !!area.special?.length;

@@ -34,6 +34,60 @@ def load(name: str, csv_dir: Path | None) -> list[dict[str, str]]:
     return list(csv.DictReader(io.StringIO(text)))
 
 
+# Moves whose damage doesn't depend on type strengths, apart from immunity.
+FIXED_DAMAGE = {
+    "sonic-boom", "dragon-rage", "seismic-toss", "night-shade", "psywave", "super-fang",
+    "counter", "mirror-coat", "metal-burst", "bide", "endeavor",
+    "guillotine", "horn-drill", "fissure", "sheer-cold",
+}
+CATEGORIES = {"1": "status", "2": "physical", "3": "special"}
+
+
+def gen4_moves(moves: list[dict], changes: list[dict], type_names: dict[int, str]) -> dict:
+    """Each move as [type, category, fixed damage, power, accuracy, PP], as it
+    was in Generation 4. Moves without a set power or accuracy have none."""
+    # A change row holds the value from before that version group. Groups 8 to
+    # 10 are the Generation 4 games, so the first later change tells us theirs.
+    older: dict[tuple[str, str], str] = {}
+    for row in sorted(changes, key=lambda r: int(r["changed_in_version_group_id"])):
+        if int(row["changed_in_version_group_id"]) > 10:
+            for field in ("type_id", "power", "accuracy", "pp"):
+                if row[field]:
+                    older.setdefault((row["move_id"], field), row[field])
+
+    def then(r: dict, field: str) -> str:
+        return older.get((r["id"], field), r[field])
+
+    def number(r: dict, field: str) -> int | None:
+        return int(then(r, field)) if then(r, field) else None
+
+    return {
+        int(r["id"]): [
+            type_names[int(then(r, "type_id"))],
+            CATEGORIES[r["damage_class_id"]],
+            r["identifier"] in FIXED_DAMAGE,
+            number(r, "power") if CATEGORIES[r["damage_class_id"]] != "status" else None,
+            number(r, "accuracy"),
+            number(r, "pp"),
+        ]
+        for r in moves
+        if int(r["id"]) <= MAX_MOVE
+    }
+
+HP_STAT = "1"
+
+
+def gen4_base_hp(stats: list[dict], past: list[dict]) -> dict[int, int]:
+    """Each species' base HP as it was in Generation 4."""
+    hp = {int(r["pokemon_id"]): int(r["base_stat"]) for r in stats if r["stat_id"] == HP_STAT}
+    # A past value applies up to and including its generation, so the earliest
+    # one that still covers Generation 4 wins.
+    for r in sorted(past, key=lambda r: int(r["generation_id"]), reverse=True):
+        if r["stat_id"] == HP_STAT and int(r["generation_id"]) >= GEN:
+            hp[int(r["pokemon_id"])] = int(r["base_stat"])
+    return {number: value for number, value in hp.items() if number <= MAX_SPECIES}
+
+
 def build(csv_dir: Path | None) -> dict:
     def rows(name: str) -> list[dict[str, str]]:
         return load(name, csv_dir)
@@ -110,6 +164,7 @@ def build(csv_dir: Path | None) -> dict:
     }
 
     moves = {k: v for k, v in english("move_names", "move_id").items() if k <= MAX_MOVE}
+    move_info = gen4_moves(rows("moves"), rows("move_changelog"), type_names)
     abilities = {
         k: v for k, v in english("ability_names", "ability_id").items() if k <= MAX_ABILITY
     }
@@ -133,6 +188,8 @@ def build(csv_dir: Path | None) -> dict:
         "locations": locations,
         "items": items,
         "moves": moves,
+        "move_info": move_info,
+        "base_hp": gen4_base_hp(rows("pokemon_stats"), rows("pokemon_stats_past")),
         "abilities": abilities,
         "natures": natures,
     }

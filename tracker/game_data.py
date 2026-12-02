@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .pk4 import STATS, Pokemon
 
+SHEDINJA = 292
 DATA_FILE = Path(__file__).resolve().parent / "data" / "gen4.json"
 
 
@@ -31,6 +32,24 @@ class GameData:
     def location(self, number: int) -> str:
         return self._name("locations", number, "Area")
 
+    def move(self, number: int) -> dict:
+        """A move's name, with its Generation 4 type and category if known."""
+        type_name, category, fixed, power, accuracy, pp = self._data["move_info"].get(
+            str(number), (None, None, False, None, None, None))
+        return {"name": self._name("moves", number, "Move"), "type": type_name,
+                "category": category, "fixed_damage": bool(fixed),
+                "power": power, "accuracy": accuracy, "pp": pp}
+
+    def full_hp(self, species: int, level: int, iv: int, ev: int) -> int:
+        """Most HP this Pokémon can have, worked out as the game does.
+
+        The PC doesn't store HP: a Pokémon taken out of it is at full health.
+        """
+        if species == SHEDINJA:
+            return 1
+        base = self._data["base_hp"][str(species)]
+        return (2 * base + iv + ev // 4) * level // 100 + level + 10
+
     def describe(self, mon: Pokemon) -> dict:
         info = self._data["species"][str(mon.species)]
         natures = self._data["natures"]
@@ -42,6 +61,7 @@ class GameData:
             "nickname": "Egg" if mon.is_egg else mon.nickname or info["name"],
             "is_egg": mon.is_egg,
             "is_shiny": mon.is_shiny,
+            "friendship": None if mon.is_egg else mon.friendship,
             "gender": ["male", "female", "none", "none"][mon.gender],
             "form": mon.form,
             "types": self.types(mon.species, mon.form),
@@ -53,6 +73,7 @@ class GameData:
             "ability": self._name("abilities", mon.ability, "Ability"),
             "held_item": self._name("items", mon.held_item, "Item") if mon.held_item else None,
             "moves": [self._name("moves", move, "Move") for move in mon.moves],
+            "move_details": [self.move(move) for move in mon.moves],
             "met_location_id": mon.met_location,
             "met_location": self.location(mon.met_location),
             "met_level": mon.met_level,
@@ -62,6 +83,9 @@ class GameData:
             "max_hp": None,
             "status": None,
         }
+        if not mon.is_egg:
+            description["full_hp"] = self.full_hp(
+                mon.species, description["level"], mon.ivs[0], mon.evs[0])
         if mon.party:
             description["hp"] = mon.party.hp
             description["max_hp"] = mon.party.max_hp

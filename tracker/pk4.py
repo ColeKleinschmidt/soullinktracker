@@ -109,6 +109,7 @@ class Pokemon:
     trainer_id: int
     secret_id: int
     experience: int
+    friendship: int  # for an egg, the steps left until it hatches
     ability: int
     evs: tuple[int, ...]  # in STATS order
     ivs: tuple[int, ...]  # in STATS order
@@ -206,6 +207,7 @@ def decode(raw: bytes) -> Pokemon | None:
         trainer_id=u16(0x0C),
         secret_id=u16(0x0E),
         experience=struct.unpack_from("<I", data, 0x10)[0],
+        friendship=data[0x14],
         ability=data[0x15],
         evs=tuple(data[0x18:0x1E]),
         ivs=tuple(iv_word >> (5 * i) & 0x1F for i in range(len(STATS))),

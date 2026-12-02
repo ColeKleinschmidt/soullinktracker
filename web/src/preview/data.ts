@@ -1,0 +1,103 @@
+// The shapes the preview's screens work with. All of the run's data comes from
+// the database, through tools/preview_server.py. Nothing about it is stored here.
+import type { Link, PartnerState, Pokemon } from "../types";
+import type { IconName } from "./icons";
+
+export type Owner = "mine" | "theirs";
+
+/** What is remembered about a pair that fell. */
+export interface Fall {
+  /** When it was marked, as the database recorded it. */
+  at: string;
+  date: string;
+  /** Whose Pokémon fainted first, which is whose fault it was. Null if nobody knows. */
+  first: Owner | null;
+  /** Each half as it was when it fell. */
+  mons: Record<Owner, Pokemon>;
+}
+
+export interface Bond {
+  id: string;
+  mine: string;
+  theirs: string;
+  /** Where the pair was met, as the games recorded it. */
+  place: string;
+  linkedAt: string;
+  /** Set once a player confirms the pair has fallen. */
+  fallen?: Fall;
+}
+
+export interface Moment {
+  id: string;
+  icon: IconName;
+  text: string;
+  /** The date it happened on, in full. */
+  day: string;
+  /** The date and time. */
+  when: string;
+}
+
+/** The soul link rules of one run. */
+export interface Rules {
+  // The tracker applies these.
+  /** Mark a pair as fallen as soon as either half faints. */
+  autoFall: boolean;
+  /** Link what both players met in one area, without being asked. */
+  autoLink: boolean;
+  typeClause: boolean;
+  shinyExemption: boolean;
+  dupesWarning: boolean;
+  nicknameWarning: boolean;
+  /** 0 for none. */
+  levelCap: number;
+  // The players' own agreements. The tracker can't check them.
+  firstEncounter: boolean;
+  staticsCount: boolean;
+  giftsCount: boolean;
+  tradesAllowed: boolean;
+  setMode: boolean;
+  noBattleItems: boolean;
+  wipeEndsRun: boolean;
+}
+
+/** One player: their account, and what the tracker read from their game. */
+export interface PlayerData {
+  name: string;
+  avatar_url: string | null;
+  status: PartnerState["status"];
+  trainer: PartnerState["trainer"];
+  pokemon: Pokemon[];
+}
+
+export interface RunSummary {
+  id: string;
+  name: string;
+  game: string;
+  partner: string;
+}
+
+export interface RunData {
+  database: string;
+  runs: RunSummary[];
+  run: { id: string; name: string; game: string };
+  rules: Rules;
+  /** False until the players have agreed on a new run's rules. */
+  rulesSet: boolean;
+  /** Areas each player marked as a lost encounter, by the game's area number. */
+  missed: Record<Owner, number[]>;
+  me: PlayerData;
+  partner: PlayerData;
+  links: (Link & {
+    created_at: string;
+    fallen: { at: string; first: Owner | null; mine: Pokemon; theirs: Pokemon } | null;
+  })[];
+}
+
+// Screens know which player a Pokémon belongs to from its key.
+export const keyFor = (owner: Owner, gameKey: string) => `${owner}:${gameKey}`;
+export const gameKey = (key: string) => key.slice(key.indexOf(":") + 1);
+export const ownerOf = (key: string): Owner => (key.startsWith("mine:") ? "mine" : "theirs");
+
+/** The partner's name. Set as each reply arrives, before anything is drawn. */
+export let PARTNER = "Partner";
+export const setPartnerName = (name: string) => { PARTNER = name; };

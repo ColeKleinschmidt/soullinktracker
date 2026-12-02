@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import {
+  TYPES, balance, damageTaken, defence, offence, threats, typeEffect,
+} from "./battle";
+import { testMon, testMoves } from "./testFixtures";
+
+const mon = (types: string[], ability = "—", moves: string[] = [], key = types.join("-")) =>
+  testMon({ key, types, ability, moves, move_details: moves.map((name) => testMoves[name]) });
+
+describe("Platinum type rules", () => {
+  it("has the matchups people rely on", () => {
+    expect(typeEffect("Water", "Fire")).toBe(2);
+    expect(typeEffect("Fire", "Water")).toBe(0.5);
+    expect(typeEffect("Normal", "Ghost")).toBe(0);
+    expect(typeEffect("Electric", "Ground")).toBe(0);
+    expect(TYPES).toHaveLength(17);
+  });
+
+  it("keeps the older Steel resistances and has no Fairy", () => {
+    expect(typeEffect("Ghost", "Steel")).toBe(0.5);
+    expect(typeEffect("Dark", "Steel")).toBe(0.5);
+    expect(TYPES).not.toContain("Fairy");
+  });
+
+  it("matches the totals of the Generation 2 to 5 chart", () => {
+    const counts = { 0: 0, 0.5: 0, 2: 0 };
+    for (const a of TYPES) {
+      for (const d of TYPES) {
+        const effect = typeEffect(a, d);
+        if (effect !== 1) counts[effect as keyof typeof counts]++;
+      }
+    }
+    expect(counts).toEqual({ 0: 7, 0.5: 57, 2: 46 });
+  });
+
+  it("combines two types and abilities", () => {
+    expect(damageTaken("Water", mon(["Rock", "Ground"]))).toBe(4);
+    expect(damageTaken("Ground", mon(["Ghost", "Poison"]))).toBe(2);
+    expect(damageTaken("Ground", mon(["Ghost", "Poison"], "Levitate"))).toBe(0);
+    expect(damageTaken("Fire", mon(["Normal"], "Thick Fat"))).toBe(0.5);
+  });
+});
+
+describe("team analysis", () => {
+  it("calls a shared weakness with no cover dangerous", () => {
+    const rows = defence([mon(["Normal"], "—", [], "a"), mon(["Normal"], "—", [], "b")]);
+    expect(rows.find((r) => r.type === "Fighting")!.level).toBe("danger");
+    expect(rows.find((r) => r.type === "Ghost")!.level).toBe("ok");
+  });
+
+  it("lets resistances offset weaknesses", () => {
+    const team = [mon(["Normal"]), mon(["Flying"])];
+    expect(threats(team).map((r) => r.type)).not.toContain("Fighting");
+  });
+
+  it("counts only damaging moves whose type helps", () => {
+    const coverage = offence([mon(["Water"], "—", ["Water Gun", "Sandstorm", "Dragon Rage"])]);
+    const hit = coverage.filter((c) => c.hitters.length).map((c) => c.type);
+    expect(hit).toEqual(["Fire", "Ground", "Rock"]);
+  });
+
+  it("counts physical and special attacks", () => {
+    expect(balance([mon(["Water"], "—", ["Water Gun", "Tackle", "Growl"])]))
+      .toEqual({ physical: 1, special: 1 });
+  });
+});
