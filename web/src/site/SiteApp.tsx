@@ -150,6 +150,7 @@ function Live({ player, user, run, refresh, onSignOut, onAdmin }: {
   }
   return (
     <PreviewApp mode="live" onLogOut={onSignOut} onAdmin={onAdmin} onNewRun={() => setAdding(true)}
+      onRenameRun={async (name) => { await post("/api/runs/rename", { name }); await refresh(); }}
       onDeleteRun={async () => { await post("/api/runs/delete"); await refresh(); }}
       setupNeeded={sync.folderState !== "loading" && !connected}
       onReconnect={sync.folderState === "needs-permission" ? sync.reconnect : undefined}

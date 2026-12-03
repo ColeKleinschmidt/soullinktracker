@@ -7,6 +7,7 @@ import { Camp } from "./Camp";
 import { loadRun, send } from "./api";
 import { PARTNER, gameKey, setPartnerName, type RunData } from "./data";
 import { DeleteRunButton } from "./DeleteRun";
+import { RenameRunButton } from "./RenameRun";
 import { Encounters } from "./Encounters";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { GameLogo, gameTitle } from "./GameLogo";
@@ -48,7 +49,7 @@ const REFRESH_MS = { preview: 5000, live: 3000, example: 60000 };
 export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, runPage, setupNeeded = false }: {
+export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, onRenameRun, runPage, setupNeeded = false }: {
   /** Opens the admin dashboard. Only given to the administrator. */
   onAdmin?: () => void;
   /** Back to the start page, for someone looking at the example. */
@@ -58,6 +59,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReco
   mode?: Mode;
   /** Deletes the whole run. Without it there is no trash can. */
   onDeleteRun?: () => Promise<void>;
+  onRenameRun?: (name: string) => Promise<void>;
   /** Starts or joins another run. Without it the run list has no button for that. */
   onNewRun?: () => void;
   /** Signs the player out, on the website. */
@@ -131,7 +133,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReco
     );
   }
   // The frame stays put when the run changes; only the screen inside starts afresh.
-  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun} onDeleteRun={onDeleteRun}
+  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun} onDeleteRun={onDeleteRun} onRenameRun={onRenameRun}
     onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut}
     onAdmin={onAdmin} onHome={onHome} onReconnect={onReconnect} />;
 }
@@ -298,12 +300,13 @@ function AccountMenu({ state, mode, onLogOut, onHome, onAdmin }: {
   );
 }
 
-function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, switching, onLogOut, onAdmin, onHome, onReconnect, runPage, setupNeeded }: {
+function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, switching, onLogOut, onAdmin, onHome, onReconnect, runPage, setupNeeded }: {
   setupNeeded?: boolean;
   onAdmin?: () => void;
   onHome?: () => void;
   onReconnect?: () => void;
   onDeleteRun?: () => Promise<void>;
+  onRenameRun?: (name: string) => Promise<void>;
   onNewRun?: () => void;
   onLogOut?: () => void;
   switching: boolean;
@@ -457,6 +460,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
             <GameLogo game={state.game} />
             <div className="flex min-w-0 flex-1 items-stretch justify-center gap-2">
               <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} />
+              {onRenameRun && <RenameRunButton runName={state.runName} onRename={onRenameRun} />}
               {onDeleteRun && (
                 <DeleteRunButton runName={state.runName} onDelete={onDeleteRun}
                   alone={state.runs.find((run) => run.id === state.runId)?.partner === "No partner yet"} />

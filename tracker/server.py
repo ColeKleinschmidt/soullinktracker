@@ -9,7 +9,7 @@ import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -284,6 +284,14 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     def leave_run(request: Request):
         require_own_page(request)
         accounts.leave_run(current_player(request))
+        return {}
+
+    @app.post("/api/runs/rename")
+    def rename_run(request: Request, body: dict = Body()):
+        require_own_page(request)
+        if not isinstance(body.get("name"), str):
+            raise HTTPException(400, "Missing 'name'.")
+        accounts.rename_run(current_player(request), body["name"])
         return {}
 
     @app.post("/api/runs/delete")
