@@ -71,7 +71,7 @@ export function LevelCapBadge() {
   return (
     <p title={`Until you beat ${cap.trainer.className} ${cap.trainer.name} · ${cap.trainer.place}`}
       aria-label={`Level cap ${cap.cap}`}
-      className="flex items-center gap-2 rounded-lg border-2 border-ink bg-[#ffd23f] px-3 py-0.5 text-[#1b2540] shadow-[0_3px_0_#1c2947] [text-shadow:none]">
+      className="flex items-center gap-2 rounded-lg border-2 border-ink bg-[#cca832] px-3 py-0.5 text-[#1b2540] shadow-[0_3px_0_#1c2947] [text-shadow:none]">
       <span>Level cap</span>
       <span className="text-2xl leading-none">{cap.cap}</span>
     </p>

@@ -87,6 +87,8 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
         style={{ background: vibe(pack, row) }}>
         {/* A gold sheen and rim, inside the banner so the card keeps its size. */}
         {top && <span aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(115deg, transparent 25%, rgba(255,226,122,0.38) 42%, rgba(255,255,255,0.28) 50%, rgba(255,226,122,0.38) 58%, transparent 75%)", boxShadow: "inset 0 0 0 3px #ffd23f99, inset 0 0 28px #ffd23f55" }} />}
+        {top && <span aria-hidden className="sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-1/5 will-change-transform"
+          style={{ background: "linear-gradient(90deg, transparent, rgba(255,240,179,0.45), rgba(255,255,255,0.6), rgba(255,240,179,0.45), transparent)" }} />}
         <span aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-64 -translate-y-1/2 rounded-full bg-white/10" />
         {/* A fixed width, so a wide picture can't push the writing along. */}
         <div className={`relative flex items-end justify-center gap-1 self-end max-sm:mx-auto ${double ? "w-72" : "w-44"}`}>

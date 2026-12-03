@@ -753,3 +753,9 @@ dialog::backdrop { background: rgb(8 20 40 / 0.75); }
 /* Scrolls without showing a bar. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* A band of light that sweeps across the Elite Four's and the champion's banner. One element, moved by
+   the graphics card, and off when the computer asks for less motion. */
+@keyframes sheen-sweep { from { transform: translateX(-120%) skewX(-20deg); } to { transform: translateX(380%) skewX(-20deg); } }
+.sheen-sweep { animation: sheen-sweep 4.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .sheen-sweep { animation: none; opacity: 0; } }
