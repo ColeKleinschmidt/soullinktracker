@@ -474,6 +474,7 @@ input[type="checkbox"]:checked {
 .run-view > .one-screen { margin: 0; }
 
 .partner-tile:hover { background: transparent; }
+.partner-tile:hover svg { transform: none; }
 
 /* The badge between the two halves in the PC's middle panel. */
 .pair-joint {

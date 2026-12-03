@@ -41,6 +41,7 @@ class Store(Protocol):
     def join_run(self, invite: str, user_id: str, max_players: int) -> bool: ...
     def leave_run(self, user_id: str, new_invite: str) -> None: ...
     def delete_run(self, run_id: str) -> None: ...
+    def rename_run(self, run_id: str, name: str) -> None: ...
 
     def links(self, run_id: str) -> list[dict]: ...
     def add_link(self, link: dict) -> None: ...
@@ -122,6 +123,11 @@ class MemoryStore:
                         self.link_documents = {
                             key: link for key, link in self.link_documents.items()
                             if link["run_id"] != run["_id"]}
+
+    def rename_run(self, run_id: str, name: str) -> None:
+        with self._runs_lock:
+            if run_id in self.runs:
+                self.runs[run_id]["name"] = name
 
     def delete_run(self, run_id: str) -> None:
         """Removes the run with its links and everyone's saves made in it."""
@@ -245,6 +251,9 @@ class MongoStore:
         else:
             self._run(self._runs.update_one, {"members": user_id},
                       {"$pull": {"members": user_id}, "$set": {"invite": new_invite}})
+
+    def rename_run(self, run_id: str, name: str) -> None:
+        self._run(self._runs.update_one, {"_id": run_id}, {"$set": {"name": name}})
 
     def delete_run(self, run_id: str) -> None:
         import re

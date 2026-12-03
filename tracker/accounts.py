@@ -170,6 +170,16 @@ class Accounts:
         self._store.leave_run(player.user["_id"], new_invite())
         self._forget_cached()
 
+    def rename_run(self, player: Player, name: str) -> None:
+        """Gives the player's run a new name, for everyone in it."""
+        name = " ".join(name.split())
+        if not 1 <= len(name) <= MAX_RUN_NAME:
+            raise AccountError(f"Give the run a name of up to {MAX_RUN_NAME} characters.")
+        if not player.run:
+            raise AccountError("You're not in a run.", 404)
+        self._store.rename_run(player.run["_id"], name)
+        self._forget_cached()
+
     def delete_run(self, player: Player) -> None:
         """Deletes the player's whole run for everyone in it."""
         if not player.run:
