@@ -102,7 +102,7 @@ export function RulesPage() {
   return (
     <div className="space-y-2" onMouseLeave={() => setHelp(null)}>
       {/* The three kinds of rule; each button jumps to where they are below. */}
-      <div role="group" aria-label="Jump to a kind of rule" className="menu-bar sticky top-0 z-10 grid grid-cols-3 gap-2">
+      <div role="group" aria-label="Jump to a kind of rule" className="menu-bar grid grid-cols-3 gap-2">
         {SECTIONS.map((one) => {
           const on = RULES.filter((rule) => rule.kind === one.id && state.rules[rule.key]).length;
           return (
@@ -151,9 +151,8 @@ export function RulesPage() {
         </div>
       ))}
 
-      {/* The games explain the option under the cursor in a box like this. It stays in view. */}
-      {/* A fixed size, so the rows above never move whatever the rule says. */}
-      <div className="message-box sticky bottom-0 h-40 space-y-1 overflow-y-auto px-4 py-2" aria-live="polite">
+            {/* A fixed size, so the rows above never move whatever the rule says. */}
+      <div className="message-box h-40 space-y-1 overflow-y-auto px-4 py-2" aria-live="polite">
         {help ? (
           <>
             <p className="text-lg">{help.title}</p>

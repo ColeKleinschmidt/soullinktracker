@@ -1,6 +1,8 @@
 // A nameplate for the place a Pokémon was caught, with scenery to match the kind
 // of place. Selecting it shows that place on the encounter map.
 import { NavIcon, type NavArt } from "./NavIcon";
+import { usePreview } from "./parts";
+import { useMapPack } from "./mapPack";
 
 export type AreaKind = "ghost" | "water" | "forest" | "cave" | "gym" | "windmill" | "ruins" | "distortion" | "pillar" | "league" | "factory" | "building" | "route" | "town" | "other";
 
@@ -15,7 +17,7 @@ const KINDS: [AreaKind, RegExp][] = [
   ["ghost", /chateau|lavender|pok[eé]mon tower|lost tower|burned tower|graveyard|cemetery|haunt|celestial tower|relic/i],
   ["water", /lake|\bsea\b|\bbay\b|beach|\bshore\b|spring|river|pond|harbor|port\b|island|falls/i],
   ["forest", /forest|woods|garden|meadow|marsh|jungle|grove/i],
-  ["cave", /cave|cavern|pillar|\bmine\b|\bmt\.?\s|mountain|\bgate\b|tunnel|coronet|ruins|depths|chargestone/i],
+  ["cave", /cave|cavern|\bmine\b|\bmt\.?\s|mountain|\bgate\b|tunnel|coronet|depths|chargestone|ravaged|victory road|iron island|snowpoint temple|turnback|grotto|maniac/i],
   ["factory", /works|plant|factory/i],
   ["building", /building|bldg|mansion|\bhq\b|headquarters|\blab|tower|museum|center|mart|store|house/i],
   ["route", /route|\broad\b|\bpath\b|trail/i],
@@ -30,9 +32,24 @@ const ICONS: Record<AreaKind, NavArt> = {
   gym: "gym", windmill: "windmill", ruins: "ruins", distortion: "distortion", pillar: "pillar", league: "league", factory: "works", building: "building", route: "grass", town: "house", other: "flag",
 };
 
-export function AreaPlate({ name, onOpen, small = false }: {
+/** How a Pokémon came to its trainer, when that is more special than finding it in the wild. */
+export type Obtained = "gift" | "static";
+
+/** Whether a species given or standing at this place is the one a Pokémon was met as. */
+export function useObtained(place: string, species: number[]): Obtained | undefined {
+  const { state } = usePreview();
+  const { map } = useMapPack(state.game);
+  const here = map?.pack.areas.find((area) => area.name === place)?.special?.filter((one) => species.includes(one.species));
+  if (!here?.length) return undefined;
+  if (here.some((one) => one.kind === "Static")) return "static";
+  return here.some((one) => ["Gift", "Egg", "Trade"].includes(one.kind)) ? "gift" : undefined;
+}
+
+export function AreaPlate({ name, onOpen, small = false, obtained }: {
   name: string;
   onOpen?: () => void;
+  /** A gift or a standing Pokémon gets its own, fancier scenery. */
+  obtained?: Obtained;
   /** For tight spaces, such as two places side by side. */
   small?: boolean;
 }) {
@@ -40,9 +57,14 @@ export function AreaPlate({ name, onOpen, small = false }: {
   return (
     <button type="button" onClick={onOpen} title={`${name}: show on the map`}
       aria-label={`${name}, show on the map`}
-      className={`area-plate area-${kind} ${small ? "area-plate-small" : ""}`}>
+      className={`area-plate area-${obtained ?? kind} ${small ? "area-plate-small" : ""}`}>
       <NavIcon name={ICONS[kind]} className="size-8 shrink-0" />
       <span className="area-name">{name}</span>
     </button>
   );
+}
+
+/** A plate for where Pokémon were met: gifts and standing Pokémon get their own look. */
+export function MetPlate({ name, species, ...rest }: { name: string; species: number[]; onOpen?: () => void; small?: boolean }) {
+  return <AreaPlate name={name} obtained={useObtained(name, species)} {...rest} />;
 }
