@@ -80,21 +80,27 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
   const place = trainers.places[row[3]];
   const double = sidesOf(pack, row);
   const top = isTop(pack, row);
+  const champ = trainers.classes[row[1]] === "Champion";
   const byNumber = useMemo(() => new Map(trainers.list.map((one) => [one[0], one])), [trainers]);
   return (
     <section aria-label="Next key trainer" className="overflow-hidden rounded-2xl border-2 border-ink bg-white shadow-[0_4px_0_#1c2947]">
       <div className="relative grid gap-x-6 gap-y-3 overflow-hidden px-5 py-4 text-white sm:grid-cols-[auto_minmax(0,1fr)_auto]"
-        style={{ background: vibe(pack, row) }}>
+        style={{ background: champ ? "radial-gradient(circle at 50% 0%, #4b3a8f, transparent 70%), linear-gradient(135deg, #1a1538, #2b1f5c 55%, #161230)" : vibe(pack, row) }}>
+        {/* The champion: a night-sky banner with a thick gold rim and twinkling stars. */}
+        {champ && <span aria-hidden className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 0 4px #ffd23f, inset 0 0 0 7px #1a1538, inset 0 0 0 9px #ffe27a99, inset 0 0 40px #ffd23f66" }} />}
+        {champ && [["12%", "18%", "0s"], ["38%", "70%", "0.7s"], ["58%", "16%", "1.4s"], ["76%", "74%", "0.35s"], ["90%", "24%", "1.1s"]].map(([left, topPos, delay]) => (
+          <span key={left} aria-hidden className="twinkle pointer-events-none absolute text-xl leading-none text-[#ffe27a]" style={{ left, top: topPos, animationDelay: delay }}>✦</span>
+        ))}
         {/* A gold sheen and rim, inside the banner so the card keeps its size. */}
         {top && <span aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(115deg, transparent 25%, rgba(255,226,122,0.38) 42%, rgba(255,255,255,0.28) 50%, rgba(255,226,122,0.38) 58%, transparent 75%)", boxShadow: "inset 0 0 0 3px #ffd23f99, inset 0 0 28px #ffd23f55" }} />}
         {top && <span aria-hidden className="sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-1/5 will-change-transform"
           style={{ background: "linear-gradient(90deg, transparent, rgba(255,240,179,0.45), rgba(255,255,255,0.6), rgba(255,240,179,0.45), transparent)" }} />}
         <span aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-64 -translate-y-1/2 rounded-full bg-white/10" />
         {/* A fixed width, so a wide picture can't push the writing along. */}
-        <div className={`relative flex items-end justify-center gap-1 self-end max-sm:mx-auto ${double ? "w-72" : "w-44"}`}>
+        <div className="relative flex w-44 items-end justify-center self-end max-sm:mx-auto">
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
-          <Portrait pack={pack} row={row} className={`relative object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)] ${double ? "h-40 max-w-[48%]" : "h-44 max-w-full"}`} />
-          {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="relative h-40 max-w-[48%] object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
+          <Portrait pack={pack} row={row} className={`relative object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)] ${double ? "h-36 max-w-[50%]" : "h-44 max-w-full"}`} />
+          {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="relative h-36 max-w-[50%] object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
         </div>
         <div className="relative min-w-0 space-y-2 self-start pt-2">
           <p className="flex h-7 flex-wrap items-center gap-2">
@@ -102,7 +108,7 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
             <span className="rounded-md bg-[#ffcc33] px-2 text-[#1b2540]">{isNext ? "Next key trainer" : beaten.has(row[0]) ? "Key trainer · beaten" : "Key trainer · coming up"}</span>
             <span className="rounded-md border-2 border-white/50 bg-black/25 px-2 text-[#cfe3ff]">{number}/{total}</span>
           </p>
-          <h2 className="text-4xl leading-none max-sm:text-3xl">{row[2]}</h2>
+          <h2 className={`text-4xl leading-none max-sm:text-3xl ${champ ? "bg-gradient-to-b from-[#fff6c8] via-[#ffd23f] to-[#e0a800] bg-clip-text text-transparent [text-shadow:none] drop-shadow-[0_2px_0_#00000066]" : ""}`}>{row[2]}</h2>
           <p className="flex min-h-9 flex-wrap items-center gap-2">
             <span className="flex h-10 items-center rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>
             {double && <span className="flex h-10 items-center rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">Double battle</span>}
@@ -182,9 +188,9 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
       </button>
       {open && (near ? (
         <div className="flex gap-3 border-t-2 border-line p-2 max-sm:flex-col">
-          <div className={`flex shrink-0 items-center justify-center gap-1 rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full ${double ? "w-52" : "w-32"}`}>
-            <Portrait pack={pack} row={row} className={`max-h-32 w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)] ${double ? "max-w-[48%]" : ""}`} />
-            {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="max-h-32 w-auto max-w-[48%] drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />}
+          <div className="flex w-32 shrink-0 items-center justify-center rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full">
+            <Portrait pack={pack} row={row} className={`w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)] ${double ? "max-h-24 max-w-[50%]" : "max-h-32"}`} />
+            {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="max-h-24 w-auto max-w-[50%] drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />}
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <Team mons={row[4]} pack={pack} shown={teams} aces={isKey} sides={double?.sides} split={double?.pair.split} />
