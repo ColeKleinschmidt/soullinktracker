@@ -132,7 +132,7 @@ export function RulesPage() {
                   {rule.key === "levelCapAuto" && (
                     <span title="Set by the next key trainer. It can't be changed by hand."
                       aria-label={cap ? `Level cap ${cap.cap}, locked` : "No level cap yet"}
-                      className="grid min-w-10 place-items-center rounded-md border-2 border-ink bg-[#ffd23f] px-2 leading-6 text-[#1b2540] [text-shadow:none]">
+                      className="grid min-w-10 place-items-center rounded-md border-2 border-ink bg-[#cca832] px-2 leading-6 text-[#1b2540] [text-shadow:none]">
                       {cap ? cap.cap : "–"}
                     </span>
                   )}
