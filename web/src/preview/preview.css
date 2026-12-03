@@ -759,3 +759,7 @@ dialog::backdrop { background: rgb(8 20 40 / 0.75); }
 @keyframes sheen-sweep { from { transform: translateX(-120%) skewX(-20deg); } to { transform: translateX(380%) skewX(-20deg); } }
 .sheen-sweep { animation: sheen-sweep 4.5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sheen-sweep { animation: none; opacity: 0; } }
+/* The champion's twinkling stars: only opacity and size change. */
+@keyframes twinkle { 0%, 100% { opacity: 0.2; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.25); } }
+.twinkle { animation: twinkle 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .twinkle { animation: none; opacity: 0.7; } }
