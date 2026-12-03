@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Dialog } from "../components/ui";
 import type { Pokemon } from "../types";
 import { PARTNER } from "./data";
-import { AreaPlate } from "./AreaPlate";
+import { MetPlate } from "./AreaPlate";
 import { Confirm } from "./Confirm";
 import { Fit } from "./Fit";
 import { Icon } from "./icons";
@@ -55,7 +55,8 @@ export function PairSheet({ id, onClose }: { id: string; onClose: () => void }) 
               <h2 className="text-3xl">{mine.nickname} <span className="text-soul">·</span> {theirs.nickname}</h2>
               <Chip className={MOODS[mood].chip}>{MOODS[mood].label}</Chip>
               {[...new Set([mine.met_location, theirs.met_location])].map((place) => (
-                <AreaPlate key={place} name={place} onOpen={() => { onClose(); openArea(place, bond.id); }} />
+                <MetPlate key={place} name={place} onOpen={() => { onClose(); openArea(place, bond.id); }}
+                  species={[mine, theirs].filter((one) => one.met_location === place).map((one) => one.species_id)} />
               ))}
             </div>
             <span className="flex items-center gap-2">

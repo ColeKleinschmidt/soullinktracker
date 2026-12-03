@@ -103,16 +103,16 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
           {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="relative h-36 max-w-[50%] object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
         </div>
         <div className="relative min-w-0 space-y-2 self-start pt-2">
-          <p className="flex h-7 flex-wrap items-center gap-2">
+          <p className="flex h-7 items-center gap-2 overflow-hidden whitespace-nowrap">
             {top && <span className="rounded-md border-2 border-[#fff0b3] px-2 text-[#1b2540] [text-shadow:none]" style={{ background: GOLD_EDGE }}>{trainers.classes[row[1]]}</span>}
             <span className="rounded-md bg-[#ffcc33] px-2 text-[#1b2540]">{isNext ? "Next key trainer" : beaten.has(row[0]) ? "Key trainer · beaten" : "Key trainer · coming up"}</span>
             <span className="rounded-md border-2 border-white/50 bg-black/25 px-2 text-[#cfe3ff]">{number}/{total}</span>
           </p>
-          <h2 className={`text-4xl leading-none max-sm:text-3xl ${champ ? "bg-gradient-to-b from-[#fff6c8] via-[#ffd23f] to-[#e0a800] bg-clip-text text-transparent [text-shadow:none] drop-shadow-[0_2px_0_#00000066]" : ""}`}>{row[2]}</h2>
-          <p className="flex min-h-9 flex-wrap items-center gap-2">
-            <span className="flex h-10 items-center rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>
-            {double && <span className="flex h-10 items-center rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">Double battle</span>}
-            <PlaceButton pack={pack} place={place} onOpen={onOpenMap} />
+          <h2 className={`h-9 truncate text-4xl leading-none max-sm:text-3xl ${champ ? "bg-gradient-to-b from-[#fff6c8] via-[#ffd23f] to-[#e0a800] bg-clip-text text-transparent [text-shadow:none] drop-shadow-[0_2px_0_#00000066]" : ""}`}>{row[2]}</h2>
+          <p className="flex h-10 items-center gap-2">
+            <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>
+            {double && <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">Double battle</span>}
+            <span className="flex min-w-0"><PlaceButton pack={pack} place={place} onOpen={onOpenMap} /></span>
           </p>
           {/* How far through the key trainers you are: a box for each, all on one line. */}
           <ol aria-label="Key trainers" className="grid gap-1 pt-1" style={{ gridTemplateColumns: `repeat(${trainers.milestones.length}, minmax(0, 1fr))` }}>
@@ -166,7 +166,7 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
         className={`flex w-full items-center gap-3 px-3 py-1.5 text-left ${top ? "" : isKey ? "bg-warn-soft" : "bg-raised"} hover:brightness-95`}>
         <span aria-label={beaten ? "Beaten" : "Not beaten"}
           className={`grid size-7 shrink-0 place-items-center rounded-md border-2 border-ink ${beaten ? "bg-soul text-white" : "bg-white"}`}>
-          {beaten && <NavIcon name="tick" className="size-[18px]" />}
+          {beaten && <NavIcon name="tick" className="size-4" />}
         </span>
         {near && <Portrait pack={pack} row={row} icon className="size-10 shrink-0" />}
         <span className="min-w-0 flex-1">

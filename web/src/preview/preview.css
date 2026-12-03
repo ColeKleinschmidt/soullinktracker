@@ -593,8 +593,28 @@ input[type="checkbox"]:checked {
 .area-windmill { background: radial-gradient(circle at 85% 30%, #ffffff55 0 14%, transparent 15%), linear-gradient(#6fc3f0, #3e8ed0 70%, #6fb35a 70%); }
 .area-ruins { background: repeating-linear-gradient(90deg, #00000018 0 4px, transparent 4px 14px), linear-gradient(#cdb27a, #8d7444); }
 .area-distortion { background: repeating-conic-gradient(from 0deg at 50% 50%, #6a4ab0 0 20deg, #2a1c52 20deg 40deg); }
-.area-pillar { background: repeating-linear-gradient(90deg, #ffffff22 0 3px, transparent 3px 16px), linear-gradient(#a9b8e8, #5b6fae); }
+.area-pillar { background: radial-gradient(circle at 50% -10%, #ffd23fcc, transparent 60%), radial-gradient(circle, #ffffff 0 1px, transparent 1.5px) 0 0 / 23px 13px, linear-gradient(#2b2a7a, #7a45c0); }
 .area-league { background: repeating-linear-gradient(90deg, #ffd23f33 0 2px, transparent 2px 14px), linear-gradient(#3a5fc4, #1d2f78); }
+/* A gift: a slanted gingham of green, white and pink, drifting slowly. */
+.area-gift {
+  background:
+    repeating-linear-gradient(45deg, #3fc97a99 0 9px, transparent 9px 18px),
+    repeating-linear-gradient(-45deg, #ff6fae99 0 9px, transparent 9px 18px),
+    #ffffff;
+  background-size: 36px 36px;
+  animation: gingham 3s linear infinite;
+}
+@keyframes gingham { to { background-position: 36px 0; } }
+/* A Pokémon that stands in the world, such as a legend: a slanted holographic shimmer. */
+.area-static {
+  background:
+    repeating-linear-gradient(115deg, #ffd23fcc 0 6px, transparent 6px 14px),
+    repeating-linear-gradient(115deg, #7fe8ffaa 0 3px, transparent 3px 14px),
+    linear-gradient(135deg, #5a2fb8, #2a1670 60%, #7a3fd0);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+  animation: gingham 4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .area-gift, .area-static { animation: none; } }
 /* A gym: the red of its emblem. */
 .area-gym { background: repeating-linear-gradient(135deg, #ffffff1a 0 5px, transparent 5px 10px), linear-gradient(#e2584f, #a8302b); }
 /* Old houses and towers of the dead get a purple haze. */

@@ -131,13 +131,11 @@ const UNLOCK = [
 ];
 // A tick in the same chunky pixels as the lettering.
 const TICK = [
-  ".......##",
-  "......###",
-  ".....###.",
-  "##..###..",
-  "###.##...",
-  ".####....",
-  "..##.....",
+  "......##",
+  ".....##.",
+  "##..##..",
+  ".####...",
+  "..##....",
 ];
 
 // A door with a red arrow leaving it, for logging out.
@@ -377,22 +375,22 @@ const DISTORTION = [
   "...kkkkvvkkkk...",
 ];
 const PILLAR = [
-  "......kyyk......",
-  "......kttk......",
-  ".....kkttkk.....",
-  ".....ktttsk.....",
-  ".kkkkktttsk.kkkk",
-  ".kttkkzzzsk.kttk",
-  "kktkkktttskkktkk",
-  "kttskktttskkttsk",
-  "kttskkzzzskkttsk",
-  "kzzskktttskkzzsk",
-  "kttskktttskkttsk",
-  "kttskkzzzskkttsk",
-  "kttskktttskkttsk",
-  "tttttttttttttttt",
-  "cccccccccccccccc",
-  "cccccccccccccccc",
+  "kkkkkkkkkkkkkkkk",
+  "kuuuuuuyyuuuuuuk",
+  "kuwuuuyyyyuuuwuk",
+  "kuuuuuuwyuuuuuuk",
+  "kuuuuuuttuuuuuuk",
+  "kvuuuuuttsuuuuvk",
+  "kvvuuuuttsuuuvvk",
+  "kvvutsuttsutsvvk",
+  "kvvutsuttsutsvvk",
+  "kvvutsuzzsutsvvk",
+  "kvvutsuttsutsvvk",
+  "kvvutsuttsutsvvk",
+  "kvttttttttttttvk",
+  "kssssssssssssssk",
+  "kcccccccccccccck",
+  "kkkkkkkkkkkkkkkk",
 ];
 const LEAGUE = [
   "......knrrrk....",

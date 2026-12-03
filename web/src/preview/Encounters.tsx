@@ -435,7 +435,7 @@ const KIND_ICONS: Partial<Record<Kind, ReactNode>> = {
 };
 const STATUS_ICONS: Partial<Record<Filter, ReactNode>> = {
   open: picture("Poké Ball"),
-  caught: <NavIcon name="tick" className="size-[18px] shrink-0 text-soul" />,
+  caught: <NavIcon name="tick" className="size-4 shrink-0 text-soul" />,
   missed: <Icon name="close" className="size-4 shrink-0" />,
 };
 

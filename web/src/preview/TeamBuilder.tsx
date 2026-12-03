@@ -231,7 +231,7 @@ function Charts({ team, side }: { team: Pokemon[]; side: Owner }) {
           const hit = attacking.get(type)!.hitters.find((h) => h.mon.key === mon.key);
           return hit ? (
             <span title={`${mon.nickname}: ${hit.move} is super effective on ${type}`}
-              className="grid h-full place-items-center rounded bg-soul text-white"><NavIcon name="tick" className="size-[18px]" /></span>
+              className="grid h-full place-items-center rounded bg-soul text-white"><NavIcon name="tick" className="size-4" /></span>
           ) : null;
         }}
         totals={[["Can hit", (type) => attacking.get(type)!.hitters.length,

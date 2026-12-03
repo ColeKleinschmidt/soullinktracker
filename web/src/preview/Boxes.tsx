@@ -9,7 +9,7 @@ import { TYPE_COLORS } from "./typeColors";
 import { animatedUrl, itemUrl, spriteUrl } from "../lib/sprites";
 import type { Pokemon } from "../types";
 import { PARTNER, ownerOf, type Owner } from "./data";
-import { AreaPlate } from "./AreaPlate";
+import { MetPlate } from "./AreaPlate";
 import { Confirm } from "./Confirm";
 import { headerHeight } from "./Fit";
 import { gameProfile } from "./games";
@@ -206,7 +206,8 @@ function Inspector({ active, locked, onLock }: {
         </span>
         <span className="flex min-w-0 items-center justify-center gap-1.5">
           {places.map((place) => (
-            <AreaPlate key={place} name={place} small={places.length > 1} onOpen={() => openArea(place, bond?.id)} />
+            <MetPlate key={place} name={place} small={places.length > 1} onOpen={() => openArea(place, bond?.id)}
+              species={(bond ? [state.mons[bond.mine], state.mons[bond.theirs]] : [mon]).filter((one) => one.met_location === place).map((one) => one.species_id)} />
           ))}
         </span>
         <span className="justify-self-end"><LockButton locked={locked} onClick={() => onLock(mon.key)} /></span>
