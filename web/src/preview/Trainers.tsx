@@ -82,11 +82,11 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
   const top = isTop(pack, row);
   const byNumber = useMemo(() => new Map(trainers.list.map((one) => [one[0], one])), [trainers]);
   return (
-    <section aria-label="Next key trainer" className={`overflow-hidden rounded-2xl border-2 bg-white ${top ? "border-[#e0a800] shadow-[0_0_0_3px_#ffd23f,0_5px_0_#1c2947]" : "border-ink shadow-[0_4px_0_#1c2947]"}`}>
-      {top && <p className="flex items-center justify-center gap-2 py-0.5 text-[#1b2540] [text-shadow:none]" style={{ background: GOLD_EDGE }}>♛ {trainers.classes[row[1]]} ♛</p>}
+    <section aria-label="Next key trainer" className="overflow-hidden rounded-2xl border-2 border-ink bg-white shadow-[0_4px_0_#1c2947]">
       <div className="relative grid gap-x-6 gap-y-3 overflow-hidden px-5 py-4 text-white sm:grid-cols-[auto_minmax(0,1fr)_auto]"
         style={{ background: vibe(pack, row) }}>
-        {top && <span aria-hidden className="pointer-events-none absolute inset-0 opacity-40" style={{ background: "radial-gradient(circle at 20% 20%, #ffe27a 0 2px, transparent 3px), radial-gradient(circle at 70% 30%, #ffe27a 0 1.5px, transparent 2.5px), radial-gradient(circle at 90% 75%, #ffe27a 0 2px, transparent 3px), radial-gradient(circle at 45% 85%, #ffe27a 0 1.5px, transparent 2.5px)", backgroundSize: "140px 90px" }} />}
+        {/* A gold sheen and rim, inside the banner so the card keeps its size. */}
+        {top && <span aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(115deg, transparent 25%, rgba(255,226,122,0.38) 42%, rgba(255,255,255,0.28) 50%, rgba(255,226,122,0.38) 58%, transparent 75%)", boxShadow: "inset 0 0 0 3px #ffd23f99, inset 0 0 28px #ffd23f55" }} />}
         <span aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-64 -translate-y-1/2 rounded-full bg-white/10" />
         {/* A fixed width, so a wide picture can't push the writing along. */}
         <div className={`relative flex items-end justify-center gap-1 self-end max-sm:mx-auto ${double ? "w-72" : "w-44"}`}>
@@ -96,6 +96,7 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
         </div>
         <div className="relative min-w-0 space-y-2 self-start pt-2">
           <p className="flex h-7 flex-wrap items-center gap-2">
+            {top && <span className="rounded-md border-2 border-[#fff0b3] px-2 text-[#1b2540] [text-shadow:none]" style={{ background: GOLD_EDGE }}>{trainers.classes[row[1]]}</span>}
             <span className="rounded-md bg-[#ffcc33] px-2 text-[#1b2540]">{isNext ? "Next key trainer" : beaten.has(row[0]) ? "Key trainer · beaten" : "Key trainer · coming up"}</span>
             <span className="rounded-md border-2 border-white/50 bg-black/25 px-2 text-[#cfe3ff]">{number}/{total}</span>
           </p>
@@ -151,9 +152,9 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
   return (
     <article ref={ref} id={`trainer-${row[0]}`}
       style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${open ? "28rem" : "3.5rem"}` }}
-      className={`scroll-mt-24 overflow-hidden rounded-xl border-2 bg-white ${top ? "border-[#e0a800] shadow-[0_0_0_2px_#ffd23f,0_3px_0_#1c2947]" : isKey ? "border-ink shadow-[0_3px_0_#1c2947]" : "border-line"}`}>
+      className={`scroll-mt-24 overflow-hidden rounded-xl border-2 bg-white ${top ? "border-[#e0a800] shadow-[0_3px_0_#1c2947]" : isKey ? "border-ink shadow-[0_3px_0_#1c2947]" : "border-line"}`}>
       <button type="button" aria-expanded={open} onClick={() => onToggle(row[0], open)}
-        style={top ? { background: "linear-gradient(90deg, #fff0b3, #ffe27a 50%, #fff0b3)" } : undefined}
+        style={top ? { background: "linear-gradient(115deg, transparent 25%, rgba(255,226,122,0.38) 42%, rgba(255,255,255,0.28) 50%, rgba(255,226,122,0.38) 58%, transparent 75%), linear-gradient(90deg, #fff0b3, #ffe27a 50%, #fff0b3)" } : undefined}
         className={`flex w-full items-center gap-3 px-3 py-1.5 text-left ${top ? "" : isKey ? "bg-warn-soft" : "bg-raised"} hover:brightness-95`}>
         <span aria-label={beaten ? "Beaten" : "Not beaten"}
           className={`grid size-7 shrink-0 place-items-center rounded-md border-2 border-ink ${beaten ? "bg-soul text-white" : "bg-white"}`}>
@@ -172,7 +173,7 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
         )}
         {trainers.review?.[row[0]] && <Chip className="bg-warn-soft text-ink"><span title={trainers.review[row[0]]}>Check place</span></Chip>}
         {double && <Chip className="bg-white text-ink">Double battle</Chip>}
-        {top && <Chip className="bg-[#1c2947] text-[#ffd23f]">♛ {trainers.classes[row[1]]}</Chip>}
+        {top && <Chip className="bg-[#1c2947] text-[#ffd23f]">{trainers.classes[row[1]]}</Chip>}
         {isKey && !top && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
         <span className="shrink-0 text-muted">Lv {highest(row)}</span>
         <Icon name="right" className={`size-5 shrink-0 ${open ? "rotate-90" : ""}`} />
