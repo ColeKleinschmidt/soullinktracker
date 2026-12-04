@@ -1,4 +1,4 @@
-"""Reads the snapshot written by lua/platinum_reader.lua."""
+"""Reads the snapshot written by lua/soullink_reader.lua."""
 
 from __future__ import annotations
 

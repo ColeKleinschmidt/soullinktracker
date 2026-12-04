@@ -139,7 +139,7 @@ export function ConnectGame({ sync, tracker }: { sync: FolderSync; tracker: Trac
             <ol className="list-decimal space-y-1.5 pl-5">
               <li>Open your Pokémon game in DeSmuME and load your save.</li>
               <li>In DeSmuME's menu choose <b>Tools → Lua Scripting → New Lua Script Window</b>.</li>
-              <li>Click <b>Browse</b>, open the same SoulLinkTracker folder and pick the reader script, the <code>.lua</code> file (<code>platinum_reader.lua</code> for Platinum). Click <b>Run</b> if it doesn't start.</li>
+              <li>Click <b>Browse</b>, open the same SoulLinkTracker folder and pick the reader script, the <code>.lua</code> file (<code>soullink_reader.lua</code>). Click <b>Run</b> if it doesn't start.</li>
               <li>It's working when the window says <code>sending party and PC data</code>. Leave it open while you play.</li>
             </ol>
             <MissingDll />

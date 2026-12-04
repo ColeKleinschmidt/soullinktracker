@@ -147,7 +147,7 @@ export function SetupGuide({ sync, steps, dragging, showAll }: {
                 </div>
               )}
               <p>
-                Choose the extracted folder itself, the one with <code>platinum_reader.lua</code>{" "}
+                Choose the extracted folder itself, the one with <code>soullink_reader.lua</code>{" "}
                 in it. If your browser asks whether this site may view the files, allow it.
               </p>
               <p>
@@ -174,7 +174,7 @@ export function SetupGuide({ sync, steps, dragging, showAll }: {
             </p>
             <p>
               In the window that opens, click <Ui>Browse</Ui>, go to the same{" "}
-              <code>SoulLinkTracker</code> folder and open <code>platinum_reader.lua</code>. If
+              <code>SoulLinkTracker</code> folder and open <code>soullink_reader.lua</code>. If
               it doesn't start by itself, click <Ui>Run</Ui>.
             </p>
             <p>

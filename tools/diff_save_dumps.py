@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-# Offsets from the start of the save data (see lua/platinum_reader.lua).
+# Offsets from the start of the save data (see lua/soullink_reader.lua).
 KNOWN = [
     (0x98, 0xA0 + 6 * 236, "party"),
     (0xCF30, 0xCF30 + 18 * 30 * 136, "PC boxes"),

@@ -3,6 +3,9 @@
 ## Main next task
 
 - [ ] **Make the Lua script not break DeSmuME's speed-up button.** With the script loaded, the emulator's fast-forward button barely works. Find what in the script (its per-frame work, how often it reads memory or writes files, or how it registers its callbacks) caps the speed, and fix it without losing data or adding lag. Test with the speed-up held down in a real game.
+  - Step 1 written, untested in DeSmuME: `lua/soullink_reader.lua` now uses `emu.registerafter` (no `frameadvance` loop) and reads the PC one box per frame. Needs a real test with speed-up held; if it still misbehaves, do step 2 (read memory from outside).
+  - Research done (docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md): `emu.frameadvance()` in DeSmuME runs the frame loop inside the script and DeSmuME's maintainer says any Lua slows fast-forward (issue #861). Plan: first switch to `emu.registerafter` with the PC read spread over many frames and chunked byte conversion; if that is not enough, read the emulator's RAM from outside DeSmuME (no Lua).
+  - Link Cable (linkcable.app) already offers shared-world play and its own Soul Link in a browser; see the same doc for what combining with it could and couldn't mean.
 
 ## Requested features
 
@@ -83,7 +86,7 @@ The new screens read everything game-specific from one profile per game
 ([web/src/preview/games.ts](web/src/preview/games.ts)): type chart, PC size, logo, map and sprites.
 Still tied to Platinum:
 
-- [ ] Reader addresses and game check: `lua/platinum_reader.lua` and `tracker/platinum.py` only accept US Platinum. Choose them by game code.
+- [ ] Reader addresses and game check: `lua/soullink_reader.lua` and `tracker/platinum.py` only accept US Platinum. Choose them by game code.
 - [ ] Pokémon decoding: `tracker/pk4.py` is Generation 4. Black, White and their sequels need their own decoder (different party size, PC layout and encryption details; check against real saves).
 - [ ] Game data: one data file per game instead of `tracker/data/gen4.json`, which a hack can override (species types, stats, moves, abilities).
 - [ ] Rules in code: Team Builder's ability effects, full HP formula and the Generation 4 move categories need to come from the game's data.

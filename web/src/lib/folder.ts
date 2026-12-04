@@ -1,6 +1,6 @@
 // Finding the player's tracker folder and remembering it between visits.
 
-const MARKERS = ["snapshot.json", "platinum_reader.lua"];
+const MARKERS = ["snapshot.json", "soullink_reader.lua", "platinum_reader.lua"]; // the old name still marks a folder
 // Places to look if the player picks a folder one level up. `lua` comes first
 // for people who run the script straight from the source code.
 const NESTED = ["SoulLinkTracker", "lua"];
@@ -34,7 +34,7 @@ export async function findTrackerFolder(
 }
 
 export const WRONG_FOLDER =
-  "That folder doesn't contain platinum_reader.lua. Choose the extracted SoulLinkTracker folder.";
+  "That folder doesn't contain soullink_reader.lua. Choose the extracted SoulLinkTracker folder.";
 
 export function wrongDropMessage(name: string): string {
   return name.toLowerCase().endsWith(".zip")

@@ -14,7 +14,7 @@ COPY tracker/requirements.txt tracker/
 RUN pip install --no-cache-dir -r tracker/requirements.txt
 COPY tracker/ tracker/
 # Players download these from the site.
-COPY ["lua/platinum_reader.lua", "lua/READ ME.txt", "lua/"]
+COPY ["lua/soullink_reader.lua", "lua/READ ME.txt", "lua/"]
 COPY --from=web /web/dist web/dist
 RUN useradd --create-home app
 USER app

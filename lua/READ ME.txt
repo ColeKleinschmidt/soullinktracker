@@ -22,7 +22,7 @@ FIRST TIME
 
 5. In DeSmuME's top menu, choose
        Tools > Lua Scripting > New Lua Script Window
-   Click "Browse", go to this folder and open platinum_reader.lua.
+   Click "Browse", go to this folder and open soullink_reader.lua.
    If it does not start by itself, click "Run".
    It is working when that window says "sending party and PC data".
    Leave the window open while you play.

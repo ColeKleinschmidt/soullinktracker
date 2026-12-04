@@ -8,7 +8,7 @@ their own party and PC, and their partner's, and can link Pokémon in pairs. It
 does not yet enforce soul link rules.
 
 ```
-DeSmuME + platinum_reader.lua -> snapshot.json in the tracker folder
+DeSmuME + soullink_reader.lua -> snapshot.json in the tracker folder
   -> your browser (React) -> server (FastAPI) <-> MongoDB
 ```
 
@@ -63,7 +63,7 @@ desktop **Chrome or Edge**.
 3. Drag the extracted folder onto the page, or click **Choose folder**.
 4. In DeSmuME, load your Platinum save, choose
    **Tools > Lua Scripting > New Lua Script Window** and run
-   `platinum_reader.lua` from that folder. If DeSmuME says `lua51.dll` is missing,
+   `soullink_reader.lua` from that folder. If DeSmuME says `lua51.dll` is missing,
    extract
    [DeSmuME's lua.7z](https://github.com/TASEmulators/desmume/blob/master/desmume/src/frontend/windows/lua/lua.7z)
    and copy `lua51.dll` and `lua5.1.dll` for your build (`x64` or `win32`) next

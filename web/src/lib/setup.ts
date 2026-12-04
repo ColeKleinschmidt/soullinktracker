@@ -40,7 +40,7 @@ export function setupSteps({ folder, sync, game }: Input): Step[] {
     detail: scriptRunning || !connected ? ""
       : sync?.hasFile
         ? "No new data. Check that DeSmuME is running, not paused, with the script started."
-        : "Waiting for you to run platinum_reader.lua in DeSmuME.",
+        : "Waiting for you to run soullink_reader.lua in DeSmuME.",
     state: scriptRunning ? "done" : connected ? "current" : "upcoming",
   };
 

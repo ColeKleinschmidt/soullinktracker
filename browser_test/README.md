@@ -13,10 +13,10 @@ py -m http.server 8780 --bind 127.0.0.1 --directory browser_test
 ```
 
 Open <http://127.0.0.1:8780/> in desktop **Chrome or Edge**. Start DeSmuME, load
-your save and run `lua/platinum_reader.lua`. The tracker server is not needed.
+your save and run `lua/soullink_reader.lua`. The tracker server is not needed.
 
 Click **Choose the runtime folder** and pick the folder holding the
-`platinum_reader.lua` you are running, where `snapshot.json` is written.
+`soullink_reader.lua` you are running, where `snapshot.json` is written.
 
 ## What to try
 
