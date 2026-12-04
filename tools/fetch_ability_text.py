@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import urllib.request
 from pathlib import Path
 
@@ -28,6 +29,17 @@ def rows(name: str) -> list[dict[str, str]]:
         return list(csv.DictReader(io.StringIO(reply.read().decode("utf-8"))))
 
 
+def brief(text: str, limit: int = 140) -> str:
+    """The first sentence, and the next ones while the whole stays short. PokeAPI's long entries run to a paragraph of
+    corner cases (Synchronize in the overworld, Color Change in Colosseum) that a player picking a Pokémon doesn't need."""
+    kept = ""
+    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])", text):
+        if kept and len(kept) + len(sentence) + 1 > limit:
+            break
+        kept = f"{kept} {sentence}".strip()
+    return kept
+
+
 def main() -> None:
     now = {r["ability_id"]: " ".join(r["short_effect"].split()) for r in rows("ability_prose") if r["local_language_id"] == ENGLISH}
     # A change log row says what an ability did *before* the version group it names.
@@ -37,7 +49,7 @@ def main() -> None:
         group = int(r["changed_in_version_group_id"])
         if group > 10 and r["id"] in older and (r["ability_id"] not in then or group < then[r["ability_id"]][0]):
             then[r["ability_id"]] = (group, older[r["id"]])
-    result = {number: then[number][1] if number in then else text for number, text in now.items() if int(number) <= 123}
+    result = {number: brief(then[number][1] if number in then else text) for number, text in now.items() if int(number) <= 123}
     OUT.write_text(json.dumps(result, indent=1, ensure_ascii=False, sort_keys=True), encoding="utf-8")
     print(f"{len(result)} abilities, {len(then)} of them as they were in Generation 4 -> {OUT}")
 

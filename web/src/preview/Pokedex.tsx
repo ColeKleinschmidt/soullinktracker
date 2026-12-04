@@ -1,11 +1,12 @@
 // A Pokémon's page, from the game's own data: stats, types, abilities, moves, TMs, evolutions and where it is found.
 // It replaces looking a Pokémon up in a wiki, and it is right for ROM hacks, because it reads the game, not vanilla.
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { animatedUrl, spriteUrl } from "../lib/sprites";
 import { FittedArt } from "./art";
 import { Icon } from "./icons";
+import { groundItems, squash } from "./mapItems";
 import { type AreaTable, type Dex, type DexSpecies, type LoadedMap, type MapPack, useMapPack } from "./mapPack";
 import { Button, Chip, type SpeciesFocus, usePreview } from "./parts";
 import { CategoryIcon, Type } from "./summary";
@@ -152,18 +153,27 @@ const MOVE_HEAD = (
   </p>
 );
 
-/** An arrow for an evolution: what it takes in a small one-line pill (with the item's picture when it needs one), over a rounded shaft with a head. */
-function EvolutionArrow({ dex, method, param }: { dex: Dex; method: number; param: number }) {
+/** What opens the map on an item, if the map has it. */
+type ItemLink = (item: string) => (() => void) | undefined;
+
+/** An arrow for an evolution: what it takes in a small one-line pill (with the item's picture when it needs one) above a
+    rounded shaft with a head. The shaft is in the middle of the row, level with the cards it joins; an item's pill opens
+    the map on that item, when the map has it. */
+function EvolutionArrow({ dex, method, param, itemLink }: { dex: Dex; method: number; param: number; itemLink?: ItemLink }) {
   const { text, item } = evolutionPill(dex, method, param);
+  const open = item ? itemLink?.(item) : undefined;
+  const pill = "flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-[#c9d4e8] bg-white px-2.5 py-0.5 text-sm leading-tight shadow-[0_2px_0_#10182c1a]";
+  const label = <>{text}{item && <ItemIcon name={item} className="-my-1 size-6" />}</>;
   return (
-    <span className="flex min-w-28 shrink-0 flex-col items-center gap-1 px-1.5">
-      <span className="flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-[#c9d4e8] bg-white px-2.5 py-0.5 text-sm leading-tight shadow-[0_2px_0_#10182c1a]">
-        {text}{item && <ItemIcon name={item} className="-my-1 size-6" />}
-      </span>
+    <span className="grid min-w-28 grid-rows-[1fr_auto_1fr] justify-items-center gap-1 self-stretch px-1.5">
+      {item && open
+        ? <button type="button" onClick={open} title={`Find ${item} on the map`} className={`${pill} self-end hover:border-ink`}>{label}</button>
+        : <span className={`${pill} self-end`}>{label}</span>}
       <svg aria-hidden viewBox="0 0 64 16" className="h-4 w-full">
         <path d="M3 8h44" stroke="#7d8db0" strokeWidth="5" strokeLinecap="round" />
         <path d="M44 1.5 61 8 44 14.5Z" fill="#7d8db0" stroke="#7d8db0" strokeWidth="2" strokeLinejoin="round" />
       </svg>
+      <span />
     </span>
   );
 }
@@ -175,30 +185,34 @@ function EvolutionCard({ dex, id, current, onPick }: { dex: Dex; id: number; cur
   const first = colorOf(one.types[0]);
   return (
     <button type="button" onClick={() => !current && onPick(id)} aria-current={current} title={`${one.name}${current ? " (this one)" : ""}`}
-      className={`flex shrink-0 items-center gap-2 overflow-hidden rounded-2xl border-2 py-1.5 pl-1.5 pr-5 text-left shadow-[0_2px_0_#10182c1f] ${current ? "border-[#ff9f1c] ring-2 ring-[#ff9f1c]/50" : "border-line hover:border-ink"}`}
+      className={`flex w-48 shrink-0 items-center gap-2 overflow-hidden rounded-2xl border-2 py-1.5 pl-1.5 pr-5 text-left shadow-[0_2px_0_#10182c1f] ${current ? "border-[#ff9f1c] ring-2 ring-[#ff9f1c]/50" : "border-line hover:border-ink"}`}
       style={{ background: `linear-gradient(105deg, #fff 0%, #fff 52%, color-mix(in srgb, ${first} 34%, white) 100%)` }}>
       <SpeciesArt id={id} types={one.types} className="size-14" />
-      <span className="min-w-0">
-        <span className="block whitespace-nowrap leading-tight">{one.name}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate leading-tight">{one.name}</span>
         <span className="block text-sm text-muted">#{String(id).padStart(3, "0")}</span>
       </span>
     </button>
   );
 }
 
-/** A Pokémon and everything it becomes, left to right, branching where it can become several. */
-function EvolutionTree({ dex, id, current, onPick, depth = 0 }: { dex: Dex; id: number; current: number; onPick: (id: number) => void; depth?: number }) {
+/** A Pokémon and everything it becomes, left to right, branching where it can become several. The branches are rows of
+    one grid, so every arrow is as wide as the widest and every card of a stage lines up, and the Pokémon they come
+    from sits in the middle of them. */
+function EvolutionTree({ dex, id, current, onPick, itemLink, depth = 0 }: {
+  dex: Dex; id: number; current: number; onPick: (id: number) => void; itemLink?: ItemLink; depth?: number;
+}) {
   const steps = depth < 4 ? dex.species[String(id)]?.evolves ?? [] : [];
   return (
     <div className="flex items-center">
       <EvolutionCard dex={dex} id={id} current={id === current} onPick={onPick} />
       {steps.length > 0 && (
-        <div className="flex flex-col gap-1.5">
+        <div className="grid grid-cols-[auto_auto] items-center gap-y-2">
           {steps.map(([method, param, target]) => (
-            <div key={`${method}-${target}`} className="flex items-center">
-              <EvolutionArrow dex={dex} method={method} param={param} />
-              <EvolutionTree dex={dex} id={target} current={current} onPick={onPick} depth={depth + 1} />
-            </div>
+            <Fragment key={`${method}-${target}`}>
+              <EvolutionArrow dex={dex} method={method} param={param} itemLink={itemLink} />
+              <div className="justify-self-start"><EvolutionTree dex={dex} id={target} current={current} onPick={onPick} itemLink={itemLink} depth={depth + 1} /></div>
+            </Fragment>
           ))}
         </div>
       )}
@@ -216,18 +230,22 @@ function rootOf(dex: Dex, id: number): number {
 }
 
 function AbilityCard({ dex, ability, label }: { dex: Dex; ability: number; label: string }) {
+  const effect = dex.abilityEffect?.[String(ability)];
+  const text = dex.abilityText?.[String(ability)] ?? "";
+  // The game's words are left out when the line above already says them.
+  const repeated = !!effect && !!text && squash(effect).includes(squash(text));
   return (
     <li className="rounded-xl border-2 border-line bg-white p-2">
       <p className="flex items-center justify-between gap-2"><b>{dex.abilities[String(ability)] ?? `Ability ${ability}`}</b><span className="text-sm text-muted">{label}</span></p>
-      {dex.abilityEffect?.[String(ability)] && <p className="leading-snug">{dex.abilityEffect[String(ability)]}</p>}
+      {effect && <p className="leading-snug">{effect}</p>}
       {/* The game's own words, which a hack may have rewritten; the numbers above are the vanilla ability's. */}
-      <p className="text-sm leading-snug text-muted">{dex.abilityText?.[String(ability)] ?? ""}</p>
+      {!repeated && <p className="text-sm leading-snug text-muted">{text}</p>}
     </li>
   );
 }
 
 export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose: () => void }) {
-  const { state, motion, openArea, openSpecies, openBond, openLinker } = usePreview();
+  const { state, motion, openArea, openItem, openSpecies, openBond, openLinker } = usePreview();
   const { map } = useMapPack(state.game);
   const pack = map?.pack;
   const dex = pack?.dex;
@@ -235,9 +253,15 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const places = useMemo(() => (pack ? wherePokemon(pack, focus.species) : []), [pack, focus.species]);
   const root = useMemo(() => (dex ? rootOf(dex, focus.species) : focus.species), [dex, focus.species]);
   const byName = useMemo(() => new Map(Object.entries(dex?.moves ?? {}).map(([number, move]) => [move[0], Number(number)])), [dex]);
-  const [tab, setTab] = useState<"level" | "tms" | "hms" | "egg">("level");
+  const [chosen, setTab] = useState<"level" | "tms" | "hms" | "egg">("level");
+  // Three places to start with; the rest open on request. A new Pokémon starts closed again.
+  const [allPlaces, setAllPlaces] = useState(false);
+  useEffect(() => setAllPlaces(false), [focus.species]);
+  // The items that lie somewhere in the game, whose evolution pills open the map.
+  const onTheMap = useMemo(() => new Set(pack ? groundItems(pack).map((one) => squash(one.name)) : []), [pack]);
   // Egg moves are listed under the first stage of a line, so an evolved Pokémon shows its line's.
   const eggMoves = dex ? dex.species[String(root)]?.egg ?? [] : [];
+  const tab = chosen === "egg" && !eggMoves.length ? "level" : chosen;
   const total = one ? one.stats.reduce((sum, value) => sum + value, 0) : 0;
   const mon = focus.mon;
   const bond = mon ? bondFor(state, mon.key) : undefined;
@@ -376,7 +400,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
         <Section title="Evolution">
           <div className="no-scrollbar overflow-x-auto rounded-xl bg-raised p-2">
             <div className="w-max">
-              <EvolutionTree dex={dex} id={root} current={focus.species} onPick={(id) => openSpecies({ species: id })} />
+              <EvolutionTree dex={dex} id={root} current={focus.species} onPick={(id) => openSpecies({ species: id })}
+                itemLink={(item) => onTheMap.has(squash(item)) ? () => { onClose(); openItem(item); } : undefined} />
             </div>
           </div>
           {dex.species[String(root)]?.evolves.length === 0 && <p className="text-muted">Does not evolve.</p>}
@@ -385,7 +410,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
         <Section title="Where to find it">
           {places.length ? (
             <ul className="space-y-1">
-              {places.map((place, index) => (
+              {(allPlaces ? places : places.slice(0, 3)).map((place, index) => (
                 <li key={`${place.area}-${place.method}-${index}`}>
                   <button type="button" onClick={() => { onClose(); openArea(place.name); }}
                     className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-1 text-left hover:border-ink">
@@ -396,6 +421,13 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
                   </button>
                 </li>
               ))}
+              {places.length > 3 && (
+                <li>
+                  <Button className="w-full py-0!" aria-expanded={allPlaces} onClick={() => setAllPlaces(!allPlaces)}>
+                    {allPlaces ? "Show fewer places" : `Show ${places.length - 3} more place${places.length - 3 === 1 ? "" : "s"}`}
+                  </Button>
+                </li>
+              )}
             </ul>
           ) : <p className="text-muted">Not found in the wild in this game: it comes from evolving, a gift, a trade or an event.</p>}
         </Section>
@@ -455,6 +487,7 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
     for (const [number, one] of Object.entries(dex.species)) {
       by.set(number, [
         one.name, `#${number}`, number, ...one.types, ...one.abilities.map((a) => dex.abilities[String(a)] ?? ""),
+        ...one.items.map((item) => dex.items[String(item)] ?? ""),
         ...one.learns.map(([, move]) => dex.moves[String(move)]?.[0] ?? ""), ...one.machines.map((m) => dex.moves[String(dex.machines[m - 1])]?.[0] ?? ""),
       ].join("\n").toLowerCase());
     }
@@ -471,7 +504,7 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
     <div className="space-y-3">
       <div className="panel flex flex-wrap items-center gap-2 px-2 py-1.5">
         <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search Pokémon"
-          placeholder="Name, number, type, ability, move or place" className="min-w-52 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
+          placeholder="Name, number, type, ability, move, held item or place" className="min-w-52 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
         <div role="group" aria-label="Type" className="flex flex-wrap gap-1">
           {types.map((one) => (
             <button key={one} type="button" aria-pressed={type === one} onClick={() => setType(type === one ? null : one)}
