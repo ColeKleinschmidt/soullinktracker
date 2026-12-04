@@ -1,5 +1,5 @@
 // Pieces used on more than one screen.
-import { createContext, useContext, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createContext, useContext, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import type { Pokemon } from "../types";
 import type { Settings } from "./settings";
 import { bondFor, type Action, type BondMood, type State } from "./store";
@@ -75,8 +75,19 @@ export function Choices<Id extends string>({ label, value, options, onChange, ic
   /** Choices that don't apply right now: shown, but greyed out. */
   disabled?: readonly Id[];
 }) {
+  // Left and right move to the next choice, the way a row of radio buttons does.
+  function step(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const usable = options.filter(([id]) => !disabled.includes(id));
+    const at = usable.findIndex(([id]) => id === value);
+    const next = usable[Math.max(0, Math.min(usable.length - 1, at + (event.key === "ArrowRight" ? 1 : -1)))];
+    if (!next || next[0] === value) return;
+    event.preventDefault();
+    onChange(next[0]);
+    event.currentTarget.querySelectorAll("button")[options.findIndex(([id]) => id === next[0])]?.focus();
+  }
   return (
-    <div role="group" aria-label={label}
+    <div role="group" aria-label={label} onKeyDown={step}
       className={`flex max-w-full gap-1 rounded-lg border-2 border-ink bg-white p-0.5 ${full ? "w-full" : "w-fit flex-wrap"}`}>
       {options.map(([id, text]) => {
         const off = disabled.includes(id);

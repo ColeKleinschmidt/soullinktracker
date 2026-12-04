@@ -44,7 +44,7 @@ const ITEM_FILES: Record<string, string> = {
 export function itemFile(name: string): string {
   // Machines share one picture for TMs and one for HMs.
   if (/^TM\d+$/.test(name)) return "tm-normal";
-  if (/^HM\d+$/.test(name)) return "hm-normal";
+  if (/^HM\d+$/.test(name)) return "hm05"; // the blue disc
   // The game writes some names as one word (TinyMushroom, SilverPowder).
   return ITEM_FILES[name] ?? name.replace(/([a-z])([A-Z])/g, "$1 $2")
     .normalize("NFKD")
