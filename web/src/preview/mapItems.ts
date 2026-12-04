@@ -40,7 +40,11 @@ export function groundItems(pack: MapPack): GroundItem[] {
   return (pack.items ?? []).map(([area, x, y, id, count, how]) => {
     const source = SOURCES[how ?? 0] ?? "ground";
     // Older packs don't say which item a hidden one is.
-    const name = id === 0 ? "Hidden item" : pack.itemNames?.[String(id)] ?? `Item ${id}`;
-    return { area, at: x === null || y === null ? null : [x, y], id, count, name, source, picture: id === 0 ? "Itemfinder" : name, kind: kindOfItem(id) };
+    const base = id === 0 ? "Hidden item" : pack.itemNames?.[String(id)] ?? `Item ${id}`;
+    // A TM or HM is "TM27 - Return", and its disc is the colour of the move's type.
+    const machine = pack.machines?.[String(id)];
+    const name = machine ? `${base} - ${machine[0]}` : base;
+    const disc = machine ? `${base.startsWith("HM") ? "hm" : "tm"}-${machine[1].toLowerCase()}` : undefined;
+    return { area, at: x === null || y === null ? null : [x, y], id, count, name, source, picture: id === 0 ? "Itemfinder" : disc ?? base, kind: kindOfItem(id) };
   });
 }

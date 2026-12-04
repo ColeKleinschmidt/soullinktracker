@@ -105,6 +105,8 @@ export interface MapPack {
   items?: [area: number, x: number | null, y: number | null, item: number, count: number, how?: number][];
   /** The names of those items, by item number. */
   itemNames?: Record<string, string>;
+  /** By item number, for the TMs and HMs: [the move it teaches, that move's type]. */
+  machines?: Record<string, [move: string, type: string]>;
   /** By species number: its name, evolution family and types. */
   species: Record<string, [name: string, family: number, types?: string[]]>;
 }

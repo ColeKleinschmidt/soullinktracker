@@ -32,6 +32,7 @@ These are decisions the owner has made about how the app looks and behaves, coll
 
 - Each item on the map is its picture on a warm semi-transparent amber disc with a pale ring (dashed ring for hidden items). They show at zoom 3 and closer. Items inside buildings and caves have no overworld spot, so they appear only in the area's "Items here" list.
 - **The area panel follows the filters:** with an item filter on and no Pokémon filter, clicking an area shows only its "Items here" (of the chosen kind) and nothing about Pokémon; with a Pokémon filter (encounter kind or area status) and no item filter, only its Pokémon sections and no items; with both on, or neither, everything.
+- **TMs and HMs** are named with their move ("TM27 - Return") everywhere (map, lists, search) and their disc is the colour of that move's type (`tm-electric`, `tm-normal`...), never a plain "TM27" in one colour.
 - **Items here** is a collapsible row in the area panel, open by default for each area (the owner's choice; closing it lasts only until another area is chosen), one full-width row per item so names are never cut off, tagged Hidden, Given, or its kind.
 
 ## Trainers and the home screen

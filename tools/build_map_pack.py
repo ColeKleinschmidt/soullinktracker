@@ -501,6 +501,28 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
     return found, names
 
 
+FIRST_TM_ITEM = 328  # the item number of TM01; the 92 TMs run on, and the 8 HMs follow
+FIRST_HM_ITEM = 420
+
+
+def machine_moves(program: bytes, move_count: int) -> list[int]:
+    """The move each TM and then each HM teaches, in order (92 TMs, 8 HMs): a table of 100 different move
+    numbers in the main program, found as the last 100 of a run of numbers that are all moves."""
+    values = np.frombuffer(program[:len(program) // 2 * 2], "<u2")
+    good = (values >= 1) & (values <= move_count)
+    found = []
+    start = 0
+    for at in range(len(values) + 1):
+        if at < len(values) and good[at]:
+            continue
+        if at - start >= 100:
+            window = values[at - 100:at]
+            if len(set(window.tolist())) >= 98:
+                found.append([int(move) for move in window])
+        start = at + 1
+    return found[0] if len(found) == 1 else []
+
+
 def hidden_item_table(program: bytes) -> dict[int, tuple[int, int]]:
     """The hidden items by script number: {number: (item, count)}.
 
@@ -941,6 +963,13 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     # --- trainers: who they are, where they stand and what they carry ---------------------
     trainers = read_trainers(rom, headers, events, place, name_id)
     items, found_items = read_items(rom, headers, events, outside, left, top, cols * SQUARE, lines * SQUARE)
+    # What each TM and HM teaches, and that move's type, so a TM is named and coloured by its move.
+    machines: dict[str, list[str]] = {}
+    gd = GameData()._data
+    for index, move in enumerate(machine_moves(rom.program(), len(gd["moves"]))):
+        item = FIRST_TM_ITEM + index if index < 92 else FIRST_HM_ITEM + index - 92
+        if str(move) in gd["moves"] and str(move) in gd["move_info"]:
+            machines[str(item)] = [gd["moves"][str(move)], gd["move_info"][str(move)][0]]
 
     # --- gifts, static Pokémon, trades and the like (tools/fetch_special_encounters.py) ---
     kinds = {"gift": "Gift", "gift-egg": "Egg", "static": "Static", "npc-trade": "Trade", "honey-tree": "Honey tree", "daily": "Daily"}
@@ -1237,6 +1266,8 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         # Items lying in the world: [area, x, y, item, count] (x and y null inside a cave or building), and their names.
         "items": [row for row in items if row[0] in {a["id"] for a in kept}],
         "itemNames": found_items,
+        # By item number: [the move a TM or HM teaches, its type].
+        "machines": machines,
         "held": held,
         "areas": sorted(kept, key=lambda a: a["id"]),
         # Names and evolution families of every wild species, for search and the duplicate rule.

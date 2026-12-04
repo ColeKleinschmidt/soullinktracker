@@ -50,7 +50,7 @@ def main() -> None:
             if label not in have and anchor in have and have[anchor]["at"]:
                 added.append({"id": number, "name": label, "squares": [], "inside": True, "tables": [],
                               "at": [have[anchor]["at"][0] + dx, have[anchor]["at"][1] + dy]})
-        change = {"pack.trainers": pack["trainers"], "pack.species": pack["species"], "pack.items": pack["items"], "pack.itemNames": pack["itemNames"]}
+        change = {"pack.trainers": pack["trainers"], "pack.species": pack["species"], "pack.items": pack["items"], "pack.itemNames": pack["itemNames"], "pack.machines": pack["machines"]}
         if added:
             change["pack.areas"] = sorted(areas + added, key=lambda a: a["id"])
         packs.update_one({"_id": newest["_id"]}, {"$set": change})

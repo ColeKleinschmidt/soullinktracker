@@ -30,6 +30,10 @@ All four sources are read by `read_items()` in `tools/build_map_pack.py`. Each p
 - **The spot**: a zone's own scripts are numbered from `FIRST_LOCAL_SCRIPT` (10000). The builder finds which script holds the pattern (the largest script start before it) and the person in the zone whose script is 10000 + that index; most givers are indoors, so most have no overworld spot.
 - **Platinum**: 124 given items, including the Bicycle, Town Map, Coin Case, Poffin Case, Explorer Kit, Super Rod, Works Key, Old Charm, SecretPotion and HMs. Some gifts use other patterns (the Old Rod, Good Rod); add patterns as they are found and list misses in the notes.
 
+## TMs and HMs: which move, and its type
+
+A TM or HM is shown as "TM27 - Return", with a disc coloured by the move's type (PokeAPI has `tm-<type>.png` for every type and `hm-<type>.png` for the types HMs have). The move each one teaches is a table in the main program: **100 different move numbers in a row, 92 TMs then 8 HMs** (Platinum: ARM9 0xf0bfc, TM01 Focus Punch ... TM24 Thunderbolt, TM27 Return ... HM01 Cut ... HM08 Rock Climb). `machine_moves()` in `build_map_pack.py` finds it by shape (the last 100 of a run of valid move numbers with at least 98 different ones), so a hack that changes TM moves is read correctly. The item numbers are `FIRST_TM_ITEM` (328) onward and `FIRST_HM_ITEM` (420) onward in Gen 4; the pack stores `machines: {item number: [move, type]}` and the web names and colours TMs from it (`groundItems` in `mapItems.ts`). Searching for "return" therefore finds TM27. Gen 5 numbers its TMs and HMs differently (95 TMs, 6 HMs, at other item numbers): redo the constants and the table size per game.
+
 ## Item kinds and pictures (web)
 
 - `kindOfItem()` in `web/src/preview/mapItems.ts` sorts by the Gen 4 item numbers: balls 1 to 16, berries 149 to 212, TMs 328 to 419, HMs 420 to 427, key items 428 and up, everything else "item". Gen 5 numbers differ (more items, TMs and HMs at other numbers, key items scattered): make the ranges come from the game's profile or from the item data's pocket field, not from new hard-coded numbers.
