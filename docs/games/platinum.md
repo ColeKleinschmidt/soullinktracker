@@ -29,6 +29,7 @@
 | Item names | `msgdata/pl_msg.narc`, bank of 400 to 600 lines, line 1 "Master Ball" | line = item number | verified |
 | Trainer classes / names | `msgdata/pl_msg.narc`: the bank under 300 lines with "Lass" and "Youngster" / the bank with 928 lines incl. "Roark" | | verified |
 | Hidden item table | ARM9 0xea378 | 8 bytes × 257 (numbers 0 to 283) | verified |
+| Egg moves | overlay 5, 0x29222 | markers 20000 + species then moves, ends 0xFFFF; 198 species | verified (Bulbasaur, Eevee, Riolu) |
 | TM and HM moves | ARM9 0xf0bfc | 100 × u16 (92 TMs, 8 HMs) | verified (TM24 Thunderbolt, TM27 Return) |
 | Berry patch table | overlay 57, 0x220 | 4 bytes × 118 | verified (berry); count meaning unknown |
 | Type chart | overlay 16, 0x33b94 (the app still uses the hand-written `GEN4_CHART` in `web/src/preview/battle.ts`) | 3 bytes × 111 (108, `FE FE 00`, 2 Foresight rows), ends 0xFF | verified (location and shape) |
