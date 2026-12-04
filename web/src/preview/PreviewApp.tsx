@@ -186,7 +186,7 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename }: {
                         <button type="button" aria-label="Rename this run" title="Rename this run"
                           onClick={(event) => { event.stopPropagation(); setOpen(false); setRenaming(true); }}
                           className="grid size-7 shrink-0 place-items-center rounded-md border-2 border-ink/70 bg-white hover:bg-raised">
-                          <img src={itemUrl("Journal")} alt="" className="sprite size-6" />
+                          <Icon name="edit" className="size-4" />
                         </button>
                       )}
                     </span>

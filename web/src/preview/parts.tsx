@@ -63,7 +63,7 @@ export function Button({ variant = "soft", className = "", ...props }:
 }
 
 /** A row of choices where exactly one is on. */
-export function Choices<Id extends string>({ label, value, options, onChange, icons, full = false, disabled = [] }: {
+export function Choices<Id extends string>({ label, value, options, onChange, icons, full = false, tight = false, disabled = [] }: {
   label: string;
   value: Id;
   options: readonly (readonly [Id, string])[];
@@ -74,6 +74,8 @@ export function Choices<Id extends string>({ label, value, options, onChange, ic
   full?: boolean;
   /** Choices that don't apply right now: shown, but greyed out. */
   disabled?: readonly Id[];
+  /** Snugger buttons, for a crowded bar. */
+  tight?: boolean;
 }) {
   // Left and right move to the next choice, the way a row of radio buttons does.
   function step(event: KeyboardEvent<HTMLDivElement>) {
@@ -93,7 +95,7 @@ export function Choices<Id extends string>({ label, value, options, onChange, ic
         const off = disabled.includes(id);
         return (
           <button key={id} type="button" aria-pressed={value === id} disabled={off} onClick={() => onChange(id)}
-            className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-0.5 ${full ? "flex-1" : ""} ${
+            className={`flex items-center justify-center gap-1.5 rounded-md ${tight ? "px-1.5" : "px-2.5"} py-0.5 ${full ? "flex-1" : ""} ${
               off ? "cursor-not-allowed opacity-40" : value === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>
             {icons?.[id]}
             {text}
