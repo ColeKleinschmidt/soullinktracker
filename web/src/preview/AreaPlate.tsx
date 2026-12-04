@@ -2,6 +2,7 @@
 // of place. Selecting it shows that place on the encounter map.
 import { NavIcon, type NavArt } from "./NavIcon";
 import { usePreview } from "./parts";
+import { gameProfile } from "./games";
 import { useMapPack } from "./mapPack";
 
 export type AreaKind = "ghost" | "water" | "forest" | "cave" | "gym" | "windmill" | "ruins" | "distortion" | "pillar" | "league" | "factory" | "building" | "route" | "town" | "other";
@@ -72,11 +73,10 @@ export function AreaPlate({ name, label, onOpen, small = false, slim = false, fi
 
 /** A plate for where Pokémon were met: gifts and standing Pokémon get their own look. */
 /** The first Pokémon of each game, given at the start: it gets a plate of its own beside the place's wild catches. */
-const STARTERS: Record<string, number[]> = { platinum: [387, 390, 393] };
 
 export function MetPlate({ name, species, ...rest }: { name: string; species: number[]; onOpen?: () => void; small?: boolean }) {
   const { state } = usePreview();
   const obtained = useObtained(name, species);
-  const starter = obtained === "gift" && species.some((one) => STARTERS[state.game]?.includes(one));
+  const starter = obtained === "gift" && species.some((one) => gameProfile(state.game).starters.some((line) => line[0] === one));
   return <AreaPlate name={name} label={starter ? "Starter" : undefined} obtained={starter ? "starter" : obtained} {...rest} />;
 }

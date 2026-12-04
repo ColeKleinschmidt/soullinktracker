@@ -61,6 +61,7 @@ Scripts are u16 opcodes with u16 arguments, little-endian. Values from 0x4000 ar
 | `29 00 AA AA BB BB` | CopyVar | the hidden-item script copies 0x8000 to 0x8002 into 0x8004 to 0x8006 |
 | `13 FD` | end of a script file's offset table | each entry before it is a u32: target = entry position + 4 + value |
 | `02 00` | End | |
+| `e5 00 TT TT 00 00` | Start a trainer battle against trainer TTTT (opcode 0xE5 in Platinum) | `rom_probe.py ROM find e500<trainer number, 2 bytes little-endian>` finds the script file that fights them; the file number matches a map header's field 3, which gives the place. This located every scripted Barry fight. |
 | `16 00 xx xx xx xx` | Jump (relative) | |
 | `1A 00 xx xx xx xx` | Call (relative) | |
 

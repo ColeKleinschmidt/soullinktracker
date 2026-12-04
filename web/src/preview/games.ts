@@ -20,6 +20,8 @@ export interface GameProfile {
   pc: { boxes: number; slots: number };
   /** Folder under the sprite site for this game's own still sprites, if any. */
   sprites: string | null;
+  /** The starters, each as its whole evolution line, in the order the game offers them (Platinum: grass, fire, water). */
+  starters: number[][];
 }
 
 const platinum: GameProfile = {
@@ -30,6 +32,7 @@ const platinum: GameProfile = {
   chart: GEN4_CHART,
   pc: { boxes: 18, slots: 30 },
   sprites: "pokemon/versions/generation-iv/platinum/",
+  starters: [[387, 388, 389], [390, 391, 392], [393, 394, 395]],
 };
 
 /** A game that is mostly another one, such as a ROM hack of it. For example:

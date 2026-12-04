@@ -12,6 +12,7 @@ interface GameProfile {
   generation: number;
   chart: TypeChart;      // type matchups (GEN4_CHART today)
   pc: { boxes: number; slots: number };  // Platinum 18 x 30; Gen 5 is 24 x 30
+  starters: number[][];  // each starter's whole evolution line, in the order the game offers them (used for the starter plate and the rival's fights)
   sprites: string | null; // folder under PokeAPI sprites for this game's still sprites
 }
 ```

@@ -96,80 +96,75 @@ function Answer({ text, chosen, label, onClick }: {
 
 export function RulesPage() {
   const { state, dispatch } = usePreview();
-  // The rule being pointed at, and whether its explanation fits below the row or has to open above it.
-  const [help, setHelp] = useState<{ rule: Rule; style: CSSProperties } | null>(null);
-  const explain = (rule: Rule, row: HTMLElement) => {
-    // Fixed to the window, so the window's rounded frame can't cut it off.
-    const box = row.getBoundingClientRect();
-    const above = window.innerHeight - box.bottom < 200 && box.top > 200;
-    setHelp({ rule, style: { left: box.left, width: box.width, ...(above ? { bottom: window.innerHeight - box.top + 4 } : { top: box.bottom + 4 }) } });
-  };
+  // The rule being pointed at: its explanation is in the box under the options, which never moves.
+  const [help, setHelp] = useState<Rule | null>(null);
+  // One kind of rule at a time, each in its own tab.
+  const [tab, setTab] = useState<Kind>(SECTIONS[0].id);
   const change = (rules: Partial<Rules>) => dispatch({ type: "rules", rules });
   const cap = useCap();
   const row = "option-row flex flex-wrap items-center justify-between gap-x-2 px-3 py-0.5";
-  const jump = (id: Kind) => document.getElementById(`rules-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const one = SECTIONS.find((section) => section.id === tab)!;
 
   return (
     <div className="space-y-2" onMouseLeave={() => setHelp(null)}>
-      {/* The three kinds of rule; each button jumps to where they are below. */}
-      <div role="group" aria-label="Jump to a kind of rule" className="menu-bar grid grid-cols-3 gap-2">
-        {SECTIONS.map((one) => {
-          const on = RULES.filter((rule) => rule.kind === one.id && state.rules[rule.key]).length;
+      {/* The three kinds of rule, as tabs. */}
+      <div role="tablist" aria-label="Kinds of rule" className="menu-bar grid grid-cols-3 gap-2">
+        {SECTIONS.map((section) => {
+          const on = RULES.filter((rule) => rule.kind === section.id && state.rules[rule.key]).length;
           return (
-            <button key={one.id} type="button" onClick={() => jump(one.id)}
+            <button key={section.id} type="button" role="tab" aria-selected={tab === section.id} aria-current={tab === section.id ? "page" : undefined}
+              onClick={() => { setTab(section.id); setHelp(null); }}
               style={{ "--tile": "#d23b34" } as CSSProperties}
               className="menu-tile flex items-center justify-center gap-2 px-2 pb-1.5 pt-0.5">
               <span className="grid size-8 place-items-center">
-                {one.id === "agreement"
+                {section.id === "agreement"
                   ? <img src={itemUrl("Journal")} alt="" className="sprite size-8" />
-                  : <NavIcon name={one.id === "linking" ? "link" : "info"} className="size-7" />}
+                  : <NavIcon name={section.id === "linking" ? "link" : "info"} className="size-7" />}
               </span>
-              <span>{one.name} · {on}</span>
+              <span>{section.name} · {on}</span>
             </button>
           );
         })}
       </div>
 
-      {SECTIONS.map((one) => (
-        <div key={one.id} id={`rules-${one.id}`} className="options-window scroll-mt-20">
-          <p className="options-title"><Icon name={one.icon} className="size-5" />{one.name} options</p>
-          <ul className="space-y-0.5 p-1.5">
-            {RULES.filter((rule) => rule.kind === one.id).map((rule) => (
-              <li key={rule.key} className={`${row} relative`}
-                onMouseEnter={(event) => explain(rule, event.currentTarget)} onFocus={(event) => explain(rule, event.currentTarget)}
-                onBlur={() => setHelp(null)}>
-                {/* Opens right at the rule, over the rows around it, so there is nothing to scroll to. */}
-                {help?.rule === rule && (
-                  <div role="status" style={help.style} className="message-box pointer-events-none fixed z-40 space-y-1 px-4 py-2 shadow-[0_6px_0_#10182c66]">
-                    <p className="text-lg">{rule.title}</p>
-                    <p><span className="mr-1 rounded bg-[#2f9e5b] px-1.5 text-white [text-shadow:none]">{rule.answers?.[0] ?? "On"}</span>{rule.on}</p>
-                    <p><span className="mr-1 rounded bg-[#8a93ab] px-1.5 text-white [text-shadow:none]">{rule.answers?.[1] ?? "Off"}</span>{rule.off}</p>
-                  </div>
+      <div role="tabpanel" className="options-window">
+        <p className="options-title"><Icon name={one.icon} className="size-5" />{one.name} options</p>
+        <ul className="space-y-0.5 p-1.5">
+          {RULES.filter((rule) => rule.kind === one.id).map((rule) => (
+            <li key={rule.key} className={row} onMouseEnter={() => setHelp(rule)} onFocus={() => setHelp(rule)}>
+              <span className="flex min-w-40 flex-1 items-center gap-2">
+                {rule.title}
+                {rule.key === "levelCapAuto" && (
+                  <span title="Set by the next key trainer. It can't be changed by hand."
+                    aria-label={cap ? `Level cap ${cap.cap}, locked` : "No level cap yet"}
+                    className="grid min-w-10 place-items-center rounded-md border-2 border-ink bg-[#cca832] px-2 leading-6 text-[#1b2540] [text-shadow:none]">
+                    {cap ? cap.cap : "–"}
+                  </span>
                 )}
-                <span className="flex min-w-40 flex-1 items-center gap-2">
-                  {rule.title}
-                  {rule.key === "levelCapAuto" && (
-                    <span title="Set by the next key trainer. It can't be changed by hand."
-                      aria-label={cap ? `Level cap ${cap.cap}, locked` : "No level cap yet"}
-                      className="grid min-w-10 place-items-center rounded-md border-2 border-ink bg-[#cca832] px-2 leading-6 text-[#1b2540] [text-shadow:none]">
-                      {cap ? cap.cap : "–"}
-                    </span>
-                  )}
-                </span>
-                <span className="flex gap-1">
-                  {(rule.answers ? [[rule.answers[0], true], [rule.answers[1], false]] as const
-                    : [["On", true], ["Off", false]] as const).map(([text, value]) => (
-                    <Answer key={text} text={text} label={`${rule.title}: ${text}`}
-                      chosen={state.rules[rule.key] === value}
-                      onClick={() => state.rules[rule.key] !== value && change({ [rule.key]: value })} />
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+              </span>
+              <span className="flex gap-1">
+                {(rule.answers ? [[rule.answers[0], true], [rule.answers[1], false]] as const
+                  : [["On", true], ["Off", false]] as const).map(([text, value]) => (
+                  <Answer key={text} text={text} label={`${rule.title}: ${text}`}
+                    chosen={state.rules[rule.key] === value}
+                    onClick={() => state.rules[rule.key] !== value && change({ [rule.key]: value })} />
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
 
+      {/* A fixed size, so the rows above never move whatever the rule says. */}
+      <div className="message-box h-40 space-y-1 overflow-y-auto px-4 py-2" aria-live="polite">
+        {help ? (
+          <>
+            <p className="text-lg">{help.title}</p>
+            <p><span className="mr-1 rounded bg-[#2f9e5b] px-1.5 text-white [text-shadow:none]">{help.answers?.[0] ?? "On"}</span>{help.on}</p>
+            <p><span className="mr-1 rounded bg-[#8a93ab] px-1.5 text-white [text-shadow:none]">{help.answers?.[1] ?? "Off"}</span>{help.off}</p>
+          </>
+        ) : <p>Point at a rule to read what it does when it is on and when it is off.</p>}
+      </div>
     </div>
   );
 }

@@ -355,7 +355,18 @@ SCRIPTED_PLACES = {295: "Valley Windworks", 406: "T.G. Eterna Bldg", 405: "Lake 
 EXTRA_KEY_IDS = {913}
 # Fought together: the second joins the first's battle, which is a double battle.
 DOUBLE_BATTLES = {407: 528}
-KEY_PLACE_IDS: set[int] = set(SCRIPTED_PLACES)
+# The rival's fights that stop the story, by where they happen. Each has three versions, one for each
+# starter he may have (Turtwig's line, Chimchar's, Piplup's, in that order); the game picks the one that
+# beats the player's starter. The trainer numbers and places come from the game's scripts: the three
+# numbers are the ones a "start a trainer battle" command (e5 00 <number>) names in that place's script file,
+# and Route 201's (the first fight, with one Pokémon) is scripted differently but is the same kind of fight.
+# Fights after the story (the Fight Area, the Survival Area) block nothing and are not listed.
+RIVAL_FIGHTS = {"Route 201": (850, 851, 852), "Route 203": (247, 248, 249), "Route 209": (470, 471, 472),
+                "Pastoria City": (473, 474, 475), "Canalave City": (476, 477, 478), "Pokémon League": (479, 480, 481)}
+RIVAL_PLACES = {number: place for place, numbers in RIVAL_FIGHTS.items() for number in numbers}
+RIVAL_NAME = "Barry"  # the game lets the player rename him; this is the default
+RIVAL_CLASS = 63  # his trainer class number, which only he uses
+KEY_PLACE_IDS: set[int] = set(SCRIPTED_PLACES) | set(RIVAL_PLACES)
 # What the game calls a place, and the longer name the Trainers screen shows for it.
 PLACE_LABELS = {"T.G. Eterna Bldg": "Team Galactic Eterna Building"}
 # Places inside a building, a cave or another world have no marker of their own on the overworld:
@@ -566,15 +577,17 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
     # Key trainers start some battles from scripts, so they may not stand anywhere on the map.
     key_ids = [number for number in range(min(FIRST_REMATCH, len(trdata)))
                if names[number].strip() and (classes[trdata[number][1]] in KEY_CLASSES or number in EXTRA_KEY_IDS)]
-    key_ids = sorted(set(key_ids) | EXTRA_KEY_IDS)
+    # Only one version of each of the rival's fights is a milestone; the others are its variants.
+    key_ids = sorted(set(key_ids) | EXTRA_KEY_IDS | {numbers[0] for numbers in RIVAL_FIGHTS.values()})
     guessed: set[int] = set()
     for number in key_ids:
-        if number not in where and names[number] not in KEY_PLACES and number not in SCRIPTED_PLACES:
+        if number not in where and names[number] not in KEY_PLACES and number not in SCRIPTED_PLACES and number not in RIVAL_PLACES:
             guessed.add(number)
         where.setdefault(number, KEY_PLACES.get(names[number], "Team Galactic"))
         if names[number] in KEY_PLACES:
             where[number] = KEY_PLACES[names[number]]
     where.update(SCRIPTED_PLACES)
+    where.update(RIVAL_PLACES)
 
     places = sorted({where[number] for number in where})
 
@@ -632,7 +645,7 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
             if ability:
                 used_abilities.add(ability)
         cls = used_classes.setdefault(data[1], len(used_classes))
-        rows.append([number, cls, names[number], places.index(where[number]), mons])
+        rows.append([number, cls, RIVAL_NAME if number in RIVAL_PLACES else names[number], places.index(where[number]), mons])
     # A double battle is one fight: both trainers' Pokémon go on the first one's sheet.
     pairs: dict[str, list[int]] = {}
     for first, second in DOUBLE_BATTLES.items():
@@ -646,7 +659,7 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
     class_names = [""] * len(used_classes)
     for original, index in used_classes.items():
         # "Pokémon Breeder" is stored with two special letters (PK, MN) the text reader doesn't know.
-        class_names[index] = classes[original].replace("\ufffd\ufffd ", "Pokémon ", 1)
+        class_names[index] = "Rival" if original == RIVAL_CLASS else classes[original].replace("\ufffd\ufffd ", "Pokémon ", 1)
     # In the order the story gets to them: the Pokémon they carry get stronger as it goes.
     top = {row[0]: max(mon[1] for mon in row[4]) for row in rows}
     milestones = sorted((number for number in key_ids if number in top and number not in DOUBLE_BATTLES.values()), key=lambda number: (top[number], number))
@@ -670,6 +683,8 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
             review[str(row[0])] = f"Level {top[row[0]]} is far from the {median} typical of {places[row[3]]}."
     return {"classes": class_names, "classIds": list(used_classes), "places": [PLACE_LABELS.get(p, p) for p in places], "list": rows,
             "milestones": milestones, "review": review, "pairs": pairs,
+            # A fight with three versions: the milestone's number, then all three (by Barry's starter: Turtwig's line, Chimchar's, Piplup's).
+            "variants": {str(numbers[0]): list(numbers) for numbers in RIVAL_FIGHTS.values()},
             # For each place above: the name of the map marker that shows it.
             "spots": {PLACE_LABELS.get(p, p): p for p in places if p in PLACE_LABELS or p in EXTRA_MARKERS},
             # The names of the moves, items and abilities the Pokémon above use, by number.

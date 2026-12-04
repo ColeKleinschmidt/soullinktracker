@@ -3,7 +3,10 @@
 // commanders and boss) that you haven't beaten, and it moves on as you beat them.
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { type MapPack, type TrainerMon, pictureUrl, useMapPack } from "./mapPack";
+import { ownerOf } from "./data";
+import { gameProfile } from "./games";
 import { usePreview } from "./parts";
+import { beatenWith, starterOf, variantsOf, versionFor } from "./trainerLinks";
 import type { Rules } from "./data";
 
 /** A trainer, as the screens show them. */
@@ -33,13 +36,16 @@ interface Context {
 }
 
 /** The next key trainer not yet beaten. */
-export function nextBigTrainer(defeated: number[] | undefined, pack: MapPack | undefined): TrainerInfo | null {
+export function nextBigTrainer(defeated: number[] | undefined, pack: MapPack | undefined, starter: number | null = null): TrainerInfo | null {
   const trainers = pack?.trainers;
-  if (!trainers?.list.length) return null;
-  const beaten = new Set(defeated ?? []);
+  if (!pack || !trainers?.list.length) return null;
+  const beaten = beatenWith(pack, defeated);
   const byNumber = new Map(trainers.list.map((row) => [row[0], row]));
-  const row = trainers.milestones.map((number) => byNumber.get(number)).find((one) => one && !beaten.has(one[0]));
-  if (!row) return null;
+  const milestone = trainers.milestones.map((number) => byNumber.get(number)).find((one) => one && !beaten.has(one[0]));
+  if (!milestone) return null;
+  // A fight that comes in versions: the one that will be fought.
+  const versions = variantsOf(pack, milestone[0]);
+  const row = (versions && byNumber.get(versionFor(versions, starter))) || milestone;
   return {
     number: row[0], name: row[2], className: trainers.classes[row[1]], place: trainers.places[row[3]],
     mons: row[4], level: Math.max(...row[4].map((mon) => mon[1])), classId: trainers.classIds?.[row[1]],
@@ -56,11 +62,20 @@ export function CapProvider({ children }: { children: ReactNode }) {
   const { state } = usePreview();
   const { map } = useMapPack(state.game);
   const defeated = state.players.mine.defeated ?? undefined;
+  const starter = useStarter();
   const value = useMemo(() => {
-    const next = nextBigTrainer(defeated, map?.pack);
+    const next = nextBigTrainer(defeated, map?.pack, starter);
     return { next, cap: capFor(state.rules, next) };
-  }, [state.rules, defeated, map]);
+  }, [state.rules, defeated, map, starter]);
   return <TrainerContext.Provider value={value}>{children}</TrainerContext.Provider>;
+}
+
+/** Which of the game's starters the player has (0 for the first), or null. */
+export function useStarter(): number | null {
+  const { state } = usePreview();
+  const lines = gameProfile(state.game).starters;
+  const mine = Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine").map((mon) => mon.species_id);
+  return starterOf(mine, lines);
 }
 
 export const useCap = () => useContext(TrainerContext).cap;
