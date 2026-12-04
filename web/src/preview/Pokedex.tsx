@@ -1,21 +1,34 @@
 // A Pokémon's page, from the game's own data: stats, types, abilities, moves, TMs, evolutions and where it is found.
 // It replaces looking a Pokémon up in a wiki, and it is right for ROM hacks, because it reads the game, not vanilla.
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
-import { spriteUrl } from "../lib/sprites";
+import { animatedUrl, spriteUrl } from "../lib/sprites";
+import { FittedArt } from "./art";
 import { Icon } from "./icons";
 import { type AreaTable, type Dex, type DexSpecies, type LoadedMap, type MapPack, useMapPack } from "./mapPack";
 import { Button, Chip, type SpeciesFocus, usePreview } from "./parts";
 import { CategoryIcon, Type } from "./summary";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
+import { bondFor } from "./store";
 
 const STAT_NAMES = ["HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"];
 /** The order wikis and the games' summary screens list them in. */
 const STAT_ORDER = [0, 1, 2, 4, 5, 3];
 
-const barColor = (value: number) => value >= 130 ? "#2fb8a6" : value >= 100 ? "#5fc04a" : value >= 80 ? "#e0c320" : value >= 50 ? "#f09a30" : "#e2584f";
+/** How good a base stat is, for colouring it: a fill for the bar and a darker shade for the number. */
+const TIERS = [
+  { from: 130, name: "Excellent", fill: "#22b8a0", text: "#0d7a68" },
+  { from: 100, name: "Great", fill: "#5fc04a", text: "#2f7d20" },
+  { from: 80, name: "Good", fill: "#d8c21c", text: "#7d6c00" },
+  { from: 50, name: "Fair", fill: "#f09a30", text: "#a35a00" },
+  { from: 0, name: "Low", fill: "#e2584f", text: "#b0302a" },
+];
+const tierOf = (value: number) => TIERS.find((tier) => value >= tier.from)!;
+/** The same for a total of six stats. */
+const TOTAL_TIERS = [{ from: 540, i: 0 }, { from: 480, i: 1 }, { from: 400, i: 2 }, { from: 300, i: 3 }, { from: 0, i: 4 }];
+const totalTier = (total: number) => TIERS[TOTAL_TIERS.find((tier) => total >= tier.from)!.i];
 
 function genderText(gender: number) {
   if (gender === 255) return "No gender";
@@ -28,16 +41,16 @@ function genderText(gender: number) {
 /** What an evolution takes, in words. */
 export function evolutionText(dex: Dex, method: number, param: number): string {
   const item = dex.items[String(param)] ?? `item ${param}`;
-  const level = `Level ${param}`;
+  const level = `Lv ${param}`;
   const texts: Record<number, string> = {
-    1: "High friendship", 2: "High friendship, in the day", 3: "High friendship, at night", 4: level,
-    5: "Trade", 6: `Trade holding ${item}`, 7: `Use ${item}`, 8: `${level}, Attack higher than Defense`,
-    9: `${level}, Attack equal to Defense`, 10: `${level}, Defense higher than Attack`, 11: `${level} (one of two, by personality)`,
-    12: `${level} (the other, by personality)`, 13: `${level} (with a spare Poké Ball a Shedinja appears)`, 14: `${level}, with a spare Poké Ball and room`,
-    15: "High beauty", 16: `Use ${item} on a male`, 17: `Use ${item} on a female`, 18: `Level up holding ${item}, in the day`,
-    19: `Level up holding ${item}, at night`, 20: `Level up knowing ${dex.moves[String(param)]?.[0] ?? `move ${param}`}`,
-    21: `Level up with ${dex.species[String(param)]?.name ?? `#${param}`} in the party`, 22: `${level}, male`, 23: `${level}, female`,
-    24: "Level up near a magnetic field", 25: "Level up near the Moss Rock", 26: "Level up near the Ice Rock",
+    1: "High friendship", 2: "Friendship, day", 3: "Friendship, night", 4: level,
+    5: "Trade", 6: `Trade holding ${item}`, 7: item, 8: `${level}, Atk > Def`,
+    9: `${level}, Atk = Def`, 10: `${level}, Atk < Def`, 11: `${level} (by personality)`,
+    12: `${level} (by personality)`, 13: `${level}`, 14: `${level}, spare Poké Ball`,
+    15: "High beauty", 16: `${item} (male)`, 17: `${item} (female)`, 18: `Holding ${item}, day`,
+    19: `Holding ${item}, night`, 20: `Knowing ${dex.moves[String(param)]?.[0] ?? `move ${param}`}`,
+    21: `${dex.species[String(param)]?.name ?? `#${param}`} in the party`, 22: `${level}, male`, 23: `${level}, female`,
+    24: "Near a magnetic field", 25: "Near the Moss Rock", 26: "Near the Ice Rock",
   };
   return texts[method] ?? `Method ${method}`;
 }
@@ -74,11 +87,34 @@ export function wherePokemon(pack: MapPack, species: number): Place[] {
     }
     for (const one of area.special ?? []) {
       if (one.species === species) {
-        found.push({ area: area.id, name: area.name, method: one.kind === "Honey tree" ? "Honey tree" : one.kind, low: one.low, high: one.high, chance: 0 });
+        found.push({ area: area.id, name: area.name, method: one.kind, low: one.low, high: one.high, chance: 0 });
       }
     }
   }
   return found;
+}
+
+const colorOf = (type: string | undefined) => TYPE_COLORS[type ?? ""] ?? "#8da2c8";
+
+/** A Pokémon in a circle of its types' colours, glowing behind it: fitted and centered, so none is too big or off to one side.
+    With `animate` it moves (where the game's art has a moving version). */
+function SpeciesArt({ id, types, className, animate = false }: { id: number; types: string[]; className: string; animate?: boolean }) {
+  const first = colorOf(types[0]);
+  const second = colorOf(types[1] ?? types[0]);
+  const mon = wildPicture(id);
+  const still = spriteUrl(mon);
+  const moving = animate ? animatedUrl(mon) : null;
+  const glow: CSSProperties = {
+    background: `radial-gradient(circle at 50% 55%, color-mix(in srgb, ${first} 75%, white) 0%, color-mix(in srgb, ${second} 40%, transparent) 52%, transparent 74%)`,
+  };
+  return (
+    <span className={`relative grid shrink-0 place-items-center ${className}`}>
+      <span aria-hidden className="absolute inset-[-8%] rounded-full blur-[5px]" style={glow} />
+      <span className="relative block size-full">
+        <FittedArt key={moving ?? still} urls={moving ? [moving, still] : [still]} reach={0.44} />
+      </span>
+    </span>
+  );
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -115,34 +151,105 @@ const MOVE_HEAD = (
   </p>
 );
 
+/** A little arrow for an evolution, with what it takes written above. */
+function EvolutionArrow({ text }: { text: string }) {
+  return (
+    <span className="flex w-24 shrink-0 flex-col items-center gap-0.5 px-1 text-center">
+      <span className="text-sm leading-tight text-muted">{text}</span>
+      <svg aria-hidden viewBox="0 0 40 12" className="h-3 w-full text-ink" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2 6h34M30 1l6 5-6 5" />
+      </svg>
+    </span>
+  );
+}
+
+/** One Pokémon in an evolution line, with a slanted fade of its own type's colour on the right. */
+function EvolutionCard({ dex, id, current, onPick }: { dex: Dex; id: number; current: boolean; onPick: (id: number) => void }) {
+  const one = dex.species[String(id)];
+  if (!one) return null;
+  const first = colorOf(one.types[0]);
+  const second = colorOf(one.types[1] ?? one.types[0]);
+  return (
+    <button type="button" onClick={() => !current && onPick(id)} aria-current={current} title={`${one.name}${current ? " (this one)" : ""}`}
+      className={`flex shrink-0 items-center gap-1 overflow-hidden rounded-xl border-2 py-1 pl-1 pr-3 text-left ${current ? "border-[#ff9f1c] ring-2 ring-[#ff9f1c]/60" : "border-line hover:border-ink"}`}
+      style={{ background: `linear-gradient(105deg, #fff 0%, #fff 38%, color-mix(in srgb, ${first} 40%, white) 75%, color-mix(in srgb, ${second} 70%, white) 100%)` }}>
+      <SpeciesArt id={id} types={one.types} className="size-14" />
+      <span className="min-w-0">
+        <span className="block leading-tight">{one.name}</span>
+        <span className="block text-sm text-muted">#{String(id).padStart(3, "0")}</span>
+      </span>
+    </button>
+  );
+}
+
+/** A Pokémon and everything it becomes, left to right, branching where it can become several. */
+function EvolutionTree({ dex, id, current, onPick, depth = 0 }: { dex: Dex; id: number; current: number; onPick: (id: number) => void; depth?: number }) {
+  const steps = depth < 4 ? dex.species[String(id)]?.evolves ?? [] : [];
+  return (
+    <div className="flex items-center">
+      <EvolutionCard dex={dex} id={id} current={id === current} onPick={onPick} />
+      {steps.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          {steps.map(([method, param, target]) => (
+            <div key={`${method}-${target}`} className="flex items-center">
+              <EvolutionArrow text={evolutionText(dex, method, param)} />
+              <EvolutionTree dex={dex} id={target} current={current} onPick={onPick} depth={depth + 1} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The first Pokémon of the line this one is in. */
+function rootOf(dex: Dex, id: number): number {
+  const parents = new Map<number, number>();
+  for (const [number, one] of Object.entries(dex.species)) for (const [, , target] of one.evolves) if (!parents.has(target)) parents.set(target, Number(number));
+  let at = id;
+  for (let guard = 0; guard < 6 && parents.has(at); guard++) at = parents.get(at)!;
+  return at;
+}
+
+function AbilityCard({ dex, ability, label }: { dex: Dex; ability: number; label: string }) {
+  return (
+    <li className="rounded-xl border-2 border-line bg-white p-2">
+      <p className="flex items-center justify-between gap-2"><b>{dex.abilities[String(ability)] ?? `Ability ${ability}`}</b><span className="text-sm text-muted">{label}</span></p>
+      <p className="text-sm text-muted">{dex.abilityText?.[String(ability)] ?? ""}</p>
+    </li>
+  );
+}
+
 export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose: () => void }) {
-  const { state, openArea, openSpecies } = usePreview();
+  const { state, motion, openArea, openSpecies, openBond, openLinker } = usePreview();
   const { map } = useMapPack(state.game);
   const pack = map?.pack;
   const dex = pack?.dex;
   const one: DexSpecies | undefined = dex?.species[String(focus.species)];
   const places = useMemo(() => (pack ? wherePokemon(pack, focus.species) : []), [pack, focus.species]);
-  const evolvesFrom = useMemo(() => dex ? Object.entries(dex.species).flatMap(([number, other]) =>
-    other.evolves.filter((step) => step[2] === focus.species).map((step) => ({ from: Number(number), step }))) : [], [dex, focus.species]);
+  const root = useMemo(() => (dex ? rootOf(dex, focus.species) : focus.species), [dex, focus.species]);
+  const byName = useMemo(() => new Map(Object.entries(dex?.moves ?? {}).map(([number, move]) => [move[0], Number(number)])), [dex]);
   const [tab, setTab] = useState<"level" | "machines">("level");
+  const total = one ? one.stats.reduce((sum, value) => sum + value, 0) : 0;
+  const mon = focus.mon;
+  const bond = mon ? bondFor(state, mon.key) : undefined;
 
   const body = !pack ? <p className="p-6 text-center">Loading…</p>
     : !dex || !one ? <p className="p-6 text-center">This game's data doesn't have the Pokémon pages yet. Rebuild its map pack.</p>
     : (
       <div className="space-y-4 p-4">
-        <div className="flex items-start gap-4 max-sm:flex-col">
-          <div className="flex shrink-0 flex-col items-center gap-1 self-center rounded-2xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-3">
-            <img src={spriteUrl(wildPicture(focus.species))} alt="" className="sprite size-32" />
+        <div className="flex items-center gap-5 max-sm:flex-col">
+          <div className="flex shrink-0 flex-col items-center gap-1">
+            {/* It moves as soon as the page opens. */}
+            <SpeciesArt id={focus.species} types={one.types} className="size-44" animate={motion} />
             <p className="text-muted">#{String(focus.species).padStart(3, "0")}</p>
           </div>
           <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 max-sm:justify-center">
               <h2 className="text-4xl">{one.name}</h2>
               <span className="flex gap-1">{one.types.map((type) => <Type key={type} type={type} />)}</span>
             </div>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
-              <dt className="text-muted">Abilities</dt>
-              <dd>{one.abilities.map((number) => dex.abilities[String(number)] ?? `#${number}`).join(" · ") || "—"}</dd>
               <dt className="text-muted">Gender</dt><dd>{genderText(one.gender)}</dd>
               <dt className="text-muted">Growth</dt><dd>{one.growth}</dd>
               <dt className="text-muted">Egg groups</dt><dd>{one.eggs.join(" · ") || "—"}</dd>
@@ -175,48 +282,79 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           </Section>
         )}
 
-        {focus.mon && (
+        {mon && (
           <Section title="Yours">
-            <p className="rounded-xl border-2 border-soul bg-soul-soft p-2">
-              {focus.mon.nickname} · Lv {focus.mon.level} · {focus.mon.nature} · {focus.mon.ability}
-              {focus.mon.held_item ? ` · holding ${focus.mon.held_item}` : ""}
-            </p>
+            <div className="space-y-2 rounded-xl border-2 border-soul bg-soul-soft p-2">
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <b className="text-lg">{mon.nickname}</b><span>Lv {mon.level}</span><span>{mon.nature}</span><span>{mon.ability}</span>
+                {mon.held_item && <span className="flex items-center gap-1"><ItemIcon name={mon.held_item} className="size-5" held />{mon.held_item}</span>}
+              </p>
+              <ul className="grid grid-cols-3 gap-1 sm:grid-cols-6">
+                {STAT_ORDER.map((index) => {
+                  const key = (["hp", "attack", "defense", "speed", "sp_attack", "sp_defense"] as const)[index];
+                  return (
+                    <li key={key} className="rounded-lg bg-white px-1.5 py-0.5 text-center">
+                      <span className="block text-sm text-muted">{STAT_NAMES[index]}</span>
+                      <span className="block leading-tight" title="IV / EV">{mon.ivs?.[key] ?? "?"} / {mon.evs?.[key] ?? "?"}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <ul className="space-y-1">{mon.moves.map((name) => byName.has(name)
+                ? <MoveRow key={name} dex={dex} move={byName.get(name)!} /> : <li key={name} className="rounded-lg border-2 border-line bg-white px-2 py-0.5">{name}</li>)}</ul>
+              <p className="flex flex-wrap gap-2">
+                {bond
+                  ? <Button className="py-0!" onClick={() => { onClose(); openBond(bond.id); }}><Icon name="link" />Open its pair</Button>
+                  : <Button variant="primary" className="py-0!" onClick={() => { onClose(); openLinker(mon.key); }}><Icon name="link" />Link it…</Button>}
+              </p>
+            </div>
           </Section>
         )}
 
         <Section title="Base stats">
-          <ul className="space-y-1">
-            {STAT_ORDER.map((index) => (
-              <li key={index} className="grid grid-cols-[5.5rem_2.5rem_minmax(0,1fr)] items-center gap-2">
-                <span className="text-muted">{STAT_NAMES[index]}</span>
-                <span className="text-right tabular-nums">{one.stats[index]}</span>
-                <span className="h-3 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, (one.stats[index] / 200) * 100)}%`, background: barColor(one.stats[index]) }} /></span>
-              </li>
-            ))}
-            <li className="grid grid-cols-[5.5rem_2.5rem_minmax(0,1fr)] items-center gap-2">
-              <span>Total</span><span className="text-right tabular-nums">{one.stats.reduce((sum, value) => sum + value, 0)}</span><span />
+          <ul className="space-y-1.5">
+            {STAT_ORDER.map((index) => {
+              const value = one.stats[index];
+              const tier = tierOf(value);
+              return (
+                <li key={index} className="grid grid-cols-[5.5rem_2.75rem_minmax(0,1fr)] items-center gap-2" title={`${STAT_NAMES[index]}: ${value} (${tier.name})`}>
+                  <span className="text-muted">{STAT_NAMES[index]}</span>
+                  <span className="text-right text-lg tabular-nums leading-none" style={{ color: tier.text }}>{value}</span>
+                  <span className="relative h-3.5 overflow-hidden rounded-full bg-line">
+                    <span className="block h-full rounded-full shadow-[inset_0_-3px_0_#00000026]"
+                      style={{ width: `${Math.min(100, (value / 200) * 100)}%`, background: `linear-gradient(90deg, color-mix(in srgb, ${tier.fill} 70%, white), ${tier.fill})` }} />
+                  </span>
+                </li>
+              );
+            })}
+            <li className="grid grid-cols-[5.5rem_2.75rem_minmax(0,1fr)] items-center gap-2 border-t-2 border-line pt-1">
+              <span>Total</span>
+              <span className="text-right text-lg tabular-nums leading-none" style={{ color: totalTier(total).text }}>{total}</span>
+              <span className="text-sm" style={{ color: totalTier(total).text }}>{totalTier(total).name}</span>
             </li>
+          </ul>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted">
+            {[...TIERS].reverse().map((tier) => (
+              <span key={tier.name} className="flex items-center gap-1"><span aria-hidden className="size-2.5 rounded-full" style={{ background: tier.fill }} />{tier.name} {tier.from ? `${tier.from}+` : "under 50"}</span>
+            ))}
+          </p>
+        </Section>
+
+        <Section title="Abilities">
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {one.abilities.map((ability, index) => <AbilityCard key={ability} dex={dex} ability={ability} label={index === 0 ? "Ability" : "Second ability"} />)}
+            {/* Only games with hidden abilities have any. */}
+            {(one.hidden ?? []).map((ability) => <AbilityCard key={`h-${ability}`} dex={dex} ability={ability} label="Hidden ability" />)}
           </ul>
         </Section>
 
         <Section title="Evolution">
-          <ul className="space-y-1">
-            {evolvesFrom.map(({ from, step }) => (
-              <li key={`from-${from}`}><button type="button" className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-1 text-left hover:border-ink"
-                onClick={() => openSpecies({ species: from })}>
-                <img src={spriteUrl(wildPicture(from))} alt="" className="sprite size-10" />
-                <span>Evolves from <b>{dex.species[String(from)]?.name}</b></span><span className="text-muted">{evolutionText(dex, step[0], step[1])}</span>
-              </button></li>
-            ))}
-            {one.evolves.map(([method, param, target]) => (
-              <li key={`to-${target}-${method}`}><button type="button" className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-1 text-left hover:border-ink"
-                onClick={() => openSpecies({ species: target })}>
-                <img src={spriteUrl(wildPicture(target))} alt="" className="sprite size-10" />
-                <span>Evolves into <b>{dex.species[String(target)]?.name}</b></span><span className="text-muted">{evolutionText(dex, method, param)}</span>
-              </button></li>
-            ))}
-            {!evolvesFrom.length && !one.evolves.length && <li className="text-muted">Does not evolve.</li>}
-          </ul>
+          <div className="overflow-x-auto rounded-xl bg-raised p-2">
+            <div className="w-max">
+              <EvolutionTree dex={dex} id={root} current={focus.species} onPick={(id) => openSpecies({ species: id })} />
+            </div>
+          </div>
+          {dex.species[String(root)]?.evolves.length === 0 && <p className="text-muted">Does not evolve.</p>}
         </Section>
 
         <Section title="Moves">
@@ -316,16 +454,16 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
         </div>
         <span className="text-muted">{shown.length} of {Object.keys(dex.species).length}</span>
       </div>
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] justify-items-center gap-2">
         {shown.map(([number, one]) => (
-          <li key={number} style={{ contentVisibility: "auto", containIntrinsicSize: "auto 9rem" }}>
+          <li key={number} className="w-full max-w-48" style={{ contentVisibility: "auto", containIntrinsicSize: "auto 11rem" }}>
             <button type="button" onClick={() => openSpecies({ species: Number(number) })}
               className="panel flex w-full flex-col items-center gap-0.5 p-2 text-center hover:border-ink">
-              <img src={spriteUrl(wildPicture(Number(number)))} alt="" loading="lazy" className="sprite size-20" />
+              <SpeciesArt id={Number(number)} types={one.types} className="size-24" />
               <span className="text-muted">#{number.padStart(3, "0")}</span>
               <span className="w-full truncate text-lg leading-tight">{one.name}</span>
-              <span className="flex gap-1">{one.types.map((kind) => <Type key={kind} type={kind} className="h-4 w-12" />)}</span>
-              <span className="text-muted">{one.stats.reduce((sum, value) => sum + value, 0)} total</span>
+              <span className="flex justify-center gap-1">{one.types.map((kind) => <Type key={kind} type={kind} className="h-4 w-12" />)}</span>
+              <span className="text-sm" style={{ color: totalTier(one.stats.reduce((sum, value) => sum + value, 0)).text }}>{one.stats.reduce((sum, value) => sum + value, 0)} total</span>
             </button>
           </li>
         ))}

@@ -31,12 +31,14 @@ STATS = ["hp", "attack", "defense", "speed", "sp_attack", "sp_defense"]
 SPECIES = 493
 
 
-def banks_like(rom: Rom, wanted: dict[str, tuple[int, int, str]]) -> dict[str, list[str]]:
-    """Message banks found by what is in them: {name: (fewest lines, most lines, a word it holds)}."""
+def banks_like(rom: Rom, wanted: dict[str, tuple[int, int, str]]) -> tuple[dict[str, list[str]], dict[str, int]]:
+    """Message banks found by what is in them: {name: (fewest lines, most lines, a word it holds)}.
+    Returns their lines, and each one's number in the archive."""
     from build_map_pack import text_bank
 
     found: dict[str, list[str]] = {}
-    for blob in archive(rom.file("msgdata/pl_msg.narc")):
+    at: dict[str, int] = {}
+    for number, blob in enumerate(archive(rom.file("msgdata/pl_msg.narc"))):
         if len(blob) < 4:
             continue
         count = struct.unpack_from("<H", blob)[0]
@@ -45,13 +47,21 @@ def banks_like(rom: Rom, wanted: dict[str, tuple[int, int, str]]) -> dict[str, l
                 lines = text_bank(blob)
                 if any(line.lower() == word.lower() for line in lines):
                     found[name] = lines
-    return found
+                    at[name] = number
+    return found, at
 
 
 def read_dex(rom: Rom, machines: list[int]) -> dict:
     """The dex of a Generation 4 game. `machines` is the move each TM then HM teaches (see machine_moves)."""
-    names = banks_like(rom, {"species": (490, 620, "Bulbasaur"), "moves": (460, 480, "Pound"),
+    names, at = banks_like(rom, {"species": (490, 620, "Bulbasaur"), "moves": (460, 480, "Pound"),
                              "abilities": (120, 130, "Stench"), "items": (400, 600, "Master Ball")})
+    # What each ability does, in the bank two after the names (the one between is the names in capitals).
+    banks = archive(rom.file("msgdata/pl_msg.narc"))
+    from build_map_pack import text_bank
+
+    described = text_bank(banks[at["abilities"] + 2]) if at["abilities"] + 2 < len(banks) else []
+    if len(described) != len(names["abilities"]):
+        described = []
     personal = archive(rom.file("poketool/personal/pl_personal.narc"))
     learnsets = archive(rom.file("poketool/personal/wotbl.narc"))
     evolutions = archive(rom.file("poketool/personal/evo.narc"))
@@ -116,6 +126,7 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
     return {
         "species": species, "moves": moves, "machines": machines,
         "abilities": {str(a): names["abilities"][a] for a in sorted(used_abilities) if a < len(names["abilities"])},
+        "abilityText": {str(a): " ".join(described[a].replace("�", " ").split()) for a in sorted(used_abilities) if a < len(described)},
         "items": {str(i): names["items"][i] for i in sorted(used_items) if 0 < i < len(names["items"])},
     }
 

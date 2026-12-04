@@ -178,7 +178,7 @@ function Inspector({ active, locked, onLock }: {
   locked: boolean;
   onLock: (key: string) => void;
 }) {
-  const { state, dispatch, openBond, openLinker, openArea } = usePreview();
+  const { state, dispatch, openBond, openLinker, openArea, openSpecies } = usePreview();
   const [asking, setAsking] = useState<string | null>(null);
   useEffect(() => setAsking(null), [active]);
   const mon = active ? state.mons[active] : undefined;
@@ -240,7 +240,7 @@ function Inspector({ active, locked, onLock }: {
         )}
         {halves.map((half, i) => half
           ? <Profile key={i} mon={half} focused={half.key === mon.key}
-              onOpen={() => bond ? openBond(bond.id) : openLinker(half.key)} />
+              onOpen={() => bond ? openBond(bond.id) : openSpecies({ species: half.species_id, mon: half })} />
           : (
             <div key={i} className="grid place-content-center justify-items-center gap-3 rounded-xl border-[3px] border-dashed border-line p-3 text-center text-muted">
               No partner yet
@@ -253,7 +253,7 @@ function Inspector({ active, locked, onLock }: {
 }
 
 export function Boxes() {
-  const { state, openBond, openLinker, settings } = usePreview();
+  const { state, openBond, openSpecies, settings } = usePreview();
   const { boxes: boxCount, slots } = gameProfile(state.game).pc;
   const [shown, setShown] = useState<string | null>(null);
   const [locked, setLocked] = useState<string | null>(null);
@@ -304,11 +304,11 @@ export function Boxes() {
     setShown(key);
     const now = latest.current.state;
     const link = bondFor(now, key);
-    if (!link) return openLinker(key);
+    if (!link) return openSpecies({ species: now.mons[key].species_id, mon: now.mons[key] });
     const other = now.mons[link.mine === key ? link.theirs : link.mine];
     if (other.box !== null) setBoxes((all) => ({ ...all, [ownerOf(other.key)]: other.box! }));
     openBond(link.id);
-  }, [openBond, openLinker]);
+  }, [openBond, openSpecies]);
   // L locks whatever the mouse is on.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
