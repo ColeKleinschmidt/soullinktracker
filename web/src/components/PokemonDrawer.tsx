@@ -78,7 +78,7 @@ export function PokemonDrawer({ mon, onClose, children }: {
       ["Held item", mon.held_item
         ? (
           <span className="flex items-center gap-1.5">
-            <ItemIcon name={mon.held_item} />
+            <ItemIcon name={mon.held_item} held />
             {mon.held_item}
           </span>
         )

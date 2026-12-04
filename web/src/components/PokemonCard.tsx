@@ -28,7 +28,7 @@ export const PokemonCard = memo(function PokemonCard({ mon, onSelect, linked }: 
           </span>
           {mon.held_item && !mon.is_egg && (
             <span className="absolute -bottom-1 -right-1 rounded-full border border-line bg-surface p-0.5">
-              <ItemIcon name={mon.held_item} />
+              <ItemIcon name={mon.held_item} held />
             </span>
           )}
         </span>

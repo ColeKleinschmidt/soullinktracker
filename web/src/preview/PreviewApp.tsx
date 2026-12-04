@@ -7,7 +7,7 @@ import { Camp } from "./Camp";
 import { loadRun, send } from "./api";
 import { PARTNER, gameKey, setPartnerName, type RunData } from "./data";
 import { DeleteRunButton } from "./DeleteRun";
-import { RenameRunButton } from "./RenameRun";
+import { RenameRunDialog } from "./RenameRun";
 import { Encounters } from "./Encounters";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { GameLogo, gameTitle } from "./GameLogo";
@@ -139,8 +139,11 @@ export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReco
 }
 
 /** The current run's name, opening a list of every run you're in. */
-function RunSwitcher({ state, onSwitch, onNewRun }: { state: State; onSwitch: (id: string) => void; onNewRun?: () => void }) {
+function RunSwitcher({ state, onSwitch, onNewRun, onRename }: {
+  state: State; onSwitch: (id: string) => void; onNewRun?: () => void; onRename?: (name: string) => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -170,16 +173,22 @@ function RunSwitcher({ state, onSwitch, onNewRun }: { state: State; onSwitch: (i
           {/* Three runs show at once; the rest scroll. */}
           <ul className="no-scrollbar max-h-[11rem] space-y-1 overflow-y-auto">
             {state.runs.map((run) => (
-              <li key={run.id}>
+              <li key={run.id} className="flex items-stretch gap-1">
                 <button type="button" aria-current={run.id === state.runId}
                   onClick={() => { setOpen(false); onSwitch(run.id); }}
-                  className={`flex w-full items-center gap-2 rounded-lg border-2 px-2 py-1.5 text-left ${run.id === state.runId ? "border-ink bg-warn-soft" : "border-line bg-white hover:border-ink"}`}>
+                  className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg border-2 px-2 py-1.5 text-left ${run.id === state.runId ? "border-ink bg-warn-soft" : "border-line bg-white hover:border-ink"}`}>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{run.name}</span>
                     <span className="block truncate text-muted">{gameTitle(run.game)} · with {run.partner}</span>
                   </span>
                   {run.id === state.runId && <Icon name="check" className="size-5 text-soul" />}
                 </button>
+                {run.id === state.runId && onRename && (
+                  <button type="button" onClick={() => { setOpen(false); setRenaming(true); }}
+                    className="shrink-0 rounded-lg border-2 border-line bg-white px-2 text-muted hover:border-ink hover:text-ink">
+                    Rename
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -194,6 +203,7 @@ function RunSwitcher({ state, onSwitch, onNewRun }: { state: State; onSwitch: (i
           )}
         </div>
       )}
+      {renaming && onRename && <RenameRunDialog runName={state.runName} onRename={onRename} onClose={() => setRenaming(false)} />}
     </div>
   );
 }
@@ -459,8 +469,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-none">
             <GameLogo game={state.game} />
             <div className="flex min-w-0 flex-1 items-stretch justify-center gap-2">
-              <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} />
-              {onRenameRun && <RenameRunButton runName={state.runName} onRename={onRenameRun} />}
+              <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} />
               {onDeleteRun && (
                 <DeleteRunButton runName={state.runName} onDelete={onDeleteRun}
                   alone={state.runs.find((run) => run.id === state.runId)?.partner === "No partner yet"} />

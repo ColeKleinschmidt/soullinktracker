@@ -195,7 +195,7 @@ function EncounterList({ map, rows, area, seen, parts }: {
               </span>
               {map.pack.held?.[String(species)]?.map(([item, odds]) => (
                 <span key={item} className="flex items-center gap-1 text-muted">
-                  <ItemIcon name={itemWords(item)} className="size-5" />{itemWords(item)} <span className="text-sm">{odds}%</span>
+                  <ItemIcon name={itemWords(item)} className="size-5" held />{itemWords(item)} <span className="text-sm">{odds}%</span>
                 </span>
               ))}
             </span>
@@ -446,7 +446,6 @@ type ItemChoice = ItemKind | "hidden" | "all" | "none";
 const fitsChoice = (choice: ItemChoice, one: GroundItem) =>
   choice === "all" || (choice === "hidden" ? one.source === "hidden" : choice === one.kind);
 const ITEM_PICTURES: Partial<Record<ItemChoice, ReactNode>> = {
-  all: <ItemIcon name="Rare Candy" className="size-5" />,
   ...Object.fromEntries(ITEM_KINDS.map(([id, , picture]) => [id, <ItemIcon key={id} name={picture} className="size-5" />])),
   hidden: <ItemIcon name="Itemfinder" className="size-5" />,
 };
@@ -483,7 +482,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const [itemKind, setItemKind] = useState<ItemChoice>("none");
   const everyItem = useMemo(() => groundItems(pack), [pack]);
   const itemOptions: readonly (readonly [ItemChoice, string])[] = [
-    ["all", "All items"],
+    ["all", "All"],
     ...ITEM_KINDS.map(([id, text]) => [id, `${text} ${everyItem.filter((one) => one.kind === id).length}`] as const),
     ["hidden", `Hidden ${everyItem.filter((one) => one.source === "hidden").length}`],
   ];
@@ -550,20 +549,22 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
     <div className="map-screen">
       <section aria-label="Map" className="panel flex min-h-0 flex-col overflow-hidden">
         <div className="nav-title flex flex-wrap items-center gap-2 px-3 py-2">
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search…" aria-label="Search the map"
-            className="min-w-40 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink [text-shadow:none]" />
+
           <span className="text-ink [text-shadow:none]">
             <Choices label="Show areas" value={filter} onChange={(id) => setFilter(id === filter ? "all" : id)} options={FILTERS} icons={STATUS_ICONS} />
           </span>
           <span className="text-ink [text-shadow:none]">
             <Choices label="Kind of encounter" value={kind} onChange={(id) => setKind(id === kind ? "any" : id)} options={KINDS} icons={KIND_ICONS} />
           </span>
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search…" aria-label="Search the map"
+            className="min-w-40 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink [text-shadow:none]" />
         </div>
         {matches && (
-          <ul className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto border-b-[3px] border-ink bg-raised p-2">
+          <ul className="flex items-center gap-1.5 overflow-x-auto border-b-[3px] border-ink bg-raised p-2">
+            <li className="shrink-0 text-muted">{matching.length} {matching.length === 1 ? "place" : "places"}</li>
             {matching.map((one) => (
-              <li key={one.id}>
+              <li key={one.id} className="shrink-0">
                 <Button className="py-0!" aria-pressed={one.id === selected} onClick={() => setSelected(one.id)}>{one.name}</Button>
               </li>
             ))}

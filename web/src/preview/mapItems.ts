@@ -39,7 +39,8 @@ export interface GroundItem {
 export function groundItems(pack: MapPack): GroundItem[] {
   return (pack.items ?? []).map(([area, x, y, id, count, how]) => {
     const source = SOURCES[how ?? 0] ?? "ground";
-    const name = pack.itemNames?.[String(id)] ?? `Item ${id}`;
-    return { area, at: x === null || y === null ? null : [x, y], id, count, name, source, picture: name, kind: kindOfItem(id) };
+    // Older packs don't say which item a hidden one is.
+    const name = id === 0 ? "Hidden item" : pack.itemNames?.[String(id)] ?? `Item ${id}`;
+    return { area, at: x === null || y === null ? null : [x, y], id, count, name, source, picture: id === 0 ? "Itemfinder" : name, kind: kindOfItem(id) };
   });
 }

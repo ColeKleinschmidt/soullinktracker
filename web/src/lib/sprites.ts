@@ -34,13 +34,19 @@ const ITEM_FILES: Record<string, string> = {
   Upgrade: "up-grade",
   Leek: "stick",
   "S.S. Ticket": "ss-ticket",
+  "Parlyz Heal": "paralyze-heal",
+  Thunderstone: "thunder-stone",
+  "X Defend": "x-defense",
+  "X Special": "x-sp-atk",
+  Itemfinder: "dowsing-machine",
 };
 
 export function itemFile(name: string): string {
   // Machines share one picture for TMs and one for HMs.
   if (/^TM\d+$/.test(name)) return "tm-normal";
   if (/^HM\d+$/.test(name)) return "hm-normal";
-  return ITEM_FILES[name] ?? name
+  // The game writes some names as one word (TinyMushroom, SilverPowder).
+  return ITEM_FILES[name] ?? name.replace(/([a-z])([A-Z])/g, "$1 $2")
     .normalize("NFKD")
     .replace(/[̀-ͯ'’]/g, "")
     .toLowerCase()
