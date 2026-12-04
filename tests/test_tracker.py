@@ -229,6 +229,22 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual((entry["location"], entry["box"], entry["slot"]), ("box", 2, 4))
         self.assertIsNone(entry["hp"])
 
+    def upload_defeated(self, party, defeated):
+        self.uploads += 1
+        return self.service.upload(make_snapshot(list(party), {}, defeated=defeated), f"id-{self.uploads}", 1.0)
+
+    def test_a_trainer_beaten_while_watching_keeps_the_party_that_won(self):
+        party = [sample(party=(14, 38, 41))]
+        self.upload_defeated(party, (3,))
+        # The first reading only shows what was beaten before: no party is kept for it.
+        self.assertFalse(self.store.latest("local").get("beaten_with"))
+        self.upload_defeated(party, (3, 5))
+        won = self.store.latest("local")["beaten_with"]
+        self.assertEqual(list(won), ["5"])
+        self.assertEqual((won["5"][0]["nickname"], won["5"][0]["level"]), ("Sprout", 14))
+        self.upload_defeated(party, (3, 5, 9))
+        self.assertEqual(sorted(self.store.latest("local")["beaten_with"]), ["5", "9"])
+
     def test_missing_after_a_delay_with_the_game_running(self):
         self.upload([sample(party=(5, 20, 20))])
         self.upload()

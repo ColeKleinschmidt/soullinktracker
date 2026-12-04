@@ -7,14 +7,15 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { spriteUrl } from "../lib/sprites";
 import { AreaPlate } from "./AreaPlate";
-import { PARTNER } from "./data";
+import type { WonWith } from "./data";
 import { Icon } from "./icons";
 import { type LoadedMap, type TrainerPack, pictureUrl, useMapPack } from "./mapPack";
 import { NavIcon } from "./NavIcon";
 import { Chip, Choices, Heading, usePreview } from "./parts";
 import { DoubleLegend, Team } from "./TrainerParts";
 import { useRivalPack, useStarter } from "./levelCap";
-import { beatenWith, markerFor, pairOf, takeWantedTrainer, variantsOf, versionFor } from "./trainerLinks";
+import { beatenWith, markerFor, pairOf, takeWantedTrainer, variantsOf, versionFor, wonWith } from "./trainerLinks";
+import { BeatCount, Victory } from "./Victory";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
 
@@ -74,9 +75,9 @@ function sidesOf(pack: Pack, row: Row) {
 }
 
 /** The next key trainer, big: who they are, how strong, and what they carry. */
-function NextKeyTrainer({ pack, row, milestone, number, total, beaten, teams, isNext, nextId, onPick, onOpenMap }: {
+function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBeaten, mineWon, theirsWon, teams, isNext, nextId, onPick, onOpenMap }: {
   pack: Pack; row: Row; /** The key trainer's number in the list of milestones (the row may be one version of a fight). */ milestone: number;
-  number: number; total: number; beaten: Set<number>; teams: boolean;
+  number: number; total: number; beaten: Set<number>; partnerBeaten: Set<number>; mineWon?: WonWith[]; theirsWon?: WonWith[]; teams: boolean;
   isNext: boolean; nextId?: number; onPick: (id: number) => void; onOpenMap: (marker: string) => void;
 }) {
   const trainers = pack.trainers!;
@@ -109,6 +110,7 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, teams, is
           <p className="flex h-7 items-center gap-2 overflow-hidden whitespace-nowrap">
             <span className="rounded-md bg-[#ffcc33] px-2 text-[#1b2540]">{isNext ? "Next key trainer" : beaten.has(row[0]) ? "Key trainer · beaten" : "Key trainer · coming up"}</span>
             <span className="rounded-md border-2 border-white/50 bg-black/25 px-2 text-[#cfe3ff]">{number}/{total}</span>
+            <BeatCount you={beaten.has(row[0])} partner={partnerBeaten.has(row[0])} />
           </p>
           <h2 className={`h-9 truncate text-4xl leading-none max-sm:text-3xl ${champ ? "bg-gradient-to-b from-[#fff6c8] via-[#ffd23f] to-[#e0a800] bg-clip-text text-transparent [text-shadow:none] drop-shadow-[0_2px_0_#00000066]" : ""}`}>{row[2]}</h2>
           <p className="flex h-10 items-center gap-2">
@@ -152,13 +154,14 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, teams, is
         <Team key={row[0]} mons={row[4]} pack={pack} shown={teams} large animate aces sides={double?.sides} split={double?.pair.split} />
       </div>
       {!teams && <p className="bg-raised px-3 pb-3 text-muted">{row[4].length} Pokémon · highest level {highest(row)}. Their team is hidden in Settings.</p>}
+      {(mineWon || theirsWon) && <div className="bg-raised px-3 pb-3"><Victory mine={mineWon} theirs={theirsWon} /></div>}
     </section>
   );
 }
 
 /** One trainer. A beaten one folds up to a single line; selecting the line opens it again. */
-const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, isKey, open, onToggle, teams }: {
-  pack: Pack; row: Row; beaten: boolean; partnerBeat: boolean; isKey: boolean; open: boolean;
+const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, mineWon, theirsWon, isKey, open, onToggle, teams }: {
+  pack: Pack; row: Row; beaten: boolean; partnerBeat: boolean; mineWon?: WonWith[]; theirsWon?: WonWith[]; isKey: boolean; open: boolean;
   onToggle: (number: number, open: boolean) => void; teams: boolean;
 }) {
   const trainers = pack.trainers!;
@@ -171,7 +174,7 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
       className={`scroll-mt-24 overflow-hidden rounded-xl border-2 bg-white ${top ? "border-[#e0a800] shadow-[0_3px_0_#1c2947]" : isKey ? "border-ink shadow-[0_3px_0_#1c2947]" : "border-line"}`}>
       <button type="button" aria-expanded={open} onClick={() => onToggle(row[0], open)}
         style={top ? { background: "linear-gradient(115deg, transparent 25%, rgba(255,226,122,0.38) 42%, rgba(255,255,255,0.28) 50%, rgba(255,226,122,0.38) 58%, transparent 75%), linear-gradient(90deg, #fff0b3, #ffe27a 50%, #fff0b3)" } : undefined}
-        className={`flex w-full items-center gap-3 px-3 py-1.5 text-left ${top ? "" : isKey ? "bg-warn-soft" : "bg-raised"} hover:brightness-95`}>
+        className={`flex w-full items-center gap-3 px-3 py-1.5 text-left ${top ? "" : isKey ? "bg-warn-soft" : "bg-raised"} ${beaten ? "opacity-75 saturate-50" : ""} hover:brightness-95`}>
         <span aria-label={beaten ? "Beaten" : "Not beaten"}
           className={`grid size-7 shrink-0 place-items-center rounded-md border-2 border-ink ${beaten ? "bg-soul text-white" : "bg-white"}`}>
           {beaten && <NavIcon name="tick" className="size-4" />}
@@ -179,7 +182,7 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
         {near && <Portrait pack={pack} row={row} icon className="size-10 shrink-0" />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-lg leading-tight">{row[2]}</span>
-          <span className="block truncate text-muted">{trainers.classes[row[1]]}{partnerBeat ? ` · ${PARTNER} beat them too` : ""}</span>
+          <span className="block truncate text-muted">{trainers.classes[row[1]]}</span>
         </span>
         {/* Folded up, the team shows as little pictures so it can still be seen at a glance. */}
         {near && !open && teams && (
@@ -189,13 +192,15 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
         )}
         {trainers.review?.[row[0]] && <Chip className="bg-warn-soft text-ink"><span title={trainers.review[row[0]]}>Check place</span></Chip>}
         {double && <Chip className="flex min-w-0 items-center gap-2 bg-white text-ink"><span className="shrink-0">Double battle</span><DoubleLegend names={double.sides} /></Chip>}
+        <BeatCount you={beaten} partner={partnerBeat} />
         {top && <Chip className="bg-[#1c2947] text-[#ffd23f]">{trainers.classes[row[1]]}</Chip>}
         {isKey && !top && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
         <span className="shrink-0 text-muted">Lv {highest(row)}</span>
         <Icon name="right" className={`size-5 shrink-0 ${open ? "rotate-90" : ""}`} />
       </button>
       {open && (near ? (
-        <div className="flex gap-3 border-t-2 border-line p-2 max-sm:flex-col">
+        <>
+        <div className={`flex gap-3 border-t-2 border-line p-2 max-sm:flex-col ${beaten ? "opacity-75 saturate-50" : ""}`}>
           <div className="flex w-32 shrink-0 items-center justify-center rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full">
             <Portrait pack={pack} row={row} className={`w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)] ${double ? "max-h-24 max-w-[50%]" : "max-h-32"}`} />
             {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="max-h-24 w-auto max-w-[50%] drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />}
@@ -205,6 +210,8 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
             {!teams && <p className="text-muted">{row[4].length} Pokémon · highest level {highest(row)}</p>}
           </div>
         </div>
+        {(mineWon || theirsWon) && <div className="px-2 pb-2"><Victory mine={mineWon} theirs={theirsWon} /></div>}
+        </>
       ) : <div className="h-96 border-t-2 border-line" />)}
     </article>
   );
@@ -278,15 +285,6 @@ function Loaded({ map }: { map: LoadedMap }) {
   const toggle = useCallback((number: number, open: boolean) => setChosen((now) => ({ ...now, [number]: !open })), []);
   const setAll = (open: boolean) => setChosen(Object.fromEntries(trainers.list.map((row) => [row[0], open])));
 
-  // Coming here from another screen's link to one trainer: open their card and scroll to it.
-  useEffect(() => {
-    const wanted = takeWantedTrainer();
-    if (wanted === null) return;
-    setChosen((now) => ({ ...now, [wanted]: true }));
-    const go = () => document.getElementById(`trainer-${wanted}`)?.scrollIntoView({ block: "start" });
-    const timers = [requestAnimationFrame(go) as unknown as number, window.setTimeout(go, 250)];
-    return () => { cancelAnimationFrame(timers[0]); clearTimeout(timers[1]); };
-  }, []);
 
   const nextMilestone = trainers.milestones.find((number) => !mine.has(number));
   const shownMilestone = peek ?? nextMilestone;
@@ -294,6 +292,23 @@ function Loaded({ map }: { map: LoadedMap }) {
   const shownKey = shownMilestone === undefined ? undefined
     : byNumber.get((() => { const versions = variantsOf(pack, shownMilestone); return versions ? versionFor(versions, starter) : shownMilestone; })());
   const shownIndex = shownMilestone === undefined ? -1 : trainers.milestones.indexOf(shownMilestone);
+
+  // Coming here from another screen's link to one trainer. A key trainer is shown in the card at the top (which
+  // is where the next one always is); any other trainer's own card opens and is scrolled to.
+  useEffect(() => {
+    const wanted = takeWantedTrainer();
+    if (wanted === null) return;
+    const milestone = trainers.milestones.find((number) => number === wanted || variantsOf(pack, number)?.includes(wanted));
+    if (milestone !== undefined) {
+      setPeek(milestone === nextMilestone ? null : milestone);
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    setChosen((now) => ({ ...now, [wanted]: true }));
+    const go = () => document.getElementById(`trainer-${wanted}`)?.scrollIntoView({ block: "start" });
+    const timers = [requestAnimationFrame(go) as unknown as number, window.setTimeout(go, 250)];
+    return () => { cancelAnimationFrame(timers[0]); clearTimeout(timers[1]); };
+  }, []);
   const total = trainers.list.length - hidden.size;
   const done = useMemo(() => trainers.list.filter((row) => !hidden.has(row[0]) && mine.has(row[0])).length, [trainers, mine, hidden]);
 
@@ -326,7 +341,8 @@ function Loaded({ map }: { map: LoadedMap }) {
       )}
 
       {shownKey ? (
-        <NextKeyTrainer pack={pack} row={shownKey} milestone={shownMilestone!} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} teams={teams}
+        <NextKeyTrainer pack={pack} row={shownKey} milestone={shownMilestone!} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} partnerBeaten={theirs} teams={teams}
+          mineWon={wonWith(pack, state.players.mine.beaten_with, shownKey[0])} theirsWon={wonWith(pack, state.players.theirs.beaten_with, shownKey[0])}
           isNext={shownMilestone === nextMilestone} nextId={nextMilestone} onPick={(id) => setPeek(id === nextMilestone ? null : id)}
           onOpenMap={(marker) => openArea(marker)} />
       ) : readMine && trainers.milestones.length > 0 && (
@@ -357,6 +373,7 @@ function Loaded({ map }: { map: LoadedMap }) {
             </div>
             {shown.map((row) => (
               <TrainerCard key={row[0]} pack={pack} row={row} beaten={mine.has(row[0])} partnerBeat={theirs.has(row[0])}
+                mineWon={wonWith(pack, state.players.mine.beaten_with, row[0])} theirsWon={wonWith(pack, state.players.theirs.beaten_with, row[0])}
                 isKey={keys.has(row[0])} open={chosen[row[0]] ?? !mine.has(row[0])} teams={teams} onToggle={toggle} />
             ))}
           </section>

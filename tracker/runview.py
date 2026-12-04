@@ -74,6 +74,8 @@ class RunViews:
                 "defeated": save.get("defeated"),
                 # What the player named their rival in the game, if the reader sends it.
                 "rival": save.get("rival"),
+                # For each trainer beaten while the tracker was watching: the party that won.
+                "beaten_with": save.get("beaten_with"),
                 "pokemon": [{k: v for k, v in entry.items() if k != ABSENT_SINCE}
                             for entry in save["pokemon"].values()],
             }

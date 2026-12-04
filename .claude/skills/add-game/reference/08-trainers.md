@@ -40,6 +40,14 @@ Each trainer has a "defeated" event flag. In Platinum it is flag 1360 + the trai
 
 Find the base for a new game the way Platinum's was found: dump the save before and after beating one trainer (`lua/save_dump.lua`, `tools/request_dump.py before`, beat them, `tools/request_dump.py after`), run `tools/diff_save_dumps.py before.bin after.bin`, and the flipped bit is that trainer's flag. One more trainer confirms the base. The decompilation's flag constants (`FLAG_TRAINER_...` or the trainer flag macro) give it directly if available.
 
+## Remembering the winning party
+
+When a snapshot shows trainer flags that were not set in the previous reading, `TrackerService._apply` in `tracker/service.py` keeps the party as it is at that moment (`beaten_with`, a map from trainer number to a short list: key, species, nickname, level, shiny, egg, gender, form, types, held item, ability, nature, hp, moves) in the save's document. Never on a player's first reading (that only shows what was beaten before the tracker came), so old fights have no record. The run view sends it as `beaten_with` for each player; the Trainers screen shows it with `Victory.tsx`. For a fight with versions the record is under the version fought, and `wonWith` in `trainerLinks.ts` finds it from any version. Each player's own record is kept with their own save, so a partner's team is whatever they had when they won.
+
+## The rival's name for each player
+
+Each player names their own rival, and the app shows each player the name from their own save (`state.players.mine.rival`); the partner's name for their rival is never shown on your screen. A player whose reader does not send it sees the default.
+
 ## Level caps
 
 `web/src/preview/levelCap.tsx`: the cap is the highest level of the next key trainer you have not beaten (`nextBigTrainer` walks `milestones` and skips defeated ones). With `rules.levelCapAuto` off there is no cap. Nothing here is game-specific, as long as the pack's `milestones` and the save's defeated flags are right.

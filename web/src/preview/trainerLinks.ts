@@ -46,6 +46,15 @@ export function beatenWith(pack: MapPack, defeated: readonly number[] | undefine
   return beaten;
 }
 
+/** The party recorded for beating a trainer. For a fight with versions, any version's record will do. */
+export function wonWith<T>(pack: MapPack, record: Record<string, T> | null | undefined, number: number): T | undefined {
+  if (!record) return undefined;
+  for (const one of [number, ...(variantsOf(pack, number) ?? [])]) {
+    if (record[String(one)]) return record[String(one)];
+  }
+  return undefined;
+}
+
 /** The pack with the rival's fights under the name the player gave him in their game (the game's own text only holds a
     default). Without a name, the pack is returned as it is. */
 export function withRival(pack: MapPack, name: string | null | undefined): MapPack;

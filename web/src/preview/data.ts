@@ -65,6 +65,24 @@ export interface Rules {
 }
 
 /** One player: their account, and what the tracker read from their game. */
+/** One Pokémon of the party that beat a trainer, as the tracker kept it. */
+export interface WonWith {
+  key: string;
+  species_id: number;
+  species: string;
+  nickname: string;
+  level: number;
+  is_shiny: boolean;
+  is_egg: boolean;
+  gender: string;
+  form: number;
+  types: string[];
+  held_item: string | null;
+  moves: string[];
+  hp: number | null;
+  max_hp: number | null;
+}
+
 export interface PlayerData {
   name: string;
   avatar_url: string | null;
@@ -76,6 +94,8 @@ export interface PlayerData {
   defeated?: number[];
   /** What this player named their rival in the game, when the reader sends it. */
   rival?: string | null;
+  /** For each trainer beaten while the tracker was watching, by the game's trainer number: the party that won. */
+  beaten_with?: Record<string, WonWith[]> | null;
   pokemon: Pokemon[];
 }
 
