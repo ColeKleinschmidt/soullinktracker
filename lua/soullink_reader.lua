@@ -24,6 +24,8 @@ local GAMES = {
         -- the game's trainer list (928 trainers), so 2288 flags, one bit each. Found by comparing
         -- the save before and after fights (see save_dump.lua).
         flags = {0xFEC, 286},
+        -- The rival's name, as the player typed it (8 characters of 2 bytes). Found in PKHeX's SAV4Pt.
+        rival = {0x27E8, 16},
     },
 }
 
@@ -90,6 +92,7 @@ local function start_snapshot(sequence)
         ',"party_header":"', read_hex(save + game.party_header[1], game.party_header[2]), '"',
         ',"trainer_flags":"', read_hex(save + game.flags[1], game.flags[2]), '"',
         ',"party":"', read_hex(save + game.party[1], game.party[2]), '"',
+        game.rival and (',"rival":"' .. read_hex(save + game.rival[1], game.rival[2]) .. '"') or "",
         ',"pc":"',
     }
     local boxes = {}

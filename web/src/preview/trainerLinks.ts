@@ -46,6 +46,17 @@ export function beatenWith(pack: MapPack, defeated: readonly number[] | undefine
   return beaten;
 }
 
+/** The pack with the rival's fights under the name the player gave him in their game (the game's own text only holds a
+    default). Without a name, the pack is returned as it is. */
+export function withRival(pack: MapPack, name: string | null | undefined): MapPack;
+export function withRival(pack: MapPack | undefined, name: string | null | undefined): MapPack | undefined;
+export function withRival(pack: MapPack | undefined, name: string | null | undefined): MapPack | undefined {
+  const trainers = pack?.trainers;
+  if (!pack || !trainers?.variants || !name) return pack;
+  const rival = new Set(Object.values(trainers.variants).flat());
+  return { ...pack, trainers: { ...trainers, list: trainers.list.map((row) => (rival.has(row[0]) ? [row[0], row[1], name, row[3], row[4]] as typeof row : row)) } };
+}
+
 /** A double battle's second trainer (their class) and how many Pokémon the first one brings. */
 export function pairOf(pack: MapPack, number: number): { cls: number; split: number } | undefined {
   const pair = pack.trainers?.pairs?.[String(number)] as number | [number, number] | undefined;

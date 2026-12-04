@@ -25,6 +25,7 @@ CPUE = { -- Pokemon Platinum (US)
     party = {0xA0, 6 * 236},
     pc = {0xCF30, 18 * 30 * 136},
     flags = {0xFEC, 286},            -- event flags, one bit each
+    rival = {0x27E8, 16},            -- the rival's name as the player typed it (optional)
 },
 ```
 
@@ -57,7 +58,7 @@ Region matters here more than anywhere: two regions can share a layout but not a
 
 ## The snapshot and the server
 
-The snapshot is JSON: `format` (1), `sequence`, `game_code`, `state` (`ok`, `wrong_game`, `no_save`) and, when ok, hex strings `trainer`, `party_header`, `trainer_flags`, `party`, `pc`.
+The snapshot is JSON: `format` (1), `sequence`, `game_code`, `state` (`ok`, `wrong_game`, `no_save`) and, when ok, hex strings `trainer`, `party_header`, `trainer_flags`, `party`, optionally `rival` (the rival's name, 16 bytes), and `pc`. New optional fields never need a new `format`: the server accepts snapshots without them.
 
 `tracker/platinum.py` parses it: it checks `format` and the game code (`SUPPORTED_GAME_CODE`), checks the field sizes, decodes the trainer (name 16 bytes, TID u16 at 0x10, SID u16 at 0x12), every party and box slot, and the defeated trainers from the flags (`TRAINER_FLAG_BASE` 1360, `TRAINER_COUNT` 928, `FLAG_BYTES` 286).
 

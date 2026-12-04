@@ -74,6 +74,8 @@ export interface PlayerData {
   trainer: PartnerState["trainer"];
   /** The numbers of the trainers beaten, from the game's flags. Absent if the reader doesn't send them. */
   defeated?: number[];
+  /** What this player named their rival in the game, when the reader sends it. */
+  rival?: string | null;
   pokemon: Pokemon[];
 }
 

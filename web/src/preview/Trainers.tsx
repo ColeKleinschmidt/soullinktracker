@@ -13,7 +13,7 @@ import { type LoadedMap, type TrainerPack, pictureUrl, useMapPack } from "./mapP
 import { NavIcon } from "./NavIcon";
 import { Chip, Choices, Heading, usePreview } from "./parts";
 import { DoubleLegend, Team } from "./TrainerParts";
-import { useStarter } from "./levelCap";
+import { useRivalPack, useStarter } from "./levelCap";
 import { beatenWith, markerFor, pairOf, takeWantedTrainer, variantsOf, versionFor } from "./trainerLinks";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
@@ -56,7 +56,8 @@ function vibe(pack: Pack, row: Row) {
   for (const mon of row[4]) for (const type of pack.species[String(mon[0])]?.[2] ?? []) counts.set(type, (counts.get(type) ?? 0) + 1);
   const [first, second] = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([type]) => TYPE_COLORS[type]).filter(Boolean);
   if (!first) return "linear-gradient(115deg, #1c2947 0%, #2f4170 45%, #5679aa 100%)";
-  return `linear-gradient(115deg, color-mix(in srgb, ${first} 35%, #101a30) 0%, color-mix(in srgb, ${first} 60%, #1c2947) 55%, color-mix(in srgb, ${second} 70%, #2f4170) 100%)`;
+  // A team of one type has no second colour: use the first for both, or the whole background is invalid and shows white.
+  return `linear-gradient(115deg, color-mix(in srgb, ${first} 35%, #101a30) 0%, color-mix(in srgb, ${first} 60%, #1c2947) 55%, color-mix(in srgb, ${second ?? first} 70%, #2f4170) 100%)`;
 }
 
 /** A place, with scenery to match what kind of place it is; selecting it shows it on the map. */
@@ -123,7 +124,7 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, teams, is
           </p>
           {/* How far through the key trainers you are: a box for each, all on one line. */}
           <ol aria-label="Key trainers" className="grid gap-1 pt-1" style={{ gridTemplateColumns: `repeat(${trainers.milestones.length}, minmax(0, 1fr))` }}>
-            {trainers.milestones.map((id, index) => {
+            {trainers.milestones.map((id) => {
               const one = byNumber.get(id);
               const done = beaten.has(id);
               const current = id === milestone;
@@ -135,7 +136,7 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, teams, is
                       : id === nextId ? "border-[#7be39a] bg-[#3fbf6a] text-[#0d2a18]"
                       : done ? "border-white bg-white text-[#1b2540]"
                       : "border-white/40 bg-white/10 text-white/70"}`}>
-                    {done ? <NavIcon name="tick" className="size-4" /> : index + 1}
+                    {done && <NavIcon name="tick" className="size-4" />}
                   </button>
                 </li>
               );
@@ -211,7 +212,7 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
 
 function Loaded({ map }: { map: LoadedMap }) {
   const { state, settings, openArea } = usePreview();
-  const { pack } = map;
+  const pack = useRivalPack(map.pack)!;
   const trainers = pack.trainers!;
   const teams = settings.showTrainerTeams;
   const [filter, setFilter] = useState<Filter>("all");

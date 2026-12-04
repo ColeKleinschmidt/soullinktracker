@@ -103,6 +103,9 @@ class TrackerService:
         if state.defeated is not None and document.get("defeated") != state.defeated:
             document["defeated"] = state.defeated
             changed = True
+        if state.rival is not None and document.get("rival") != state.rival:
+            document["rival"] = state.rival
+            changed = True
         if not state.unreadable:
             changed |= settle(document["pokemon"], now)
 
