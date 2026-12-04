@@ -417,10 +417,10 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
   );
 }
 
-const FILTERS = [["all", "None"], ["open", "Uncaught"], ["caught", "Caught"], ["missed", "Missed"]] as const;
+const FILTERS = [["none", "None"], ["all", "All"], ["open", "Uncaught"], ["caught", "Caught"], ["missed", "Missed"]] as const;
 type Filter = (typeof FILTERS)[number][0];
 
-const KINDS = [["any", "None"], ["Wild", "Wild"], ["Gift", "Gift"], ["Egg", "Egg"], ["Static", "Static"],
+const KINDS = [["none", "None"], ["any", "All"], ["Wild", "Wild"], ["Gift", "Gift"], ["Egg", "Egg"], ["Static", "Static"],
   ["Trade", "Trade"], ["Honey tree", "Honey Tree"], ["Daily", "Daily"]] as const;
 type Kind = (typeof KINDS)[number][0];
 
@@ -441,10 +441,10 @@ const STATUS_ICONS: Partial<Record<Filter, ReactNode>> = {
   missed: <Icon name="close" className="size-4 shrink-0" />,
 };
 
-type ItemChoice = ItemKind | "hidden" | "none";
+type ItemChoice = ItemKind | "hidden" | "all" | "none";
 /** Hidden items are their own choice; every other choice is by what the item is. */
 const fitsChoice = (choice: ItemChoice, one: GroundItem) =>
-  choice === "hidden" ? one.source === "hidden" : choice === one.kind;
+  choice === "all" || (choice === "hidden" ? one.source === "hidden" : choice === one.kind);
 const ITEM_PICTURES: Partial<Record<ItemChoice, ReactNode>> = {
   ...Object.fromEntries(ITEM_KINDS.map(([id, , picture]) => [id, <ItemIcon key={id} name={picture} className="size-5" />])),
   hidden: <ItemIcon name="Itemfinder" className="size-5" />,
@@ -469,8 +469,8 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
   }, [places]);
   const more = places.length - fit;
   return (
-    <div className="relative z-40 flex items-start gap-2 border-b-[3px] border-ink bg-raised p-2">
-      <ul ref={row} className="flex h-7 min-w-0 flex-1 flex-wrap gap-1.5 overflow-hidden">
+    <div className="relative flex items-start gap-2 border-b-[3px] border-ink bg-raised/95 p-2">
+      <ul ref={row} className="flex h-9 min-w-0 flex-1 flex-wrap gap-1.5 overflow-hidden pb-1.5">
         {places.map((one) => (
           <li key={one.id}>
             <Button className="h-7 py-0!" aria-pressed={one.id === selected} onClick={() => onSelect(one.id)}>{one.name}</Button>
@@ -520,14 +520,15 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const [selected, setSelected] = useState<number | null>(
     () => (focus ? idOfPlace(focus.place) : undefined) ?? byName("Route 201") ?? pack.areas[0]?.id ?? null);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [kind, setKind] = useState<Kind>("any");
+  const [filter, setFilter] = useState<Filter>("none");
+  const [kind, setKind] = useState<Kind>("none");
   const [roamers, setRoamers] = useState(false);
   // Which kind of item to look for. None at first, so the map stays readable.
   const [itemKind, setItemKind] = useState<ItemChoice>("none");
   const everyItem = useMemo(() => groundItems(pack), [pack]);
   const itemOptions: readonly (readonly [ItemChoice, string])[] = [
     ["none", "None"],
+    ["all", "All"],
     ...ITEM_KINDS.map(([id, text]) => [id, `${text} ${everyItem.filter((one) => one.kind === id).length}`] as const),
     ["hidden", `Hidden ${everyItem.filter((one) => one.source === "hidden").length}`],
   ];
@@ -543,7 +544,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
 
   /** With a kind chosen, only caught Pokémon of that kind keep their picture on the map. */
   const shownCatches = useMemo(() => {
-    if (kind === "any") return mine;
+    if (kind === "none" || kind === "any") return mine;
     const fits = new Map<number, Pokemon[]>();
     for (const [id, list] of mine) {
       const here = pack.areas.find((one) => one.id === id);
@@ -568,14 +569,14 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
     || (query !== "" && one.name.toLowerCase().includes(query))), [everyItem, itemKind, query]);
   const itemAreas = new Set(itemsWanted.map((one) => one.area));
   const onMap = useMemo(() => itemsWanted.filter((one) => one.at), [itemsWanted]);
-  const hasKind = (area: MapArea) => kind === "any" || (kind === "Wild" ? area.tables.length > 0
-    : !!area.special?.some((one) => one.kind === kind));
-  const matching = pack.areas.filter((area) => (filter === "all" || status(area.id) === filter) && hasKind(area)
+  const hasKind = (area: MapArea) => kind === "none" || (kind === "any" ? area.tables.length > 0 || !!area.special?.length
+    : kind === "Wild" ? area.tables.length > 0 : !!area.special?.some((one) => one.kind === kind));
+  const matching = pack.areas.filter((area) => (filter === "none" || (filter === "all" ? status(area.id) !== "none" : status(area.id) === filter)) && hasKind(area)
     && (itemKind === "none" || itemAreas.has(area.id))
     && (!query || area.name.toLowerCase().includes(query) || itemAreas.has(area.id)
       || area.tables.some((table) => allRows(table).some(([one]) => wanted.has(one)))
       || area.special?.some((one) => wanted.has(one.species))));
-  const matches = query || filter !== "all" || kind !== "any" || itemKind !== "none" ? new Set(matching.map((area) => area.id)) : null;
+  const matches = query || filter !== "none" || kind !== "none" || itemKind !== "none" ? new Set(matching.map((area) => area.id)) : null;
 
   const area = pack.areas.find((one) => one.id === selected);
   const counts = pack.areas.reduce((all, one) => {
@@ -592,23 +593,23 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
 
   return (
     <div className="map-screen">
-      <section aria-label="Map" className="panel flex min-h-0 flex-col overflow-hidden">
+      <section aria-label="Map" className="panel isolate flex min-h-0 flex-col overflow-hidden">
         <div className="nav-title flex flex-wrap items-center gap-2 px-3 py-2">
 
           <span className="text-ink [text-shadow:none]">
-            <Choices label="Kind of encounter" value={kind} onChange={(id) => setKind(id === kind ? "any" : id)} options={KINDS} icons={KIND_ICONS} />
+            <Choices tight label="Kind of encounter" value={kind} onChange={(id) => setKind(id === kind ? "none" : id)} options={KINDS} icons={KIND_ICONS} />
           </span>
           <span className="text-ink [text-shadow:none]">
-            <Choices label="Show areas" value={filter} onChange={(id) => setFilter(id === filter ? "all" : id)} options={FILTERS} icons={STATUS_ICONS} />
+            <Choices tight label="Show areas" value={filter} onChange={(id) => setFilter(id === filter ? "none" : id)} options={FILTERS} icons={STATUS_ICONS} />
           </span>
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
             placeholder="Search…" aria-label="Search the map"
-            className="min-w-40 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink [text-shadow:none]" />
+            className="w-28 shrink-0 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink [text-shadow:none]" />
         </div>
-        {matches && <PlaceList places={matching} selected={selected} onSelect={setSelected} />}
         <div className="relative min-h-0 flex-1">
+          {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList places={matching} selected={selected} onSelect={setSelected} /></div>}
           {roamers && pack.roaming?.length > 0 && (
-            <p className="pointer-events-none absolute inset-x-2 top-2 z-30 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-2 border-ink bg-white/95 px-2 py-1">
+            <p className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-2 border-ink bg-white/95 px-2 py-1">
               {pack.roaming.map(([id, low, high]) => (
                 <span key={id} className="flex items-center gap-1">
                   <img src={spriteUrl(wildPicture(id))} alt="" className="sprite -my-2 size-9" />
@@ -623,7 +624,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
           <div className="nav-title flex shrink-0 flex-wrap items-center gap-2 border-t-[3px] border-ink px-3 py-2">
             <span className="text-ink [text-shadow:none]">
               <Choices label="Kind of item" value={itemKind} onChange={(id) => setItemKind(id === itemKind ? "none" : id)}
-                options={itemOptions} icons={ITEM_PICTURES} disabled={itemOptions.filter(([id]) => id !== "none" && !everyItem.some((one) => fitsChoice(id, one))).map(([id]) => id)} />
+                options={itemOptions} icons={ITEM_PICTURES} disabled={itemOptions.filter(([id]) => id !== "none" && id !== "all" && !everyItem.some((one) => fitsChoice(id, one))).map(([id]) => id)} />
             </span>
           </div>
         )}
@@ -649,7 +650,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
         </ul>
       </section>
 
-      <section aria-label={area?.name ?? "Area"} className="panel flex min-h-0 flex-col overflow-hidden">
+      <section aria-label={area?.name ?? "Area"} className="panel isolate flex min-h-0 flex-col overflow-hidden">
         {area ? (
           <>
             <div className="nav-title flex items-center justify-between gap-2 px-3 py-2">
