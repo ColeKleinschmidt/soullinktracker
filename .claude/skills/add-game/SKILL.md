@@ -1,32 +1,92 @@
 ---
 name: add-game
-description: Add a Pokémon game or ROM hack to the soul link tracker (reader, data, encounters, map pack, items, trainers, profile). Use when starting a new game or hack, or when one piece of a game's ROM data has to be found.
+description: Bring a new Pokémon DS game (Diamond/Pearl, HeartGold/SoulSilver, Black/White, Black 2/White 2) or a ROM hack into the soul link tracker end to end - live RAM reader, Pokémon decoding, game data, wild and special encounters, the drawn map pack, items, trainers and level caps, the web profile - with a check for every piece. Use when starting any new game or hack, when resuming one that is half done, or when asked what adding a game involves.
 ---
 
-# Add a game or ROM hack
+# Add a game or ROM hack to the soul link tracker
 
-The process and its rules live in `docs/ADDING_A_GAME.md`. Read it first; this skill is the working order and the tricks that paid off on Platinum.
+This is the playbook. It is written from doing Platinum, the first and so far only game, so every phase says where Platinum does it today and what the next game will likely change. Follow the phases in order: each one's output is the next one's input, and each has a gate that must pass before moving on.
 
-## Working order
+The rules the whole app lives by are in `docs/ADDING_A_GAME.md`; read its "Rules that hold for every game" first if this is your first game. The everyday reverse-engineering loop (finding one table or structure in a ROM) is its own skill, `find-rom-data`. A ROM hack has a shortcut path in `add-rom-hack`.
 
-1. **Identify and fingerprint.** `python tools/rom_probe.py <rom> info` gives the game code, revision and overlays. A hack shares its base game's code, so tell them apart by fingerprint.
-2. **Start from the decompilation, not from the ROM.** For Gen 4/5 games, pret has decompilations (pokeplatinum, pokeheartgold, pokediamond). They name every struct and table. Read the struct (for example `include/data/field/hidden_items.h`) before searching, then find the table by its shape.
-3. **Find tables by shape.** Describe one row and let the tool find it:
-   - `rom_probe.py <rom> table "H:1-467 B:1-9 B:0-2 H:0 H" --min 100 --where arm9` found Platinum's hidden item table in under a second.
-   - `rom_probe.py <rom> find 28000480 --where overlays` finds a byte pattern in the program or overlays (script commands, literals).
-   - `rom_probe.py <rom> scripts 7b00` says which script files hold a command.
-4. **Check against an oracle.** Counts and first entries must match the decompilation, a wiki, or the vanilla ROM. Write the check into the build so a hack's diff is trusted.
-5. **Wire it into the pack.** `tools/build_map_pack.py` builds the map pack (areas, encounters, trainers, items); `tools/update_trainers.py` patches an existing pack in a database without redrawing pictures.
-6. **Profile and tests.** Add the game to `web/src/preview/games.ts`, a mock run in `tools/seed_mock_run.py`, then update `docs/games/<id>.md` and `TODO.md`.
+## Before you start: ask for these
 
-## What Platinum taught us (same for every game)
+Ask the owner for anything missing; do not guess.
 
-- Items lying on the ground are map objects (picture 87) whose script number picks a tiny script that sets item and count. Hidden items are map events of type 2 whose script number picks a row of a built-in table. Berry patches are objects (picture 100) whose number picks a row of a berry table. Items people hand over are `SetVar` pairs in a zone's own script file (the file number is in the map header).
-- A zone's own scripts are numbered from 10000; the index into the zone's script table is the number minus 10000.
-- Overlays and the main program may be compressed; `rom_probe.py` unpacks them. Scans that only read raw files miss tables in code.
-- Do not guess a table's layout from one scan. If a scan finds nothing, relax one assumption at a time (row size, which field is the key, whether zero rows are allowed).
-- The live reader must never drive the emulator's frame loop. Register a per-frame callback that returns at once, and spread any big read over many frames.
+1. **The game file(s)**: a path to each `.nds`, vanilla and (for a hack) the hack. ROMs are only ever read, never copied, uploaded or committed.
+2. **Which region and language**: and at least one other region if they can, since every reader must work for any region.
+3. **For a hack**: its name, version, base game, and the hack's own documentation (changelog, Pokémon/move/type changes, encounter tables, trainer docs). This is the oracle for the hack's data.
+4. **A save file at a few points** (start, after the first gym, mid-game) and DeSmuME on their machine, for the live reader phase. Reader work cannot be finished without the owner running the game.
 
-## Before calling a game done
+The owner prefers not to have routine test suites or browser checks run after every change unless they ask; the data checks in this playbook are different: they are part of building each extractor and must be run.
 
-Run the checklist at the bottom of `docs/ADDING_A_GAME.md`, and look at the result in the app: every area, every filter, with the real pictures. Pictures come from PokeAPI's sprite repository; check every item and Pokémon name that the ROM produces has a picture (names can be written as one word, such as TinyMushroom).
+## The phases
+
+| # | Phase | Reference | Gate (must be true to move on) |
+|---|---|---|---|
+| 0 | Intake: id, notes file, fingerprint | [00-intake.md](reference/00-intake.md) | `docs/games/<id>.md` exists with codes, hashes, base game, and an "expected" section |
+| 1 | Map the ROM: files, text, overlays, decomp | [01-rom-anatomy.md](reference/01-rom-anatomy.md) | Every file the later phases need is located and listed in the notes |
+| 2 | Live reader: find the save in RAM | [02-live-reader.md](reference/02-live-reader.md) | The reader writes a snapshot from a real save, in DeSmuME, speed-up still works |
+| 3 | Pokémon format | [03-pokemon-format.md](reference/03-pokemon-format.md) | Every party and box Pokémon decodes and matches the game's summary screens |
+| 4 | Game data: species, moves, abilities, items, type chart | [04-game-data.md](reference/04-game-data.md) | The extractor on the vanilla ROM equals the baseline (PokeAPI) exactly |
+| 5 | Wild and special encounters | [05-encounters.md](reference/05-encounters.md) | Sampled areas match a wiki for every method and time; specials listed; starters known |
+| 6 | Map pack: areas, pictures, markers | [06-map-pack.md](reference/06-map-pack.md) | Every area with encounters has a marker in the right place; whole overview checked by eye |
+| 7 | Items: ground, hidden, berries, gifts | [07-items.md](reference/07-items.md) | Counts match the decompilation or a wiki; every item has a picture |
+| 8 | Trainers, key battles, level caps, defeated flags | [08-trainers.md](reference/08-trainers.md) | Key trainers in story order with correct teams; beating one in game moves the cap |
+| 9 | Web app profile and the places that still say Platinum | [09-web-app.md](reference/09-web-app.md) | A run of the new game can be created and every screen uses the profile |
+| 10 | Verify, publish, ship | [10-verify-and-ship.md](reference/10-verify-and-ship.md) | Checklist done, mock and live databases updated, pushed, TODO updated |
+
+Phases 3 to 8 can overlap once phase 1 is done, since they read different files. Phase 2 needs the owner, so start it early and work on 4 to 8 while waiting.
+
+## The tools you will use
+
+All run from the repo root with `.venv/Scripts/python -X utf8` (plain `python3` hangs on this machine).
+
+| Tool | What for |
+|---|---|
+| `tools/rom_probe.py ROM info` | Game code, revision, overlays and their sizes |
+| `tools/rom_probe.py ROM files [folder]` | Every named file, size, and how many files each NARC holds (row sizes give structures away) |
+| `tools/rom_probe.py ROM text "word"` | Which message bank holds place names, items, trainer classes, trainer names |
+| `tools/rom_probe.py ROM text --archive A --bank N` | Print one bank |
+| `tools/rom_probe.py ROM table "SPEC" --where arm9` | Find a table by the shape of one row (see `find-rom-data`) |
+| `tools/rom_probe.py ROM find HEX --where overlays` | Find bytes (script commands, constants) with context |
+| `tools/rom_probe.py ROM scripts HEX` | Which script files contain a command |
+| `lua/save_dump.lua` + `tools/request_dump.py` + `tools/diff_save_dumps.py` | Find where the save keeps something (flags, badges) by diffing before and after |
+| `tools/direct_read_test.py` | Find the DS RAM inside the DeSmuME process from outside |
+| `tools/build_map_pack.py ROM [--no-pictures] [--publish]` | Build the map pack (areas, encounters, trainers, items, pictures) |
+| `tools/update_trainers.py ROM --database DB` | Refresh trainers, items and species in the newest pack without redrawing |
+| `tools/publish_map.py [--with-edits]` / `tools/use_map_pack.py` | Copy packs to the site's database / choose which pack the site shows |
+| `tools/seed_mock_run.py`, `tools/preview_server.py` | The mock two-player run and the local preview (Vite on port 5180) |
+| `tools/build_data.py` | Rebuild the baseline game data from PokeAPI |
+| `tools/fetch_special_encounters.py` | Gifts, statics, trades, roamers, honey trees from PokeAPI |
+
+## How to work each piece (the loop)
+
+1. **Write the expectation first** in `docs/games/<id>.md` under the piece's heading: what you expect, from the previous game, the decompilation and community docs. Mark it "expected".
+2. **Look it up in the decompilation before scanning bytes.** pret has decompilations of Diamond/Pearl, Platinum and HeartGold/SoulSilver; their structs and constants name every field. PKHeX's source names every save offset for every game. These two shortcuts turned a day of blind scanning into one command for Platinum's hidden items.
+3. **Find it by shape** with `rom_probe.py`, never by a fixed address, so every region works.
+4. **Check it against an oracle** (decompilation counts and first entries, a wiki, PokeAPI, the game's own screens) and keep that check as code or a recorded command.
+5. **Record what you found** in the notes file: where, layout, oddities, what is unverified. Change "expected" to "verified" only after the check.
+6. **Wire it in** to the pipeline and app, then move to the next piece.
+
+## What is still Platinum-only in the code (the work list)
+
+These are the places a second game must change or generalise. Each reference file explains how. Grep for them before starting so nothing is missed:
+
+`grep -rnE "CPUE|pl_msg|pl_enc_data|pl_personal|\"platinum\"|special_platinum|layout_platinum|GEN4_CHART|gen4\.json|0x02101D2C|0xCFF4|TRAINER_FLAG_BASE|STARTERS|KEY_PLACES|EXTRA_MARKERS|SCRIPTED_PLACES" tracker tools lua web/src`
+
+- Reader: `lua/soullink_reader.lua` (`GAMES` table, one entry, `CPUE`), `lua/save_dump.lua` (fixed CPUE).
+- Server decoding: `tracker/platinum.py` (`SUPPORTED_GAME_CODE`, sizes, `TRAINER_FLAG_BASE`, `TRAINER_COUNT`, `FLAG_BYTES`), `tracker/pk4.py` (Gen 4 only), `tracker/game_data.py` (`gen4.json`).
+- Runs: `tracker/accounts.py` creates every run as `"platinum"`; the new-run screens have no game picker.
+- Map pack: `tools/build_map_pack.py` (`GAME`, file names with `pl_`, `special_platinum.json`, `layout_platinum.json`, and the hand-made tables `KEY_CLASSES`, `FIRST_REMATCH`, `SCRIPTED_PLACES`, `DOUBLE_BATTLES`, `KEY_PLACES`, `EXTRA_MARKERS`, `PLACE_LABELS`, plus special cases for Mt. Coronet, Spear Pillar, Old Chateau, Great Marsh).
+- Data: `tools/build_data.py` (Generation 4 only), `tools/fetch_special_encounters.py` (Sinnoh, version `platinum`).
+- Web: `web/src/preview/games.ts` (one profile), `AreaPlate.tsx` (`STARTERS`, place-name regexes), `themes.tsx`, `SettingsMenu.tsx` and `pokemon.tsx` (Platinum sprite option), `summary.tsx` (type art folder), `admin/MapEditor.tsx` (default game), `store.ts`.
+- Tools: `seed_mock_run.py`, `publish_example.py`, `use_map_pack.py` default to Platinum.
+
+`docs/ADDING_A_GAME.md` ("Code structure") says when to refactor: when the second game arrives, first move Platinum behind a per-game spec (`tracker/games/<id>.py`, `tools/games/<id>/`) with its behaviour unchanged, then add the new game as a second spec. Do not copy Platinum's files.
+
+## Start here
+
+1. Read [00-intake.md](reference/00-intake.md) and create the notes file from [templates/game-notes.md](templates/game-notes.md). `docs/games/platinum.md` is the filled-in example.
+2. Read [12-game-families.md](reference/12-game-families.md) for what the target game shares with Platinum and where it differs.
+3. Work the phases in order, ticking the checklist in the notes file as each gate passes.

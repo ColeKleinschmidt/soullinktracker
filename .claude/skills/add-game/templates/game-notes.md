@@ -1,0 +1,89 @@
+# <Game name>
+
+- Game id: `<id>` (stored on runs, keys the map pack)
+- Game codes and regions seen: `<code>` (<region>, revision <n>, SHA-1 <hash>, tested yes/no)
+- Generation and engine family: <e.g. Gen 4, shares formats with Platinum>
+- Based on: <vanilla game, for a hack; with version>
+- Decompilation and sources: <pret repo, PKHeX classes, docs>
+- Status: <phase reached; date>
+
+Mark every fact **expected** until checked, then **verified (how)**.
+
+## Files
+
+| What | Path / place | Row size × count | Status |
+|---|---|---|---|
+| Map header table | | | |
+| Map count | | | |
+| Matrices | | | |
+| Land data | | | |
+| Area data / textures / buildings | | | |
+| Events | | | |
+| Scripts | | | |
+| Wild encounters | | | |
+| Species stats | | | |
+| Learnsets | | | |
+| Evolutions | | | |
+| Moves | | | |
+| Items | | | |
+| Trainers (data, parties) | | | |
+| Trainer pictures | | | |
+| Text banks (places, items, classes, names) | | | |
+| Hidden item table | | | |
+| Berry table | | | |
+| Type chart | | | |
+
+## Reader
+
+Where the save is in RAM (pointer, offset), each block's offset and size, game code address, what differs per region, which regions were tested, lag check result.
+
+## Pokémon format
+
+Sizes, encryption, block order, field differences from the previous game; which hard cases were checked on summary screens.
+
+## Game data
+
+Baseline source, extractor, result of the vanilla comparison, any explained differences, the type chart.
+
+## Encounters
+
+Layout, slot counts and odds, methods and times. Areas checked against the oracle (list them).
+
+## Specials
+
+Source, kinds found, ones added by hand (with source), starters.
+
+## Map
+
+Matrices used, special drawing, hand-placed areas (and why), squares left for the map editor.
+
+## Items
+
+Ground, hidden, berry and given counts; how each was found; missing pictures fixed.
+
+## Trainers
+
+Key classes, scripted places, double battles, milestone order, defeated flag base and how it was found, rivals decision.
+
+## Web
+
+Profile fields, theme, starters, new rules or filters.
+
+## Known gaps
+
+What is unverified or not done, in plain words.
+
+## Checklist
+
+- [ ] Notes complete
+- [ ] Reader works, region(s) tested, speed-up unaffected
+- [ ] Pokémon decode matches summary screens
+- [ ] Game data equals baseline on vanilla
+- [ ] Encounters match oracle (10+ areas)
+- [ ] Specials listed, starters set
+- [ ] Map checked edge to edge
+- [ ] Items counted, all pictures present
+- [ ] Trainers checked, milestones ordered, flags verified
+- [ ] Web profile, run creation, no Platinum assumptions
+- [ ] Mock run seeded
+- [ ] Published (mock, then live by the owner), TODO updated

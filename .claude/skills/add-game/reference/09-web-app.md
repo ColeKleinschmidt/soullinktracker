@@ -1,0 +1,60 @@
+# Phase 9: the web app (profile, runs, screens)
+
+Goal: a run of the new game can be created, and every screen gets everything game-specific from the game's profile or its map pack. Nothing in the screens says or assumes Platinum.
+
+## The game profile: `web/src/preview/games.ts`
+
+```ts
+interface GameProfile {
+  id: string;            // stored on the run, keys the map pack
+  title: string;         // "Platinum"
+  logo: string | null;   // top bar logo (an import from ./assets), or null to write the title
+  generation: number;
+  chart: TypeChart;      // type matchups (GEN4_CHART today)
+  pc: { boxes: number; slots: number };  // Platinum 18 x 30; Gen 5 is 24 x 30
+  sprites: string | null; // folder under PokeAPI sprites for this game's still sprites
+}
+```
+
+- Add the game to `GAMES`. For a version pair or a hack, use `defineGame(base, { id, title, ... })` and override only what differs.
+- `gameProfile(id)` falls back to Platinum's rules under the unknown id's name, so a missing profile does not crash, but the screens will be wrong. Add the profile before the first run.
+- When a screen needs something game-specific that is not on the profile, add a field to `GameProfile` and set it for every game. That is the rule; do not branch on `state.game` inside a screen.
+
+## Where the profile is used today
+
+`Boxes.tsx` (PC size), `Camp.tsx` and the Team Builder (`chart`), `GameLogo.tsx` (logo and title, `gameTitle` in menus), `pokemon.tsx` (own still sprites when the player picks them in settings).
+
+## Places that still assume Platinum (fix them as part of the second game)
+
+| File | What | What to do |
+|---|---|---|
+| `tracker/accounts.py` `create_run` | every run is created as `"platinum"` | take the game from the new-run request and check it against the supported list |
+| `web/src/site/NewRun.tsx`, `components/StartRun.tsx` | no game picker | add one (only games with a published map pack and reader support) |
+| `web/src/preview/AreaPlate.tsx` | `STARTERS` (Platinum only); place-name regexes for plate scenery (Sinnoh and Kanto/Johto names) | add the game's starters; add its place names to the regexes (caves, ghost places, water, special places) and new kinds where it has a landmark like Spear Pillar |
+| `web/src/preview/themes.tsx` | banner theme groups per game (Diamond, Pearl, Platinum exist) | add a group for the game (colours and scenery) |
+| `web/src/preview/SettingsMenu.tsx`, `settings.ts`, `pokemon.tsx` | a "Platinum DS" still-sprite option | name it after the run's game and use the profile's `sprites` folder |
+| `web/src/preview/summary.tsx` | `TYPE_ART` points at Gen 4 Platinum type icons | per generation (and Fairy for hacks) |
+| `web/src/preview/mapItems.ts` | Gen 4 item number ranges | per generation (phase 7) |
+| `web/src/preview/battle.ts` | `GEN4_CHART` | a chart per profile (phase 4) |
+| `web/src/admin/MapEditor.tsx` | default `game = "platinum"` | let the admin pick a game |
+| `web/src/preview/store.ts`, `tools/seed_mock_run.py`, `tools/publish_example.py`, `tools/use_map_pack.py` | default game | take a `--game` argument; seed a mock run per game |
+| `web/src/lib/folder.ts` `MARKERS`, `tracker/kit.py` `CONTENTS` | reader file names | unchanged unless a game needs a different reader |
+
+## The map screen and other screens
+
+They read the map pack (`useMapPack(state.game)` fetches `/api/map?game=<id>`), so a correct pack is most of the work. Things that depend on the pack's content:
+
+- `Encounters.tsx`: method filters, time filters, special kinds and their icons (`KIND_ICONS`), condition wording (`CONDITIONS`), item kinds (`ITEM_KINDS`).
+- `MapView.tsx`: markers, catches, item sprites at zoom 3 and up.
+- `Trainers.tsx`, `TrainerParts.tsx`: trainer pictures from the pack, Elite Four and Champion banners by class name (`isTop`): add the new game's class names if they differ.
+- `levelCap.tsx`: milestones and defeated flags.
+- `Linker.tsx` and auto-linking on the server (`tracker/links.py` `same_place_pairs`): by met location and the pack's specials.
+
+## Rules
+
+`DEFAULT_RULES` in `tracker/runview.py`, the `Rules` type in `web/src/preview/data.ts` and the `RULES` list in `RulesPage.tsx`. Rules are game-agnostic today. If a game needs one (Gen 5 has no Poké Radar, HeartGold/SoulSilver has following Pokémon and the Bug-Catching Contest), add it in all three places with a sensible default.
+
+## Gate
+
+- A run of the new game can be created from the site, and its dashboard, boxes, map, trainers and team builder show the new game's data.
+- `grep` for "platinum" and "Platinum" in `web/src` shows only the Platinum profile, its theme group and its assets.

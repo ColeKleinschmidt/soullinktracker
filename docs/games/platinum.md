@@ -1,0 +1,110 @@
+# Pokémon Platinum
+
+- Game id: `platinum`
+- Game codes and regions seen: `CPUE` (US English, revision byte 10). The owner's copy is named "Platinum Version (Europe)" but its header says `CPUE`; trust the header. No other region tested yet.
+- Generation and engine family: Generation 4. Diamond/Pearl share nearly every format; HeartGold/SoulSilver share the Pokémon, text and model formats.
+- Based on: vanilla.
+- Decompilation and sources: pret/pokeplatinum (structs and constants), PKHeX `SAV4Pt` and `PK4` (save and Pokémon formats), PokeAPI (baseline data, special encounters), Bulbapedia (oracle for encounters, trainers, items).
+- Status: supported; everything below is in use on the site. Last updated December 2026.
+
+## Files
+
+| What | Path / place | Row size × count | Status |
+|---|---|---|---|
+| Map header table | ARM9, found by shape (`map_headers`) | 24 bytes × 593 | verified |
+| Map count | `fielddata/maptable/mapname.bin` | 16 bytes × 593 (internal names) | verified |
+| Matrices | `fielddata/mapmatrix/map_matrix.narc` | matrix 0 is the overworld; its used part is 30 × 25 squares, 480 with pictures | verified |
+| Land data | `fielddata/land_data/land_data.narc` | header of 4 u32 (2048, buildings, model, BDHC sizes) | verified |
+| Area data / textures / buildings | `fielddata/areadata/area_data.narc`, `area_map_tex/map_tex_set.narc`, `area_build_model/areabm_texset.narc`, `build_model/build_model.narc` | | verified |
+| Events | `fielddata/eventdata/zone_event.narc` | signs 20 B, people 32 B, warps 12 B, triggers 16 B, each list after a u32 count | verified |
+| Scripts | `fielddata/script/scr_seq.narc` | 1124 files; ground items in 404, hidden items' shared script in 408 | verified |
+| Wild encounters | `fielddata/encountdata/pl_enc_data.narc` | 424 bytes each | verified |
+| Species stats | `poketool/personal/pl_personal.narc` | held items at 12/14, abilities at 22/23 | verified (those fields) |
+| Learnsets | `poketool/personal/wotbl.narc` | u16 move + level << 9, end 0xFFFF | verified |
+| Moves | `poketool/waza/pl_waza_tbl.narc` | | expected, not read yet |
+| Items | `itemtool/itemdata/pl_item_data.narc` | | expected, not read yet |
+| Trainers | `poketool/trainer/trdata.narc`, `trpoke.narc` | 20 bytes × 928; parties 8 to 108 bytes | verified |
+| Trainer pictures | `poketool/trgra/trfgra.narc` | 5 files per class | verified |
+| Place names | `msgdata/pl_msg.narc`, bank with Twinleaf Town, Route 201, Mystery Zone | line = met location | verified |
+| Item names | `msgdata/pl_msg.narc`, bank of 400 to 600 lines, line 1 "Master Ball" | line = item number | verified |
+| Trainer classes / names | `msgdata/pl_msg.narc`: the bank under 300 lines with "Lass" and "Youngster" / the bank with 928 lines incl. "Roark" | | verified |
+| Hidden item table | ARM9 0xea378 | 8 bytes × 257 (numbers 0 to 283) | verified |
+| Berry patch table | overlay 57, 0x220 | 4 bytes × 118 | verified (berry); count meaning unknown |
+| Type chart | overlay 16, 0x33b94 (the app still uses the hand-written `GEN4_CHART` in `web/src/preview/battle.ts`) | 3 bytes × 111 (108, `FE FE 00`, 2 Foresight rows), ends 0xFF | verified (location and shape) |
+
+## Reader
+
+- Game code copy at `0x023FFE0C`.
+- Save pointer at `0x02101D2C` (US); the save starts at `*pointer + 0xCFF4`.
+- From the save start: trainer `0x68` (0x20 bytes; name 16, TID u16 at 0x10, SID at 0x12), party header `0x98` (u32 capacity 6, u32 count), party `0xA0` (6 × 236), PC `0xCF30` (18 × 30 × 136), event flags `0xFEC` (286 bytes, 2288 flags).
+- Found with `lua/save_dump.lua` and `tools/diff_save_dumps.py`; flags by beating trainers between dumps.
+- Lag: fixed by moving from a `frameadvance` loop to `emu.registerafter` with the PC read one box per frame. The owner should confirm speed-up is normal with it.
+- Other regions: not tested. The pointer is expected to differ.
+
+## Pokémon format
+
+`tracker/pk4.py`: 136/236 bytes, PID-ordered blocks, LCRNG encryption, checksum; half-decrypted memory handled by trying both readings. Checked against pret/pokeplatinum and PKHeX and in use with real saves; a recorded field-by-field comparison with the summary screens has not been written down.
+
+## Game data
+
+`tracker/data/gen4.json` from PokeAPI via `tools/build_data.py`, with Gen 4 types, move values and base HP. Not yet extracted from the ROM (needed before the first hack).
+
+## Encounters
+
+424-byte tables: grass (12 slots, swarm, day, night, radar), surf, three rods; odds per slot in `build_map_pack.py`. 63 areas have wild Pokémon, 377 species appear in the pack. No recorded area-by-area comparison with Bulbapedia yet.
+
+## Specials
+
+`tools/data/special_platinum.json` from PokeAPI (gifts, eggs, statics, trades, roamers, honey trees, Great Marsh and Trophy Garden daily slots): 37 areas have specials, 5 roamers. Fossils are moved to the Mining Museum. Starters: 387, 390, 393 (`STARTERS`).
+
+## Map
+
+- 960 × 800 tiles, 480 squares drawn, 131 areas (61 on the overworld, 70 through doors).
+- Hand-placed: Mt. Coronet's middle drawn as rock with its marker in the middle and Spear Pillar at the top; Old Chateau in the middle of Eterna Forest; Great Marsh drawn into the water north of its gate (position can be fixed in `tools/data/layout_platinum.json`); markers for the eight gyms, Celestic Ruins and the Distortion World (`EXTRA_MARKERS`).
+- Forest filler replaced with route trees; sea filler is the game's water pattern; mountain rock fills gaps beside Coronet.
+- Open issues in `TODO.md` (cave entrance borders, Solaceon and Valor Lakefront water, areas with several markers).
+
+## Items
+
+- On the ground: 324 (168 outdoors) via script file 404.
+- Hidden: 262 spots (143 outdoors) via the ARM9 table.
+- Berry patches: 118 (all outdoors).
+- Given by people: 124 (4 with an overworld spot), including key items and HMs. Old Rod and Good Rod not found by the current pattern.
+- Missing pictures fixed in `ITEM_FILES`: Parlyz Heal, Thunderstone, X Defend, X Special, Itemfinder, plus the camel-case names. X Special's `x-sp-atk` file was not confirmed to exist.
+
+## Trainers
+
+- 388 trainers placed in 65 places, 85 classes; 22 milestones.
+- Key classes: Leader, Elite Four, Champion, Commander, Galactic Boss; numbers 850 and up are rematches except 913 (Cyrus at Celestic). Scripted places and double battles by hand (`SCRIPTED_PLACES`, `DOUBLE_BATTLES`).
+- Defeated flag: 1360 + trainer number.
+- Rivals (Barry): not key trainers; open question.
+- `docs/trainer-review.md` lists 48 trainers whose place needs a look.
+
+## Web
+
+Profile `platinum` in `games.ts` (logo, `GEN4_CHART`, 18 × 30 PC, Platinum still sprites). Banner theme group "Pokémon Platinum".
+
+## Known gaps
+
+- Only `CPUE` tested; other regions' save pointer unknown.
+- Game data comes from PokeAPI, not the ROM (fine for vanilla; needed for hacks).
+- Old Rod and Good Rod gifts not on the map.
+- Berry patch counts not understood.
+- Some trainer places need review.
+
+## Checklist
+
+- [x] Notes complete
+- [ ] Reader works in a non-US region
+- [ ] Pokémon decode compared field by field with summary screens (in use, not recorded)
+- [ ] Game data extracted from the ROM (baseline only today)
+- [ ] Encounters compared with an oracle, areas listed
+- [x] Specials listed, starters set
+- [x] Map checked
+- [x] Items counted
+- [ ] Every item picture confirmed (X Special unconfirmed)
+- [x] Milestones ordered, defeated flags verified
+- [ ] Trainer places reviewed (48 in `docs/trainer-review.md`)
+- [x] Web profile
+- [x] Mock run seeded
+- [x] Published
