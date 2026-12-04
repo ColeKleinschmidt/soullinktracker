@@ -34,7 +34,7 @@ import { HeaderSky } from "./themes";
 const TABS = [
   ["party", "Poke Ball", "#e2483f", "Party", "Party"],
   ["boxes", "pc", "#3f86d8", "PC", "PC"],
-  ["pokemon", "Poke Radar", "#2f9e8a", "Pokémon", "Pokémon"],
+  ["pokemon", "pokedex", "#2f9e8a", "Pokémon", "Pokémon"],
   ["map", "Town Map", "#41a85f", "Map", "Map"],
   ["trainers", "Vs Recorder", "#d4a017", "Trainers", "Trainers"],
   ["team", "versus", "#f08c2e", "Team Builder", "Team"],
@@ -518,7 +518,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
                 className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-2 pt-1 min-[1500px]:min-w-24 min-[1500px]:px-3">
                 {/* A bag sprite has an empty margin, so the drawn icons are smaller to match. */}
                 <span className="grid size-9 place-items-center">
-                  {item === "pc" || item === "versus"
+                  {item === "pc" || item === "versus" || item === "pokedex"
                     ? <NavIcon name={item} className="size-[26px]" />
                     : <img src={itemUrl(item)} alt="" className="sprite size-9" />}
                 </span>

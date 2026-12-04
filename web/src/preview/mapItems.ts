@@ -60,3 +60,14 @@ export function groundItems(pack: MapPack): GroundItem[] {
     return { area, at: x === null || y === null ? null : [x, y], id, count, name, source, picture: id === 0 ? "Itemfinder" : disc ?? base, kind: kindOfItem(id) };
   });
 }
+
+/** What a wild Pokémon of a species may hold, and how often: [item, percent]. From the game's own data (the dex, which has
+    the Pokémon of honey trees and gifts too), else from the older list in the pack. */
+export function heldOf(pack: MapPack, species: number): [string, number][] {
+  const one = pack.dex?.species[String(species)];
+  if (!one || !pack.dex) return (pack.held?.[String(species)] ?? []).map(([item, chance]) => [itemWords(item), chance]);
+  const [first, second] = one.items;
+  const name = (item: number) => pack.dex!.items[String(item)] ?? "";
+  if (first && first === second) return [[name(first), 100]];
+  return ([[first, 50], [second, 5]] as const).filter(([item]) => item && name(item)).map(([item, chance]) => [name(item), chance]);
+}

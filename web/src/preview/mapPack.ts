@@ -46,6 +46,8 @@ export interface Dex {
   /** The move each TM (92) and then each HM (8) teaches, as move numbers. */
   machines: number[];
   abilities: Record<string, string>;
+  /** The friendship a Pokémon needs to evolve by it (220 in Generation 4). */
+  evolveFriendship?: number;
   /** The game's own words for an ability, only where they differ from the vanilla game's (a hack reworded it) or there are no numbers for it. */
   abilityText?: Record<string, string>;
   /** What each vanilla ability does, with the numbers (1.5× Attack...). Absent for abilities a hack added. */

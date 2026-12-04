@@ -388,6 +388,7 @@ FIRST_ITEM_SCRIPT = 7000
 FIRST_LOCAL_SCRIPT = 10000  # a zone's own scripts are numbered from here
 HIDDEN_ITEM_EVENT = 2  # the kind of the event that marks a hidden item
 FIRST_HIDDEN_SCRIPT = 8000
+TEST_MENU_GIVES = 15  # a script that gives this many items is a test menu (the busiest real one, Hearthome's shard trader, gives 11)
 
 
 def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set[int], left: int, top: int,
@@ -486,12 +487,19 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
             spots.setdefault(person[5], (person[12] - left * SQUARE, person[13] - top * SQUARE))
         starts = sorted(set(table(blob)))
         every = table(blob)
+        # One script that gives out many different items is the developers' test menu, not a person's gift: Eterna City's
+        # script 10000 gives the Explorer Kit, then Master Ball, Full Restore, fossils, stones and more. Only its first give is real.
+        owners = [max((s for s in starts if s <= m.start()), default=None) for m in gift.finditer(blob)]
+        crowded = {owner for owner in owners if owners.count(owner) >= TEST_MENU_GIVES}
+        first_give: dict[int, int] = {}
         for found_at in gift.finditer(blob):
             item, count = struct.unpack("<HH", found_at.group(1) + found_at.group(2))
             if not (1 <= item <= 467 and 1 <= count <= 99) or (row[10], item) in done:
                 continue
-            done.add((row[10], item))
             owner = max((s for s in starts if s <= found_at.start()), default=None)
+            if owner in crowded and first_give.setdefault(owner, found_at.start()) != found_at.start():
+                continue
+            done.add((row[10], item))
             where = next((spots[FIRST_LOCAL_SCRIPT + n] for n, s in enumerate(every)
                           if s == owner and FIRST_LOCAL_SCRIPT + n in spots), None)
             out = where is not None and index in outside and 0 <= where[0] < width and 0 <= where[1] < height

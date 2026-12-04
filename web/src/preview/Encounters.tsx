@@ -13,7 +13,8 @@ import { Button, Chip, Choices, usePreview } from "./parts";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { itemUrl } from "../lib/sprites";
 import { trainerNamed } from "./trainerLinks";
-import { groundItems, ITEM_KIND_ONE, ITEM_KINDS, itemWords, squash, type GroundItem, type ItemKind } from "./mapItems";
+import { fuzzyIncludes } from "./fuzzy";
+import { groundItems, heldOf, ITEM_KIND_ONE, ITEM_KINDS, itemWords, squash, type GroundItem, type ItemKind } from "./mapItems";
 import { NavIcon, type NavArt } from "./NavIcon";
 import { Peek, PetSprite } from "./pokemon";
 import { bondFor } from "./store";
@@ -24,7 +25,21 @@ import { wildPicture } from "./wildMon";
 export interface MapFocus { place?: string; bond?: string; item?: string }
 
 /** What is typed in the map's search, and the Pokémon that may hold an item it names (to Thief it from them). */
-const Searching = createContext<{ query: string; held: ReadonlySet<number> | null }>({ query: "", held: null });
+const Searching = createContext<{ query: string; held: ReadonlySet<number> | null; match: (item: string) => boolean }>({ query: "", held: null, match: () => false });
+
+/** What a wild Pokémon may hold, one line for each item; the one that was searched for is marked yellow. */
+function HeldLines({ pack, species }: { pack: LoadedMap["pack"]; species: number }) {
+  const { match } = useContext(Searching);
+  return (
+    <>
+      {heldOf(pack, species).map(([item, odds]) => (
+        <span key={item} className={`flex w-fit items-center gap-1 ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
+          <ItemIcon name={item} className="size-5" held />{item} <span className="text-sm">{odds}%</span>
+        </span>
+      ))}
+    </>
+  );
+}
 
 const STATUS: Record<AreaStatus, { label: string; chip: string }> = {
   caught: { label: "Caught here", chip: "bg-soul-soft text-soul" },
@@ -170,9 +185,7 @@ function EncounterList({ map, rows, area, seen, parts }: {
 }) {
   const { state, openSpecies } = usePreview();
   const cap = useCap();
-  const { query, held } = useContext(Searching);
-  const asked = squash(query);
-  const holds = held ?? new Set<number>();
+  const holds = useContext(Searching).held ?? new Set<number>();
   // Families you already have, which the duplicate rule would count against.
   const owned = useMemo(() => new Set(Object.values(state.mons)
     .filter((mon) => ownerOf(mon.key) === "mine").map((mon) => mon.family)), [state.mons]);
@@ -200,15 +213,7 @@ function EncounterList({ map, rows, area, seen, parts }: {
                 Lv {low === high ? low : `${low}–${high}`}
                 {seen && parts && seen.get(species)! < parts && ` · ${seen.get(species)} of ${parts} parts`}
               </span>
-              {map.pack.held?.[String(species)]?.map(([item, odds]) => {
-                // The item that was searched for stands out, since it is what the player came to Thief.
-                const wanted = asked !== "" && squash(item).includes(asked);
-                return (
-                  <span key={item} className={`flex w-fit items-center gap-1 ${wanted ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
-                    <ItemIcon name={itemWords(item)} className="size-5" held />{itemWords(item)} <span className="text-sm">{odds}%</span>
-                  </span>
-                );
-              })}
+              <HeldLines pack={map.pack} species={species} />
             </span>
             <Odds chance={chance} />
           </li>
@@ -221,10 +226,14 @@ function EncounterList({ map, rows, area, seen, parts }: {
 type Way = "grass" | "surf" | "fish";
 const RODS = [["oldRod", "Old Rod"], ["goodRod", "Good Rod"], ["superRod", "Super Rod"]] as const;
 
-/** The Pokémon that hold the item searched for, if any of them can be met in this area. */
+/** Whether any wild Pokémon of this area's grass, water and rods, or its special encounters (honey trees, gifts), is in the set. */
+const wildHolds = (area: MapArea, held: ReadonlySet<number> | null) => !!held && area.tables.some((table) => allRows(table).some(([species]) => held.has(species)));
+const specialHolds = (area: MapArea, held: ReadonlySet<number> | null) => !!held && !!area.special?.some((one) => held.has(one.species));
+
+/** The Pokémon that hold the item searched for, if any of them can be met in this area's wild tables. */
 function useHolders(area: MapArea): ReadonlySet<number> | null {
   const { held } = useContext(Searching);
-  return held && area.tables.some((table) => allRows(table).some(([species]) => held.has(species))) ? held : null;
+  return wildHolds(area, held) ? held : null;
 }
 
 /** Where, how and when the Pokémon that hold a searched item can be met in an area, so the filters can start on that. */
@@ -440,13 +449,17 @@ function Condition({ map, parts }: { map: LoadedMap; parts: Part[] }) {
 
 function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
   const { state, dispatch } = usePreview();
+  const { held } = useContext(Searching);
+  // After searching for an item some of them hold, only those are shown.
+  const holders = specialHolds(area, held) ? held : null;
+  const special = area.special!.filter((one) => !holders || holders.has(one.species));
   const caught = new Set(Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine").map((mon) => mon.species_id));
   // A tree can give a species at different levels and odds; one card each is enough.
-  const trees = [...area.special!.filter((one) => one.kind === "Honey tree" || one.kind === "Daily").reduce((all, one) => {
+  const trees = [...special.filter((one) => one.kind === "Honey tree" || one.kind === "Daily").reduce((all, one) => {
     const before = all.get(one.species);
     return all.set(one.species, before ? { ...before, low: Math.min(before.low, one.low), high: Math.max(before.high, one.high) } : one);
   }, new Map<number, (typeof area.special & object)[number]>()).values()];
-  const rest = area.special!.filter((one) => one.kind !== "Honey tree" && one.kind !== "Daily");
+  const rest = special.filter((one) => one.kind !== "Honey tree" && one.kind !== "Daily");
   const oneOff = (kind: string) => kind !== "Honey tree" && kind !== "Daily";
   const card = (one: (typeof rest)[number], key: string) => {
     const name = map.pack.species[String(one.species)]?.[0] ?? `#${one.species}`;
@@ -464,6 +477,7 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
             <span className="rounded bg-raised px-1 text-muted">{one.kind.replace("tree", "Tree")}</span>
           </span>
           <span className="block text-muted">Lv {one.low === one.high ? one.low : `${one.low}–${one.high}`}</span>
+          <HeldLines pack={map.pack} species={one.species} />
           {notes.length > 0 && (
             <ul className="text-left text-muted">
               {notes.map((note, index) => <li key={index} className="flex gap-1.5"><span aria-hidden>·</span><span><Condition map={map} parts={note} /></span></li>)}
@@ -484,7 +498,7 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
         <>
           <Fold title={trees[0].kind === "Daily" ? "Changes Every Day" : "Honey Trees"} count={trees.length}
             icon={trees[0].kind === "Daily" ? <NavIcon name="day" className="size-5 shrink-0" /> : <ItemIcon name="Honey" className="size-5" />}
-            defaultOpen={!rest.length && !area.tables.length}>
+            defaultOpen={(!rest.length && !area.tables.length) || !!holders}>
             <ul className="space-y-1">{trees.map((one, i) => card(one, `tree-${one.species}-${i}`))}</ul>
           </Fold>
         </>
@@ -526,7 +540,8 @@ const ITEM_PICTURES: Partial<Record<ItemChoice, ReactNode>> = {
   hidden: <ItemIcon name="Itemfinder" className="size-5" />,
 };
 
-/** The places a search found: one line of them, then how many more, which opens the rest. */
+/** The places a search found: one line of them, then how many more, which opens the rest in place (the same block growing,
+    so every line is spaced alike). It floats over the map, so opening it never moves anything. */
 function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected: number | null; onSelect: (id: number) => void }) {
   const row = useRef<HTMLUListElement>(null);
   const [fit, setFit] = useState(places.length);
@@ -545,8 +560,8 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
   }, [places]);
   const more = places.length - fit;
   return (
-    <div className="relative flex items-start gap-2 border-b-[3px] border-ink bg-raised/95 p-2">
-      <ul ref={row} className="flex h-8 min-w-0 flex-1 flex-wrap gap-1.5 overflow-hidden">
+    <div className={`relative flex items-start gap-2 border-b-[3px] border-ink p-2 ${open ? "bg-raised shadow-[0_8px_0_#10182c55]" : "bg-raised/95"}`}>
+      <ul ref={row} className={`flex min-w-0 flex-1 flex-wrap gap-1.5 ${open ? "max-h-60 overflow-y-auto pb-1" : "h-8 overflow-hidden"}`}>
         {places.map((one) => (
           <li key={one.id}>
             <Button className="h-7 py-0!" aria-pressed={one.id === selected} onClick={() => onSelect(one.id)}>{one.name}</Button>
@@ -556,16 +571,6 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
       </ul>
       {(more > 0 || open) && (
         <Button className="h-7 shrink-0 py-0!" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Less" : `+${more}`}</Button>
-      )}
-      {/* Floats over the map, so opening it never moves anything. */}
-      {open && (
-        <ul className="absolute inset-x-0 top-full flex max-h-60 flex-wrap gap-1.5 overflow-y-auto border-b-[3px] border-ink bg-raised p-2 shadow-[0_8px_0_#10182c55]">
-          {places.slice(fit).map((one) => (
-            <li key={one.id}>
-              <Button className="h-7 py-0!" aria-pressed={one.id === selected} onClick={() => onSelect(one.id)}>{one.name}</Button>
-            </li>
-          ))}
-        </ul>
       )}
     </div>
   );
@@ -613,6 +618,9 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   // Games and the pack number areas the same way, even where they spell names differently.
   const idOfPlace = (place: string) => mons.find((mon) => mon.met_location === place)?.met_location_id ?? byName(place);
   const everyItem = useMemo(() => groundItems(pack), [pack]);
+  // Every species that can be met somewhere: in the wild, in a honey tree, as a gift or a static.
+  const catchable = useMemo(() => new Set<number>(pack.areas.flatMap((one) => [
+    ...one.tables.flatMap((table) => allRows(table).map(([species]) => species)), ...(one.special ?? []).map((special) => special.species)])), [pack]);
   // Asked for an item (from an evolution that needs one), the map opens searching for it, on the first place that has it.
   const [selected, setSelected] = useState<number | null>(() => (focus?.item ? everyItem.find((one) => squash(one.name).includes(squash(focus.item!)))?.area : undefined)
     ?? (focus?.place ? idOfPlace(focus.place) : undefined) ?? byName("Route 201") ?? pack.areas[0]?.id ?? null);
@@ -663,27 +671,30 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
 
   const query = search.trim().toLowerCase();
   const squashed = squash(query);
-  const species = query ? Object.entries(pack.species).filter(([, [name]]) => name.toLowerCase().includes(query)) : [];
-  // Searching an item also finds the wild Pokémon that may hold it, to Thief it from them.
-  const heldBy = useMemo(() => (squashed
-    ? Object.entries(pack.held ?? {}).filter(([, list]) => list.some(([item]) => squash(item).includes(squashed))).map(([id]) => Number(id)) : []),
-  [pack.held, squashed]);
-  const wanted = new Set([...species.map(([id]) => Number(id)), ...heldBy]);
-  const heldSet = useMemo(() => (heldBy.length ? new Set(heldBy) : null), [heldBy]);
-  const searching = useMemo(() => ({ query, held: heldSet }), [query, heldSet]);
-  /** Areas matching the search (by Pokémon or place) and the filter. */
-  // Items are found by kind and by name, the same way Pokémon are.
-  const itemsWanted = useMemo(() => everyItem.filter((one) => (itemKind !== "none" && fitsChoice(itemKind, one))
-    || (squashed !== "" && squash(one.name).includes(squashed))), [everyItem, itemKind, squashed]);
-  const itemAreas = new Set(itemsWanted.map((one) => one.area));
-  const onMap = useMemo(() => itemsWanted.filter((one) => one.at), [itemsWanted]);
-  const hasKind = (area: MapArea) => kind === "none" || (kind === "any" ? area.tables.length > 0 || !!area.special?.length
-    : kind === "Wild" ? area.tables.length > 0 : !!area.special?.some((one) => one.kind === kind));
-  const matching = pack.areas.filter((area) => (filter === "none" || (filter === "all" ? status(area.id) !== "none" : status(area.id) === filter)) && hasKind(area)
-    && (itemKind === "none" || itemAreas.has(area.id))
-    && (!query || area.name.toLowerCase().includes(query) || itemAreas.has(area.id)
-      || area.tables.some((table) => allRows(table).some(([one]) => wanted.has(one)))
-      || area.special?.some((one) => wanted.has(one.species))));
+  /** What the search finds, exactly or, if that finds nothing, allowing for a typing slip. Items are found by kind and by name, the same way Pokémon are. */
+  const look = (loose: boolean) => {
+    const said = (text: string) => loose ? fuzzyIncludes(text.toLowerCase(), query) : text.toLowerCase().includes(query);
+    const saidItem = (text: string) => loose ? fuzzyIncludes(itemWords(text).toLowerCase(), query) : squash(text).includes(squashed);
+    const species = query ? Object.entries(pack.species).filter(([, [name]]) => said(name)) : [];
+    // Searching an item also finds the Pokémon that may hold it, to Thief it from them (only those that can be met anywhere).
+    const heldBy = squashed ? [...catchable].filter((id) => heldOf(pack, id).some(([item]) => saidItem(item))) : [];
+    const wanted = new Set([...species.map(([id]) => Number(id)), ...heldBy]);
+    const itemsWanted = everyItem.filter((one) => (itemKind !== "none" && fitsChoice(itemKind, one)) || (squashed !== "" && saidItem(one.name)));
+    const itemAreas = new Set(itemsWanted.map((one) => one.area));
+    const hasKind = (area: MapArea) => kind === "none" || (kind === "any" ? area.tables.length > 0 || !!area.special?.length
+      : kind === "Wild" ? area.tables.length > 0 : !!area.special?.some((one) => one.kind === kind));
+    const matching = pack.areas.filter((area) => (filter === "none" || (filter === "all" ? status(area.id) !== "none" : status(area.id) === filter)) && hasKind(area)
+      && (itemKind === "none" || itemAreas.has(area.id))
+      && (!query || said(area.name) || itemAreas.has(area.id)
+        || area.tables.some((table) => allRows(table).some(([one]) => wanted.has(one)))
+        || area.special?.some((one) => wanted.has(one.species))));
+    return { heldBy, itemsWanted, matching, saidItem };
+  };
+  const exact = look(false);
+  const { heldBy, itemsWanted, matching, saidItem } = query && !exact.matching.length ? look(true) : exact;
+  const onMap = itemsWanted.filter((one) => one.at);
+  const heldSet = heldBy.length ? new Set(heldBy) : null;
+  const searching = { query, held: heldSet, match: saidItem };
   const matches = query || filter !== "none" || kind !== "none" || itemKind !== "none" ? new Set(matching.map((area) => area.id)) : null;
 
   const area = pack.areas.find((one) => one.id === selected);
@@ -694,9 +705,9 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const itemsOnly = itemFilterOn && !pokemonFilterOn;
   const pokemonOnly = pokemonFilterOn && !itemFilterOn;
   // Searching an item some wild Pokémon here hold: the area shows just those Pokémon (and the item itself, if it lies here).
-  const heldMode = !!heldSet && !!area && area.tables.some((table) => allRows(table).some(([one]) => heldSet.has(one)));
+  const heldMode = !!area && (wildHolds(area, heldSet) || specialHolds(area, heldSet));
   const areaItems = area ? everyItem.filter((one) => one.area === area.id && (!itemsOnly || fitsChoice(itemKind, one))
-    && (!heldMode || squash(one.name).includes(squashed))) : [];
+    && (!heldMode || saidItem(one.name))) : [];
   const counts = pack.areas.reduce((all, one) => {
     const kind = status(one.id);
     return { ...all, [kind]: (all[kind] ?? 0) + 1 };
@@ -736,27 +747,30 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
             </span>
           </div>
         )}
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t-[3px] border-ink px-3 py-1.5">
+        {/* One line, never two: the counts keep their size and what the search found takes the room that is left, shortened if it must be. */}
+        <ul className="flex items-center gap-x-4 whitespace-nowrap border-t-[3px] border-ink px-3 py-1.5">
           {(["caught", "open", "missed", "fallen"] as const).map((kind) => (
-            <li key={kind} className="flex items-center gap-1.5">
+            <li key={kind} className="flex shrink-0 items-center gap-1.5">
               <span aria-hidden className={`map-pin map-pin-${kind} !static !size-4 !translate-none`} />
               {STATUS[kind].label} <span className="text-muted">{counts[kind] ?? 0}</span>
             </li>
           ))}
-        {/* What the search found, on the right, with a little divider before it and a pale yellow wash so it is easy to see. */}
-        {(heldBy.length > 0 || itemsWanted.length > 0) && (
-            <li className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right">
-              <span aria-hidden className="h-6 w-0.5 rounded-full bg-muted/40" />
+          {/* What the search found, on the right, with a little divider before it and a pale yellow wash so it is easy to see. */}
+          {(heldBy.length > 0 || itemsWanted.length > 0) && (
+            <li className="ml-auto flex min-w-0 items-center justify-end gap-x-3">
+              <span aria-hidden className="h-6 w-0.5 shrink-0 rounded-full bg-muted/40" />
               {heldBy.length > 0 && (
-                <span className="flex items-center gap-1.5 rounded-md border-2 border-[#e0a800] bg-[#fff4cc] px-2 text-[#6b4d00]">
-                  <ItemIcon name={itemWords(pack.held[String(heldBy[0])].find(([item]) => squash(item).includes(squashed))![0])} className="size-5" held />
-                  Held by {heldBy.slice(0, 5).map((id) => pack.species[String(id)]?.[0] ?? `#${id}`).join(", ")}{heldBy.length > 5 ? ` and ${heldBy.length - 5} more` : ""}: Thief it from them.
+                <span className="flex min-w-0 items-center gap-1.5 rounded-md border-2 border-[#e0a800] bg-[#fff4cc] px-2 text-[#6b4d00]"
+                  title={`Held by ${heldBy.map((id) => pack.species[String(id)]?.[0] ?? `#${id}`).join(", ")}: Thief it from them.`}>
+                  <ItemIcon name={heldOf(pack, heldBy[0]).find(([item]) => saidItem(item))?.[0] ?? ""} className="size-5 shrink-0" held />
+                  <span className="truncate">Held by {heldBy.slice(0, 3).map((id) => pack.species[String(id)]?.[0] ?? `#${id}`).join(", ")}{heldBy.length > 3 ? ` +${heldBy.length - 3}` : ""}</span>
                 </span>
               )}
               {itemsWanted.length > 0 && (
-                <span className="flex items-center gap-1.5 rounded-md border-2 border-[#e0a800] bg-[#fff4cc] px-2 text-[#6b4d00]">
+                <span className="flex shrink-0 items-center gap-1.5 rounded-md border-2 border-[#e0a800] bg-[#fff4cc] px-2 text-[#6b4d00]"
+                  title={onMap.length ? "Zoom in on the map to see them." : "None of them are on the overworld."}>
                   <ItemIcon name="Itemfinder" className="size-5" />
-                  {itemsWanted.length} item{itemsWanted.length === 1 ? "" : "s"}, {onMap.length} on the map{onMap.length ? ". Zoom in to see them." : ""}
+                  {itemsWanted.length} item{itemsWanted.length === 1 ? "" : "s"}, {onMap.length} on the map
                 </span>
               )}
             </li>
@@ -773,8 +787,8 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
               {!itemsOnly && !heldMode && section("Your run here", <RunHere area={area} focus={focus} />)}
-              {!itemsOnly && section("Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}`} map={map} area={area} />)}
-              {!itemsOnly && !heldMode && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
+              {!itemsOnly && (!heldMode || wildHolds(area, heldSet)) && section("Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}`} map={map} area={area} />)}
+              {!itemsOnly && (!heldMode || specialHolds(area, heldSet)) && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
               {!itemsOnly && <Swarms map={map} area={area} />}
               {!pokemonOnly && areaItems.length > 0 && (
                 <Fold key={area.id} defaultOpen title="Items here" count={areaItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
