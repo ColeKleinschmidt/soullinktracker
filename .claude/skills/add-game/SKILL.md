@@ -61,6 +61,7 @@ All run from the repo root with `.venv/Scripts/python -X utf8` (plain `python3` 
 | `tools/seed_mock_run.py`, `tools/preview_server.py` | The mock two-player run and the local preview (Vite on port 5180) |
 | `tools/build_data.py` | Rebuild the baseline game data from PokeAPI |
 | `tools/build_dex.py ROM [--check]` | Every Pokémon's stats, types, abilities, learnsets, TMs, evolutions and every move's data from the ROM; `--check` compares with the vanilla baseline |
+| `tools/fetch_ability_text.py` | Writes what each vanilla ability does in numbers (`tracker/data/gen4_abilities.json`) for the Pokémon pages |
 | `tools/fetch_special_encounters.py` | Gifts, statics, trades, roamers, honey trees from PokeAPI |
 | `tools/check_links.py FILE.md` | Check every link in a Markdown file still opens (the sources list) |
 
