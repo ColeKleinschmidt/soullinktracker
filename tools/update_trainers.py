@@ -27,8 +27,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("rom", help="path to the .nds game file (only read)")
     parser.add_argument("--database", action="append", required=True, help="a database to update; repeat for several")
+    parser.add_argument("--vanilla", metavar="ROM", help="for a ROM hack: the vanilla game it was made from, to list what it changed")
     args = parser.parse_args()
-    pack, _ = build_map_pack.build(args.rom, draw=False)
+    pack, _ = build_map_pack.build(args.rom, draw=False, vanilla=args.vanilla)
     uri = setting("MONGODB_URI")
     if not uri:
         raise SystemExit("Set MONGODB_URI in .env.")

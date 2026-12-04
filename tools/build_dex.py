@@ -196,6 +196,36 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
     }
 
 
+def diff_dex(vanilla: dict, hack: dict) -> dict:
+    """What a hack changed against the vanilla game, for the Pokémon pages' Updates tab:
+    {"species": {number: {field: [old, new]}}, "moves": {number: [old, new]}}, with nothing for what is the same.
+    The lists of moves a Pokémon learns (by level, by TM or HM, by breeding) say what was added and what was taken away."""
+    changes: dict = {"species": {}, "moves": {}}
+    for number, new in hack["species"].items():
+        old = vanilla["species"].get(number)
+        if not old:
+            continue
+        found: dict = {}
+        for field in ("name", "stats", "types", "abilities", "catch", "exp", "yield", "items", "gender", "cycles",
+                      "friendship", "growth", "eggs", "evolves"):
+            if old.get(field) != new.get(field):
+                found[field] = [old.get(field), new.get(field)]
+        for field in ("learns", "machines", "egg"):
+            before, after = old.get(field, []), new.get(field, [])
+            as_key = lambda one: tuple(one) if isinstance(one, list) else one  # noqa: E731
+            added = [one for one in after if as_key(one) not in {as_key(x) for x in before}]
+            removed = [one for one in before if as_key(one) not in {as_key(x) for x in after}]
+            if added or removed:
+                found[field] = {"added": added, "removed": removed}
+        if found:
+            changes["species"][number] = found
+    for number, new in hack["moves"].items():
+        old = vanilla["moves"].get(number)
+        if old and old != new:
+            changes["moves"][number] = [old, new]
+    return changes if changes["species"] or changes["moves"] else {}
+
+
 def check(dex: dict) -> int:
     """Compare with the vanilla baseline (PokeAPI, as it was in Generation 4). Returns how many things differ."""
     import json

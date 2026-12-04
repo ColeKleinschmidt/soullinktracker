@@ -126,7 +126,7 @@ html { scrollbar-gutter: stable; }
   border-radius: 0.875rem;
   border: 3px solid var(--color-ink);
   background: var(--color-surface);
-  box-shadow: inset 0 0 0 2px #9cc3e6, 0 5px 0 #10203a40;
+  box-shadow: inset 0 0 0 2px var(--panel-edge, #9cc3e6), 0 5px 0 #10203a40;
 }
 
 @utility eyebrow {

@@ -55,9 +55,9 @@ export function evolutionPill(dex: Dex, method: number, param: number): { text: 
     5: { text: "Trade" }, 6: sir("Trade"), 7: sir(item ?? "Item"), 8: { text: `${level}, Atk > Def` },
     9: { text: `${level}, Atk = Def` }, 10: { text: `${level}, Atk < Def` }, 11: { text: level },
     12: { text: level }, 13: { text: level }, 14: { text: `${level}, spare Poké Ball` },
-    15: { text: "High Beauty" }, 16: sir(`${item ?? "Item"} ♂`), 17: sir(`${item ?? "Item"} ♀`), 18: sir("Day"),
-    19: sir("Night"), 20: { text: `Knows ${dex.moves[String(param)]?.[0] ?? `move ${param}`}` },
-    21: { text: `With ${dex.species[String(param)]?.name ?? `#${param}`} in party` }, 22: { text: `${level} ♂` }, 23: { text: `${level} ♀` },
+    15: { text: "Level up, high Beauty" }, 16: sir(`${item ?? "Item"} ♂`), 17: sir(`${item ?? "Item"} ♀`), 18: sir("Day"),
+    19: sir("Night"), 20: { text: `Level up knowing ${dex.moves[String(param)]?.[0] ?? `move ${param}`}` },
+    21: { text: `Level up with ${dex.species[String(param)]?.name ?? `#${param}`} in party` }, 22: { text: `${level} ♂` }, 23: { text: `${level} ♀` },
     24: { text: "Level up in Mt. Coronet", place: "Mt. Coronet" }, 25: { text: "Level up by Moss Rock", place: "Eterna Forest" },
     26: { text: "Level up by Ice Rock", place: "Route 217" },
   };
@@ -109,28 +109,27 @@ const RARITY = {
   legendary: {
     text: "Legendary", hint: "A Legendary Pokémon", bg: "linear-gradient(135deg, #ffe27a, #f2a81d)",
     star: "M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z",
-    edge: "#e0a800", glow: "#ffd23f", cardEdge: "border-[#e0a800]! shadow-[0_0_0_1px_#ffe27a,0_2px_0_#e0a80055]",
+    ink: "#ffcc33", edge: "#e0a800", glow: "#ffd23f", cardEdge: "border-[#e0a800]! [--panel-edge:#ffe27a]",
     head: "border-[#f0c850] bg-[linear-gradient(135deg,#fff8dc,#fff1b8_45%,#ffffff)]",
     name: "from-[#a97300] via-[#f2a81d] to-[#a97300]", dialog: "border-[#e0a800]! shadow-[0_0_0_3px_#ffe27a77,0_0_30px_#ffd23f66]",
   },
   mythical: {
     text: "Mythical", hint: "A Mythical Pokémon: it only comes from special events", bg: "linear-gradient(135deg, #f9b7ec, #a98bff)",
     star: "M12 1l2.2 8.8L23 12l-8.8 2.2L12 23l-2.2-8.8L1 12l8.8-2.2z",
-    edge: "#8b5cf6", glow: "#b794ff", cardEdge: "border-[#8b5cf6]! shadow-[0_0_0_1px_#d9c4ff,0_2px_0_#8b5cf655]",
+    ink: "#d9a8ff", edge: "#8b5cf6", glow: "#b794ff", cardEdge: "border-[#8b5cf6]! [--panel-edge:#d9c4ff]",
     head: "border-[#b79bff] bg-[linear-gradient(135deg,#f6efff,#e6d8ff_45%,#ffffff)]",
     name: "from-[#5b32c9] via-[#d65fc4] to-[#5b32c9]", dialog: "border-[#8b5cf6]! shadow-[0_0_0_3px_#d9c4ff88,0_0_30px_#b794ff66]",
   },
 } as const;
 
-/** A gold "Legendary" label, or a pink and violet "Mythical" one, with a glint that sweeps across it. */
+/** The same lettering as the ACE label on a trainer's Pokémon: capitals with a dark outline, in gold for a Legendary and
+    in violet for a Mythical. */
 function Rarity({ kind }: { kind: "legendary" | "mythical" }) {
   const one = RARITY[kind];
   return (
-    <span title={one.hint} className="relative inline-flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-md border-2 border-ink px-2 leading-6 text-[#1b2540] shadow-[0_2px_0_#10182c40] [text-shadow:none]" style={{ background: one.bg }}>
-      <svg aria-hidden viewBox="0 0 24 24" className="size-4"><path d={one.star} fill="#fff" stroke="#1b2540" strokeWidth="2" strokeLinejoin="round" /></svg>
-      {one.text}
-      <span aria-hidden className="sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 will-change-transform"
-        style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.7), transparent)" }} />
+    <span title={one.hint} className="text-lg leading-5 tracking-wider"
+      style={{ color: one.ink, textShadow: "2px 0 #1c2947, -2px 0 #1c2947, 0 2px #1c2947, 0 -2px #1c2947, 2px 2px #1c2947, -2px -2px #1c2947, 2px -2px #1c2947, -2px 2px #1c2947" }}>
+      {one.text.toUpperCase()}
     </span>
   );
 }
@@ -213,25 +212,26 @@ interface EvolutionLinks {
   place: (name: string) => (() => void) | undefined;
 }
 
-/** The arrow's outline: a drop shadow with no blur in four directions, so the clipped shape gets an even edge. */
-const ARROW_EDGE = "drop-shadow(2px 0 0 #9fb0d2) drop-shadow(-2px 0 0 #9fb0d2) drop-shadow(0 2px 0 #9fb0d2) drop-shadow(0 -2px 0 #9fb0d2)";
-const ARROW_SHAPE = "polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%)";
-
 /** An arrow for an evolution, with what it takes written inside it on one line (a heart for friendship, the item's picture
-    when it needs one). An arrow with an item or a place opens the map on it, when the map has it. */
+    when it needs one). The body is a rounded bar with a border; the head is a drawn triangle with round corners, so its
+    tip is never cut off. An arrow with an item or a place opens the map on it, when the map has it. */
 function EvolutionArrow({ dex, method, param, links }: { dex: Dex; method: number; param: number; links?: EvolutionLinks }) {
   const { text, item, place, heart } = evolutionPill(dex, method, param);
   const open = item ? links?.item(item) : place ? links?.place(place) : undefined;
-  const body = "flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-l-full bg-[#eaf0fb] py-1.5 pl-4 pr-9 text-sm leading-tight";
   const label = <>{heart && <NavIcon name="heart" className="size-5 shrink-0" />}{text}{item && <ItemIcon name={item} className="-my-1 size-6" />}</>;
-  return (
-    <span className="flex w-full min-w-24 self-center px-2" style={{ filter: ARROW_EDGE }}>
-      {open
-        ? <button type="button" onClick={open} title={item ? `Find ${item} on the map` : `Show ${place} on the map`}
-          className={`${body} hover:bg-[#fff6d6]`} style={{ clipPath: ARROW_SHAPE }}>{label}</button>
-        : <span className={body} style={{ clipPath: ARROW_SHAPE }}>{label}</span>}
-    </span>
+  const shape = (
+    <>
+      <span className="flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-l-full border-y-2 border-l-2 border-[#9fb0d2] bg-[#eaf0fb] pl-4 pr-0.5 text-sm leading-tight group-hover:bg-[#fff6d6]">{label}</span>
+      <svg aria-hidden viewBox="0 0 20 36" className="-ml-px h-9 w-5 shrink-0 overflow-visible">
+        <path d="M0 1 L16.5 18 L0 35 Z" className="fill-[#eaf0fb] group-hover:fill-[#fff6d6]" />
+        <path d="M0 1 L16.5 18 L0 35" fill="none" stroke="#9fb0d2" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+    </>
   );
+  const shell = "group flex w-full min-w-24 items-center self-center px-2";
+  return open
+    ? <button type="button" onClick={open} title={item ? `Find ${item} on the map` : `Show ${place} on the map`} className={shell}>{shape}</button>
+    : <span className={shell}>{shape}</span>;
 }
 
 /** One Pokémon in an evolution line, with a soft slanted fade of its type's colour on the right. Its whole name always
@@ -347,6 +347,114 @@ function AbilityCard({ dex, ability, label }: { dex: Dex; ability: number; label
   );
 }
 
+/** One line of the Updates tab: what changed, then how it was and how it is. */
+function ChangeRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-2 border-line bg-white px-2 py-1">
+      <span className="w-32 shrink-0 text-muted">{label}</span>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</span>
+    </li>
+  );
+}
+
+const Then = () => <Icon name="right" className="size-4 shrink-0 text-muted" />;
+const gain = "rounded-md bg-[#e3f6ea] px-1.5 text-[#17603a]";
+const loss = "rounded-md bg-bad-soft px-1.5 text-bad";
+
+/** The moves of a Pokémon that a hack changed (a move's power, type, accuracy...), with what changed. */
+function movesChangedFor(dex: Dex, one: DexSpecies, eggMoves: number[]): number[] {
+  const pool = new Set<number>([...one.learns.map(([, move]) => move), ...one.machines.map((machine) => dex.machines[machine - 1]), ...eggMoves]);
+  return [...pool].filter((move) => dex.changes?.moves[String(move)]);
+}
+
+/** How many things the Updates tab has for a Pokémon: its own changes, and the changes to moves it learns. */
+function countUpdates(dex: Dex, id: number, one: DexSpecies, eggMoves: number[]): number {
+  return Object.keys(dex.changes?.species[String(id)] ?? {}).length + movesChangedFor(dex, one, eggMoves).length;
+}
+
+/** What a ROM hack changed about this Pokémon against the vanilla game it was made from. */
+function Updates({ dex, id, one, eggMoves }: { dex: Dex; id: number; one: DexSpecies; eggMoves: number[] }) {
+  const change = dex.changes?.species[String(id)] ?? {};
+  const moveName = (move: number) => dex.moves[String(move)]?.[0] ?? `Move ${move}`;
+  const machineName = (machine: number) => `${machine <= 92 ? `TM${String(machine).padStart(2, "0")}` : `HM${String(machine - 92).padStart(2, "0")}`} ${moveName(dex.machines[machine - 1])}`;
+  const abilityName = (ability: number) => dex.abilities[String(ability)] ?? `Ability ${ability}`;
+  const itemName = (item: number) => item ? dex.items[String(item)] ?? `Item ${item}` : "None";
+  const evolution = (steps: number[][]) => steps.length
+    ? steps.map(([method, param, target]) => `${evolutionPill(dex, method, param).text} → ${dex.species[String(target)]?.name ?? `#${target}`}`).join("; ") : "None";
+  const evs = (list: number[]) => list.map((amount, index) => amount ? `+${amount} ${STAT_NAMES[index]}` : "").filter(Boolean).join(", ") || "None";
+  const plain = (label: string, pair: [unknown, unknown] | undefined, show: (value: never) => string = String) => pair && (
+    <ChangeRow label={label}><span>{show(pair[0] as never)}</span><Then /><span>{show(pair[1] as never)}</span></ChangeRow>
+  );
+  const moveRows = movesChangedFor(dex, one, eggMoves);
+  const parts = ["Name", "Type", "Category", "Power", "Accuracy", "PP"];
+  return (
+    <section className="space-y-1.5">
+      <h3 className="section-bar">Changed in this game</h3>
+      <ul className="space-y-1">
+        {plain("Name", change.name)}
+        {change.types && (
+          <ChangeRow label="Types">
+            {change.types[0].map((type) => <Type key={type} type={type} />)}<Then />{change.types[1].map((type) => <Type key={type} type={type} />)}
+          </ChangeRow>
+        )}
+        {change.stats && (
+          <ChangeRow label="Base stats">
+            {STAT_ORDER.filter((index) => change.stats![0][index] !== change.stats![1][index]).map((index) => {
+              const [before, after] = [change.stats![0][index], change.stats![1][index]];
+              return <span key={index} className={after > before ? gain : loss}>{STAT_NAMES[index]} {before} → {after} ({after > before ? "+" : ""}{after - before})</span>;
+            })}
+            <span className="text-muted">Total {change.stats[0].reduce((a, b) => a + b, 0)} → {change.stats[1].reduce((a, b) => a + b, 0)}</span>
+          </ChangeRow>
+        )}
+        {plain("Abilities", change.abilities, (list: number[]) => [...new Set(list)].map(abilityName).join(" / ") || "None")}
+        {plain("Catch rate", change.catch)}
+        {plain("Base exp", change.exp)}
+        {plain("EV yield", change.yield, evs)}
+        {plain("Held items", change.items, (list: number[]) => [...new Set(list.filter(Boolean))].map(itemName).join(", ") || "None")}
+        {plain("Gender", change.gender, genderText)}
+        {plain("Growth", change.growth)}
+        {plain("Egg groups", change.eggs, (list: string[]) => list.join(" · ") || "None")}
+        {plain("Friendship", change.friendship)}
+        {plain("Egg cycles", change.cycles)}
+        {plain("Evolution", change.evolves, evolution)}
+        {change.learns && (
+          <ChangeRow label="Level-up moves">
+            {change.learns.added.map(([level, move]) => <span key={`+${level}-${move}`} className={gain}>+ Lv {level} {moveName(move)}</span>)}
+            {change.learns.removed.map(([level, move]) => <span key={`-${level}-${move}`} className={loss}>− Lv {level} {moveName(move)}</span>)}
+          </ChangeRow>
+        )}
+        {change.machines && (
+          <ChangeRow label="TMs and HMs">
+            {change.machines.added.map((machine) => <span key={`+${machine}`} className={gain}>+ {machineName(machine)}</span>)}
+            {change.machines.removed.map((machine) => <span key={`-${machine}`} className={loss}>− {machineName(machine)}</span>)}
+          </ChangeRow>
+        )}
+        {change.egg && (
+          <ChangeRow label="Egg moves">
+            {change.egg.added.map((move) => <span key={`+${move}`} className={gain}>+ {moveName(move)}</span>)}
+            {change.egg.removed.map((move) => <span key={`-${move}`} className={loss}>− {moveName(move)}</span>)}
+          </ChangeRow>
+        )}
+        {moveRows.map((move) => {
+          const [before, after] = dex.changes!.moves[String(move)];
+          return (
+            <ChangeRow key={move} label={`Move: ${before[0]}`}>
+              {parts.map((part, index) => {
+                const [was, now] = index === 0 ? [before[0], after[0]] : [before[index], after[index]];
+                return was !== now && (
+                  <span key={part} className="flex items-center gap-1">
+                    <span className="text-muted">{part}</span>{String(was ?? "—")}<Then />{String(now ?? "—")}
+                  </span>
+                );
+              })}
+            </ChangeRow>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose: () => void }) {
   const { state, motion, openArea, openItem, openSpecies, openBond, openLinker } = usePreview();
   const { map } = useMapPack(state.game);
@@ -368,6 +476,10 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const eggMoves = dex ? dex.species[String(root)]?.egg ?? [] : [];
   const tab = chosen === "egg" && !eggMoves.length ? "level" : chosen;
   const total = one ? one.stats.reduce((sum, value) => sum + value, 0) : 0;
+  // A ROM hack's changes to this Pokémon (and to the moves it learns) get a tab of their own.
+  const updates = dex && one ? countUpdates(dex, focus.species, one, eggMoves) : 0;
+  const [view, setView] = useState<"details" | "updates">("details");
+  const shown = updates > 0 ? view : "details";
   const mon = focus.mon;
   const bond = mon ? bondFor(state, mon.key) : undefined;
   // The neighbours in the game's own order, going round at the ends.
@@ -429,7 +541,18 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           </div>
         </div>
 
-        {focus.set && (
+        {updates > 0 && (
+          <div role="group" aria-label="What to show" className="flex w-fit gap-1 rounded-lg border-2 border-ink bg-white p-0.5">
+            {([["details", "Details"], ["updates", `Updates ${updates}`]] as const).map(([id, text]) => (
+              <button key={id} type="button" aria-pressed={shown === id} onClick={() => setView(id)}
+                className={`rounded-md px-2.5 py-0.5 ${shown === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>{text}</button>
+            ))}
+          </div>
+        )}
+
+        {shown === "updates" && <Updates dex={dex} id={focus.species} one={one} eggMoves={eggMoves} />}
+
+        {shown === "details" && focus.set && (
           <Section title="Used here">
             <p className="rounded-xl border-2 border-[#e0a800] bg-warn-soft p-2">
               Level {focus.set.level}
@@ -442,7 +565,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           </Section>
         )}
 
-        {mon && (
+        {shown === "details" && mon && (
           <Section title="Yours">
             <div className="space-y-2 rounded-xl border-2 border-soul bg-soul-soft p-2">
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -471,6 +594,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           </Section>
         )}
 
+        {shown === "details" && <>
         <Section title="Base stats">
           <ul className="space-y-1.5">
             {STAT_ORDER.map((index) => {
@@ -560,6 +684,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
             {(tab === "tms" || tab === "hms") && !one.machines.some((machine) => (tab === "tms") === (machine <= 92)) && <li className="text-muted">{tab === "tms" ? "Learns no TMs." : "Learns no HMs."}</li>}
           </ul>
         </Section>
+        </>}
 
       </div>
     );
@@ -570,7 +695,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
       <div className="no-scrollbar relative max-h-[calc(100dvh-2.5rem)] overflow-y-auto">
         {/* A thin line across the top in the Pokémon's first type colour that fades down into nothing. It sits behind the page. */}
         {one && <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-24"
-          style={{ background: `linear-gradient(180deg, ${one.rarity ? RARITY[one.rarity].edge : colorOf(one.types[0])} 0, ${one.rarity ? RARITY[one.rarity].edge : colorOf(one.types[0])} 4px, color-mix(in srgb, ${one.rarity ? RARITY[one.rarity].glow : colorOf(one.types[0])} 38%, transparent) 4px, transparent 100%)` }} />}
+          style={{ background: `linear-gradient(180deg, ${colorOf(one.types[0])} 0, ${colorOf(one.types[0])} 4px, color-mix(in srgb, ${colorOf(one.types[0])} 32%, transparent) 4px, transparent 100%)` }} />}
         {/* Over the corner of the page instead of in a row of its own, so the top has no more room than the bottom. */}
         <div className="pointer-events-none sticky top-0 z-10 h-0">
           <span className="pointer-events-auto absolute right-2 top-2"><Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button></span>
@@ -647,7 +772,8 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
         <div role="group" aria-label="Type" className="flex flex-wrap gap-1">
           {types.map((one) => (
             <button key={one} type="button" aria-pressed={type === one} onClick={() => setType(type === one ? null : one)}
-              className={`flex rounded-md border-2 p-px ${type === one ? "border-white/60 bg-black/25" : "border-transparent hover:border-line"}`}>
+              title={type === one ? `${one}: showing only this type. Click to show all.` : one}
+              className={`flex rounded-md border-2 p-px transition ${type === one ? "scale-110 border-ink bg-white shadow-[0_0_0_3px_#ffd23f,0_3px_0_#10182c66]" : type ? "border-transparent opacity-40 hover:opacity-100" : "border-transparent hover:border-line"}`}>
               <Type type={one} className="h-5 w-12" />
             </button>
           ))}

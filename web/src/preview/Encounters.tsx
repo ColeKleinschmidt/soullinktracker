@@ -511,7 +511,7 @@ const FILTERS = [["none", "None"], ["all", "All"], ["open", "Uncaught"], ["caugh
 type Filter = (typeof FILTERS)[number][0];
 
 const KINDS = [["none", "None"], ["any", "All"], ["Wild", "Wild"], ["Gift", "Gift"], ["Egg", "Egg"], ["Static", "Static"],
-  ["Trade", "Trade"], ["Honey tree", "Honey Tree"], ["Daily", "Daily"]] as const;
+  ["Trade", "Trade"], ["Honey tree", "Honey Tree"]] as const;
 type Kind = (typeof KINDS)[number][0];
 
 /** The game's own pictures for each kind: its items, and the pixel scenes drawn for the rest. */
@@ -523,7 +523,6 @@ const KIND_ICONS: Partial<Record<Kind, ReactNode>> = {
   Static: picture("Sprayduck"),
   Trade: picture("Pal Pad"),
   "Honey tree": picture("Honey"),
-  Daily: <NavIcon name="day" className="size-5 shrink-0" />,
 };
 const STATUS_ICONS: Partial<Record<Filter, ReactNode>> = {
   open: picture("Poké Ball"),
@@ -732,8 +731,10 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
         <div className="nav-title flex items-start gap-2 px-3 py-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-ink [text-shadow:none]">
             <Choices tight label="Kind of encounter" value={kind} onChange={(id) => setKind(id === kind ? "none" : id)} options={KINDS} icons={KIND_ICONS} />
+            <span aria-hidden className="h-7 w-0.5 shrink-0 rounded-full bg-white/40" />
             <Choices tight label="Show areas" value={filter} onChange={(id) => setFilter(id === filter ? "none" : id)} options={FILTERS} icons={STATUS_ICONS} />
           </div>
+          <span aria-hidden className="h-8 w-0.5 shrink-0 rounded-full bg-white/40" />
           {/* As tall as one filter bar beside it, and stretching to the end of the row. */}
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
             placeholder="Search…" aria-label="Search the map"
