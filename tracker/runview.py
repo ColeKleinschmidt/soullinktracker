@@ -23,7 +23,7 @@ from .storage import MongoStore
 
 # A run's soul link rules, until its players change them.
 DEFAULT_RULES = {
-    "autoLink": True, "autoFall": True, "typeClause": True, "shinyExemption": False, "dupesWarning": True,
+    "autoLink": True, "autoFall": True, "ignoreEarlyDeaths": True, "typeClause": True, "shinyExemption": False, "dupesWarning": True,
     "nicknameWarning": True, "levelCap": 0, "levelCapAuto": True,
     "firstEncounter": True, "staticsCount": True, "giftsCount": False, "tradesAllowed": False,
     "setMode": False, "noBattleItems": False, "wipeEndsRun": True,
@@ -147,8 +147,13 @@ class RunViews:
         app_data = self.extras.find_one({"_id": run_id}) or {}
         if not app_data.get("rulesSet", False) or not player.partner_key:
             return
-        automatic = {**DEFAULT_RULES, **app_data.get("rules", {})}["autoFall"]
+        rules = {**DEFAULT_RULES, **app_data.get("rules", {})}
+        automatic = rules["autoFall"]
         mine, theirs = self._sides(player)
+        # Before anyone has caught anything, the only Pokémon are the starters: a faint then doesn't count.
+        if rules["ignoreEarlyDeaths"] and not any(
+                sum(1 for entry in side.values() if not entry.get("is_egg")) > 1 for side in (mine, theirs)):
+            return
         for link in self.links.list(player):
             link_id = link["id"]
             if link_id in app_data.get("fallen", {}):
