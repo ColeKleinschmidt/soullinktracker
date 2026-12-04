@@ -1,6 +1,6 @@
 // A Pokémon's page, from the game's own data: stats, types, abilities, moves, TMs, evolutions and where it is found.
 // It replaces looking a Pokémon up in a wiki, and it is right for ROM hacks, because it reads the game, not vanilla.
-import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { animatedUrl, spriteUrl } from "../lib/sprites";
@@ -39,20 +39,22 @@ function genderText(gender: number) {
   return `${(100 - female).toFixed(1)}% male, ${female.toFixed(1)}% female`;
 }
 
-/** What an evolution takes: a few words for the pill on its arrow, and the item to show a picture of, if it needs one. */
-export function evolutionPill(dex: Dex, method: number, param: number): { text: string; item?: string } {
+/** What an evolution takes: a few words for the pill on its arrow, the item to show a picture of if it needs one, and the
+    place on the map if it needs one (the magnetic field of Mt. Coronet, the mossy and icy rocks). */
+export function evolutionPill(dex: Dex, method: number, param: number): { text: string; item?: string; place?: string } {
   const item = dex.items[String(param)];
   const level = `Lv ${param}`;
   const sir = (text: string) => ({ text, item });
-  const words: Record<number, { text: string; item?: string }> = {
+  const words: Record<number, { text: string; item?: string; place?: string }> = {
     1: { text: "Friendship" }, 2: { text: "Friendship, day" }, 3: { text: "Friendship, night" }, 4: { text: level },
     5: { text: "Trade" }, 6: sir("Trade"), 7: sir(item ?? "Item"), 8: { text: `${level}, Atk > Def` },
     9: { text: `${level}, Atk = Def` }, 10: { text: `${level}, Atk < Def` }, 11: { text: level },
-    12: { text: level }, 13: { text: level }, 14: { text: `${level}, spare ball` },
-    15: { text: "Beauty" }, 16: sir(`${item ?? "Item"} ♂`), 17: sir(`${item ?? "Item"} ♀`), 18: sir("Day"),
+    12: { text: level }, 13: { text: level }, 14: { text: `${level}, spare Poké Ball` },
+    15: { text: "High Beauty" }, 16: sir(`${item ?? "Item"} ♂`), 17: sir(`${item ?? "Item"} ♀`), 18: sir("Day"),
     19: sir("Night"), 20: { text: `Knows ${dex.moves[String(param)]?.[0] ?? `move ${param}`}` },
-    21: { text: `With ${dex.species[String(param)]?.name ?? `#${param}`}` }, 22: { text: `${level} ♂` }, 23: { text: `${level} ♀` },
-    24: { text: "Magnetic field" }, 25: { text: "Moss Rock" }, 26: { text: "Ice Rock" },
+    21: { text: `With ${dex.species[String(param)]?.name ?? `#${param}`} in party` }, 22: { text: `${level} ♂` }, 23: { text: `${level} ♀` },
+    24: { text: "Level up in Mt. Coronet", place: "Mt. Coronet" }, 25: { text: "Level up by Moss Rock", place: "Eterna Forest" },
+    26: { text: "Level up by Ice Rock", place: "Route 217" },
   };
   return words[method] ?? { text: `Method ${method}` };
 }
@@ -97,6 +99,24 @@ export function wherePokemon(pack: MapPack, species: number): Place[] {
 }
 
 const colorOf = (type: string | undefined) => TYPE_COLORS[type ?? ""] ?? "#8da2c8";
+
+const RARITY = {
+  legendary: { text: "Legendary", hint: "A Legendary Pokémon", bg: "linear-gradient(135deg, #ffe27a, #f2a81d)", star: "M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z" },
+  mythical: { text: "Mythical", hint: "A Mythical Pokémon: it only comes from special events", bg: "linear-gradient(135deg, #f9b7ec, #a98bff)", star: "M12 1l2.2 8.8L23 12l-8.8 2.2L12 23l-2.2-8.8L1 12l8.8-2.2z" },
+} as const;
+
+/** A gold "Legendary" label, or a pink and violet "Mythical" one. Small, it is only the picture (for a card's corner). */
+function Rarity({ kind, small = false }: { kind: "legendary" | "mythical"; small?: boolean }) {
+  const one = RARITY[kind];
+  const icon = <svg aria-hidden viewBox="0 0 24 24" className={small ? "size-3.5" : "size-4"}><path d={one.star} fill="#fff" stroke="#1b2540" strokeWidth="2" strokeLinejoin="round" /></svg>;
+  return small
+    ? <span title={one.hint} role="img" aria-label={one.text} className="grid size-6 place-items-center rounded-full border-2 border-ink shadow-[0_2px_0_#10182c40]" style={{ background: one.bg }}>{icon}</span>
+    : (
+      <span title={one.hint} className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border-2 border-ink px-2 leading-6 text-[#1b2540] shadow-[0_2px_0_#10182c40] [text-shadow:none]" style={{ background: one.bg }}>
+        {icon}{one.text}
+      </span>
+    );
+}
 
 /** A Pokémon in a circle of its types' colours, glowing behind it: fitted and centered, so none is too big or off to one side.
     With `animate` it moves (where the game's art has a moving version). */
@@ -153,21 +173,24 @@ const MOVE_HEAD = (
   </p>
 );
 
-/** What opens the map on an item, if the map has it. */
-type ItemLink = (item: string) => (() => void) | undefined;
+/** What opens the map on an item or a place, if the map has it. */
+interface EvolutionLinks {
+  item: (name: string) => (() => void) | undefined;
+  place: (name: string) => (() => void) | undefined;
+}
 
 /** An arrow for an evolution: what it takes in a small one-line pill (with the item's picture when it needs one) above a
-    rounded shaft with a head. The shaft is in the middle of the row, level with the cards it joins; an item's pill opens
-    the map on that item, when the map has it. */
-function EvolutionArrow({ dex, method, param, itemLink }: { dex: Dex; method: number; param: number; itemLink?: ItemLink }) {
-  const { text, item } = evolutionPill(dex, method, param);
-  const open = item ? itemLink?.(item) : undefined;
+    rounded shaft with a head. The shaft is in the middle of the row, level with the cards it joins; a pill with an item or
+    a place opens the map on it, when the map has it. */
+function EvolutionArrow({ dex, method, param, links }: { dex: Dex; method: number; param: number; links?: EvolutionLinks }) {
+  const { text, item, place } = evolutionPill(dex, method, param);
+  const open = item ? links?.item(item) : place ? links?.place(place) : undefined;
   const pill = "flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-[#c9d4e8] bg-white px-2.5 py-0.5 text-sm leading-tight shadow-[0_2px_0_#10182c1a]";
   const label = <>{text}{item && <ItemIcon name={item} className="-my-1 size-6" />}</>;
   return (
-    <span className="grid min-w-28 grid-rows-[1fr_auto_1fr] justify-items-center gap-1 self-stretch px-1.5">
-      {item && open
-        ? <button type="button" onClick={open} title={`Find ${item} on the map`} className={`${pill} self-end hover:border-ink`}>{label}</button>
+    <span className="grid min-w-20 grid-rows-[1fr_auto_1fr] justify-items-center gap-1 self-stretch px-1.5">
+      {open
+        ? <button type="button" onClick={open} title={item ? `Find ${item} on the map` : `Show ${place} on the map`} className={`${pill} self-end hover:border-ink`}>{label}</button>
         : <span className={`${pill} self-end`}>{label}</span>}
       <svg aria-hidden viewBox="0 0 64 16" className="h-4 w-full">
         <path d="M3 8h44" stroke="#7d8db0" strokeWidth="5" strokeLinecap="round" />
@@ -178,44 +201,77 @@ function EvolutionArrow({ dex, method, param, itemLink }: { dex: Dex; method: nu
   );
 }
 
-/** One Pokémon in an evolution line, with a soft slanted fade of its type's colour on the right. */
-function EvolutionCard({ dex, id, current, onPick }: { dex: Dex; id: number; current: boolean; onPick: (id: number) => void }) {
+/** One Pokémon in an evolution line, with a soft slanted fade of its type's colour on the right. Its whole name always
+    shows; every card of a line is at least as wide as the longest name in it, so the cards line up. */
+function EvolutionCard({ dex, id, current, chars, onPick }: { dex: Dex; id: number; current: boolean; chars: number; onPick: (id: number) => void }) {
   const one = dex.species[String(id)];
   if (!one) return null;
   const first = colorOf(one.types[0]);
   return (
     <button type="button" onClick={() => !current && onPick(id)} aria-current={current} title={`${one.name}${current ? " (this one)" : ""}`}
-      className={`flex w-48 shrink-0 items-center gap-2 overflow-hidden rounded-2xl border-2 py-1.5 pl-1.5 pr-5 text-left shadow-[0_2px_0_#10182c1f] ${current ? "border-[#ff9f1c] ring-2 ring-[#ff9f1c]/50" : "border-line hover:border-ink"}`}
-      style={{ background: `linear-gradient(105deg, #fff 0%, #fff 52%, color-mix(in srgb, ${first} 34%, white) 100%)` }}>
+      className={`flex shrink-0 items-center gap-2 overflow-hidden rounded-2xl border-2 py-1.5 pl-1.5 pr-4 text-left shadow-[0_2px_0_#10182c1f] ${current ? "border-[#ff9f1c] ring-2 ring-[#ff9f1c]/50" : "border-line hover:border-ink"}`}
+      style={{ minWidth: `calc(${chars}ch + 5.75rem)`, background: `linear-gradient(105deg, #fff 0%, #fff 52%, color-mix(in srgb, ${first} 34%, white) 100%)` }}>
       <SpeciesArt id={id} types={one.types} className="size-14" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate leading-tight">{one.name}</span>
+      <span className="min-w-0">
+        <span className="block whitespace-nowrap leading-tight">{one.name}</span>
         <span className="block text-sm text-muted">#{String(id).padStart(3, "0")}</span>
       </span>
     </button>
   );
 }
 
+/** The longest name among a Pokémon and everything it becomes. */
+function longestName(dex: Dex, id: number, depth = 0): number {
+  const one = dex.species[String(id)];
+  if (!one) return 0;
+  return Math.max(one.name.length, ...(depth < 4 ? one.evolves : []).map(([, , target]) => longestName(dex, target, depth + 1)));
+}
+
 /** A Pokémon and everything it becomes, left to right, branching where it can become several. The branches are rows of
     one grid, so every arrow is as wide as the widest and every card of a stage lines up, and the Pokémon they come
     from sits in the middle of them. */
-function EvolutionTree({ dex, id, current, onPick, itemLink, depth = 0 }: {
-  dex: Dex; id: number; current: number; onPick: (id: number) => void; itemLink?: ItemLink; depth?: number;
+function EvolutionTree({ dex, id, current, chars, onPick, links, depth = 0 }: {
+  dex: Dex; id: number; current: number; chars: number; onPick: (id: number) => void; links?: EvolutionLinks; depth?: number;
 }) {
   const steps = depth < 4 ? dex.species[String(id)]?.evolves ?? [] : [];
   return (
     <div className="flex items-center">
-      <EvolutionCard dex={dex} id={id} current={id === current} onPick={onPick} />
+      <EvolutionCard dex={dex} id={id} current={id === current} chars={chars} onPick={onPick} />
       {steps.length > 0 && (
         <div className="grid grid-cols-[auto_auto] items-center gap-y-2">
           {steps.map(([method, param, target]) => (
             <Fragment key={`${method}-${target}`}>
-              <EvolutionArrow dex={dex} method={method} param={param} itemLink={itemLink} />
-              <div className="justify-self-start"><EvolutionTree dex={dex} id={target} current={current} onPick={onPick} itemLink={itemLink} depth={depth + 1} /></div>
+              <EvolutionArrow dex={dex} method={method} param={param} links={links} />
+              <div className="justify-self-start"><EvolutionTree dex={dex} id={target} current={current} chars={chars} onPick={onPick} links={links} depth={depth + 1} /></div>
             </Fragment>
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Shrinks what is inside to fit the width it has, if it would not, so no card is ever cut off at the edge. */
+function FitWidth({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ scale: 1, height: 0 });
+  useLayoutEffect(() => {
+    const measure = () => {
+      const room = box.current!.clientWidth;
+      const [need, tall] = [content.current!.offsetWidth, content.current!.offsetHeight];
+      const scale = need > room && room > 0 ? room / need : 1;
+      setFit((before) => before.scale === scale && before.height === tall * scale ? before : { scale, height: tall * scale });
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(box.current!);
+    watch.observe(content.current!);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="overflow-hidden" style={fit.scale < 1 ? { height: fit.height } : undefined}>
+      <div ref={content} className="mx-auto w-max origin-top-left" style={fit.scale < 1 ? { transform: `scale(${fit.scale})` } : undefined}>{children}</div>
     </div>
   );
 }
@@ -231,8 +287,8 @@ function rootOf(dex: Dex, id: number): number {
 
 function AbilityCard({ dex, ability, label }: { dex: Dex; ability: number; label: string }) {
   const effect = dex.abilityEffect?.[String(ability)];
+  // The game's words come only with an ability a hack reworded (or one with no numbers); the pack leaves out the vanilla ones.
   const text = dex.abilityText?.[String(ability)] ?? "";
-  // The game's words are left out when the line above already says them.
   const repeated = !!effect && !!text && squash(effect).includes(squash(text));
   return (
     <li className="rounded-xl border-2 border-line bg-white p-2">
@@ -259,6 +315,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   useEffect(() => setAllPlaces(false), [focus.species]);
   // The items that lie somewhere in the game, whose evolution pills open the map.
   const onTheMap = useMemo(() => new Set(pack ? groundItems(pack).map((one) => squash(one.name)) : []), [pack]);
+  // An ability a Pokémon has in both slots is one ability.
+  const abilities = one ? [...new Set(one.abilities)] : [];
   // Egg moves are listed under the first stage of a line, so an evolved Pokémon shows its line's.
   const eggMoves = dex ? dex.species[String(root)]?.egg ?? [] : [];
   const tab = chosen === "egg" && !eggMoves.length ? "level" : chosen;
@@ -302,6 +360,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
             <div className="flex flex-wrap items-center gap-2 max-sm:justify-center">
               <h2 className="text-4xl">{one.name}</h2>
               <span className="flex gap-1">{one.types.map((type) => <Type key={type} type={type} />)}</span>
+              {one.rarity && <Rarity kind={one.rarity} />}
             </div>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
               <dt className="text-muted">Gender</dt><dd>{genderText(one.gender)}</dd>
@@ -391,18 +450,23 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
 
         <Section title="Abilities">
           <ul className="grid gap-2 sm:grid-cols-2">
-            {one.abilities.map((ability, index) => <AbilityCard key={ability} dex={dex} ability={ability} label={index === 0 ? "Ability" : "Second ability"} />)}
+            {abilities.map((ability, index) => <AbilityCard key={ability} dex={dex} ability={ability} label={index === 0 ? "Ability" : "Second ability"} />)}
             {/* Only games with hidden abilities have any. */}
             {(one.hidden ?? []).map((ability) => <AbilityCard key={`h-${ability}`} dex={dex} ability={ability} label="Hidden ability" />)}
           </ul>
         </Section>
 
         <Section title="Evolution">
-          <div className="no-scrollbar overflow-x-auto rounded-xl bg-raised p-2">
-            <div className="w-max">
-              <EvolutionTree dex={dex} id={root} current={focus.species} onPick={(id) => openSpecies({ species: id })}
-                itemLink={(item) => onTheMap.has(squash(item)) ? () => { onClose(); openItem(item); } : undefined} />
-            </div>
+          {/* A faint wash of the line's first type colour over a light panel, so the cards stand out from the page. */}
+          <div className="rounded-xl border-2 border-line p-2.5"
+            style={{ background: `radial-gradient(ellipse at 15% 20%, color-mix(in srgb, ${colorOf(dex.species[String(root)]?.types[0])} 16%, transparent), transparent 62%), linear-gradient(135deg, #fbfdff, #e6edf8)` }}>
+            <FitWidth>
+              <EvolutionTree dex={dex} id={root} current={focus.species} chars={longestName(dex, root)} onPick={(id) => openSpecies({ species: id })}
+                links={{
+                  item: (item) => onTheMap.has(squash(item)) ? () => { onClose(); openItem(item); } : undefined,
+                  place: (place) => pack!.areas.some((area) => area.name === place) ? () => { onClose(); openArea(place); } : undefined,
+                }} />
+            </FitWidth>
           </div>
           {dex.species[String(root)]?.evolves.length === 0 && <p className="text-muted">Does not evolve.</p>}
         </Section>
@@ -456,6 +520,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   return (
     <Dialog label={one?.name ?? "Pokémon"} onClose={onClose}
       className="m-auto max-h-none w-[min(58rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
+      {/* A thin line across the top in the Pokémon's first type colour, fading out to the right. */}
+      {one && <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[5px]" style={{ background: `linear-gradient(90deg, ${colorOf(one.types[0])}, transparent)` }} />}
       <div className="no-scrollbar relative max-h-[calc(100dvh-2.5rem)] overflow-y-auto">
         {/* Over the corner of the page instead of in a row of its own, so the top has no more room than the bottom. */}
         <div className="pointer-events-none sticky top-0 z-10 h-0">
@@ -487,7 +553,7 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
     for (const [number, one] of Object.entries(dex.species)) {
       by.set(number, [
         one.name, `#${number}`, number, ...one.types, ...one.abilities.map((a) => dex.abilities[String(a)] ?? ""),
-        ...one.items.map((item) => dex.items[String(item)] ?? ""),
+        ...one.items.map((item) => dex.items[String(item)] ?? ""), one.rarity ?? "",
         ...one.learns.map(([, move]) => dex.moves[String(move)]?.[0] ?? ""), ...one.machines.map((m) => dex.moves[String(dex.machines[m - 1])]?.[0] ?? ""),
       ].join("\n").toLowerCase());
     }
@@ -504,7 +570,7 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
     <div className="space-y-3">
       <div className="panel flex flex-wrap items-center gap-2 px-2 py-1.5">
         <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search Pokémon"
-          placeholder="Name, number, type, ability, move, held item or place" className="min-w-52 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
+          placeholder="Name, number, type, ability, move, held item, legendary or place" className="min-w-52 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
         <div role="group" aria-label="Type" className="flex flex-wrap gap-1">
           {types.map((one) => (
             <button key={one} type="button" aria-pressed={type === one} onClick={() => setType(type === one ? null : one)}
@@ -519,7 +585,8 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
         {shown.map(([number, one]) => (
           <li key={number} className="w-full max-w-48" style={{ contentVisibility: "auto", containIntrinsicSize: "auto 11rem" }}>
             <button type="button" onClick={() => openSpecies({ species: Number(number) })}
-              className="panel flex w-full flex-col items-center gap-0.5 p-2 text-center hover:border-ink">
+              className="panel relative flex w-full flex-col items-center gap-0.5 p-2 text-center hover:border-ink">
+              {one.rarity && <span className="absolute right-1.5 top-1.5"><Rarity kind={one.rarity} small /></span>}
               <SpeciesArt id={Number(number)} types={one.types} className="size-24" />
               <span className="text-muted">#{number.padStart(3, "0")}</span>
               <span className="w-full truncate text-lg leading-tight">{one.name}</span>
