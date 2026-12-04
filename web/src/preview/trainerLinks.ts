@@ -12,6 +12,9 @@ export function markerFor(pack: MapPack, place: string): string | undefined {
   return pack.areas.some((area) => area.name === name && area.at) ? name : undefined;
 }
 
+/** What hovering over a hidden key trainer says. */
+export const KEY_HINT = "Turn on Show key trainers to see this";
+
 /** Which of the game's starters (by the order in its profile) the player has, from their own Pokémon, or null if none. */
 export function starterOf(species: number[], lines: number[][]): number | null {
   const found = lines.findIndex((line) => species.some((one) => line.includes(one)));

@@ -25,13 +25,13 @@ from .storage import MongoStore
 # A run's soul link rules, until its players change them.
 DEFAULT_RULES = {
     "autoLink": True, "autoFall": True, "ignoreEarlyDeaths": True, "typeClause": True, "shinyExemption": False, "dupesWarning": True,
-    "nicknameWarning": True, "levelCap": 0, "levelCapAuto": True, "showNextTrainer": True,
+    "nicknameWarning": True, "levelCap": 0, "levelCapAuto": True, "showKeyTrainers": True,
     "firstEncounter": True, "staticsCount": True, "giftsCount": False, "tradesAllowed": False,
     "setMode": False, "noBattleItems": False, "wipeEndsRun": True,
 }
 
 # Rules that existed briefly and are gone. Pages still holding them are not an error.
-RETIRED_RULES = {"capTrainer"}
+RETIRED_RULES = {"capTrainer", "showNextTrainer"}
 
 
 class RunViews:

@@ -54,8 +54,8 @@ export interface Rules {
   levelCap: number;
   /** Whether there is a level cap. It is always the next gym leader, Elite Four member or champion's top level. */
   levelCapAuto: boolean;
-  /** Show the next key trainer's picture, team and place. Off hides them behind question marks, so the fight is a surprise. */
-  showNextTrainer: boolean;
+  /** Show the key trainers you have not beaten (picture, name, class, team, place). Off hides every one behind question marks. */
+  showKeyTrainers: boolean;
   // The players' own agreements. The tracker can't check them.
   firstEncounter: boolean;
   staticsCount: boolean;

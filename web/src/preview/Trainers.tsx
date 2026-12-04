@@ -14,7 +14,7 @@ import { NavIcon } from "./NavIcon";
 import { Chip, Choices, Heading, usePreview } from "./parts";
 import { DoubleLegend, Team } from "./TrainerParts";
 import { useRivalPack, useStarter } from "./levelCap";
-import { beatenWith, markerFor, pairOf, takeWantedTrainer, variantsOf, versionFor, wonWith } from "./trainerLinks";
+import { KEY_HINT, beatenWith, markerFor, pairOf, takeWantedTrainer, variantsOf, versionFor, wonWith } from "./trainerLinks";
 import { BeatCount, Victory } from "./Victory";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
@@ -78,16 +78,16 @@ function sidesOf(pack: Pack, row: Row) {
 function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBeaten, mineWon, theirsWon, teams, reveal, isNext, nextId, onPick, onOpenMap }: {
   pack: Pack; row: Row; /** The key trainer's number in the list of milestones (the row may be one version of a fight). */ milestone: number;
   number: number; total: number; beaten: Set<number>; partnerBeaten: Set<number>; mineWon?: WonWith[]; theirsWon?: WonWith[]; teams: boolean;
-  /** False when the rule to show the next key trainer is off: the next one's picture, team and place are question marks. */
+  /** False when the rule to show key trainers is off: every key trainer not yet beaten is question marks. */
   reveal: boolean;
   isNext: boolean; nextId?: number; onPick: (id: number) => void; onOpenMap: (marker: string) => void;
 }) {
   const trainers = pack.trainers!;
   const place = trainers.places[row[3]];
-  const secret = isNext && !reveal && !beaten.has(row[0]);
+  const secret = !reveal && !beaten.has(row[0]);
   const double = secret ? undefined : sidesOf(pack, row);
-  const top = isTop(pack, row);
-  const champ = trainers.classes[row[1]] === "Champion";
+  const top = !secret && isTop(pack, row);
+  const champ = !secret && trainers.classes[row[1]] === "Champion";
   const byNumber = useMemo(() => new Map(trainers.list.map((one) => [one[0], one])), [trainers]);
   // Six question-mark cards: a hidden team shows no sign of how big it is.
   const hiddenTeam = useMemo<TrainerMon[]>(() => Array.from({ length: 6 }, () => [0, 0, [], 0, 0]), []);
@@ -109,7 +109,7 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
         <div className="relative flex w-44 items-end justify-center self-end max-sm:mx-auto">
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
           {secret
-            ? <span aria-label="Hidden" className="relative grid h-44 w-32 place-items-center text-9xl text-white/70 drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]">?</span>
+            ? <span title={KEY_HINT} className="relative grid h-44 w-32 place-items-center text-9xl text-white/70 drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]">?</span>
             : <Portrait pack={pack} row={row} className={`relative object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)] ${double ? "h-36 max-w-[50%]" : "h-44 max-w-full"}`} />}
           {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="relative h-36 max-w-[50%] object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
         </div>
@@ -119,9 +119,11 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
             <span className="rounded-md border-2 border-white/50 bg-black/25 px-2 text-[#cfe3ff]">{number}/{total}</span>
             <BeatCount you={beaten.has(row[0])} partner={partnerBeaten.has(row[0])} />
           </p>
-          <h2 className={`h-9 truncate text-4xl leading-none max-sm:text-3xl ${champ ? "bg-gradient-to-b from-[#fff6c8] via-[#ffd23f] to-[#e0a800] bg-clip-text text-transparent [text-shadow:none] drop-shadow-[0_2px_0_#00000066]" : ""}`}>{row[2]}</h2>
+          <h2 className={`h-9 truncate text-4xl leading-none max-sm:text-3xl ${champ ? "bg-gradient-to-b from-[#fff6c8] via-[#ffd23f] to-[#e0a800] bg-clip-text text-transparent [text-shadow:none] drop-shadow-[0_2px_0_#00000066]" : ""}`}>{secret ? <span title={KEY_HINT}>?</span> : row[2]}</h2>
           <p className="flex h-10 items-center gap-2">
-            {top
+            {secret
+              ? <span title={KEY_HINT} className="flex h-10 shrink-0 items-center rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-4">?</span>
+              : top
               ? <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-[#fff0b3] px-2 text-[#1b2540] [text-shadow:none]" style={{ background: GOLD_EDGE }}>{trainers.classes[row[1]]}</span>
               : <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>}
             {double && (
@@ -129,7 +131,7 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
                 <span className="shrink-0">Double battle</span><DoubleLegend names={double.sides} />
               </span>
             )}
-            <span className="flex min-w-0">{secret ? <AreaPlate name="?" label="? ? ?" small /> : <PlaceButton pack={pack} place={place} onOpen={onOpenMap} />}</span>
+            <span className="flex min-w-0">{secret ? <span title={KEY_HINT} className="flex"><AreaPlate name="?" label="? ? ?" small /></span> : <PlaceButton pack={pack} place={place} onOpen={onOpenMap} />}</span>
           </p>
           {/* How far through the key trainers you are: a box for each, all on one line. */}
           <ol aria-label="Key trainers" className="grid gap-1 pt-1" style={{ gridTemplateColumns: `repeat(${trainers.milestones.length}, minmax(0, 1fr))` }}>
@@ -140,7 +142,7 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
               return (
                 <li key={id} className="min-w-0">
                   <button type="button" id={`key-trainer-${id}`} onClick={() => onPick(id)} aria-current={current}
-                    title={one && !(id === nextId && !reveal) ? `${trainers.classes[one[1]]} ${one[2]}` : id === nextId ? "Next key trainer" : undefined}
+                    title={one && (reveal || done) ? `${trainers.classes[one[1]]} ${one[2]}` : KEY_HINT}
                     className={`grid aspect-square w-full min-w-0 place-items-center rounded-lg border-2 text-sm hover:brightness-110 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-white ${
                       current ? "border-[#ffcc33] bg-[#ffcc33] text-[#1b2540]"
                       : id === nextId ? "border-[#7be39a] bg-[#3fbf6a] text-[#0d2a18]"
@@ -159,7 +161,7 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
         </p>
       </div>
       <div className={`bg-raised p-3 ${isNext ? "" : "opacity-70 saturate-50"}`}>
-        <Team key={row[0]} mons={secret ? hiddenTeam : row[4]} pack={pack} shown={teams && !secret} large animate aces={!secret} sides={double?.sides} split={double?.pair.split} />
+        <Team key={row[0]} mons={secret ? hiddenTeam : row[4]} pack={pack} shown={teams && !secret} hint={secret ? KEY_HINT : "Teams are hidden in Settings"} large animate aces={!secret} sides={double?.sides} split={double?.pair.split} />
       </div>
       {!teams && !secret && <p className="bg-raised px-3 pb-3 text-muted">{row[4].length} Pokémon · highest level {highest(row)}. Their team is hidden in Settings.</p>}
       {(mineWon || theirsWon) && <div className="bg-raised px-3 pb-3"><Victory mine={mineWon} theirs={theirsWon} /></div>}
@@ -168,14 +170,30 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
 }
 
 /** One trainer. A beaten one folds up to a single line; selecting the line opens it again. */
-const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, mineWon, theirsWon, isKey, open, onToggle, teams }: {
-  pack: Pack; row: Row; beaten: boolean; partnerBeat: boolean; mineWon?: WonWith[]; theirsWon?: WonWith[]; isKey: boolean; open: boolean;
+const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, mineWon, theirsWon, isKey, secret, open, onToggle, teams }: {
+  pack: Pack; row: Row; beaten: boolean; partnerBeat: boolean; mineWon?: WonWith[]; theirsWon?: WonWith[]; isKey: boolean;
+  /** A key trainer not yet beaten, with the rule to show key trainers off: the whole card is a question mark. */
+  secret: boolean; open: boolean;
   onToggle: (number: number, open: boolean) => void; teams: boolean;
 }) {
   const trainers = pack.trainers!;
   const [ref, near] = useNear();
   const double = sidesOf(pack, row);
   const top = isTop(pack, row);
+  if (secret) {
+    return (
+      <article ref={ref} id={`trainer-${row[0]}`} title={KEY_HINT}
+        className="scroll-mt-24 overflow-hidden rounded-xl border-2 border-line bg-raised">
+        <div className="flex items-center gap-3 px-3 py-1.5">
+          <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-md border-2 border-ink bg-white" />
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-lg bg-white text-2xl text-muted">?</span>
+          <span className="min-w-0 flex-1 text-2xl leading-tight text-muted">?</span>
+          <span className="shrink-0 text-muted">Lv ?</span>
+          <span aria-hidden className="size-5 shrink-0" />
+        </div>
+      </article>
+    );
+  }
   return (
     <article ref={ref} id={`trainer-${row[0]}`}
       style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${open ? "28rem" : "3.5rem"}` }}
@@ -278,6 +296,9 @@ function Loaded({ map }: { map: LoadedMap }) {
       .sort((a, b) => Number(a.finished) - Number(b.finished));
   }, [places, mine]);
 
+  // A key trainer not yet beaten, while the rule to show key trainers is off, is hidden everywhere: a question mark.
+  const reveal = state.rules.showKeyTrainers;
+  const secretRow = (row: Row) => !reveal && keys.has(row[0]) && !mine.has(row[0]);
   // What each trainer can be found by: name, class, place and, unless hidden, their Pokémon.
   const words = useMemo(() => new Map(trainers.list.map((row) => [row[0], [
     row[2], trainers.classes[row[1]], trainers.places[row[3]],
@@ -287,6 +308,8 @@ function Loaded({ map }: { map: LoadedMap }) {
   const matches = (row: Row) => {
     if (filter === "open" && mine.has(row[0])) return false;
     if (filter === "done" && !mine.has(row[0])) return false;
+    // A hidden key trainer can't be found by what they are: a search leaves them out.
+    if (query && secretRow(row)) return false;
     return !query || words.get(row[0])!.includes(query);
   };
 
@@ -353,7 +376,7 @@ function Loaded({ map }: { map: LoadedMap }) {
       )}
 
       {shownKey ? (
-        <NextKeyTrainer pack={pack} row={shownKey} milestone={shownMilestone!} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} partnerBeaten={theirs} teams={teams} reveal={state.rules.showNextTrainer}
+        <NextKeyTrainer pack={pack} row={shownKey} milestone={shownMilestone!} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} partnerBeaten={theirs} teams={teams} reveal={reveal}
           mineWon={wonWith(pack, state.players.mine.beaten_with, shownKey[0])} theirsWon={wonWith(pack, state.players.theirs.beaten_with, shownKey[0])}
           isNext={shownMilestone === nextMilestone} nextId={nextMilestone} onPick={(id) => setPeek(id === nextMilestone ? null : id)}
           onOpenMap={(marker) => openArea(marker)} />
@@ -380,13 +403,16 @@ function Loaded({ map }: { map: LoadedMap }) {
         return (
           <section key={`${order}-${place.name}`} className={`space-y-2 ${readMine && place.finished ? "opacity-60" : ""}`}>
             <div className="nav-title flex items-center justify-between gap-2 rounded-xl px-3 py-1.5">
-              <PlaceButton pack={pack} place={place.name} onOpen={openArea} />
+              {/* A place with only hidden key trainers would give them away, so its name is hidden too. */}
+              {shown.every(secretRow) && shown.length === place.rows.length
+                ? <span title={KEY_HINT} className="flex"><AreaPlate name="?" label="? ? ?" small /></span>
+                : <PlaceButton pack={pack} place={place.name} onOpen={openArea} />}
               <span>{readMine ? `${beaten}/${place.rows.length}` : place.rows.length}</span>
             </div>
             {shown.map((row) => (
               <TrainerCard key={row[0]} pack={pack} row={row} beaten={mine.has(row[0])} partnerBeat={theirs.has(row[0])}
                 mineWon={wonWith(pack, state.players.mine.beaten_with, row[0])} theirsWon={wonWith(pack, state.players.theirs.beaten_with, row[0])}
-                isKey={keys.has(row[0])} open={chosen[row[0]] ?? !mine.has(row[0])} teams={teams} onToggle={toggle} />
+                isKey={keys.has(row[0])} secret={secretRow(row)} open={chosen[row[0]] ?? !mine.has(row[0])} teams={teams} onToggle={toggle} />
             ))}
           </section>
         );
