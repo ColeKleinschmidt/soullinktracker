@@ -40,8 +40,25 @@ export interface DexSpecies {
 
 export type DexMove = [name: string, type: string, category: string, power: number | null, accuracy: number | null, pp: number];
 
+/** For a ROM hack: what it changed against the vanilla game it was made from (only what differs; absent for a vanilla game). */
+export interface DexChanges {
+  species: Record<string, {
+    name?: [string, string]; stats?: [number[], number[]]; types?: [string[], string[]]; abilities?: [number[], number[]];
+    catch?: [number, number]; exp?: [number, number]; yield?: [number[], number[]]; items?: [number[], number[]];
+    gender?: [number, number]; cycles?: [number, number]; friendship?: [number, number]; growth?: [string, string]; eggs?: [string[], string[]];
+    evolves?: [number[][], number[][]];
+    /** Moves by level ([level, move]), by TM or HM (the machine number) and by breeding (the move). */
+    learns?: { added: [number, number][]; removed: [number, number][] };
+    machines?: { added: number[]; removed: number[] };
+    egg?: { added: number[]; removed: number[] };
+  }>;
+  /** Move number to [the vanilla move, the hack's]. */
+  moves: Record<string, [DexMove, DexMove]>;
+}
+
 export interface Dex {
   species: Record<string, DexSpecies>;
+  changes?: DexChanges;
   moves: Record<string, DexMove>;
   /** The move each TM (92) and then each HM (8) teaches, as move numbers. */
   machines: number[];

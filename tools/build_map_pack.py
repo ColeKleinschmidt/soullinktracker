@@ -793,7 +793,7 @@ def main_piece(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return best
 
 
-def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
+def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dict, dict[str, bytes]]:
     rom = Rom(path)
     layout_file = Path(__file__).parent / "data" / f"layout_{GAME}.json"
     # Where whole parts of the map sit, when they were placed by hand instead of by the builder.
@@ -1022,6 +1022,14 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     from build_dex import read_dex
 
     dex = read_dex(rom, machine_list)
+    if vanilla:
+        # A ROM hack: the vanilla game it was made from, so the Pokémon pages can say what the hack changed.
+        from build_dex import diff_dex
+
+        base = Rom(vanilla)
+        changes = diff_dex(read_dex(base, machine_moves(base.program(), 467)), dex)
+        if changes:
+            dex["changes"] = changes
     kept = [a for a in areas.values() if a["name"] != nowhere and a["at"]]
     game = GameData()._data
     used = {row[0] for a in kept for table in a["tables"] for part in table.values()
@@ -1365,9 +1373,10 @@ def main() -> None:
     parser.add_argument("--import-edits-from", metavar="DATABASE",
                         help="keep the map edits made in that database (for example the site's) on this build")
     parser.add_argument("--no-pictures", action="store_true", help="skip drawing, to check the rest quickly")
+    parser.add_argument("--vanilla", metavar="ROM", help="for a ROM hack: the vanilla game it was made from, to list what it changed")
     args = parser.parse_args()
 
-    pack, tiles = build(args.rom, draw=not args.no_pictures)
+    pack, tiles = build(args.rom, draw=not args.no_pictures, vanilla=args.vanilla)
     areas = pack["areas"]
     print(f"{pack['gameCode']} revision {pack['revision']}: map {pack['width']} x {pack['height']} tiles")
     print(f"areas: {len(areas)} ({sum(1 for a in areas if a['squares'])} on the overworld, "
