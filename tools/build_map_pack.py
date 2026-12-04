@@ -19,6 +19,7 @@ import hashlib
 import io
 import json
 import math
+import re
 import struct
 import sys
 from collections import deque
@@ -373,6 +374,8 @@ KEY_PLACES = {"Roark": "Oreburgh Gym", "Gardenia": "Eterna Gym", "Fantina": "Hea
 
 ITEM_BALL = 87  # the picture of an item lying on the ground, among a zone's people
 FIRST_ITEM_SCRIPT = 7000
+FIRST_LOCAL_SCRIPT = 10000  # a zone's own scripts are numbered from here
+HIDDEN_ITEM_EVENT = 2  # the kind of the event that marks a hidden item
 
 
 def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set[int], left: int, top: int,
@@ -419,7 +422,7 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
                 continue
             x, y = person[12] - left * SQUARE, person[13] - top * SQUARE
             out = index in outside and 0 <= x < width and 0 <= y < height
-            entry = [row[10], x if out else None, y if out else None, given[0], given[1]]
+            entry = [row[10], x if out else None, y if out else None, given[0], given[1], 0]
             if (row[10], x, y, given[0]) not in seen:
                 seen.add((row[10], x, y, given[0]))
                 found.append(entry)
@@ -436,8 +439,51 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
                     continue
                 x, y = person[12] - left * SQUARE, person[13] - top * SQUARE
                 out = index in outside and 0 <= x < width and 0 <= y < height
-                found.append([row[10], x if out else None, y if out else None, patches[person[7]], 1])
-    names = {str(n): item_names[n] for n in sorted({e[3] for e in found}) if n < len(item_names)}
+                found.append([row[10], x if out else None, y if out else None, patches[person[7]], 1, 0])
+    # Hidden items: an event of type 2 with a script from 8000. Where they are is known; which item
+    # each one holds is kept in a table inside the game that hasn't been found, so the item is 0.
+    for index, row in enumerate(headers):
+        blob = events[row[9]]
+        for k in range(struct.unpack_from("<I", blob, 0)[0]):
+            script, kind, bx, bz = struct.unpack_from("<HHii", blob, 4 + 20 * k)
+            if kind != HIDDEN_ITEM_EVENT:
+                continue
+            x, y = bx - left * SQUARE, bz - top * SQUARE
+            out = index in outside and 0 <= x < width and 0 <= y < height
+            if (row[10], x, y, 0) not in seen:
+                seen.add((row[10], x, y, 0))
+                found.append([row[10], x if out else None, y if out else None, 0, 1, 1])
+
+    # Items people hand over: their script sets item and count in two variables, then calls the common
+    # give-item routine. The script belongs to the zone's script file, so the area is known, and the
+    # person standing on the map who runs that script (when there is one) gives the spot.
+    gift = re.compile(re.escape(bytes.fromhex("28000480")) + b"(..)" + re.escape(bytes.fromhex("28000580")) + b"(..)", re.S)
+    done: set[tuple] = set()
+    for index, row in enumerate(headers):
+        number = row[3]
+        if number >= len(scripts) or scripts[number] is file:
+            continue
+        blob = scripts[number]
+        spots: dict[int, tuple[int, int]] = {}
+        zone = events[row[9]]
+        at = 4 + struct.unpack_from("<I", zone, 0)[0] * 20
+        for k in range(struct.unpack_from("<I", zone, at)[0]):
+            person = struct.unpack_from("<16H", zone, at + 4 + 32 * k)
+            spots.setdefault(person[5], (person[12] - left * SQUARE, person[13] - top * SQUARE))
+        starts = sorted(set(table(blob)))
+        every = table(blob)
+        for found_at in gift.finditer(blob):
+            item, count = struct.unpack("<HH", found_at.group(1) + found_at.group(2))
+            if not (1 <= item <= 467 and 1 <= count <= 99) or (row[10], item) in done:
+                continue
+            done.add((row[10], item))
+            owner = max((s for s in starts if s <= found_at.start()), default=None)
+            where = next((spots[FIRST_LOCAL_SCRIPT + n] for n, s in enumerate(every)
+                          if s == owner and FIRST_LOCAL_SCRIPT + n in spots), None)
+            out = where is not None and index in outside and 0 <= where[0] < width and 0 <= where[1] < height
+            found.append([row[10], where[0] if out else None, where[1] if out else None, item, count, 2])
+
+    names = {str(n): item_names[n] for n in sorted({e[3] for e in found}) if n and n < len(item_names)}
     return found, names
 
 

@@ -100,7 +100,7 @@ export interface MapPack {
   /** Pictures the map editor has changed, by name, with a version that changes when they do. */
   edits?: Record<string, number>;
   /** Items lying in the world: [area, x, y, item number, how many]; x and y are null inside a cave or building. */
-  items?: [area: number, x: number | null, y: number | null, item: number, count: number][];
+  items?: [area: number, x: number | null, y: number | null, item: number, count: number, how?: number][];
   /** The names of those items, by item number. */
   itemNames?: Record<string, string>;
   /** By species number: its name, evolution family and types. */
