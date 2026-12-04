@@ -1,0 +1,43 @@
+# Phase 7: items on the map
+
+Goal: every item a player can pick up, find, or be handed is listed with its area, its spot on the overworld when it is outdoors, and its picture. The map shows them by kind (Items, Poké Balls, TMs, HMs, Berries, Key items) and Hidden as its own choice, and each area's panel lists "Items here".
+
+All four sources are read by `read_items()` in `tools/build_map_pack.py`. Each pack row is `[area, x, y, item, count, how]`: `x`/`y` in overworld tiles or null inside, `how` 0 on the ground, 1 hidden, 2 given by someone. `itemNames` maps the item numbers used to names.
+
+## 1. Items lying on the ground (item balls)
+
+- **What they are**: people in the zone's event file (`zone_event.narc`), drawn with picture `ITEM_BALL` (87), whose script is `FIRST_ITEM_SCRIPT` (7000) + n.
+- **Where the item is**: script n is the n-th script in one script file (Platinum: `scr_seq.narc` file 404, 328 scripts). Each starts `28 00 08 80 <item u16> 28 00 09 80 <count u16>` (SetVar 0x8008 item, SetVar 0x8009 count), then jumps to the shared pick-up routine. The builder finds the file as the one with over 100 scripts whose first five all start that way.
+- **Find it in a new game**: `rom_probe.py ROM scripts 28000880` lists files containing SetVar 0x8008; the one with hundreds is it. Confirm the 7000 base in the decompilation's `script_ranges.h`.
+- **Platinum**: 324 items, 168 outdoors.
+
+## 2. Hidden items
+
+- **What they are**: background events (the first list in the event file, 20 bytes each: u16 script, u16 type, i32 x, i32 z, i32 y, u16 facing, padding) of type `HIDDEN_ITEM_EVENT` (2), script `FIRST_HIDDEN_SCRIPT` (8000) + n.
+- **Where the item is**: not in a script. Every 8000+ script is the same shared routine (scr_seq file 408 in Platinum: 284 entries pointing at one script that reads VAR 0x8000 to 0x8002). The game fills those from a table built into the main program: 8-byte rows `u16 item, u8 count, u8 reach (0 to 2), u16 padding (0), u16 number` (`HiddenItem` in the decompilation's `include/data/field/hidden_items.h`). The row whose `number` is n is the item for script 8000+n.
+- **Find it in a new game**: `rom_probe.py ROM table "H:1-467 B:1-9 B:0-2 H:0 H:0-1000" --min 100 --where arm9` (raise the item cap for games with more items). `hidden_item_table()` finds it by the first six rows numbering 0 to 5 in order.
+- **Platinum**: table at ARM9 0xea378, 257 rows (numbers 0 to 283 with gaps); 262 hidden spots, 143 outdoors.
+
+## 3. Berry patches
+
+- **What they are**: people with picture `SOFT_SOIL` (100), script 2800 in Platinum; field 7 of the person record is the patch number (0 to 117).
+- **The berry**: a table in an overlay, one 4-byte row per patch (`u16 berry, u8 count, u8 0`). Platinum: overlay 57 at 0x220, 118 rows of berries 149 to 174 (`berry_patches()`; it refuses the table unless every row is a berry). The count's meaning is unconfirmed, so the app shows ×1.
+- **Find it in a new game**: `rom_probe.py ROM table "H:149-212 B:1-9 B:0" --min 50 --where overlays`.
+
+## 4. Items people give
+
+- **What they are**: scripts in the zone's own script file (map header field 3) that set `28 00 04 80 <item u16> 28 00 05 80 <count u16>` (SetVar 0x8004 item, SetVar 0x8005 count) and call the common give-item routine.
+- **The spot**: a zone's own scripts are numbered from `FIRST_LOCAL_SCRIPT` (10000). The builder finds which script holds the pattern (the largest script start before it) and the person in the zone whose script is 10000 + that index; most givers are indoors, so most have no overworld spot.
+- **Platinum**: 124 given items, including the Bicycle, Town Map, Coin Case, Poffin Case, Explorer Kit, Super Rod, Works Key, Old Charm, SecretPotion and HMs. Some gifts use other patterns (the Old Rod, Good Rod); add patterns as they are found and list misses in the notes.
+
+## Item kinds and pictures (web)
+
+- `kindOfItem()` in `web/src/preview/mapItems.ts` sorts by the Gen 4 item numbers: balls 1 to 16, berries 149 to 212, TMs 328 to 419, HMs 420 to 427, key items 428 and up, everything else "item". Gen 5 numbers differ (more items, TMs and HMs at other numbers, key items scattered): make the ranges come from the game's profile or from the item data's pocket field, not from new hard-coded numbers.
+- Pictures come from PokeAPI's sprite repository (`itemUrl` / `itemFile` in `web/src/lib/sprites.ts`): the name is lower-cased and hyphenated; camel-case game names are split first (TinyMushroom becomes tiny-mushroom); `ITEM_FILES` maps the names that differ (Parlyz Heal to paralyze-heal, Thunderstone to thunder-stone, X Defend to x-defense, X Special to x-sp-atk, Itemfinder to dowsing-machine); TMs share `tm-normal`, HMs use the blue `hm05`.
+- **Check every picture exists** after building a pack: take every name in `itemNames`, apply the same name rules, and request `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/<file>.png` (a HEAD request each, in parallel). Add each missing one to `ITEM_FILES`. Platinum had ten misses.
+
+## Gate
+
+- Ground, hidden, berry and given counts recorded in the notes and matching the decompilation (or Bulbapedia's per-area item lists for a sample of areas).
+- Every item name has a picture.
+- In the preview, each kind filter shows its items on the map at close zoom, and an area's "Items here" lists the indoor ones.

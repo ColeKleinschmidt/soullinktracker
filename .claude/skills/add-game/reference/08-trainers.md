@@ -1,0 +1,53 @@
+# Phase 8: trainers, key battles, level caps and defeated flags
+
+Goal: the Trainers screen lists every trainer with their team (moves, items, abilities) and where they stand; the key trainers (the ones the story will not let you past) are in story order; the level cap follows the next unbeaten key trainer; beating a trainer in the game marks them beaten on the site.
+
+## Reading trainers: `read_trainers()` in `tools/build_map_pack.py`
+
+### Files (Gen 4)
+
+- `poketool/trainer/trdata.narc`: one 20-byte record per trainer (Platinum: 928). Used fields: byte 0 flags (bit 0: the party lists moves; bit 1: the party lists held items), byte 1 trainer class, byte 3 party size. (Check the rest against the decompilation's trainer struct: items the trainer uses, AI flags, double battle flag.)
+- `poketool/trainer/trpoke.narc`: one file per trainer, `party size` entries of equal size (the size depends on the flags). Each entry: byte 0 difficulty (IVs), byte 1 high nibble the ability slot, u16 level at +2, u16 species at +4 (low 10 bits; the form is in the high bits), then the held item (u16) if flag bit 1, then four moves (u16 each) if flag bit 0.
+- When moves are not listed, the Pokémon has the last four moves it learns by its level (`learned_moves` from `wotbl.narc`).
+- The ability is the species' ability in the slot the entry names (personal bytes 22 and 23).
+- Trainer class names and trainer names come from message banks found by content (phase 1): classes contain "Lass" and "Youngster"; names have exactly as many lines as `trdata.narc` has files and contain "Roark".
+- Class pictures: `poketool/trgra/trfgra.narc`, five files per class (tiles, palette, cell, two unused); `tools/nds_sprites.py` assembles them into a battle sprite and a head icon, saved as `trainers/<class>.png` and `-icon.png` in the pack's pictures.
+
+### Where each trainer stands
+
+A trainer on the map is a person whose script is 3000 + the trainer number (field 3 of the person record is 1 for trainers). The builder records the area of every such person. Some trainers appear in several areas (rematch copies, double spots); those go to `docs/trainer-review.md`.
+
+### Key trainers (Platinum's hand-made tables)
+
+The story's blocking battles are found by class: `KEY_CLASSES` (Leader, Elite Four, Champion, Commander, Galactic Boss). Trainer numbers from `FIRST_REMATCH` (850) up are rematches and post-game, except those in `EXTRA_KEY_IDS` (913, Cyrus's first battle). Many key battles start from scripts, not from a person standing on the map, so their place is given by hand: `SCRIPTED_PLACES` (trainer number to place) and `KEY_PLACES` (gym leader or Elite Four name to place). `DOUBLE_BATTLES` (first trainer to partner) merges tag battles into one sheet. `PLACE_LABELS` gives long names. `EXTRA_MARKERS` adds map markers for gyms and the like (placed beside the town, nudged by pixels).
+
+**Milestones** (the key trainers in story order) are sorted by their strongest Pokémon's level, then number. This was right for Platinum; check it for each game, and if the order is wrong, add an explicit order table rather than adjusting levels.
+
+**Rivals**: Barry's battles are not key trainers in Platinum's data (class "Pokémon Trainer"); whether they should count is an open question in `TODO.md`. Decide per game with the owner.
+
+For a new game: make a per-game version of each table above (classes such as "Rocket Executive" for HeartGold/SoulSilver, "Team Plasma" and the Seven Sages for Black/White), and keep each entry commented with who it is.
+
+## Defeated flags (from the save)
+
+Each trainer has a "defeated" event flag. In Platinum it is flag 1360 + the trainer number (`TRAINER_FLAG_BASE`), in the save's event flags at save + 0xFEC, 286 bytes (2288 flags). The reader copies those bytes (phase 2), `tracker/platinum.py` `defeated_trainers()` turns them into trainer numbers, and the screens use them.
+
+Find the base for a new game the way Platinum's was found: dump the save before and after beating one trainer (`lua/save_dump.lua`, `tools/request_dump.py before`, beat them, `tools/request_dump.py after`), run `tools/diff_save_dumps.py before.bin after.bin`, and the flipped bit is that trainer's flag. One more trainer confirms the base. The decompilation's flag constants (`FLAG_TRAINER_...` or the trainer flag macro) give it directly if available.
+
+## Level caps
+
+`web/src/preview/levelCap.tsx`: the cap is the highest level of the next key trainer you have not beaten (`nextBigTrainer` walks `milestones` and skips defeated ones). With `rules.levelCapAuto` off there is no cap. Nothing here is game-specific, as long as the pack's `milestones` and the save's defeated flags are right.
+
+## Teams shown
+
+`trainers.names` in the pack holds, for the moves, items and abilities used, their names, and for moves their type, category and power (from the game data). The Trainers screen (`web/src/preview/Trainers.tsx`) and `TrainerParts.tsx` show them; the Elite Four and Champion get special banners (`isTop`).
+
+## Checking
+
+1. Every gym leader, Elite Four member and the champion: team, levels, moves, items and abilities against Bulbapedia (or the hack's trainer docs).
+2. `milestones` in story order.
+3. Read `docs/trainer-review.md` and fix or confirm each flagged place.
+4. In the game, beat one trainer and check the site marks them beaten and, for a key trainer, moves the cap.
+
+## Gate
+
+Key trainers' teams match the oracle, milestones are in story order, defeated flags verified in game, the review list is empty or every entry is explained in the notes.

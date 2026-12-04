@@ -9,6 +9,9 @@ a fixed address, so it works on any region.
     python tools/rom_probe.py GAME.nds find 28000480 --where overlays --context 12
     python tools/rom_probe.py GAME.nds table "H:1-467 B:1-9 B:0-2 H:0 H" --min 100 --where arm9
     python tools/rom_probe.py GAME.nds scripts 7b00
+    python tools/rom_probe.py GAME.nds files fielddata
+    python tools/rom_probe.py GAME.nds text "Twinleaf Town"
+    python tools/rom_probe.py GAME.nds text --bank 433 --lines 20
 
 `table` describes one row as fields: H is a 16-bit number, B a byte, I a 32-bit number, each with an
 allowed range (`H:1-467`) or a single value (`H:0`), or nothing at all to accept anything. It reports
@@ -148,6 +151,54 @@ def cmd_scripts(rom: Rom, args: argparse.Namespace) -> None:
             print(f"script file {number}: {count}")
 
 
+def cmd_files(rom: Rom, args: argparse.Namespace) -> None:
+    """The named files (under a folder, if given): size, and how many files a NARC holds."""
+    for name in sorted(rom.paths):
+        if args.under and not name.startswith(args.under):
+            continue
+        start, end = rom._files[rom.paths[name]]
+        blob = rom.data[start:end]
+        inside = ""
+        if blob[:4] == b"NARC":
+            try:
+                parts = archive(blob)
+                sizes = sorted({len(part) for part in parts})
+                inside = f", NARC of {len(parts)} ({'all ' + str(sizes[0]) if len(sizes) == 1 else f'{sizes[0]}-{sizes[-1]}'} bytes each)"
+            except ValueError:
+                inside = ", NARC (unreadable)"
+        print(f"{name}: {end - start:,} bytes{inside}")
+
+
+def message_banks(rom: Rom, archive_name: str | None) -> list[tuple[str, int, list[str]]]:
+    """Every Generation 4 message bank: (archive, number, lines). Banks that don't decode are skipped."""
+    from build_map_pack import text_bank
+
+    names = [archive_name] if archive_name else [n for n in rom.paths if n.startswith("msgdata/") and n.endswith(".narc")]
+    found = []
+    for name in names:
+        for number, blob in enumerate(archive(rom.file(name))):
+            try:
+                found.append((name, number, text_bank(blob)))
+            except (struct.error, IndexError, ValueError, KeyError):
+                pass
+    return found
+
+
+def cmd_text(rom: Rom, args: argparse.Namespace) -> None:
+    """Find which message bank holds a word (place names, item names, trainer classes...), or print a bank."""
+    for name, number, lines in message_banks(rom, args.archive):
+        if args.bank is not None:
+            if number == args.bank:
+                print(f"{name} bank {number}: {len(lines)} lines")
+                for i, line in enumerate(lines[args.start:args.start + args.lines], args.start):
+                    print(f"  {i}: {line}")
+            continue
+        hits = [i for i, line in enumerate(lines) if args.word.lower() in line.lower()]
+        if hits:
+            print(f"{name} bank {number}: {len(lines)} lines; '{args.word}' at line {', '.join(map(str, hits[:8]))}"
+                  f"{' ...' if len(hits) > 8 else ''}; e.g. {lines[hits[0]]!r}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("rom")
@@ -164,9 +215,18 @@ def main() -> None:
     table.add_argument("--align", type=int, default=2, help="how far apart to try starting points, in bytes (default 2)")
     scripts = commands.add_parser("scripts")
     scripts.add_argument("bytes")
+    files = commands.add_parser("files")
+    files.add_argument("under", nargs="?", default="", help="only names starting with this, such as fielddata/")
+    text = commands.add_parser("text", help="Generation 4 message banks")
+    text.add_argument("word", nargs="?", default="", help="find the banks with a line containing this")
+    text.add_argument("--archive", help="only this message archive, such as msgdata/pl_msg.narc")
+    text.add_argument("--bank", type=int, help="print this bank instead of searching")
+    text.add_argument("--start", type=int, default=0)
+    text.add_argument("--lines", type=int, default=40)
     args = parser.parse_args()
     rom = Rom(args.rom)
-    {"info": cmd_info, "find": cmd_find, "table": cmd_table, "scripts": cmd_scripts}[args.command](rom, args)
+    {"info": cmd_info, "find": cmd_find, "table": cmd_table, "scripts": cmd_scripts, "files": cmd_files,
+     "text": cmd_text}[args.command](rom, args)
 
 
 if __name__ == "__main__":

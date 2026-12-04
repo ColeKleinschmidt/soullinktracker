@@ -4,7 +4,7 @@ The goal of this app is to be the one place a soul link player looks while playi
 
 Platinum is the worked example. Everything below says where Platinum does it today.
 
-The `add-game` skill in [.claude/skills/add-game/](../.claude/skills/add-game/SKILL.md) is the short working version of this page.
+Three Claude Code skills turn this page into a working playbook: [add-game](../.claude/skills/add-game/SKILL.md) (the phases, with a reference file for each), [find-rom-data](../.claude/skills/find-rom-data/SKILL.md) (finding and proving one table or structure) and [add-rom-hack](../.claude/skills/add-rom-hack/SKILL.md). [docs/games/platinum.md](games/platinum.md) is the filled-in notes file for Platinum.
 
 ## Rules that hold for every game
 

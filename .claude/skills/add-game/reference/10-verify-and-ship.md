@@ -1,0 +1,59 @@
+# Phase 10: verify, publish, ship
+
+Goal: everything checked against its oracle, the new game live on the site, the knowledge written down.
+
+## The final checklist
+
+Copy into the notes file and tick each with a date and what was checked:
+
+- [ ] Notes file complete: every section verified or listed under "Known gaps"
+- [ ] Reader: snapshots from a real save, region(s) tested, speed-up unaffected (owner confirmed)
+- [ ] Pokémon decode matches summary screens, including shiny, egg, form, traded, item holder
+- [ ] Game data: vanilla extraction equals the baseline; locations named right
+- [ ] Encounters: 10+ areas match the oracle for every method and time
+- [ ] Specials: every gift, static, trade, egg, roamer listed at its place; starters in `STARTERS`
+- [ ] Map: every area with encounters placed; overview checked edge to edge
+- [ ] Items: counts match; every item has a picture
+- [ ] Trainers: key teams match; milestones in story order; defeated flags verified in game; review list explained
+- [ ] Web: profile added; run creation offers the game; no screen assumes Platinum
+- [ ] Mock run seeded for the game and opens in the preview
+- [ ] `TODO.md` updated (done items removed, new gaps added)
+
+## Commands
+
+```
+# type check the web app
+cd web && npx tsc --noEmit -p .
+
+# Python and web tests, only when the owner asks (pytest may need installing)
+.venv/Scripts/python -m pytest tests
+cd web && npm test
+
+# local preview: backend on 8790 and Vite on 5180
+.venv/Scripts/python tools/preview_server.py
+cd web && npx vite --port 5180 --strictPort
+# then http://localhost:5180/preview.html (map: #map, map editor: #admin)
+```
+
+The owner asked that routine test runs and browser checks are not done after every change; run them when asked, and always run the type check.
+
+## Publishing data
+
+1. Mock database first: `build_map_pack.py ROM --publish` (or `update_trainers.py ROM --database soullink_mock` for a data-only refresh).
+2. Look at it in the preview.
+3. Live: `publish_map.py` (add `--with-edits` to bring editor edits) for a new pack, or `update_trainers.py ROM --database soullink` for a data refresh. **The owner runs live database commands**; give them the exact command and say what it changes.
+4. `use_map_pack.py` lists packs and can switch back to an older one if something is wrong.
+
+## Committing and pushing
+
+- Work on the feature branch (`sprites-and-items` at the time of writing); commit with a message that says what changed for the player.
+- End commit messages with the attribution line the session gives.
+- Push with `git -c http.sslBackend=schannel push`.
+- The owner keeps `main` in step: merge the branch into `main`, push `main`, switch back.
+- Commit and push only when the owner asks.
+
+## Writing it down
+
+- `docs/games/<id>.md`: final state of every section, the files table, the checked-areas list, known gaps.
+- `docs/ADDING_A_GAME.md`: anything learned that applies to every game.
+- This skill: if a step was missing or wrong, fix the reference file so the next game goes faster.

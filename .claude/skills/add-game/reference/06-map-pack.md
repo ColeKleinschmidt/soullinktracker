@@ -1,0 +1,91 @@
+# Phase 6: the map pack (areas, pictures, markers)
+
+Goal: one map pack per game version: the overworld drawn from the game's own 3D models, every area named and placed (overworld squares, or a marker at the door for caves and buildings), with encounters, trainers, items and specials attached. Built once, stored in the database, shared by everyone playing that version.
+
+## Running the builder
+
+```
+.venv/Scripts/python -X utf8 tools/build_map_pack.py "<rom>" --no-pictures          # quick: data only, prints counts
+.venv/Scripts/python -X utf8 tools/build_map_pack.py "<rom>" --publish                # draw everything, save to the mock database
+.venv/Scripts/python -X utf8 tools/build_map_pack.py "<rom>" --publish --import-edits-from soullink   # keep the site's map edits
+```
+
+It prints the game code, map size in tiles, area counts (on the overworld, through doors), areas with wild Pokémon, species, pack size, picture count and fingerprint, and writes `docs/trainer-review.md`. Drawing takes a while (it prints each row).
+
+`--no-pictures` is the fast loop for data work. `build(path, draw=False)` from Python gives the pack dict to inspect in a scratch script.
+
+## What the builder reads (Platinum)
+
+### Map header table (ARM9)
+
+`map_headers()` finds it by shape: the map count comes from `fielddata/maptable/mapname.bin` (16 bytes per map, internal names like "EVERYWHERE"), then it looks for consecutive 24-byte rows whose index fields all stay below the counts of the files they point into, checking every 53rd, every 7th, then every row. Fields (struct `<BBHHHHHHHHBBBBH>`, names from the decompilation's `MapHeader`):
+
+| Index | Field | Used for |
+|---|---|---|
+| 0 | area data id | which texture sets to draw with (`area_data.narc`) |
+| 1 | unknown / model set | |
+| 2 | map matrix | 0 is the overworld; other matrices are interiors and caves |
+| 3 | script file (index into `scr_seq.narc`) | the zone's own scripts: items people give (phase 7) |
+| 4 | init script file | |
+| 5 | message bank | the zone's text |
+| 6, 7 | day and night music | |
+| 8 | wild encounter file (0xFFFF none) | phase 5 |
+| 9 | event file (index into `zone_event.narc`) | people, signs, hidden items, warps |
+| 10 | location name (line in the place-name bank) | the area id, and the number a Pokémon records |
+| 11 to 14 | name window style, weather, camera, flags | |
+
+Many maps share one location name (a town's houses, a cave's floors); the builder groups them into one area by field 10.
+
+### Matrices and squares
+
+`matrix_grid()` reads a matrix: width, height, whether it has per-square map headers and heights, a name, then the grid of map header ids and the grid of `land_data` file numbers (0xFFFF for none). A square is 32×32 tiles (`SQUARE`).
+
+### Land data (one per square)
+
+Header of four u32: permissions size (2048 = 32×32 u16), buildings size (48 bytes each), model size, BDHC size. Permissions: bit 15 set means blocked (`tile_kind`), used to find where you can walk so an area's label sits on open ground (`main_piece`). Buildings: model number, x, y, z (fixed point /4096), rotation and scale. The model is a BMD0 with textures from the area's texture set.
+
+### Drawing (`render_world` and `tools/nds_models.py`)
+
+`nds_models.py` decodes BMD0 models and TEX0 textures (all DS texture formats used by field maps) into textured triangles and draws them from above with a tilt (`TILT` 0.45) at `DETAIL` pixels per tile (8). Squares the game leaves empty become the game's own water pattern (`ocean`, the four-colour weave in `WAVES`); filler rock gets grain (`tidy_filler`); forest filler is replaced by route trees laid to continue their neighbours. Pictures are cut into one PNG per square (`x_y.png`), plus `overview.png` (half size), trainer class pictures, and `tileset.png` (every tile seen at least twice, for the map editor).
+
+### Areas and where they go
+
+- **Overworld areas**: the squares whose map header names them. Label in the middle of the biggest walkable piece (`main_piece`), or the middle of the block for small towns.
+- **Inside areas** (caves, buildings, other worlds): no squares. The builder follows warps (`doors()`, warps are 12-byte records after the signs and people in the event file) outward from the overworld, breadth first, and marks each inside area at the door it is entered from (`inside: true`). Areas with many doors (a mountain) go in the middle of them. Two markers on one spot are spread in a spiral.
+- **Hand-placed exceptions** (Platinum): Mt. Coronet's middle is a block of empty squares drawn as rock with its marker in the middle and Spear Pillar at the top; the Old Chateau is placed in the middle of Eterna Forest by name; the Great Marsh (its own matrix, behind a gate) is drawn into open water north of the gate, or where `tools/data/layout_platinum.json` puts it; `EXTRA_MARKERS` adds markers for gyms and the like beside their towns. Every game will have a few of these; keep them in clearly named, commented tables and in `layout_<id>.json`, never as silent magic numbers.
+
+### What else goes into the pack
+
+Encounters (phase 5), trainers (phase 8), items and item names (phase 7), specials and roamers (phase 5), what wild Pokémon may hold (personal bytes 12 and 14: first item 50%, second 5%, both the same means 100%), and `species` (name, family, types) for every species used anywhere in the pack.
+
+Pack fields: `format` (`PACK_FORMAT`, bump when the shape changes), `look` (`LOOK`, bump when pictures are drawn differently so a new pack replaces the old), `game`, `gameCode`, `revision`, `width`/`height` (tiles), `square`, `detail`, `overview`, `have` (squares with pictures), `tileset`, `roaming`, `trainers`, `items`, `itemNames`, `held`, `areas`, `species`, `fingerprint` (first 20 hex of a SHA-256 of the pack: the same game always gives the same fingerprint).
+
+## The database and publishing
+
+Collections: `map_packs` (`_id` = `<game>:<fingerprint>`, `game`, `published`, `pack`), `map_pictures` (`<key>:<name>` with the PNG), `map_overrides` (map editor squares), `map_markers` (map editor marker moves). The site shows the newest-published pack of a game.
+
+| Step | Command |
+|---|---|
+| Build into the mock database (`soullink_mock`) | `build_map_pack.py ROM --publish` |
+| Copy the newest packs to the site's database | `tools/publish_map.py` (`--with-edits` to bring editor edits) |
+| Choose which pack the site shows | `tools/use_map_pack.py` (list), `tools/use_map_pack.py <fingerprint>` |
+| Refresh trainers, items and species without redrawing | `tools/update_trainers.py ROM --database soullink_mock` (and `--database soullink` for live; the owner runs live updates) |
+
+Editor edits belong to one fingerprint. A rebuild makes a new fingerprint; `--publish` carries edits from the previous pack only for squares the build left unchanged, and `--import-edits-from soullink` brings every edited square from the site's newest pack (except `SKIP_EDITS`). See `docs/MAP_EDITOR.md`.
+
+## Expected changes for other games
+
+- **Diamond/Pearl**: same formats and the same overworld as Platinum, with Platinum's additions missing (Distortion World, some changed areas). The builder should mostly work after the file names change (`pl_` prefixes).
+- **HeartGold/SoulSilver**: same model and texture formats, numbered file paths, Johto and Kanto as separate stretches of one matrix or separate matrices (check), seasons are not a thing but there are more interiors. Expect new hand-placed exceptions.
+- **Gen 5**: different map container and header format, seasons change the textures. `nds_models.py` may need new texture formats checked. Expect the most new work here.
+
+## Checking the map
+
+1. `--no-pictures`: every area with wild encounters has a marker (`at` not null) and none is called "Mystery Zone".
+2. Draw it, publish to the mock database, open the preview (`tools/preview_server.py` and the Vite dev server on port 5180, then `/preview.html#map`) and look at the whole overview: every edge, every coast, every cave entrance, every town. Write anything odd into the notes' Map section.
+3. For each area that has encounters, click its marker: right name, right place, right tables.
+4. Fix systematic problems in the builder; fix one-off squares with the map editor (`/preview.html#admin`), which saves per square.
+
+## Gate
+
+All areas with encounters placed correctly, the overview checked edge to edge, notes list any square left for the map editor.
