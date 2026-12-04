@@ -87,6 +87,19 @@ class TrackerService:
         """Record when the game last wrote, not when we heard about it."""
         self._game_seen_at = max(written_at, self._game_seen_at or written_at)
 
+    def _winning_party(self, state: GameState) -> list[dict]:
+        """The party as it is now, in a form small enough to keep with every trainer beaten."""
+        keep = ("key", "species_id", "species", "nickname", "level", "is_shiny", "is_egg", "gender", "form",
+                "types", "held_item", "ability", "nature", "hp", "max_hp")
+        party = sorted((slot for slot in state.slots if slot.area == "party"), key=lambda slot: slot.slot)
+        team = []
+        for slot in party:
+            described = self._game_data.describe(slot.pokemon)
+            entry = {name: described[name] for name in keep if name in described}
+            entry["moves"] = described["moves"]
+            team.append(entry)
+        return team
+
     def _apply(self, state: GameState, now: float) -> None:
         trainer = state.trainer
         save_id = f"{self._owner}:{trainer.trainer_id:05}-{trainer.secret_id:05}"
@@ -101,6 +114,15 @@ class TrackerService:
         document["trainer"] = trainer_info
         changed |= apply_snapshot(document["pokemon"], state, self._game_data, now)
         if state.defeated is not None and document.get("defeated") != state.defeated:
+            before = document.get("defeated")
+            # Trainers beaten since the last reading (never on the first one, which only shows
+            # what was beaten long ago): the party that won is kept with them.
+            fresh = sorted(set(state.defeated) - set(before)) if before is not None else []
+            if fresh:
+                team = self._winning_party(state)
+                won = document.setdefault("beaten_with", {})
+                for number in fresh:
+                    won[str(number)] = team
             document["defeated"] = state.defeated
             changed = True
         if state.rival is not None and document.get("rival") != state.rival:

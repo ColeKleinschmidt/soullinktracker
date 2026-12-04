@@ -76,7 +76,7 @@
 
 - 388 trainers placed in 65 places, 85 classes; 22 milestones.
 - Key classes: Leader, Elite Four, Champion, Commander, Galactic Boss; numbers 850 and up are rematches except 913 (Cyrus at Celestic). Scripted places and double battles by hand (`SCRIPTED_PLACES`, `DOUBLE_BATTLES`).
-- Defeated flag: 1360 + trainer number.
+- Defeated flag: 1360 + trainer number. The tracker keeps the party that was out when each new flag appeared (`beaten_with`).
 - Rivals (Barry): the six story-blocking fights (Route 201, 203, 209, Pastoria City, Canalave City, Pokémon League) are key trainers, each with three versions by starter (`RIVAL_FIGHTS`). Post-game fights are not. Bulbapedia confirms these six as Barry's story battles; winning the first is not mandatory (fighting it is, so it stays a key trainer), so a rival fight also counts as done once a later key trainer is beaten. Not checked in the game that each is forced.
 - `docs/trainer-review.md` lists 48 trainers whose place needs a look.
 
