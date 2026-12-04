@@ -11,7 +11,7 @@ import { NavIcon } from "./NavIcon";
 import { Button, Choices, Gender, Heading, PetName, Pokeball, usePreview } from "./parts";
 import { Peek, PetSprite } from "./pokemon";
 import { livingBonds, moodOf, partyBonds, type State } from "./store";
-import { Moves, Type } from "./summary";
+import { Type } from "./summary";
 
 const TEAM_SIZE = 6;
 const SIDES: Owner[] = ["mine", "theirs"];
@@ -38,7 +38,6 @@ function Member({ mon }: { mon: Pokemon }) {
         </span>
       </Peek>
       <p className="flex justify-center gap-1">{mon.types.map((type) => <Type key={type} type={type} />)}</p>
-      <div className="[&_ul]:grid-cols-1 [&_ul]:gap-0.5 [&_li]:leading-6"><Moves mon={mon} /></div>
     </div>
   );
 }
