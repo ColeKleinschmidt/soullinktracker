@@ -33,21 +33,25 @@ def who_fell_first(mine: dict, theirs: dict) -> str | None:
 
 def same_place_pairs(mine: dict[str, dict], theirs: dict[str, dict], taken: set[tuple[str, str]],
                      allowed: Callable[[dict, dict], bool] = lambda a, b: True,
-                     declined: set[tuple[str, str]] = frozenset()) -> list[tuple[str, str]]:
+                     declined: set[tuple[str, str]] = frozenset(),
+                     given: set[tuple[int, int]] = frozenset()) -> list[tuple[str, str]]:
     """Pokémon that belong together because both players met them in one area.
 
     `mine` and `theirs` are each player's Pokémon by identity, and `taken` holds
     ("mine" or "theirs", identity) for those already linked. A pair is only made
     when each player has exactly one unlinked Pokémon from the area: with more,
     nobody can tell which goes with which. `declined` pairs were unlinked by a
-    player, so they are not made again.
+    player, so they are not made again. `given` holds (area, species) for gifts,
+    statics and trades: those don't count as the area's encounter, so they pair
+    among themselves (the starters) and never get in the way of a wild catch.
     """
     def by_area(side: str, pokemon: dict[str, dict]) -> dict[int, list[str]]:
         areas: dict[int, list[str]] = {}
         for key, entry in pokemon.items():
             # An egg's area is not where it will count as met until it hatches.
             if (side, key) not in taken and not entry["is_egg"] and entry["location"] != "missing":
-                areas.setdefault(entry["met_location_id"], []).append(key)
+                area = entry["met_location_id"]
+                areas.setdefault(-area if (area, entry["species_id"]) in given else area, []).append(key)
         return areas
 
     ours, partners = by_area("mine", mine), by_area("theirs", theirs)

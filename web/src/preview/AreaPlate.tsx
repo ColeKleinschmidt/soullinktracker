@@ -45,8 +45,10 @@ export function useObtained(place: string, species: number[]): Obtained | undefi
   return here.some((one) => ["Gift", "Egg", "Trade"].includes(one.kind)) ? "gift" : undefined;
 }
 
-export function AreaPlate({ name, onOpen, small = false, obtained }: {
+export function AreaPlate({ name, label, onOpen, small = false, obtained }: {
   name: string;
+  /** What to write on the plate when it isn't the place's name. */
+  label?: string;
   onOpen?: () => void;
   /** A gift or a standing Pokémon gets its own, fancier scenery. */
   obtained?: Obtained;
@@ -59,12 +61,18 @@ export function AreaPlate({ name, onOpen, small = false, obtained }: {
       aria-label={`${name}, show on the map`}
       className={`area-plate area-${obtained ?? kind} ${small ? "area-plate-small" : ""}`}>
       <NavIcon name={ICONS[kind]} className="size-8 shrink-0" />
-      <span className="area-name">{name}</span>
+      <span className="area-name">{label ?? name}</span>
     </button>
   );
 }
 
 /** A plate for where Pokémon were met: gifts and standing Pokémon get their own look. */
+/** The first Pokémon of each game, given at the start: it gets a plate of its own beside the place's wild catches. */
+const STARTERS: Record<string, number[]> = { platinum: [387, 390, 393] };
+
 export function MetPlate({ name, species, ...rest }: { name: string; species: number[]; onOpen?: () => void; small?: boolean }) {
-  return <AreaPlate name={name} obtained={useObtained(name, species)} {...rest} />;
+  const { state } = usePreview();
+  const obtained = useObtained(name, species);
+  const starter = obtained === "gift" && species.some((one) => STARTERS[state.game]?.includes(one));
+  return <AreaPlate name={name} label={starter ? "Starter" : undefined} obtained={obtained} {...rest} />;
 }

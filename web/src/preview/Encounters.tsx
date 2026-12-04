@@ -7,7 +7,7 @@ import { AreaPlate } from "./AreaPlate";
 import { linkBlock } from "./battle";
 import { PARTNER, ownerOf, type Owner } from "./data";
 import { Icon } from "./icons";
-import { hasEncounters, useMapPack, type AreaTable, type EncounterRow, type LoadedMap, type MapArea } from "./mapPack";
+import { hasEncounters, isSpecialCatch, useMapPack, type AreaTable, type EncounterRow, type LoadedMap, type MapArea } from "./mapPack";
 import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
 import { ItemIcon } from "../components/PokemonVisuals";
@@ -453,7 +453,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const [kind, setKind] = useState<Kind>("any");
   const [roamers, setRoamers] = useState(false);
 
-  const mine = useMemo(() => monsByArea(Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine")), [state.mons]);
+  const mine = useMemo(() => monsByArea(Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine" && !isSpecialCatch(pack, mon))), [state.mons, pack]);
   const status = (id: number): AreaStatus => {
     const caught = mine.get(id);
     if (caught) return caught.every((mon) => bondFor(state, mon.key)?.fallen) ? "fallen" : "caught";
