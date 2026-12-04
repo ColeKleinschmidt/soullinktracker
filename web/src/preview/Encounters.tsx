@@ -484,7 +484,7 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
       {/* Floats over the map, so opening it never moves anything. */}
       {open && (
         <ul className="absolute inset-x-0 top-full flex max-h-60 flex-wrap gap-1.5 overflow-y-auto border-b-[3px] border-ink bg-raised p-2 shadow-[0_8px_0_#10182c55]">
-          {places.map((one) => (
+          {places.slice(fit).map((one) => (
             <li key={one.id}>
               <Button className="h-7 py-0!" aria-pressed={one.id === selected} onClick={() => onSelect(one.id)}>{one.name}</Button>
             </li>
@@ -498,11 +498,11 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
 /** The items lying in one area, everything in it whether or not its kind is on the map. */
 function ItemsHere({ items }: { items: GroundItem[] }) {
   return (
-    <ul className="grid grid-cols-2 gap-1">
+    <ul className="space-y-1">
       {items.map((one, index) => (
         <li key={index} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1">
           <img src={itemUrl(one.picture)} alt="" loading="lazy" className="sprite size-7 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{one.name}{one.count > 1 ? ` x${one.count}` : ""}</span>
+          <span className="min-w-0 flex-1">{one.name}{one.count > 1 ? ` x${one.count}` : ""}</span>
           <span className="rounded bg-raised px-1 text-muted">{one.source === "given" ? "Given" : one.source === "hidden" ? "Hidden" : ITEM_KINDS.find(([id]) => id === one.kind)![1].replace(/s$/, "")}</span>
         </li>
       ))}
@@ -534,6 +534,12 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   ];
 
   const mine = useMemo(() => monsByArea(Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine" && !isSpecialCatch(pack, mon))), [state.mons, pack]);
+  /** Every Pokémon of yours by where it came from, the wild one first: gifts and statics keep their spot on the map, though they don't count as the area's catch. */
+  const everyCatch = useMemo(() => {
+    const found = monsByArea(Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine"));
+    for (const [id, list] of found) found.set(id, [...list].sort((a, b) => Number(isSpecialCatch(pack, a)) - Number(isSpecialCatch(pack, b))));
+    return found;
+  }, [state.mons, pack]);
   const status = (id: number): AreaStatus => {
     const caught = mine.get(id);
     if (caught) return caught.every((mon) => bondFor(state, mon.key)?.fallen) ? "fallen" : "caught";
@@ -544,9 +550,9 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
 
   /** With a kind chosen, only caught Pokémon of that kind keep their picture on the map. */
   const shownCatches = useMemo(() => {
-    if (kind === "none" || kind === "any") return mine;
+    if (kind === "none" || kind === "any") return everyCatch;
     const fits = new Map<number, Pokemon[]>();
-    for (const [id, list] of mine) {
+    for (const [id, list] of everyCatch) {
       const here = pack.areas.find((one) => one.id === id);
       const keep = list.filter((mon) => kind === "Wild"
         ? here?.tables.some((table) => allRows(table).some(([species]) => species === mon.species_id))
@@ -554,7 +560,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
       if (keep.length) fits.set(id, keep);
     }
     return fits;
-  }, [kind, mine, pack]);
+  }, [kind, everyCatch, pack]);
 
   const asked = state.bonds.find((bond) => bond.id === focus?.bond);
   const found = new Set<number>((asked ? [asked.mine, asked.theirs].map((key) => state.mons[key].met_location_id) : [])
@@ -662,7 +668,11 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               {section("Wild Pokémon", <Wild key={area.id} map={map} area={area} />)}
               {area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null}
               <Swarms map={map} area={area} />
-              {everyItem.some((one) => one.area === area.id) && section("Items here", <ItemsHere items={everyItem.filter((one) => one.area === area.id)} />)}
+              {everyItem.some((one) => one.area === area.id) && (
+                <Fold title="Items here" count={everyItem.filter((one) => one.area === area.id).length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
+                  <ItemsHere items={everyItem.filter((one) => one.area === area.id)} />
+                </Fold>
+              )}
             </div>
           </>
         ) : <p className="p-4 text-muted">Choose an area on the map.</p>}

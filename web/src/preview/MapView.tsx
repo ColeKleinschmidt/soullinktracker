@@ -295,6 +295,12 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
                   : state === "missed" ? "×" : null}
               </button>
             )}
+            {/* More than one from here (a wild one and a gift, say): the others sit beside the first in small discs. */}
+            {marker && zoom >= 1.6 && mine.slice(1, 3).map((extra, i) => (
+              <span key={extra.key} aria-hidden className="map-extra" style={{ left: `${1.25 + i * 1.15}rem` }}>
+                <PetSprite mon={extra} className="size-full" bare />
+              </span>
+            ))}
             {label && <span className={`map-label ${chosen ? "map-label-chosen" : ""}`}>{area.name}</span>}
           </div>
         );
