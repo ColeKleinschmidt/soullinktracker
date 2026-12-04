@@ -33,25 +33,6 @@ const PC = [
 ];
 
 // A tombstone with a Poké Ball carved into it.
-// A gravestone like the ones on Mt. Pyre in Emerald's overworld: a slab with a lit left edge and a shaded right edge, a plain engraving, and grass at its foot.
-const GRAVE = [
-  "................",
-  ".....kkkkkk.....",
-  "....kwwwwwwk....",
-  "...kwttttttsk...",
-  "...kwttccttsk...",
-  "...kwttccttsk...",
-  "...kwtcccctsk...",
-  "...kwttccttsk...",
-  "...kwttccttsk...",
-  "...kwttttttsk...",
-  "...kwccccccsk...",
-  "...kwttttttsk...",
-  "...ktttttttsk...",
-  "..kkkkkkkkkkkk..",
-  ".fjfffjfffjffjf.",
-  "hhhhhhhhhhhhhhhh",
-];
 
 // A soul: a glowing heart with a Poké Ball at its middle.
 const SOUL = [
@@ -550,7 +531,7 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 }
 
 const ART = {
-  pc: PC, grave: GRAVE, versus: versus(), soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
+  pc: PC, versus: versus(), soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
   link: CHAIN, unlink: BROKEN, tick: TICK, exit: EXIT,
   grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, gym: GYM, building: BUILDING, windmill: WINDMILL, ruins: RUINS, distortion: DISTORTION, pillar: PILLAR, league: LEAGUE, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),

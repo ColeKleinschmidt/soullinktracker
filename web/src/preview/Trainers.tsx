@@ -12,7 +12,7 @@ import { Icon } from "./icons";
 import { type LoadedMap, type TrainerPack, pictureUrl, useMapPack } from "./mapPack";
 import { NavIcon } from "./NavIcon";
 import { Chip, Choices, Heading, usePreview } from "./parts";
-import { Team } from "./TrainerParts";
+import { DoubleLegend, Team } from "./TrainerParts";
 import { useStarter } from "./levelCap";
 import { beatenWith, markerFor, pairOf, takeWantedTrainer, variantsOf, versionFor } from "./trainerLinks";
 import { TYPE_COLORS } from "./typeColors";
@@ -114,7 +114,11 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, teams, is
             {top
               ? <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-[#fff0b3] px-2 text-[#1b2540] [text-shadow:none]" style={{ background: GOLD_EDGE }}>{trainers.classes[row[1]]}</span>
               : <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>}
-            {double && <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">Double battle</span>}
+            {double && (
+              <span className="flex h-10 min-w-0 shrink items-center gap-2 whitespace-nowrap rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">
+                <span className="shrink-0">Double battle</span><DoubleLegend names={double.sides} />
+              </span>
+            )}
             <span className="flex min-w-0"><PlaceButton pack={pack} place={place} onOpen={onOpenMap} /></span>
           </p>
           {/* How far through the key trainers you are: a box for each, all on one line. */}
@@ -183,7 +187,7 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
           </span>
         )}
         {trainers.review?.[row[0]] && <Chip className="bg-warn-soft text-ink"><span title={trainers.review[row[0]]}>Check place</span></Chip>}
-        {double && <Chip className="bg-white text-ink">Double battle</Chip>}
+        {double && <Chip className="flex min-w-0 items-center gap-2 bg-white text-ink"><span className="shrink-0">Double battle</span><DoubleLegend names={double.sides} /></Chip>}
         {top && <Chip className="bg-[#1c2947] text-[#ffd23f]">{trainers.classes[row[1]]}</Chip>}
         {isKey && !top && <Chip className="bg-white text-ink"><Icon name="badge" className="size-4" />Key trainer</Chip>}
         <span className="shrink-0 text-muted">Lv {highest(row)}</span>
