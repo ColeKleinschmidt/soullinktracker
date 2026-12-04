@@ -25,7 +25,7 @@ from .storage import MongoStore
 # A run's soul link rules, until its players change them.
 DEFAULT_RULES = {
     "autoLink": True, "autoFall": True, "ignoreEarlyDeaths": True, "typeClause": True, "shinyExemption": False, "dupesWarning": True,
-    "nicknameWarning": True, "levelCap": 0, "levelCapAuto": True,
+    "nicknameWarning": True, "levelCap": 0, "levelCapAuto": True, "showNextTrainer": True,
     "firstEncounter": True, "staticsCount": True, "giftsCount": False, "tradesAllowed": False,
     "setMode": False, "noBattleItems": False, "wipeEndsRun": True,
 }

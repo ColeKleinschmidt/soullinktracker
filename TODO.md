@@ -4,7 +4,34 @@ Only what is still open. Finished work is not kept here (git history has it).
 
 **Adding a game or a ROM hack is not tracked here.** The process, its gates and the list of Platinum-only places in the code are in the skills: [add-game](.claude/skills/add-game/SKILL.md) (with a reference file for each phase), [find-rom-data](.claude/skills/find-rom-data/SKILL.md) and [add-rom-hack](.claude/skills/add-rom-hack/SKILL.md). Each game's own open gaps are in `docs/games/<id>.md` (Platinum: [docs/games/platinum.md](docs/games/platinum.md)).
 
-## Main next task
+## Main next task: Pokémon pages, so the site replaces all documentation
+
+The owner wants to click any Pokémon and see everything about it **in this game or ROM hack**, so nobody opens a wiki. Hacks change base stats, types (Renegade Platinum's Luxray is Electric/Dark), abilities, learnsets, evolutions, TMs and moves, so every value must come from the game's own data, not from the vanilla baseline (`tracker/data/gen4.json`, built from PokeAPI) and not from fixed type lists.
+
+**What a Pokémon page shows (one per species, per game):**
+- Name, picture, types (the game's, with any change from vanilla marked), abilities (and hidden ability in Gen 5), base stats as bars with the total, catch rate, growth rate, egg groups, base experience, held items it may carry.
+- Level-up moves with the level each is learned, TMs it can learn, HMs it can learn, egg moves where the game has them, and move details on hover (type, category, power, accuracy, PP).
+- Its evolution line with the method of each step.
+- Where to catch it: every area, method, time, level range and odds (from the map pack), plus gifts, statics and trades. Click an area to open it on the map.
+- For a ROM hack: **changes from vanilla**, highlighted (stat and type differences, new or changed moves, new evolution methods, new locations).
+- If you own one: your own Pokémon's facts under it (level, nature, ability, IVs, EVs, moves), so the individual and the species sit together.
+
+**Where it opens from:**
+1. Clicking any single Pokémon in the party, the PC, the Journal or the Team Builder shows that Pokémon's page. Clicking a *linked pair* keeps its current pair breakdown, and each side of the pair has a button to open its species page.
+2. In the Trainers tab, clicking one of a trainer's Pokémon opens its page with that trainer's set (moves, item, ability) at the top.
+3. In the encounter map's area lists, clicking a wild Pokémon opens its page.
+4. A new **Pokémon tab after the PC**: search by name, type, ability, move, or the place it is found, filter by type, and open any species' page. This is the replacement for a Pokédex site.
+
+**Work to do, in order:**
+1. **Extract the species data from the ROM** (this is also phase 4 of the `add-game` skill, and it was never finished for Platinum): per species base stats, types, abilities, catch rate, growth rate, egg groups, TM/HM compatibility (`poketool/personal/pl_personal.narc`), learnsets (`wotbl.narc`), evolutions (`evo.narc`), moves (`poketool/waza/pl_waza_tbl.narc`: type, category, power, accuracy, PP), and the TM and HM lists (the item to move tables in the main program), with names from the message banks. Layouts are in `.claude/skills/add-game/reference/04-game-data.md`; check against the vanilla baseline (PokeAPI) for Platinum before trusting it on a hack. Use `tools/rom_probe.py` and the decompilation's structs (`pokeplatinum`).
+2. **Store it per game** (a new collection keyed by game and fingerprint, or in the map pack if small enough; the full table for 493 species with learnsets is a few hundred KB) and serve it from the API like the map pack. Keep a vanilla copy so a hack's changes can be shown as a diff.
+3. **Make everything use it**: the tracker's own Pokémon descriptions (`tracker/game_data.py`, which reads `gen4.json`), the type chips and washes, the Team Builder's weaknesses (its chart and each species' types must come from the game), trainer team cards (`pack.species` today holds only name, family and types for species used in the pack).
+4. **Build the page component and open it from the places above**, then the Pokémon tab with search and filters.
+5. **Do Platinum first, then Renegade Platinum** (extract the hack's ROM, diff against vanilla, show the changes) as the proof that hack support works.
+
+Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (one-line filters, None then All, game pictures, no floating panels that push things).
+
+## Next tasks after that
 
 - [ ] **Confirm the Lua script no longer breaks DeSmuME's speed-up button.** `lua/soullink_reader.lua` now uses `emu.registerafter` and reads the PC one box per frame instead of driving the frame loop. It has not been tried in DeSmuME. Hold the speed-up key in a real game with the script running; if it still misbehaves, read the emulator's memory from outside DeSmuME with no Lua (see [docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md](docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md)).
 - [ ] **Any region must work.** Make the live reader find the save by its structure instead of a US memory address, and test it in DeSmuME (including for lag). Only `CPUE` works today.

@@ -87,7 +87,7 @@ Home screen uses the Pokémon Center sprite (`web/src/preview/assets/pokemon-cen
 ## Known gaps
 
 - Only `CPUE` tested; other regions' save pointer unknown.
-- Game data comes from PokeAPI, not the ROM (fine for vanilla; needed for hacks).
+- Game data comes from PokeAPI, not the ROM (fine for vanilla; needed for hacks and for the planned Pokémon pages; see `TODO.md`).
 - Old Rod and Good Rod gifts not on the map.
 - Berry patch counts not understood.
 - Some trainer places need review.

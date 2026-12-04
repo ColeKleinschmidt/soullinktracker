@@ -28,7 +28,7 @@ The owner prefers not to have routine test suites or browser checks run after ev
 | 1 | Map the ROM: files, text, overlays, decomp | [01-rom-anatomy.md](reference/01-rom-anatomy.md) | Every file the later phases need is located and listed in the notes |
 | 2 | Live reader: find the save in RAM | [02-live-reader.md](reference/02-live-reader.md) | The reader writes a snapshot from a real save, in DeSmuME, speed-up still works |
 | 3 | Pokémon format | [03-pokemon-format.md](reference/03-pokemon-format.md) | Every party and box Pokémon decodes and matches the game's summary screens |
-| 4 | Game data: species, moves, abilities, items, type chart | [04-game-data.md](reference/04-game-data.md) | The extractor on the vanilla ROM equals the baseline (PokeAPI) exactly |
+| 4 | Game data: species (base stats, types, abilities, learnsets, TM/HM, evolutions), moves, items, type chart. Feeds the Pokémon pages | [04-game-data.md](reference/04-game-data.md) | The extractor on the vanilla ROM equals the baseline (PokeAPI) exactly, per game, and the app reads it instead of `gen4.json` |
 | 5 | Wild and special encounters | [05-encounters.md](reference/05-encounters.md) | Sampled areas match a wiki for every method and time; specials listed; starters known |
 | 6 | Map pack: areas, pictures, markers | [06-map-pack.md](reference/06-map-pack.md) | Every area with encounters has a marker in the right place; whole overview checked by eye |
 | 7 | Items: ground, hidden, berries, gifts | [07-items.md](reference/07-items.md) | Counts match the decompilation or a wiki; every item has a picture |
