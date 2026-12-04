@@ -185,8 +185,8 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename }: {
                       {run.id === state.runId && onRename && (
                         <button type="button" aria-label="Rename this run" title="Rename this run"
                           onClick={(event) => { event.stopPropagation(); setOpen(false); setRenaming(true); }}
-                          className="grid size-7 shrink-0 place-items-center rounded-md border-2 border-ink/70 bg-white hover:bg-raised">
-                          <Icon name="edit" className="size-4" />
+                          className="grid size-5 shrink-0 place-items-center rounded border-2 border-ink/70 bg-white hover:bg-raised">
+                          <Icon name="edit" className="size-3" />
                         </button>
                       )}
                     </span>

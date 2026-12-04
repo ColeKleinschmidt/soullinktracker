@@ -544,6 +544,8 @@ input[type="checkbox"]:checked {
 .map-pin:has(.pet) { width: 2.9rem; height: 2.9rem; border: 0; border-radius: 999px; background: none; box-shadow: 0 3px 0 #10182c40; }
 .map-pin-fallen .pet { filter: grayscale(1); opacity: 0.8; }
 .map-pin-chosen { box-shadow: 0 0 0 4px #ff9f1c; }
+/* Another of your Pokémon from the same place, beside the first one's disc. */
+.map-extra { position: absolute; top: 0.35rem; z-index: 1; width: 1.7rem; height: 1.7rem; border: 2px solid #10182c; border-radius: 999px; background: #fbf9f1; box-shadow: 0 2px 0 #10182c40; pointer-events: none; }
 .map-label {
   position: absolute;
   left: 0;
@@ -788,8 +790,14 @@ dialog::backdrop { background: rgb(8 20 40 / 0.75); }
 
 /* A band of light that sweeps across the Elite Four's and the champion's banner. One element, moved by
    the graphics card, and off when the computer asks for less motion. */
-@keyframes sheen-sweep { from { transform: translateX(-120%) skewX(-20deg); } to { transform: translateX(380%) skewX(-20deg); } }
-.sheen-sweep { animation: sheen-sweep 4.5s ease-in-out infinite; }
+/* The glint is a fifth of the banner wide, so 520% of its own width carries it past the far edge. It fades in at the start and out at the end, then rests. */
+@keyframes sheen-sweep {
+  0% { transform: translateX(-110%) skewX(-20deg); opacity: 0; }
+  10% { opacity: 1; }
+  55% { opacity: 1; }
+  70%, 100% { transform: translateX(520%) skewX(-20deg); opacity: 0; }
+}
+.sheen-sweep { animation: sheen-sweep 5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sheen-sweep { animation: none; opacity: 0; } }
 /* The champion's twinkling stars: only opacity and size change. */
 @keyframes twinkle { 0%, 100% { opacity: 0.2; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.25); } }
