@@ -99,17 +99,17 @@ const colorOf = (type: string | undefined) => TYPE_COLORS[type ?? ""] ?? "#8da2c
 /** A Pokémon in a circle of its types' colours, glowing behind it: fitted and centered, so none is too big or off to one side.
     With `animate` it moves (where the game's art has a moving version). */
 function SpeciesArt({ id, types, className, animate = false }: { id: number; types: string[]; className: string; animate?: boolean }) {
+  // Its first type only, so a whole evolution line glows the same colour.
   const first = colorOf(types[0]);
-  const second = colorOf(types[1] ?? types[0]);
   const mon = wildPicture(id);
   const still = spriteUrl(mon);
   const moving = animate ? animatedUrl(mon) : null;
   const glow: CSSProperties = {
-    background: `radial-gradient(circle at 50% 55%, color-mix(in srgb, ${first} 75%, white) 0%, color-mix(in srgb, ${second} 40%, transparent) 52%, transparent 74%)`,
+    background: `radial-gradient(circle at 50% 58%, color-mix(in srgb, ${first} 42%, transparent) 0%, color-mix(in srgb, ${first} 16%, transparent) 46%, transparent 66%)`,
   };
   return (
     <span className={`relative grid shrink-0 place-items-center ${className}`}>
-      <span aria-hidden className="absolute inset-[-8%] rounded-full blur-[5px]" style={glow} />
+      <span aria-hidden className="absolute inset-[4%] rounded-full blur-[3px]" style={glow} />
       <span className="relative block size-full">
         <FittedArt key={moving ?? still} urls={moving ? [moving, still] : [still]} reach={0.44} />
       </span>
@@ -151,31 +151,31 @@ const MOVE_HEAD = (
   </p>
 );
 
-/** A little arrow for an evolution, with what it takes written above. */
+/** An arrow for an evolution: what it takes in a small pill, over a rounded shaft with a head. */
 function EvolutionArrow({ text }: { text: string }) {
   return (
-    <span className="flex w-24 shrink-0 flex-col items-center gap-0.5 px-1 text-center">
-      <span className="text-sm leading-tight text-muted">{text}</span>
-      <svg aria-hidden viewBox="0 0 40 12" className="h-3 w-full text-ink" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M2 6h34M30 1l6 5-6 5" />
+    <span className="flex w-28 shrink-0 flex-col items-center gap-1 px-1.5">
+      <span className="max-w-full rounded-full border-2 border-[#c9d4e8] bg-white px-2.5 py-0.5 text-center text-sm leading-tight shadow-[0_2px_0_#10182c1a]">{text}</span>
+      <svg aria-hidden viewBox="0 0 64 16" className="h-4 w-full">
+        <path d="M3 8h44" stroke="#7d8db0" strokeWidth="5" strokeLinecap="round" />
+        <path d="M44 1.5 61 8 44 14.5Z" fill="#7d8db0" stroke="#7d8db0" strokeWidth="2" strokeLinejoin="round" />
       </svg>
     </span>
   );
 }
 
-/** One Pokémon in an evolution line, with a slanted fade of its own type's colour on the right. */
+/** One Pokémon in an evolution line, with a soft slanted fade of its type's colour on the right. */
 function EvolutionCard({ dex, id, current, onPick }: { dex: Dex; id: number; current: boolean; onPick: (id: number) => void }) {
   const one = dex.species[String(id)];
   if (!one) return null;
   const first = colorOf(one.types[0]);
-  const second = colorOf(one.types[1] ?? one.types[0]);
   return (
     <button type="button" onClick={() => !current && onPick(id)} aria-current={current} title={`${one.name}${current ? " (this one)" : ""}`}
-      className={`flex shrink-0 items-center gap-1 overflow-hidden rounded-xl border-2 py-1 pl-1 pr-3 text-left ${current ? "border-[#ff9f1c] ring-2 ring-[#ff9f1c]/60" : "border-line hover:border-ink"}`}
-      style={{ background: `linear-gradient(105deg, #fff 0%, #fff 38%, color-mix(in srgb, ${first} 40%, white) 75%, color-mix(in srgb, ${second} 70%, white) 100%)` }}>
+      className={`flex shrink-0 items-center gap-2 overflow-hidden rounded-2xl border-2 py-1.5 pl-1.5 pr-5 text-left shadow-[0_2px_0_#10182c1f] ${current ? "border-[#ff9f1c] ring-2 ring-[#ff9f1c]/50" : "border-line hover:border-ink"}`}
+      style={{ background: `linear-gradient(105deg, #fff 0%, #fff 52%, color-mix(in srgb, ${first} 34%, white) 100%)` }}>
       <SpeciesArt id={id} types={one.types} className="size-14" />
       <span className="min-w-0">
-        <span className="block leading-tight">{one.name}</span>
+        <span className="block whitespace-nowrap leading-tight">{one.name}</span>
         <span className="block text-sm text-muted">#{String(id).padStart(3, "0")}</span>
       </span>
     </button>
@@ -215,7 +215,9 @@ function AbilityCard({ dex, ability, label }: { dex: Dex; ability: number; label
   return (
     <li className="rounded-xl border-2 border-line bg-white p-2">
       <p className="flex items-center justify-between gap-2"><b>{dex.abilities[String(ability)] ?? `Ability ${ability}`}</b><span className="text-sm text-muted">{label}</span></p>
-      <p className="text-sm text-muted">{dex.abilityText?.[String(ability)] ?? ""}</p>
+      {dex.abilityEffect?.[String(ability)] && <p className="leading-snug">{dex.abilityEffect[String(ability)]}</p>}
+      {/* The game's own words, which a hack may have rewritten; the numbers above are the vanilla ability's. */}
+      <p className="text-sm leading-snug text-muted">{dex.abilityText?.[String(ability)] ?? ""}</p>
     </li>
   );
 }
@@ -256,7 +258,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
               <dt className="text-muted">Catch rate</dt><dd>{one.catch}</dd>
               <dt className="text-muted">Base exp</dt><dd>{one.exp}</dd>
               <dt className="text-muted">Friendship</dt><dd>{one.friendship}</dd>
-              <dt className="text-muted">Gives</dt>
+              <dt className="text-muted">EVs</dt>
               <dd>{one.yield.map((amount, index) => amount ? `+${amount} ${STAT_NAMES[index]}` : "").filter(Boolean).join(", ") || "—"}</dd>
               <dt className="text-muted">Holds</dt>
               <dd className="flex flex-wrap items-center gap-2">
@@ -330,14 +332,9 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
             <li className="grid grid-cols-[5.5rem_2.75rem_minmax(0,1fr)] items-center gap-2 border-t-2 border-line pt-1">
               <span>Total</span>
               <span className="text-right text-lg tabular-nums leading-none" style={{ color: totalTier(total).text }}>{total}</span>
-              <span className="text-sm" style={{ color: totalTier(total).text }}>{totalTier(total).name}</span>
+              <span />
             </li>
           </ul>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted">
-            {[...TIERS].reverse().map((tier) => (
-              <span key={tier.name} className="flex items-center gap-1"><span aria-hidden className="size-2.5 rounded-full" style={{ background: tier.fill }} />{tier.name} {tier.from ? `${tier.from}+` : "under 50"}</span>
-            ))}
-          </p>
         </Section>
 
         <Section title="Abilities">
@@ -349,7 +346,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
         </Section>
 
         <Section title="Evolution">
-          <div className="overflow-x-auto rounded-xl bg-raised p-2">
+          <div className="no-scrollbar overflow-x-auto rounded-xl bg-raised p-2">
             <div className="w-max">
               <EvolutionTree dex={dex} id={root} current={focus.species} onPick={(id) => openSpecies({ species: id })} />
             </div>
@@ -396,8 +393,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
 
   return (
     <Dialog label={one?.name ?? "Pokémon"} onClose={onClose}
-      className="w-[min(58rem,calc(100vw-1.5rem))] max-w-none rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
-      <div className="max-h-[calc(100vh-2rem)] overflow-y-auto">
+      className="w-[min(58rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
+      <div className="no-scrollbar max-h-[calc(100vh-2rem)] overflow-y-auto">
         <div className="sticky top-0 z-10 flex justify-end bg-surface/95 px-3 pt-2">
           <Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button>
         </div>

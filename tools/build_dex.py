@@ -12,6 +12,7 @@ changed stats, types, moves and evolutions are what players see. Layouts are for
 from __future__ import annotations
 
 import argparse
+import json
 import struct
 import sys
 from pathlib import Path
@@ -62,6 +63,9 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
     described = text_bank(banks[at["abilities"] + 2]) if at["abilities"] + 2 < len(banks) else []
     if len(described) != len(names["abilities"]):
         described = []
+    # What each vanilla ability does in numbers (tools/fetch_ability_text.py); the game's own text is vague.
+    effects_file = ROOT / "tracker" / "data" / "gen4_abilities.json"
+    effects = json.loads(effects_file.read_text(encoding="utf-8")) if effects_file.exists() else {}
     personal = archive(rom.file("poketool/personal/pl_personal.narc"))
     learnsets = archive(rom.file("poketool/personal/wotbl.narc"))
     evolutions = archive(rom.file("poketool/personal/evo.narc"))
@@ -69,8 +73,6 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
 
     # The game writes Pokémon names in capitals. Names the baseline knows keep its spelling (Mr. Mime, Farfetch'd);
     # others, such as a hack's new ones, are capitalised.
-    import json
-
     spelled = {one["name"].lower(): one["name"] for one in json.loads(
         (ROOT / "tracker" / "data" / "gen4.json").read_text(encoding="utf-8"))["species"].values()}
     names["species"] = [spelled.get(line.lower(), line.title()) if line.isupper() else line for line in names["species"]]
@@ -126,6 +128,7 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
     return {
         "species": species, "moves": moves, "machines": machines,
         "abilities": {str(a): names["abilities"][a] for a in sorted(used_abilities) if a < len(names["abilities"])},
+        "abilityEffect": {str(a): effects[str(a)] for a in sorted(used_abilities) if str(a) in effects},
         "abilityText": {str(a): " ".join(described[a].replace("�", " ").split()) for a in sorted(used_abilities) if a < len(described)},
         "items": {str(i): names["items"][i] for i in sorted(used_items) if 0 < i < len(names["items"])},
     }

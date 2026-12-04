@@ -44,6 +44,8 @@ export interface Dex {
   abilities: Record<string, string>;
   /** What each ability does, in the game's own words. */
   abilityText?: Record<string, string>;
+  /** What each vanilla ability does, with the numbers (1.5× Attack...). Absent for abilities a hack added. */
+  abilityEffect?: Record<string, string>;
   items: Record<string, string>;
 }
 
