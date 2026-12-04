@@ -5,7 +5,10 @@ import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { animatedUrl, spriteUrl } from "../lib/sprites";
 import { FittedArt } from "./art";
+import { MetPlate } from "./AreaPlate";
+import { fuzzyIncludes } from "./fuzzy";
 import { Icon } from "./icons";
+import { NavIcon } from "./NavIcon";
 import { groundItems, squash } from "./mapItems";
 import { type AreaTable, type Dex, type DexSpecies, type LoadedMap, type MapPack, useMapPack } from "./mapPack";
 import { Button, Chip, type SpeciesFocus, usePreview } from "./parts";
@@ -41,12 +44,14 @@ function genderText(gender: number) {
 
 /** What an evolution takes: a few words for the pill on its arrow, the item to show a picture of if it needs one, and the
     place on the map if it needs one (the magnetic field of Mt. Coronet, the mossy and icy rocks). */
-export function evolutionPill(dex: Dex, method: number, param: number): { text: string; item?: string; place?: string } {
+export function evolutionPill(dex: Dex, method: number, param: number): { text: string; item?: string; place?: string; heart?: boolean } {
   const item = dex.items[String(param)];
   const level = `Lv ${param}`;
   const sir = (text: string) => ({ text, item });
-  const words: Record<number, { text: string; item?: string; place?: string }> = {
-    1: { text: "Friendship" }, 2: { text: "Friendship, day" }, 3: { text: "Friendship, night" }, 4: { text: level },
+  // Friendship evolutions say which friendship they need, with a heart.
+  const friends = `Friendship ${dex.evolveFriendship ?? 220}`;
+  const words: Record<number, { text: string; item?: string; place?: string; heart?: boolean }> = {
+    1: { text: friends, heart: true }, 2: { text: `${friends}, day`, heart: true }, 3: { text: `${friends}, night`, heart: true }, 4: { text: level },
     5: { text: "Trade" }, 6: sir("Trade"), 7: sir(item ?? "Item"), 8: { text: `${level}, Atk > Def` },
     9: { text: `${level}, Atk = Def` }, 10: { text: `${level}, Atk < Def` }, 11: { text: level },
     12: { text: level }, 13: { text: level }, 14: { text: `${level}, spare Poké Ball` },
@@ -179,24 +184,23 @@ interface EvolutionLinks {
   place: (name: string) => (() => void) | undefined;
 }
 
-/** An arrow for an evolution: what it takes in a small one-line pill (with the item's picture when it needs one) above a
-    rounded shaft with a head. The shaft is in the middle of the row, level with the cards it joins; a pill with an item or
-    a place opens the map on it, when the map has it. */
+/** The arrow's outline: a drop shadow with no blur in four directions, so the clipped shape gets an even edge. */
+const ARROW_EDGE = "drop-shadow(2px 0 0 #9fb0d2) drop-shadow(-2px 0 0 #9fb0d2) drop-shadow(0 2px 0 #9fb0d2) drop-shadow(0 -2px 0 #9fb0d2)";
+const ARROW_SHAPE = "polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%)";
+
+/** An arrow for an evolution, with what it takes written inside it on one line (a heart for friendship, the item's picture
+    when it needs one). An arrow with an item or a place opens the map on it, when the map has it. */
 function EvolutionArrow({ dex, method, param, links }: { dex: Dex; method: number; param: number; links?: EvolutionLinks }) {
-  const { text, item, place } = evolutionPill(dex, method, param);
+  const { text, item, place, heart } = evolutionPill(dex, method, param);
   const open = item ? links?.item(item) : place ? links?.place(place) : undefined;
-  const pill = "flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-[#c9d4e8] bg-white px-2.5 py-0.5 text-sm leading-tight shadow-[0_2px_0_#10182c1a]";
-  const label = <>{text}{item && <ItemIcon name={item} className="-my-1 size-6" />}</>;
+  const body = "flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-l-full bg-[#eaf0fb] py-1.5 pl-4 pr-9 text-sm leading-tight";
+  const label = <>{heart && <NavIcon name="heart" className="size-5 shrink-0" />}{text}{item && <ItemIcon name={item} className="-my-1 size-6" />}</>;
   return (
-    <span className="grid min-w-20 grid-rows-[1fr_auto_1fr] justify-items-center gap-1 self-stretch px-1.5">
+    <span className="flex w-full min-w-24 self-center px-2" style={{ filter: ARROW_EDGE }}>
       {open
-        ? <button type="button" onClick={open} title={item ? `Find ${item} on the map` : `Show ${place} on the map`} className={`${pill} self-end hover:border-ink`}>{label}</button>
-        : <span className={`${pill} self-end`}>{label}</span>}
-      <svg aria-hidden viewBox="0 0 64 16" className="h-4 w-full">
-        <path d="M3 8h44" stroke="#7d8db0" strokeWidth="5" strokeLinecap="round" />
-        <path d="M44 1.5 61 8 44 14.5Z" fill="#7d8db0" stroke="#7d8db0" strokeWidth="2" strokeLinejoin="round" />
-      </svg>
-      <span />
+        ? <button type="button" onClick={open} title={item ? `Find ${item} on the map` : `Show ${place} on the map`}
+          className={`${body} hover:bg-[#fff6d6]`} style={{ clipPath: ARROW_SHAPE }}>{label}</button>
+        : <span className={body} style={{ clipPath: ARROW_SHAPE }}>{label}</span>}
     </span>
   );
 }
@@ -475,14 +479,14 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           {places.length ? (
             <ul className="space-y-1">
               {(allPlaces ? places : places.slice(0, 3)).map((place, index) => (
-                <li key={`${place.area}-${place.method}-${index}`}>
-                  <button type="button" onClick={() => { onClose(); openArea(place.name); }}
-                    className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-1 text-left hover:border-ink">
-                    <span className="min-w-0 flex-1 truncate">{place.name}</span>
-                    <Chip className="bg-raised text-muted">{place.method}</Chip>
-                    <span className="w-20 shrink-0 text-right tabular-nums text-muted">Lv {place.low === place.high ? place.low : `${place.low}–${place.high}`}</span>
-                    <span className="w-12 shrink-0 text-right tabular-nums">{place.chance ? `${place.chance}%` : ""}</span>
-                  </button>
+                <li key={`${place.area}-${place.method}-${index}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1">
+                  {/* The same plate as on the Pokémon and PC screens; it opens the map on that place. */}
+                  <span className="min-w-0 flex-1">
+                    <MetPlate name={place.name} species={[focus.species]} slim fill onOpen={() => { onClose(); openArea(place.name); }} />
+                  </span>
+                  <Chip className="bg-raised text-muted">{place.method}</Chip>
+                  <span className="min-w-24 shrink-0 whitespace-nowrap text-right tabular-nums text-muted">Lv {place.low === place.high ? place.low : `${place.low}–${place.high}`}</span>
+                  <span className="w-12 shrink-0 whitespace-nowrap text-right tabular-nums">{place.chance ? `${place.chance}%` : ""}</span>
                 </li>
               ))}
               {places.length > 3 && (
@@ -563,8 +567,12 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
 
   if (!dex) return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">This game's data doesn't have the Pokémon pages yet. Rebuild its map pack.</p>;
   const query = search.trim().toLowerCase();
-  const shown = Object.entries(dex.species).filter(([number, one]) =>
-    (!type || one.types.includes(type)) && (!query || words.get(number)!.includes(query) || found.get(number)!.includes(query)));
+  // What was typed, exactly; if nothing has it, allowing for a typing slip.
+  const pick = (loose: boolean) => Object.entries(dex.species).filter(([number, one]) => (!type || one.types.includes(type))
+    && (!query || (loose ? fuzzyIncludes(words.get(number)!, query) || fuzzyIncludes(found.get(number)!, query)
+      : words.get(number)!.includes(query) || found.get(number)!.includes(query))));
+  const exact = pick(false);
+  const shown = query && !exact.length ? pick(true) : exact;
   const types = Object.keys(TYPE_COLORS);
 
   return (

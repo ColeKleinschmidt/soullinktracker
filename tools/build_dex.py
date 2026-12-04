@@ -36,6 +36,9 @@ SPECIES = 493
 LEGENDARY = {144, 145, 146, 150, 243, 244, 245, 249, 250, 377, 378, 379, 380, 381, 382, 383, 384,
              480, 481, 482, 483, 484, 485, 486, 487, 488}
 MYTHICAL = {151, 251, 385, 386, 489, 490, 491, 492, 493}
+# The friendship a Pokémon needs to evolve by it. The game keeps this number in its program, not in a table, so a hack
+# that changes it has to be set from the hack's own documentation. Generation 4 is 220 (Generation 8 lowered it to 160).
+FRIENDSHIP_TO_EVOLVE = 220
 
 
 def banks_like(rom: Rom, wanted: dict[str, tuple[int, int, str]]) -> tuple[dict[str, list[str]], dict[str, int]]:
@@ -182,7 +185,7 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
         if number in LEGENDARY or number in MYTHICAL:
             species[str(number)]["rarity"] = "legendary" if number in LEGENDARY else "mythical"
     return {
-        "species": species, "moves": moves, "machines": machines,
+        "species": species, "moves": moves, "machines": machines, "evolveFriendship": FRIENDSHIP_TO_EVOLVE,
         "abilities": {str(a): names["abilities"][a] for a in sorted(used_abilities) if a < len(names["abilities"])},
         "abilityEffect": {str(a): effects[str(a)]["effect"] for a in sorted(used_abilities) if str(a) in effects},
         # The game's own words, only where they add something: an ability a hack reworded, or one with no numbers here.

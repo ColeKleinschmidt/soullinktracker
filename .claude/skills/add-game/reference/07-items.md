@@ -28,7 +28,8 @@ All four sources are read by `read_items()` in `tools/build_map_pack.py`. Each p
 
 - **What they are**: scripts in the zone's own script file (map header field 3) that set `28 00 04 80 <item u16> 28 00 05 80 <count u16>` (SetVar 0x8004 item, SetVar 0x8005 count) and call the common give-item routine.
 - **The spot**: a zone's own scripts are numbered from `FIRST_LOCAL_SCRIPT` (10000). The builder finds which script holds the pattern (the largest script start before it) and the person in the zone whose script is 10000 + that index; most givers are indoors, so most have no overworld spot.
-- **Platinum**: 124 given items, including the Bicycle, Town Map, Coin Case, Poffin Case, Explorer Kit, Super Rod, Works Key, Old Charm, SecretPotion and HMs. Some gifts use other patterns (the Old Rod, Good Rod); add patterns as they are found and list misses in the notes.
+- **Leftover test scripts are not gifts.** A script that gives out many *different* items at once is the developers' test menu, not a person: Eterna City's script 10000 (zone script file 92) gives the Explorer Kit and then a Master Ball, Full Restore, Revive, balls, Moomoo Milk, the fossils, the evolution stones and the unused item "???". The builder keeps only the first give of any script with `TEST_MENU_GIVES` (15) or more gives (Eterna's has 19; the busiest real one, Hearthome's shard trader, has 11) and drops items named "???" (the game's unused numbers). The owner confirmed these are leftovers. Check a new game's longest scripts for the same thing.
+- **Platinum**: about 108 given items once those are gone, including the Bicycle, Town Map, Coin Case, Poffin Case, Explorer Kit, Super Rod, Works Key, Old Charm, SecretPotion and HMs. Some gifts use other patterns (the Old Rod, Good Rod); add patterns as they are found and list misses in the notes.
 
 ## TMs and HMs: which move, and its type
 

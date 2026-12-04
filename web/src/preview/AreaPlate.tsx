@@ -74,7 +74,7 @@ export function AreaPlate({ name, label, onOpen, small = false, slim = false, fi
 /** A plate for where Pokémon were met: gifts and standing Pokémon get their own look. */
 /** The first Pokémon of each game, given at the start: it gets a plate of its own beside the place's wild catches. */
 
-export function MetPlate({ name, species, ...rest }: { name: string; species: number[]; onOpen?: () => void; small?: boolean }) {
+export function MetPlate({ name, species, ...rest }: { name: string; species: number[]; onOpen?: () => void; small?: boolean; slim?: boolean; fill?: boolean }) {
   const { state } = usePreview();
   const obtained = useObtained(name, species);
   const starter = obtained === "gift" && species.some((one) => gameProfile(state.game).starters.some((line) => line[0] === one));

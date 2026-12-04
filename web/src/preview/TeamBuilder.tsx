@@ -10,6 +10,7 @@ import { Icon } from "./icons";
 import { NavIcon } from "./NavIcon";
 import { Button, Choices, Gender, Heading, PetName, Pokeball, usePreview } from "./parts";
 import { Peek, PetSprite } from "./pokemon";
+import { fuzzyIncludes } from "./fuzzy";
 import { livingBonds, moodOf, partyBonds, type State } from "./store";
 import { Type } from "./summary";
 
@@ -100,11 +101,15 @@ function Picker({ bench, incoming, onPick }: {
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
   const query = search.trim().toLowerCase();
-  const shown = bench.filter((duo) => {
+  // What was typed, exactly; if nothing has it, allowing for a typing slip.
+  const pick = (loose: boolean) => bench.filter((duo) => {
     const both = [duo.mine, duo.theirs];
     return (!type || both.some((mon) => mon.types.includes(type)))
-      && (!query || both.some((mon) => `${mon.nickname} ${mon.species}`.toLowerCase().includes(query)));
+      && (!query || both.some((mon) => loose ? fuzzyIncludes(`${mon.nickname} ${mon.species}`.toLowerCase(), query)
+        : `${mon.nickname} ${mon.species}`.toLowerCase().includes(query)));
   });
+  const exact = pick(false);
+  const shown = query && !exact.length ? pick(true) : exact;
   return (
     <section aria-label="Available pairs" className="panel overflow-hidden">
       <div className="title-bar flex-wrap justify-between">

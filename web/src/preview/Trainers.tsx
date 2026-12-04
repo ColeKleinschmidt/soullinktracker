@@ -18,6 +18,7 @@ import { KEY_HINT, beatenWith, markerFor, pairOf, takeWantedTrainer, variantsOf,
 import { BeatCount, Victory } from "./Victory";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
+import { fuzzyIncludes } from "./fuzzy";
 
 type Row = TrainerPack["list"][number];
 type Pack = LoadedMap["pack"];
@@ -305,12 +306,14 @@ function Loaded({ map }: { map: LoadedMap }) {
     ...(teams ? row[4].map((mon) => pack.species[String(mon[0])]?.[0] ?? "") : []),
   ].join("\n").toLowerCase()])), [trainers, pack, teams]);
   const query = search.trim().toLowerCase();
+  // What was typed, exactly; if no trainer has it, allowing for a typing slip.
+  const loose = query !== "" && !trainers.list.some((row) => !secretRow(row) && words.get(row[0])!.includes(query));
   const matches = (row: Row) => {
     if (filter === "open" && mine.has(row[0])) return false;
     if (filter === "done" && !mine.has(row[0])) return false;
     // A hidden key trainer can't be found by what they are: a search leaves them out.
     if (query && secretRow(row)) return false;
-    return !query || words.get(row[0])!.includes(query);
+    return !query || (loose ? fuzzyIncludes(words.get(row[0])!, query) : words.get(row[0])!.includes(query));
   };
 
   const toggle = useCallback((number: number, open: boolean) => setChosen((now) => ({ ...now, [number]: !open })), []);
