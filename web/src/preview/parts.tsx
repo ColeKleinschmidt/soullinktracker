@@ -63,7 +63,7 @@ export function Button({ variant = "soft", className = "", ...props }:
 }
 
 /** A row of choices where exactly one is on. */
-export function Choices<Id extends string>({ label, value, options, onChange, icons, full = false, compact = false, disabled = [] }: {
+export function Choices<Id extends string>({ label, value, options, onChange, icons, full = false, disabled = [] }: {
   label: string;
   value: Id;
   options: readonly (readonly [Id, string])[];
@@ -74,21 +74,18 @@ export function Choices<Id extends string>({ label, value, options, onChange, ic
   full?: boolean;
   /** Choices that don't apply right now: shown, but greyed out. */
   disabled?: readonly Id[];
-  /** Small pictures only, with the name on hover; the chosen one also shows its name. Choices without a picture are left out. */
-  compact?: boolean;
 }) {
   return (
     <div role="group" aria-label={label}
-      className={`flex max-w-full gap-1 rounded-lg border-2 border-ink bg-white p-0.5 ${full ? "w-full" : compact ? "w-fit" : "w-fit flex-wrap"}`}>
-      {options.filter(([id]) => !compact || icons?.[id] || value === id).map(([id, text]) => {
+      className={`flex max-w-full gap-1 rounded-lg border-2 border-ink bg-white p-0.5 ${full ? "w-full" : "w-fit flex-wrap"}`}>
+      {options.map(([id, text]) => {
         const off = disabled.includes(id);
         return (
           <button key={id} type="button" aria-pressed={value === id} disabled={off} onClick={() => onChange(id)}
-            title={compact ? text : undefined} aria-label={compact ? text : undefined}
-            className={`flex items-center justify-center gap-1.5 rounded-md py-0.5 ${compact && value !== id ? "px-1.5" : "px-2.5"} ${full ? "flex-1" : ""} ${
+            className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-0.5 ${full ? "flex-1" : ""} ${
               off ? "cursor-not-allowed opacity-40" : value === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>
             {icons?.[id]}
-            {(!compact || value === id) && text}
+            {text}
           </button>
         );
       })}

@@ -615,7 +615,16 @@ input[type="checkbox"]:checked {
   background-size: 28px 28px, 28px 28px, 100% 100%;
   animation: gingham 4s linear infinite;
 }
-@media (prefers-reduced-motion: reduce) { .area-gift, .area-static { animation: none; } }
+/* The starter: Turtwig's green, Chimchar's red and Piplup's blue, with a bright slanted glint sweeping across. */
+.area-starter {
+  background:
+    linear-gradient(105deg, transparent 38%, #ffffffcc 46%, #ffffff00 54%) 100% 0 / 260% 100% no-repeat,
+    repeating-linear-gradient(105deg, #ffffff26 0 2px, transparent 2px 8px),
+    linear-gradient(105deg, #1fae5e 0 33.3%, #e8402f 33.3% 66.6%, #2f6fe0 66.6%);
+  animation: starter-glint 2.4s ease-in-out infinite;
+}
+@keyframes starter-glint { to { background-position: 0% 0, 0 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .area-gift, .area-static, .area-starter { animation: none; } }
 /* A gym: the red of its emblem. */
 .area-gym { background: repeating-linear-gradient(135deg, #ffffff1a 0 5px, transparent 5px 10px), linear-gradient(#e2584f, #a8302b); }
 /* Old houses and towers of the dead get a purple haze. */

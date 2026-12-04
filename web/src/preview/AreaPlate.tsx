@@ -33,7 +33,7 @@ const ICONS: Record<AreaKind, NavArt> = {
 };
 
 /** How a Pokémon came to its trainer, when that is more special than finding it in the wild. */
-export type Obtained = "gift" | "static";
+export type Obtained = "gift" | "static" | "starter";
 
 /** Whether a species given or standing at this place is the one a Pokémon was met as. */
 export function useObtained(place: string, species: number[]): Obtained | undefined {
@@ -74,5 +74,5 @@ export function MetPlate({ name, species, ...rest }: { name: string; species: nu
   const { state } = usePreview();
   const obtained = useObtained(name, species);
   const starter = obtained === "gift" && species.some((one) => STARTERS[state.game]?.includes(one));
-  return <AreaPlate name={name} label={starter ? "Starter" : undefined} obtained={obtained} {...rest} />;
+  return <AreaPlate name={name} label={starter ? "Starter" : undefined} obtained={starter ? "starter" : obtained} {...rest} />;
 }
