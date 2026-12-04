@@ -31,7 +31,7 @@ function Slot({ mon, side, lit, onPoint }: {
   lit: boolean;
   onPoint: (bondId: string | null) => void;
 }) {
-  const { state, motion, openBond, openLinker } = usePreview();
+  const { state, motion, openBond, openSpecies } = usePreview();
   const cap = useCap();
   const bond = bondFor(state, mon.key);
   const partner = bond && state.mons[side === "mine" ? bond.theirs : bond.mine];
@@ -40,7 +40,7 @@ function Slot({ mon, side, lit, onPoint }: {
   const fainted = mon.hp === 0 || lost;
   return (
     <Peek outside mon={mon} align={side === "mine" ? "start" : "end"} className="h-full">
-      <button type="button" onClick={() => bond ? openBond(bond.id) : openLinker(mon.key)}
+      <button type="button" onClick={() => bond ? openBond(bond.id) : openSpecies({ species: mon.species_id, mon })}
         onMouseEnter={() => onPoint(bond?.id ?? null)} onMouseLeave={() => onPoint(null)}
         onFocus={() => onPoint(bond?.id ?? null)} onBlur={() => onPoint(null)}
         aria-label={`${mon.nickname}, level ${mon.level}${split ? `, partner in Box ${partner.box}` : ""}`}

@@ -29,7 +29,7 @@ The owner wants to click any Pokémon and see everything about it **in this game
 - It opens from: a trainer's Pokémon card (with that trainer's moves, item and ability), an encounter list row, a pair's sheet (each side), and the tab.
 
 **Still to do, in order:**
-1. **Open it from every single Pokémon**: the party, the PC, the Journal and the Team Builder (an unlinked one opens its page; a linked pair keeps its sheet), with a fuller "Yours" panel (IVs, EVs, moves).
+1. **Open it from the Journal and the Team Builder too** (the party and the PC are done: an unlinked Pokémon opens its page, a linked pair keeps its sheet).
 2. **Hack changes**: keep a vanilla copy of the dex beside each hack's and highlight what differs (stats, types, moves, evolutions); show it on the page. Needs a hack ROM to try it on (Renegade Platinum).
 3. **Make the rest of the app use the ROM data** instead of `tracker/data/gen4.json`: the tracker's own Pokémon descriptions (`tracker/game_data.py`), type chips and washes, the Team Builder's weaknesses (types per species from the game), and `pack.species` (name, family, types only for species in the pack).
 4. **Polish**: abilities' descriptions, move descriptions and effects (the game's text banks), egg moves, forms (Deoxys, Rotom, Wormadam, Giratina, Shaymin), per-species sprites for hack-only Pokémon, and the same pages for HeartGold/SoulSilver and Black/White when those games are added (their data layouts differ).

@@ -12,6 +12,8 @@ export interface DexSpecies {
   types: string[];
   /** Ability numbers (names are in `Dex.abilities`). */
   abilities: number[];
+  /** Hidden ability numbers, in games that have them (Generation 5 on). */
+  hidden?: number[];
   catch: number;
   exp: number;
   /** Effort points it gives, in the same order as `stats`. */
@@ -40,6 +42,8 @@ export interface Dex {
   /** The move each TM (92) and then each HM (8) teaches, as move numbers. */
   machines: number[];
   abilities: Record<string, string>;
+  /** What each ability does, in the game's own words. */
+  abilityText?: Record<string, string>;
   items: Record<string, string>;
 }
 
