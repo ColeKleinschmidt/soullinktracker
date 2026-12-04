@@ -1,12 +1,12 @@
 // The things lying about the world: what they are, which kinds there are to pick and where they sit.
 import type { MapPack } from "./mapPack";
 
-export type ItemKind = "item" | "ball" | "tm" | "hm" | "berry" | "key" | "hidden";
+export type ItemKind = "item" | "ball" | "tm" | "hm" | "berry" | "key";
 
 /** The kinds that can be picked, each with the item whose picture stands for it. */
 export const ITEM_KINDS: readonly (readonly [ItemKind, string, string])[] = [
   ["item", "Items", "Potion"], ["ball", "Poké Balls", "Poké Ball"], ["tm", "TMs", "TM01"], ["hm", "HMs", "HM01"],
-  ["berry", "Berries", "Oran Berry"], ["key", "Key items", "Bicycle"], ["hidden", "Hidden", "Itemfinder"],
+  ["berry", "Berries", "Oran Berry"], ["key", "Key items", "Bicycle"],
 ];
 
 /** Which kind an item is, by the game's own item numbers (Generation 4). */
@@ -29,7 +29,6 @@ export interface GroundItem {
   at: [number, number] | null;
   id: number;
   name: string;
-  /** The item whose picture to draw (a hidden item's own isn't known yet). */
   picture: string;
   count: number;
   kind: ItemKind;
@@ -40,11 +39,7 @@ export interface GroundItem {
 export function groundItems(pack: MapPack): GroundItem[] {
   return (pack.items ?? []).map(([area, x, y, id, count, how]) => {
     const source = SOURCES[how ?? 0] ?? "ground";
-    const hidden = source === "hidden";
-    const name = hidden ? "Hidden item" : pack.itemNames?.[String(id)] ?? `Item ${id}`;
-    return {
-      area, at: x === null || y === null ? null : [x, y], id, count, name, source,
-      picture: hidden ? "Itemfinder" : name, kind: hidden ? "hidden" : kindOfItem(id),
-    };
+    const name = pack.itemNames?.[String(id)] ?? `Item ${id}`;
+    return { area, at: x === null || y === null ? null : [x, y], id, count, name, source, picture: name, kind: kindOfItem(id) };
   });
 }

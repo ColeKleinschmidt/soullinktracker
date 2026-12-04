@@ -376,6 +376,7 @@ ITEM_BALL = 87  # the picture of an item lying on the ground, among a zone's peo
 FIRST_ITEM_SCRIPT = 7000
 FIRST_LOCAL_SCRIPT = 10000  # a zone's own scripts are numbered from here
 HIDDEN_ITEM_EVENT = 2  # the kind of the event that marks a hidden item
+FIRST_HIDDEN_SCRIPT = 8000
 
 
 def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set[int], left: int, top: int,
@@ -440,19 +441,21 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
                 x, y = person[12] - left * SQUARE, person[13] - top * SQUARE
                 out = index in outside and 0 <= x < width and 0 <= y < height
                 found.append([row[10], x if out else None, y if out else None, patches[person[7]], 1, 0])
-    # Hidden items: an event of type 2 with a script from 8000. Where they are is known; which item
-    # each one holds is kept in a table inside the game that hasn't been found, so the item is 0.
+    # Hidden items: an event of type 2 with a script from 8000. The script number picks the entry in a
+    # table inside the game's main program that says which item it is.
+    hidden = hidden_item_table(rom.program())
     for index, row in enumerate(headers):
         blob = events[row[9]]
         for k in range(struct.unpack_from("<I", blob, 0)[0]):
             script, kind, bx, bz = struct.unpack_from("<HHii", blob, 4 + 20 * k)
-            if kind != HIDDEN_ITEM_EVENT:
+            if kind != HIDDEN_ITEM_EVENT or script - FIRST_HIDDEN_SCRIPT not in hidden:
                 continue
+            item, count = hidden[script - FIRST_HIDDEN_SCRIPT]
             x, y = bx - left * SQUARE, bz - top * SQUARE
             out = index in outside and 0 <= x < width and 0 <= y < height
-            if (row[10], x, y, 0) not in seen:
-                seen.add((row[10], x, y, 0))
-                found.append([row[10], x if out else None, y if out else None, 0, 1, 1])
+            if (row[10], x, y, item) not in seen:
+                seen.add((row[10], x, y, item))
+                found.append([row[10], x if out else None, y if out else None, item, count, 1])
 
     # Items people hand over: their script sets item and count in two variables, then calls the common
     # give-item routine. The script belongs to the zone's script file, so the area is known, and the
@@ -485,6 +488,29 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
 
     names = {str(n): item_names[n] for n in sorted({e[3] for e in found}) if n and n < len(item_names)}
     return found, names
+
+
+def hidden_item_table(program: bytes) -> dict[int, tuple[int, int]]:
+    """The hidden items by script number: {number: (item, count)}.
+
+    Each entry is eight bytes: item, count, how close you must be, two bytes of padding and the number
+    (which is also the item's own flag). The table is the one place in the program where a long run of
+    these has numbers counting up from 0.
+    """
+    def entry(at: int) -> tuple[int, int, int, int] | None:
+        item, count, reach, pad, number = struct.unpack_from("<HBBHH", program, at)
+        return (item, count, reach, number) if 1 <= item <= 467 and 1 <= count <= 9 and reach <= 2 and pad == 0 else None
+
+    for at in range(0, len(program) - 8 * 64, 4):
+        first = [entry(at + 8 * i) for i in range(6)]
+        if all(one and one[3] == i for i, one in enumerate(first)):
+            table: dict[int, tuple[int, int]] = {}
+            i = 0
+            while at + 8 * i + 8 <= len(program) and (one := entry(at + 8 * i)):
+                table.setdefault(one[3], (one[0], one[1]))
+                i += 1
+            return table if len(table) > 200 else {}
+    return {}
 
 
 SOFT_SOIL = 100
