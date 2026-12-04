@@ -156,21 +156,6 @@ const EXIT = [
   "kkkkkkkkkk..........",
 ];
 
-// A trash can, in a soft red so it doesn't shout.
-const TRASH = [
-  "....kkkkkk....",
-  "....kqqqqk....",
-  "kkkkkkkkkkkkkk",
-  "kqqqqqqqqqqqqk",
-  "kkkkkkkkkkkkkk",
-  ".kqxqqxqqxqqk.",
-  ".kqxqqxqqxqqk.",
-  ".kqxqqxqqxqqk.",
-  ".kqxqqxqqxqqk.",
-  ".kqxqqxqqxqqk.",
-  ".kqxqqxqqxqqk.",
-  ".kkkkkkkkkkkk.",
-];
 
 // Little scenes for the area nameplates, each lit from the upper left.
 const GRASS = [
@@ -566,7 +551,7 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 
 const ART = {
   pc: PC, grave: GRAVE, versus: versus(), soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
-  link: CHAIN, unlink: BROKEN, tick: TICK, trash: TRASH, exit: EXIT,
+  link: CHAIN, unlink: BROKEN, tick: TICK, exit: EXIT,
   grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, gym: GYM, building: BUILDING, windmill: WINDMILL, ruins: RUINS, distortion: DISTORTION, pillar: PILLAR, league: LEAGUE, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),
 };
