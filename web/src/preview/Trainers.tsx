@@ -349,6 +349,8 @@ function Loaded({ map }: { map: LoadedMap }) {
       if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.defaultPrevented) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+      // A Pokémon's page open over this screen uses the arrows itself.
+      if (document.querySelector("dialog[open]")) return;
       const count = trainers.milestones.length;
       if (shownIndex < 0 || count < 2) return;
       // Past either end it carries on from the other (left of the first is the last).

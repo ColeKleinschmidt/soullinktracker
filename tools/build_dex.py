@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -113,6 +114,14 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
     spelled = {one["name"].lower(): one["name"] for one in json.loads(
         (ROOT / "tracker" / "data" / "gen4.json").read_text(encoding="utf-8"))["species"].values()}
     names["species"] = [spelled.get(line.lower(), line.title()) if line.isupper() else line for line in names["species"]]
+    # The game runs some names together (SolarBeam, GrassWhistle, Compoundeyes). Where the baseline has the same name
+    # with its proper spacing, that is used; a name only the game has gets a space before each inner capital.
+    baseline = json.loads((ROOT / "tracker" / "data" / "gen4.json").read_text(encoding="utf-8"))
+    squash = lambda text: "".join(ch for ch in text.lower() if ch.isalnum())  # noqa: E731
+    for kind in ("moves", "abilities", "items"):
+        known = baseline[kind]
+        names[kind] = [known[str(i)] if known.get(str(i)) and squash(known[str(i)]) == squash(line)
+                       else re.sub(r"(?<=[a-z])(?=[A-Z])", " ", line) for i, line in enumerate(names[kind])]
 
     moves = {}
     for number, blob in enumerate(moves_data):

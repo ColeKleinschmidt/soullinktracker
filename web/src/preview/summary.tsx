@@ -21,7 +21,7 @@ export function Type({ type, className = "h-6 w-[72px]" }: { type: string; class
   const number = TYPE_NUMBERS[type];
   return number
     ? <img src={`${TYPE_ART}${number}.png`} alt={type} title={type} className={`sprite inline-block shrink-0 ${className}`} />
-    : <span className="on-color inline-block rounded bg-muted px-1.5">{type}</span>;
+    : <span className={`on-color inline-flex shrink-0 items-center justify-center rounded bg-muted text-xs leading-none ${className}`}>{type}</span>;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
