@@ -1,5 +1,9 @@
 # To do
 
+## Main next task
+
+- [ ] **Make the Lua script not break DeSmuME's speed-up button.** With the script loaded, the emulator's fast-forward button barely works. Find what in the script (its per-frame work, how often it reads memory or writes files, or how it registers its callbacks) caps the speed, and fix it without losing data or adding lag. Test with the speed-up held down in a real game.
+
 ## Requested features
 
 - [ ] **Level caps, set automatically.** Import each game's gym and Elite Four caps and move to the next one as badges are earned.

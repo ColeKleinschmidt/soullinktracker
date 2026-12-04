@@ -42,6 +42,8 @@ export interface Rules {
   // The tracker applies these.
   /** Mark a pair as fallen as soon as either half faints. */
   autoFall: boolean;
+  /** Faints before either player has caught a second Pokémon don't count. */
+  ignoreEarlyDeaths: boolean;
   /** Link what both players met in one area, without being asked. */
   autoLink: boolean;
   typeClause: boolean;
