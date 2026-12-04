@@ -11,6 +11,8 @@ import { hasEncounters, isSpecialCatch, useMapPack, type AreaTable, type Encount
 import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
 import { ItemIcon } from "../components/PokemonVisuals";
+import { itemUrl } from "../lib/sprites";
+import { groundItems, ITEM_KINDS, type GroundItem, type ItemKind } from "./mapItems";
 import { NavIcon, type NavArt } from "./NavIcon";
 import { Peek, PetSprite } from "./pokemon";
 import { bondFor } from "./store";
@@ -439,6 +441,21 @@ const STATUS_ICONS: Partial<Record<Filter, ReactNode>> = {
   missed: <Icon name="close" className="size-4 shrink-0" />,
 };
 
+/** The items lying in one area, everything in it whether or not its kind is on the map. */
+function ItemsHere({ items }: { items: GroundItem[] }) {
+  return (
+    <ul className="grid grid-cols-2 gap-1">
+      {items.map((one, index) => (
+        <li key={index} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1">
+          <img src={itemUrl(one.name)} alt="" loading="lazy" className="sprite size-7 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{one.name}{one.count > 1 ? ` x${one.count}` : ""}</span>
+          <span className="rounded bg-raised px-1 text-muted">{ITEM_KINDS.find(([id]) => id === one.kind)![1].replace(/s$/, "")}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const { state } = usePreview();
   const { pack } = map;
@@ -452,6 +469,10 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [kind, setKind] = useState<Kind>("any");
   const [roamers, setRoamers] = useState(false);
+  // Which kinds of item to show on the map. None at first, so the map stays readable.
+  const [shownKinds, setShownKinds] = useState<ReadonlySet<ItemKind>>(new Set());
+  const everyItem = useMemo(() => groundItems(pack), [pack]);
+  const onMap = useMemo(() => everyItem.filter((one) => one.at && shownKinds.has(one.kind)), [everyItem, shownKinds]);
 
   const mine = useMemo(() => monsByArea(Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine" && !isSpecialCatch(pack, mon))), [state.mons, pack]);
   const status = (id: number): AreaStatus => {
@@ -540,8 +561,23 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               ))}
             </p>
           )}
-          <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} onSelect={setSelected} />
+          <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} onSelect={setSelected} />
         </div>
+        {everyItem.length > 0 && (
+          <ul aria-label="Items on the map" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t-[3px] border-ink px-3 py-1.5">
+            <li className="text-muted">Show on the map</li>
+            {ITEM_KINDS.filter(([id]) => everyItem.some((one) => one.kind === id)).map(([id, text]) => (
+              <li key={id}>
+                <label className="flex cursor-pointer items-center gap-1.5">
+                  <input type="checkbox" checked={shownKinds.has(id)}
+                    onChange={() => setShownKinds((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next; })} />
+                  {text} <span className="text-muted">{everyItem.filter((one) => one.kind === id && one.at).length}</span>
+                </label>
+              </li>
+            ))}
+            {shownKinds.size > 0 && <li className="text-muted">Zoom in to see them.</li>}
+          </ul>
+        )}
         <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t-[3px] border-ink px-3 py-1.5">
           {(["caught", "open", "missed", "fallen"] as const).map((kind) => (
             <li key={kind} className="flex items-center gap-1.5">
@@ -570,6 +606,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               {section("Wild Pokémon", <Wild key={area.id} map={map} area={area} />)}
               {area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null}
               <Swarms map={map} area={area} />
+              {everyItem.some((one) => one.area === area.id) && section("Items here", <ItemsHere items={everyItem.filter((one) => one.area === area.id)} />)}
             </div>
           </>
         ) : <p className="p-4 text-muted">Choose an area on the map.</p>}

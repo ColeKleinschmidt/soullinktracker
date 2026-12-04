@@ -32,9 +32,9 @@
   - Cave entrances on the map have a strange black border: redraw them to blend with the ground around them.
   - Solaceon still shows as underwater, and so does the Valor Lakefront area: the water rule is catching land there.
   - Several markers for one area, such as Mt. Coronet, which has many entrances: let an area hold more than one marker, in the map editor and in the "show on the map" buttons.
-  - Items on the map: where each item can be found. Show every kind, each on its own switch (items, TMs, HMs, berries, hidden items, key items, and so on), with the item's picture and name.
-    - Source: each area's event data (`zone_event.narc`, already read for trainers) holds the visible item balls and the hidden items; the scripts say which item each one gives. Berry patches and gifts from people need their own lists.
-    - Needs: find the item for each ball (script or table), place it on the right area, mark it taken from the player's bag or a tick by hand, and add the on/off switches to the map's filter bar.
+  - Items on the map. Started: the 324 items lying on the ground are read from the game (item balls: the object's script picks one of the short item scripts), shown as pictures on the map once zoomed in, each kind on its own switch (items, Poké Balls, TMs, HMs, berries, key items), and listed in an area's "Items here". Live data needs `tools/update_trainers.py ... --database soullink` run once.
+    - Not done: hidden items (the sign-like events with type 2; their item isn't decoded yet), berry patches, items people give you, items in shops, and items inside caves and buildings have no spot on the overworld (they only show in the area's list).
+    - Also: mark an item as taken (by hand or from the bag), and give items inside buildings their own spot.
 - [ ] **Map editor follow-ups** (see [docs/MAP_EDITOR.md](docs/MAP_EDITOR.md)). It is built but has not been tried in a browser yet.
   - Carry edits across a pack rebuild instead of redoing them.
   - Edit areas and markers (their places, names) as well as pictures.
