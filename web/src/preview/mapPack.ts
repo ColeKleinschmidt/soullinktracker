@@ -142,4 +142,9 @@ export function useMapPack(game: string) {
 }
 
 /** Whether anything can be met here at all. */
+/** Whether a Pokémon was given, stood in the world or was traded for where it was met, so it isn't that area's encounter. */
+export const isSpecialCatch = (pack: MapPack, mon: { met_location_id?: number; species_id: number }) =>
+  !!pack.areas.find((area) => area.id === mon.met_location_id)?.special
+    ?.some((one) => one.species === mon.species_id && ["Gift", "Static", "Trade", "Egg"].includes(one.kind));
+
 export const hasEncounters = (area: MapArea) => area.tables.length > 0 || !!area.special?.length;

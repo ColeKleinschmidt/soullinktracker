@@ -9,6 +9,7 @@ website and the local design preview.
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -41,6 +42,7 @@ class RunViews:
         self.store = store
         self.accounts = accounts
         self.links = Links(store, trackers)
+        self._given_cache: dict[str, tuple[float, set[tuple[int, int]]]] = {}
         self.extras = store.extras
 
     # Reading ------------------------------------------------------------
@@ -109,6 +111,19 @@ class RunViews:
                         for owner in (player.tracking_key, player.partner_key))
         return mine, theirs
 
+    def _given(self, game: str) -> set[tuple[int, int]]:
+        """(area, species) of the gifts, statics and trades in the game's map, kept for a minute."""
+        now = time.monotonic()
+        kept = self._given_cache.get(game)
+        if kept and now - kept[0] < 60:
+            return kept[1]
+        found = self.extras.database["map_packs"].find_one(
+            {"game": game}, {"pack.areas.id": 1, "pack.areas.special": 1}, sort=[("published", -1)])
+        given = {(area["id"], one["species"]) for area in (found or {}).get("pack", {}).get("areas", [])
+                 for one in area.get("special", []) if one["kind"] in ("Gift", "Static", "Trade", "Egg")}
+        self._given_cache[game] = (now, given)
+        return given
+
     def _link_same_areas(self, player: Player) -> None:
         """Links what both players met in one area, as new data arrives."""
         run_id = player.run["_id"]
@@ -125,7 +140,7 @@ class RunViews:
             return not rules["typeClause"] or exempt or a["types"][0] != b["types"][0]
 
         declined = {tuple(pair.split("|")) for pair in app_data.get("declined", [])}
-        for ours, partners in same_place_pairs(mine, theirs, taken, allowed, declined):
+        for ours, partners in same_place_pairs(mine, theirs, taken, allowed, declined, self._given(player.run["game"])):
             try:
                 self.links.create(player, ours, partners)
             except AccountError:
