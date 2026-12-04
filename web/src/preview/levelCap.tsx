@@ -75,12 +75,12 @@ export function LevelCapBadge() {
   const { trainer } = cap;
   return (
     <p title={`Until you beat ${trainer.className} ${trainer.name} · ${trainer.place}`} aria-label={`Level cap ${cap.cap}`}
-      className="flex h-11 items-center gap-2 rounded-xl border-[3px] border-ink bg-[linear-gradient(#ffe27a,#d9a520)] pl-1.5 pr-1 text-[#1b2540] shadow-[inset_0_0_0_2px_#fff6c9aa,0_3px_0_#1c2947] [text-shadow:none]">
+      className="flex h-14 items-center gap-3 rounded-2xl border-[3px] border-ink bg-[linear-gradient(#ffe27a,#d9a520)] pl-2 pr-1.5 text-[#1b2540] shadow-[inset_0_0_0_2px_#fff6c9aa,0_4px_0_#1c2947] [text-shadow:none]">
       {map && trainer.classId !== undefined && (
-        <img src={pictureUrl(map.pack, `trainers/${trainer.classId}-icon.png`)} alt="" className="sprite size-8 rounded-full border-2 border-ink bg-white" />
+        <img src={pictureUrl(map.pack, `trainers/${trainer.classId}-icon.png`)} alt="" className="sprite size-10 rounded-full border-2 border-ink bg-white" />
       )}
-      <span className="flex flex-col text-[0.7rem] font-bold uppercase leading-[0.8rem] tracking-wider"><span>Level</span><span>cap</span></span>
-      <span className="grid h-8 min-w-12 place-items-center rounded-lg border-2 border-ink bg-[#14203d] px-2 text-2xl leading-none text-white shadow-[inset_0_2px_0_#ffffff22]">{cap.cap}</span>
+      <span className="whitespace-nowrap text-lg font-bold uppercase leading-none tracking-wider">Level cap</span>
+      <span className="grid h-11 min-w-16 place-items-center rounded-xl border-2 border-ink bg-[#14203d] px-3 text-4xl leading-none text-white shadow-[inset_0_2px_0_#ffffff22]">{cap.cap}</span>
     </p>
   );
 }

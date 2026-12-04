@@ -9,7 +9,7 @@ These are decisions the owner has made about how the app looks and behaves, coll
 - **Fixed sizes.** Things that can vary in content keep one size: banners, plates, cards, rows (fixed height, `truncate`, `whitespace-nowrap`) so nothing pushes its neighbours.
 - **Pictures over words.** Prefer the game's own item pictures, pixel art and small icons to text, with the name next to them. Use the same icon for the same thing everywhere (Town Map for the map, Pokémon Center for living pairs, Itemfinder/Dowsing Machine for hidden things).
 - **Accurate hover text.** A tooltip must describe the thing under the pointer. `ItemIcon` says "Holding X" only with the `held` prop (a Pokémon's real held item); anywhere else it is just the item's name.
-- **Pixel art stays crisp.** Draw `NavIcon` art on a grid and show it at an integer scale (16-pixel art at `size-4`, `size-8`); odd sizes blur. Original art only (no copied game sprites); item and Pokémon pictures come from PokeAPI's sprite repository.
+- **Pixel art stays crisp.** Draw `NavIcon` art on a grid and show it at an integer scale (16-pixel art at `size-4`, `size-8`); odd sizes blur. When the owner points at a real game sprite (a link), use that sprite, shrunk: download it, make the white surround transparent (flood fill from the corners), keep a native or smooth-downscaled copy in `web/src/preview/assets/` (the Pokémon Center is `pokemon-center.png`, 48 px, shown at 24). Otherwise draw original pixel art in the game's style. Item and Pokémon pictures come from PokeAPI's sprite repository.
 - **Soft, not harsh.** Colours and effects are gentle: the starter plate is a soft drifting mint, coral and sky wash, not hard stripes.
 - **Lag matters.** Nothing polls the game near every frame; animations respect `prefers-reduced-motion`.
 
@@ -36,9 +36,9 @@ These are decisions the owner has made about how the app looks and behaves, coll
 ## Trainers and the home screen
 
 - Elite Four and Champion banners: gold rim and a glint that sweeps the whole banner, fading in at the start and out at the end, then rests. The Champion's banner is a night sky with twinkling stars and a gold name. ACE Pokémon get gold "ACE" lettering. Cards keep a fixed size.
-- **Next key trainer card (home screen)**: the trainer's class head icon inside a bordered white button with their name (clickable, opens their card); the location as the same plate used on the Trainers screen (clickable, opens the map); a Town Map picture leading the location row; no "map" text; the team's sprites or a count.
-- **Level cap badge** (top of the party screen): a gold plate with the next key trainer's head icon, "LEVEL CAP" in small capitals and the number large in a dark inset box.
-- **Living pairs** use the Pokémon Center icon; fallen pairs the gravestone.
+- **Next key trainer card (home screen)**: each row is a leading icon then its content, like the other cards. Row 1: the trainer's class head icon (leading, outside the name), then their name in a bordered white button (clickable, opens their card), then their level. Row 2: a Town Map picture (leading), then the location as the Trainers screen's plate in its slim form (`slim` on `AreaPlate`: as tall as a text row, name shortened with an ellipsis; clickable, opens the map), then the team's sprites or a count. No "map" text. The three cards must stay the same width and height: cards are `min-w-0`, names truncate, plates never grow the row.
+- **Level cap badge** (top of the party screen): a large gold plate (56 px tall) with the next key trainer's head icon, "LEVEL CAP" on one line in capitals, and the number very large in a dark inset box. It must never wrap the words onto two lines.
+- **Living pairs** use the Pokémon Center sprite (shrunk from the real one); fallen pairs the gravestone. **The gravestone** (`GRAVE` in `NavIcon.tsx`, used everywhere through `Icon name="grave"`) is drawn like the overworld gravestones in Emerald's Mt. Pyre: a gray slab with a lit left edge, shaded right edge, plain engraving, grass at its foot.
 - The **Team Builder** pair preview shows each Pokémon, its name, level and types only; no move lists.
 
 ## Runs

@@ -45,7 +45,7 @@ export function useObtained(place: string, species: number[]): Obtained | undefi
   return here.some((one) => ["Gift", "Egg", "Trade"].includes(one.kind)) ? "gift" : undefined;
 }
 
-export function AreaPlate({ name, label, onOpen, small = false, obtained }: {
+export function AreaPlate({ name, label, onOpen, small = false, slim = false, obtained }: {
   name: string;
   /** What to write on the plate when it isn't the place's name. */
   label?: string;
@@ -54,13 +54,15 @@ export function AreaPlate({ name, label, onOpen, small = false, obtained }: {
   obtained?: Obtained;
   /** For tight spaces, such as two places side by side. */
   small?: boolean;
+  /** As tall as a line of text, for a row in a card. */
+  slim?: boolean;
 }) {
   const kind = areaKind(name);
   return (
     <button type="button" onClick={onOpen} title={`${name}: show on the map`}
       aria-label={`${name}, show on the map`}
-      className={`area-plate area-${obtained ?? kind} ${small ? "area-plate-small" : ""}`}>
-      <NavIcon name={ICONS[kind]} className="size-8 shrink-0" />
+      className={`area-plate area-${obtained ?? kind} ${small ? "area-plate-small" : ""} ${slim ? "area-plate-slim" : ""}`}>
+      <NavIcon name={ICONS[kind]} className={`${slim ? "size-5" : "size-8"} shrink-0`} />
       <span className="area-name">{label ?? name}</span>
     </button>
   );
