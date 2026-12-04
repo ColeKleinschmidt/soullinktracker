@@ -27,6 +27,7 @@ import { SettingsMenu, type Page } from "./SettingsMenu";
 import { fromRun, type Action, type State } from "./store";
 import { TeamBuilder } from "./TeamBuilder";
 import { Trainers } from "./Trainers";
+import { showTrainer } from "./trainerLinks";
 import { HeaderSky } from "./themes";
 
 // Each screen has an icon, mostly an item from the bag, and its own color.
@@ -479,13 +480,20 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     setTab("map");
     window.scrollTo({ top: 0 });
   }, []);
+  const openTrainer = useCallback((number: number) => {
+    showTrainer(number);
+    setMapFocus(null);
+    history.replaceState(null, "", "#trainers");
+    setTab("trainers");
+    window.scrollTo({ top: 0 });
+  }, []);
   const openLinker = useCallback((start?: string) => setLinker({ start }), []);
   // A Pokémon's page, open over whatever screen asked for it.
   const [species, setSpecies] = useState<SpeciesFocus | null>(null);
   const openSpecies = useCallback((focus: SpeciesFocus) => setSpecies(focus), []);
   const preview = useMemo(
-    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openSpecies }),
-    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openSpecies]);
+    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies }),
+    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies]);
 
   return (
     <PreviewContext.Provider value={preview}>

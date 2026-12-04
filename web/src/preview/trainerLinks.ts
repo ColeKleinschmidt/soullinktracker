@@ -6,6 +6,12 @@ let wanted: number | null = null;
 export const showTrainer = (number: number) => { wanted = number; };
 export const takeWantedTrainer = () => { const now = wanted; wanted = null; return now; };
 
+/** The number of the trainer called this: the fight that is part of the story if there is one, else the first. */
+export function trainerNamed(pack: MapPack, name: string): number | undefined {
+  const rows = pack.trainers?.list.filter((row) => row[2] === name) ?? [];
+  return (rows.find((row) => pack.trainers!.milestones.includes(row[0])) ?? rows[0])?.[0];
+}
+
 /** The name of the marker on the map for a place, if it has one. */
 export function markerFor(pack: MapPack, place: string): string | undefined {
   const name = pack.trainers?.spots?.[place] ?? place;

@@ -497,6 +497,8 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
             out = where is not None and index in outside and 0 <= where[0] < width and 0 <= where[1] < height
             found.append([row[10], where[0] if out else None, where[1] if out else None, item, count, 2])
 
+    # The game's unused item numbers are named "???" (Eterna City has a script that mentions one). Not a real item.
+    found = [e for e in found if not (0 < e[3] < len(item_names) and set(item_names[e[3]]) <= {"?"})]
     names = {str(n): item_names[n] for n in sorted({e[3] for e in found}) if n and n < len(item_names)}
     return found, names
 
