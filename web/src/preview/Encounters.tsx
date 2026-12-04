@@ -549,22 +549,16 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   return (
     <div className="map-screen">
       <section aria-label="Map" className="panel flex min-h-0 flex-col overflow-hidden">
-        <div className="nav-title flex items-center gap-2 overflow-x-auto px-3 py-2">
+        <div className="nav-title flex flex-wrap items-center gap-2 px-3 py-2">
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
             placeholder="Search…" aria-label="Search the map"
-            className="min-w-20 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink [text-shadow:none]" />
-          <span className="shrink-0 text-ink [text-shadow:none]">
-            <Choices compact label="Show areas" value={filter} onChange={(id) => setFilter(id === filter ? "all" : id)} options={FILTERS} icons={STATUS_ICONS} />
+            className="min-w-40 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink [text-shadow:none]" />
+          <span className="text-ink [text-shadow:none]">
+            <Choices label="Show areas" value={filter} onChange={(id) => setFilter(id === filter ? "all" : id)} options={FILTERS} icons={STATUS_ICONS} />
           </span>
-          <span className="shrink-0 text-ink [text-shadow:none]">
-            <Choices compact label="Kind of encounter" value={kind} onChange={(id) => setKind(id === kind ? "any" : id)} options={KINDS} icons={KIND_ICONS} />
+          <span className="text-ink [text-shadow:none]">
+            <Choices label="Kind of encounter" value={kind} onChange={(id) => setKind(id === kind ? "any" : id)} options={KINDS} icons={KIND_ICONS} />
           </span>
-          {everyItem.length > 0 && (
-            <span className="shrink-0 text-ink [text-shadow:none]">
-              <Choices compact label="Kind of item" value={itemKind} onChange={(id) => setItemKind(id === itemKind ? "none" : id)}
-                options={itemOptions} icons={ITEM_PICTURES} disabled={itemOptions.filter(([id]) => id !== "all" && !everyItem.some((one) => fitsChoice(id, one))).map(([id]) => id)} />
-            </span>
-          )}
         </div>
         {matches && (
           <ul className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto border-b-[3px] border-ink bg-raised p-2">
@@ -589,6 +583,14 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
           )}
           <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} onSelect={setSelected} />
         </div>
+        {everyItem.length > 0 && (
+          <div className="nav-title flex flex-wrap items-center gap-2 border-t-[3px] border-ink px-3 py-1">
+            <span className="text-ink [text-shadow:none]">
+              <Choices label="Kind of item" value={itemKind} onChange={(id) => setItemKind(id === itemKind ? "none" : id)}
+                options={itemOptions} icons={ITEM_PICTURES} disabled={itemOptions.filter(([id]) => id !== "all" && !everyItem.some((one) => fitsChoice(id, one))).map(([id]) => id)} />
+            </span>
+          </div>
+        )}
         <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t-[3px] border-ink px-3 py-1.5">
           {(["caught", "open", "missed", "fallen"] as const).map((kind) => (
             <li key={kind} className="flex items-center gap-1.5">
