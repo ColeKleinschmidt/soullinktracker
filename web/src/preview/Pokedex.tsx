@@ -1,6 +1,6 @@
 // A Pokémon's page, from the game's own data: stats, types, abilities, moves, TMs, evolutions and where it is found.
 // It replaces looking a Pokémon up in a wiki, and it is right for ROM hacks, because it reads the game, not vanilla.
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { animatedUrl, spriteUrl } from "../lib/sprites";
@@ -38,21 +38,22 @@ function genderText(gender: number) {
   return `${(100 - female).toFixed(1)}% male, ${female.toFixed(1)}% female`;
 }
 
-/** What an evolution takes, in words. */
-export function evolutionText(dex: Dex, method: number, param: number): string {
-  const item = dex.items[String(param)] ?? `item ${param}`;
+/** What an evolution takes: a few words for the pill on its arrow, and the item to show a picture of, if it needs one. */
+export function evolutionPill(dex: Dex, method: number, param: number): { text: string; item?: string } {
+  const item = dex.items[String(param)];
   const level = `Lv ${param}`;
-  const texts: Record<number, string> = {
-    1: "High friendship", 2: "Friendship, day", 3: "Friendship, night", 4: level,
-    5: "Trade", 6: `Trade holding ${item}`, 7: item, 8: `${level}, Atk > Def`,
-    9: `${level}, Atk = Def`, 10: `${level}, Atk < Def`, 11: `${level} (by personality)`,
-    12: `${level} (by personality)`, 13: `${level}`, 14: `${level}, spare Poké Ball`,
-    15: "High beauty", 16: `${item} (male)`, 17: `${item} (female)`, 18: `Holding ${item}, day`,
-    19: `Holding ${item}, night`, 20: `Knowing ${dex.moves[String(param)]?.[0] ?? `move ${param}`}`,
-    21: `${dex.species[String(param)]?.name ?? `#${param}`} in the party`, 22: `${level}, male`, 23: `${level}, female`,
-    24: "Near a magnetic field", 25: "Near the Moss Rock", 26: "Near the Ice Rock",
+  const sir = (text: string) => ({ text, item });
+  const words: Record<number, { text: string; item?: string }> = {
+    1: { text: "Friendship" }, 2: { text: "Friendship, day" }, 3: { text: "Friendship, night" }, 4: { text: level },
+    5: { text: "Trade" }, 6: sir("Trade"), 7: sir(item ?? "Item"), 8: { text: `${level}, Atk > Def` },
+    9: { text: `${level}, Atk = Def` }, 10: { text: `${level}, Atk < Def` }, 11: { text: level },
+    12: { text: level }, 13: { text: level }, 14: { text: `${level}, spare ball` },
+    15: { text: "Beauty" }, 16: sir(`${item ?? "Item"} ♂`), 17: sir(`${item ?? "Item"} ♀`), 18: sir("Day"),
+    19: sir("Night"), 20: { text: `Knows ${dex.moves[String(param)]?.[0] ?? `move ${param}`}` },
+    21: { text: `With ${dex.species[String(param)]?.name ?? `#${param}`}` }, 22: { text: `${level} ♂` }, 23: { text: `${level} ♀` },
+    24: { text: "Magnetic field" }, 25: { text: "Moss Rock" }, 26: { text: "Ice Rock" },
   };
-  return texts[method] ?? `Method ${method}`;
+  return words[method] ?? { text: `Method ${method}` };
 }
 
 interface Place { area: number; name: string; method: string; low: number; high: number; chance: number }
@@ -151,11 +152,14 @@ const MOVE_HEAD = (
   </p>
 );
 
-/** An arrow for an evolution: what it takes in a small pill, over a rounded shaft with a head. */
-function EvolutionArrow({ text }: { text: string }) {
+/** An arrow for an evolution: what it takes in a small one-line pill (with the item's picture when it needs one), over a rounded shaft with a head. */
+function EvolutionArrow({ dex, method, param }: { dex: Dex; method: number; param: number }) {
+  const { text, item } = evolutionPill(dex, method, param);
   return (
-    <span className="flex w-28 shrink-0 flex-col items-center gap-1 px-1.5">
-      <span className="max-w-full rounded-full border-2 border-[#c9d4e8] bg-white px-2.5 py-0.5 text-center text-sm leading-tight shadow-[0_2px_0_#10182c1a]">{text}</span>
+    <span className="flex min-w-28 shrink-0 flex-col items-center gap-1 px-1.5">
+      <span className="flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-[#c9d4e8] bg-white px-2.5 py-0.5 text-sm leading-tight shadow-[0_2px_0_#10182c1a]">
+        {text}{item && <ItemIcon name={item} className="-my-1 size-6" />}
+      </span>
       <svg aria-hidden viewBox="0 0 64 16" className="h-4 w-full">
         <path d="M3 8h44" stroke="#7d8db0" strokeWidth="5" strokeLinecap="round" />
         <path d="M44 1.5 61 8 44 14.5Z" fill="#7d8db0" stroke="#7d8db0" strokeWidth="2" strokeLinejoin="round" />
@@ -192,7 +196,7 @@ function EvolutionTree({ dex, id, current, onPick, depth = 0 }: { dex: Dex; id: 
         <div className="flex flex-col gap-1.5">
           {steps.map(([method, param, target]) => (
             <div key={`${method}-${target}`} className="flex items-center">
-              <EvolutionArrow text={evolutionText(dex, method, param)} />
+              <EvolutionArrow dex={dex} method={method} param={param} />
               <EvolutionTree dex={dex} id={target} current={current} onPick={onPick} depth={depth + 1} />
             </div>
           ))}
@@ -231,12 +235,27 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const places = useMemo(() => (pack ? wherePokemon(pack, focus.species) : []), [pack, focus.species]);
   const root = useMemo(() => (dex ? rootOf(dex, focus.species) : focus.species), [dex, focus.species]);
   const byName = useMemo(() => new Map(Object.entries(dex?.moves ?? {}).map(([number, move]) => [move[0], Number(number)])), [dex]);
-  const [tab, setTab] = useState<"level" | "machines" | "egg">("level");
+  const [tab, setTab] = useState<"level" | "tms" | "hms" | "egg">("level");
   // Egg moves are listed under the first stage of a line, so an evolved Pokémon shows its line's.
   const eggMoves = dex ? dex.species[String(root)]?.egg ?? [] : [];
   const total = one ? one.stats.reduce((sum, value) => sum + value, 0) : 0;
   const mon = focus.mon;
   const bond = mon ? bondFor(state, mon.key) : undefined;
+  // The neighbours in the game's own order, going round at the ends.
+  const count = dex ? Object.keys(dex.species).length : 0;
+  const before = count ? (focus.species + count - 2) % count + 1 : focus.species;
+  const after = count ? focus.species % count + 1 : focus.species;
+  useEffect(() => {
+    if (!count) return;
+    const step = (event: KeyboardEvent) => {
+      if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if ((event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+      event.preventDefault();
+      openSpecies({ species: event.key === "ArrowLeft" ? before : after });
+    };
+    window.addEventListener("keydown", step);
+    return () => window.removeEventListener("keydown", step);
+  }, [count, before, after, openSpecies]);
 
   const body = !pack ? <p className="p-6 text-center">Loading…</p>
     : !dex || !one ? <p className="p-6 text-center">This game's data doesn't have the Pokémon pages yet. Rebuild its map pack.</p>
@@ -246,7 +265,14 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           <div className="flex shrink-0 flex-col items-center gap-1">
             {/* It moves as soon as the page opens. */}
             <SpeciesArt id={focus.species} types={one.types} className="size-44" animate={motion} />
-            <p className="text-muted">#{String(focus.species).padStart(3, "0")}</p>
+            <p className="flex items-center gap-2 text-muted">
+              {[before, after].map((target, index) => (
+                <button key={target} type="button" onClick={() => openSpecies({ species: target })} style={{ order: index ? 2 : 0 }}
+                  aria-label={`${dex.species[String(target)]?.name ?? ""}, ${index ? "next" : "previous"} Pokémon`} title={`${dex.species[String(target)]?.name ?? ""} (${index ? "right" : "left"} arrow key)`}
+                  className="grid size-7 place-items-center rounded-md border-2 border-line bg-white text-ink hover:border-ink"><Icon name={index ? "right" : "left"} className="size-4" /></button>
+              ))}
+              <span style={{ order: 1 }}>#{String(focus.species).padStart(3, "0")}</span>
+            </p>
           </div>
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2 max-sm:justify-center">
@@ -375,7 +401,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
         </Section>
         <Section title="Moves">
           <div role="group" aria-label="Kind of move" className="flex w-fit gap-1 rounded-lg border-2 border-ink bg-white p-0.5">
-            {([["level", "Level up"], ["machines", "TMs and HMs"], ["egg", "Egg moves"]] as const).filter(([id]) => id !== "egg" || eggMoves.length > 0).map(([id, text]) => (
+            {([["level", "Level up"], ["tms", "TMs"], ["hms", "HMs"], ["egg", "Egg moves"]] as const).filter(([id]) => id !== "egg" || eggMoves.length > 0).map(([id, text]) => (
               <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
                 className={`rounded-md px-2.5 py-0.5 ${tab === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>{text}</button>
             ))}
@@ -383,11 +409,12 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           {MOVE_HEAD}
           <ul className="space-y-1">
             {tab === "egg" && eggMoves.map((move) => <MoveRow key={move} dex={dex} move={move} lead="Egg" />)}
-            {tab === "level"
-              ? one.learns.map(([level, move], index) => <MoveRow key={`${level}-${move}-${index}`} dex={dex} move={move} lead={level} />)
-              : tab === "machines" && one.machines.map((machine) => (
-                <MoveRow key={machine} dex={dex} move={dex.machines[machine - 1]} lead={machine <= 92 ? `TM${String(machine).padStart(2, "0")}` : `HM${String(machine - 92).padStart(2, "0")}`} />))}
-            {tab === "machines" && !one.machines.length && <li className="text-muted">Learns no TMs or HMs.</li>}
+            {tab === "level" && one.learns.map(([level, move], index) => <MoveRow key={`${level}-${move}-${index}`} dex={dex} move={move} lead={level} />)}
+            {tab === "tms" && one.machines.filter((machine) => machine <= 92).map((machine) => (
+              <MoveRow key={machine} dex={dex} move={dex.machines[machine - 1]} lead={`TM${String(machine).padStart(2, "0")}`} />))}
+            {tab === "hms" && one.machines.filter((machine) => machine > 92).map((machine) => (
+              <MoveRow key={machine} dex={dex} move={dex.machines[machine - 1]} lead={`HM${String(machine - 92).padStart(2, "0")}`} />))}
+            {(tab === "tms" || tab === "hms") && !one.machines.some((machine) => (tab === "tms") === (machine <= 92)) && <li className="text-muted">{tab === "tms" ? "Learns no TMs." : "Learns no HMs."}</li>}
           </ul>
         </Section>
 
@@ -396,8 +423,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
 
   return (
     <Dialog label={one?.name ?? "Pokémon"} onClose={onClose}
-      className="m-auto w-[min(58rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
-      <div className="no-scrollbar relative max-h-[calc(100vh-2rem)] overflow-y-auto">
+      className="m-auto max-h-none w-[min(58rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
+      <div className="no-scrollbar relative max-h-[calc(100dvh-2.5rem)] overflow-y-auto">
         {/* Over the corner of the page instead of in a row of its own, so the top has no more room than the bottom. */}
         <div className="pointer-events-none sticky top-0 z-10 h-0">
           <span className="pointer-events-auto absolute right-2 top-2"><Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button></span>
