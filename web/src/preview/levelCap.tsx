@@ -6,7 +6,7 @@ import { type MapPack, type TrainerMon, pictureUrl, useMapPack } from "./mapPack
 import { ownerOf } from "./data";
 import { gameProfile } from "./games";
 import { usePreview } from "./parts";
-import { beatenWith, starterOf, variantsOf, versionFor } from "./trainerLinks";
+import { beatenWith, starterOf, variantsOf, versionFor, withRival } from "./trainerLinks";
 import type { Rules } from "./data";
 
 /** A trainer, as the screens show them. */
@@ -63,11 +63,19 @@ export function CapProvider({ children }: { children: ReactNode }) {
   const { map } = useMapPack(state.game);
   const defeated = state.players.mine.defeated ?? undefined;
   const starter = useStarter();
+  const pack = useRivalPack(map?.pack);
   const value = useMemo(() => {
-    const next = nextBigTrainer(defeated, map?.pack, starter);
+    const next = nextBigTrainer(defeated, pack, starter);
     return { next, cap: capFor(state.rules, next) };
-  }, [state.rules, defeated, map, starter]);
+  }, [state.rules, defeated, pack, starter]);
   return <TrainerContext.Provider value={value}>{children}</TrainerContext.Provider>;
+}
+
+/** A map pack with the rival under the name this player gave him in their game. */
+export function useRivalPack(pack: MapPack | undefined): MapPack | undefined {
+  const { state } = usePreview();
+  const name = state.players.mine.rival;
+  return useMemo(() => withRival(pack, name), [pack, name]);
 }
 
 /** Which of the game's starters the player has (0 for the first), or null. */

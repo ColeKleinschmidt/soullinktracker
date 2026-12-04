@@ -39,6 +39,7 @@ Only what is still open. Finished work is not kept here (git history has it).
 ## Check in the game (Platinum)
 
 - [ ] Trainers' defeated flags on more trainers, including a gym leader and each of Barry's six fights, and that each of those six really blocks the story.
+- [ ] The rival's name: load a save where he is not called Barry and check the site shows the name from the save (the reader reads it from `save + 0x27E8`; players need the newest reader script).
 - [ ] The 48 trainers in `docs/trainer-review.md` whose place needs a look.
 - [ ] Friendship and boxed Pokémon HP against a real game.
 - [ ] Pokémon decoding compared field by field with summary screens, and encounters compared with a wiki for a sample of areas (record the areas in `docs/games/platinum.md`).

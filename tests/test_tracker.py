@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
-from fake_snapshot import make_pokemon, make_snapshot  # noqa: E402
+from fake_snapshot import encode_string, make_pokemon, make_snapshot  # noqa: E402
 
 import uvicorn  # noqa: E402
 
@@ -158,6 +158,12 @@ class TrainerFlagTests(unittest.TestCase):
     def test_a_snapshot_without_flags_still_parses(self):
         state = platinum.parse_snapshot(make_snapshot([], {}))
         self.assertIsNone(state.defeated)
+
+    def test_the_rivals_name_is_read_when_the_snapshot_has_it(self):
+        data = json.loads(make_snapshot([], {}))
+        self.assertIsNone(platinum.parse_snapshot(json.dumps(data)).rival)
+        data["rival"] = encode_string("Ada", platinum.RIVAL_BYTES).hex()
+        self.assertEqual(platinum.parse_snapshot(json.dumps(data)).rival, "Ada")
 
     def test_a_snapshot_with_flags_lists_them(self):
         data = json.loads(make_snapshot([], {}))

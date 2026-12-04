@@ -69,8 +69,8 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
       <div className="summary-cards grid auto-rows-fr gap-3 lg:grid-cols-3">
         <Card title="Trainer card" button="Open the PC" onOpen={() => goTo("boxes")}
           icon={<NavIcon name="pc" className="size-5" />}>
-          <Line picture={<img src={pokemonCenter} alt="" className="size-6 shrink-0" />}><span className="text-muted">Living pairs</span>{living}</Line>
-          <Line icon="grave"><span className="text-muted">Fallen pairs</span>{state.bonds.length - living}</Line>
+          <Line picture={<img src={pokemonCenter} alt="" className="-my-1 size-8 shrink-0" />}><span className="text-muted">Living pairs</span>{living}</Line>
+          <Line picture={<Icon name="grave" className="-my-1 size-8" />}><span className="text-muted">Fallen pairs</span>{state.bonds.length - living}</Line>
         </Card>
 
         <Card title="Next key trainer" button="Open Trainers" onOpen={() => goTo("trainers")}

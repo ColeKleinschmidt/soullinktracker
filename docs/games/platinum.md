@@ -36,7 +36,7 @@
 
 - Game code copy at `0x023FFE0C`.
 - Save pointer at `0x02101D2C` (US); the save starts at `*pointer + 0xCFF4`.
-- From the save start: trainer `0x68` (0x20 bytes; name 16, TID u16 at 0x10, SID at 0x12), party header `0x98` (u32 capacity 6, u32 count), party `0xA0` (6 × 236), PC `0xCF30` (18 × 30 × 136), event flags `0xFEC` (286 bytes, 2288 flags).
+- From the save start: trainer `0x68` (0x20 bytes; name 16, TID u16 at 0x10, SID at 0x12), party header `0x98` (u32 capacity 6, u32 count), party `0xA0` (6 × 236), PC `0xCF30` (18 × 30 × 136), event flags `0xFEC` (286 bytes, 2288 flags), the rival's name `0x27E8` (16 bytes; PKHeX's `SAV4Pt`; read by the reader since this change, not yet checked against a real save).
 - Found with `lua/save_dump.lua` and `tools/diff_save_dumps.py`; flags by beating trainers between dumps.
 - Lag: fixed by moving from a `frameadvance` loop to `emu.registerafter` with the PC read one box per frame. The owner should confirm speed-up is normal with it.
 - Other regions: not tested. The pointer is expected to differ.

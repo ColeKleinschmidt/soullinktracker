@@ -17,6 +17,7 @@ BOX_SLOTS = 30
 
 TRAINER_BYTES = 0x20
 PARTY_HEADER_BYTES = 8
+RIVAL_BYTES = 16  # eight characters of two bytes
 PARTY_BYTES = PARTY_SLOTS * pk4.PARTY_SIZE
 PC_BYTES = BOX_COUNT * BOX_SLOTS * pk4.BOX_SIZE
 
@@ -63,6 +64,8 @@ class GameState:
     failures: list[dict] = field(default_factory=list)
     # Numbers of the trainers beaten, or None if this snapshot has no flags (an older reader).
     defeated: list[int] | None = None
+    # What the player named their rival, or None if this snapshot doesn't have it (an older reader).
+    rival: str | None = None
 
 
 def defeated_trainers(flags: bytes) -> list[int]:
@@ -115,6 +118,8 @@ def parse_snapshot(text: str) -> GameState:
     state = GameState(trainer=trainer)
     if "trainer_flags" in snapshot:
         state.defeated = defeated_trainers(_field(snapshot, "trainer_flags", FLAG_BYTES))
+    if "rival" in snapshot:
+        state.rival = pk4.decode_string(_field(snapshot, "rival", RIVAL_BYTES)) or None
     party = _field(snapshot, "party", PARTY_BYTES)
     for index in range(count):
         raw = party[index * pk4.PARTY_SIZE : (index + 1) * pk4.PARTY_SIZE]
