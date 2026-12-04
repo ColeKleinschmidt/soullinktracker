@@ -371,6 +371,63 @@ KEY_PLACES = {"Roark": "Oreburgh Gym", "Gardenia": "Eterna Gym", "Fantina": "Hea
               "Cynthia": "Pokémon League"}
 
 
+ITEM_BALL = 87  # the picture of an item lying on the ground, among a zone's people
+FIRST_ITEM_SCRIPT = 7000
+
+
+def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set[int], left: int, top: int,
+               width: int, height: int) -> tuple[list[list], dict[str, str]]:
+    """The items lying in the world: [area, x, y, item, count], with x and y null inside a cave or building.
+
+    An item on the ground is a person-shaped object whose script is 7000 plus a number. That number picks
+    one of the short scripts in one script file, each of which gives an item and how many.
+    """
+    banks = archive(rom.file("msgdata/pl_msg.narc"))
+    item_names = next((lines for lines in (text_bank(blob) for blob in banks if len(blob) > 4 and 400 < struct.unpack_from("<H", blob)[0] < 600)
+                       if len(lines) > 213 and lines[1] == "Master Ball"), [])
+    scripts = archive(rom.file("fielddata/script/scr_seq.narc"))
+
+    def table(blob: bytes) -> list[int]:
+        found, at = [], 0
+        while at + 4 <= len(blob) and struct.unpack_from("<H", blob, at)[0] != 0xFD13:
+            found.append(at + 4 + struct.unpack_from("<I", blob, at)[0])
+            at += 4
+        return found
+
+    def gives(blob: bytes, start: int) -> tuple[int, int] | None:
+        # SetVar 0x8008 <item>; SetVar 0x8009 <count>
+        first, setting, second, other = struct.unpack_from("<HHHH", blob, start)[0], struct.unpack_from("<H", blob, start + 2)[0], struct.unpack_from("<H", blob, start + 6)[0], struct.unpack_from("<H", blob, start + 8)[0]
+        if (first, setting, second, other) == (0x28, 0x8008, 0x28, 0x8009):
+            return struct.unpack_from("<H", blob, start + 4)[0], struct.unpack_from("<H", blob, start + 10)[0]
+        return None
+
+    # The file of item scripts is the one whose first entries all give an item.
+    file = next((blob for blob in scripts if len(blob) > 40 and (starts := table(blob)) and len(starts) > 100
+                 and all(gives(blob, s) for s in starts[:5])), None)
+    if file is None:
+        return [], {}
+    starts = table(file)
+    found: list[list] = []
+    seen: set[tuple] = set()
+    for index, row in enumerate(headers):
+        blob = events[row[9]]
+        at = 4 + struct.unpack_from("<I", blob, 0)[0] * 20
+        for k in range(struct.unpack_from("<I", blob, at)[0]):
+            person = struct.unpack_from("<16H", blob, at + 4 + 32 * k)
+            number = person[5] - FIRST_ITEM_SCRIPT
+            if person[1] != ITEM_BALL or not 0 <= number < len(starts) or not (given := gives(file, starts[number])):
+                continue
+            x, y = person[12] - left * SQUARE, person[13] - top * SQUARE
+            out = index in outside and 0 <= x < width and 0 <= y < height
+            entry = [row[10], x if out else None, y if out else None, given[0], given[1]]
+            if (row[10], x, y, given[0]) not in seen:
+                seen.add((row[10], x, y, given[0]))
+                found.append(entry)
+    names = {str(n): item_names[n] for n in sorted({e[3] for e in found}) if n < len(item_names)}
+    return found, names
+
+
+
 def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: list[str], name_id: dict) -> dict:
     """Every trainer that stands somewhere in the game, with the Pokémon they carry."""
     trdata = archive(rom.file("poketool/trainer/trdata.narc"))
@@ -761,6 +818,7 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
 
     # --- trainers: who they are, where they stand and what they carry ---------------------
     trainers = read_trainers(rom, headers, events, place, name_id)
+    items, found_items = read_items(rom, headers, events, outside, left, top, cols * SQUARE, lines * SQUARE)
 
     # --- gifts, static Pokémon, trades and the like (tools/fetch_special_encounters.py) ---
     kinds = {"gift": "Gift", "gift-egg": "Egg", "static": "Static", "npc-trade": "Trade", "honey-tree": "Honey tree", "daily": "Daily"}
@@ -1054,6 +1112,9 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         "tileset": tileset_info,
         "roaming": roaming,
         "trainers": trainers,
+        # Items lying in the world: [area, x, y, item, count] (x and y null inside a cave or building), and their names.
+        "items": [row for row in items if row[0] in {a["id"] for a in kept}],
+        "itemNames": found_items,
         "held": held,
         "areas": sorted(kept, key=lambda a: a["id"]),
         # Names and evolution families of every wild species, for search and the duplicate rule.

@@ -8,6 +8,8 @@ import type { LoadedMap, MapArea } from "./mapPack";
 import { hasEncounters, pictureUrl } from "./mapPack";
 import { PetSprite } from "./pokemon";
 import type { Pokemon } from "../types";
+import { itemUrl } from "../lib/sprites";
+import type { GroundItem } from "./mapItems";
 
 export type AreaStatus = "caught" | "open" | "missed" | "fallen" | "none";
 
@@ -23,7 +25,7 @@ function PixelGlyph({ path }: { path: string }) {
 
 interface View { zoom: number; x: number; y: number }
 
-export function MapView({ map, selected, showSelected = true, found, matches, status, catches, onSelect }: {
+export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], onSelect }: {
   map: LoadedMap;
   selected: number | null;
   /** False while filtering, so the chosen area doesn't compete with the results. */
@@ -35,6 +37,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   status: (id: number) => AreaStatus;
   /** Your Pokémon from each area, drawn on the map when zoomed in. */
   catches: Map<number, Pokemon[]>;
+  /** Items to draw where they lie, once the map is close enough. */
+  items?: GroundItem[];
   onSelect: (id: number) => void;
 }) {
   const { pack } = map;
@@ -293,6 +297,16 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
             )}
             {label && <span className={`map-label ${chosen ? "map-label-chosen" : ""}`}>{area.name}</span>}
           </div>
+        );
+      })}
+      {view && zoom >= 3 && items.map((one, index) => {
+        const x = view.x + (one.at![0] + 0.5) * view.zoom;
+        const y = view.y + (one.at![1] + 0.5) * view.zoom;
+        if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
+        return (
+          <img key={index} src={itemUrl(one.name)} alt="" title={`${one.name}${one.count > 1 ? ` x${one.count}` : ""}`}
+            className="sprite absolute z-[5] size-6 -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_1px_0_#10182c]"
+            style={{ left: x, top: y }} />
         );
       })}
       <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">
