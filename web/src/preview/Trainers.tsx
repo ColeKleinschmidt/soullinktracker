@@ -9,7 +9,7 @@ import { spriteUrl } from "../lib/sprites";
 import { AreaPlate } from "./AreaPlate";
 import type { WonWith } from "./data";
 import { Icon } from "./icons";
-import { type LoadedMap, type TrainerPack, pictureUrl, useMapPack } from "./mapPack";
+import { type LoadedMap, type TrainerMon, type TrainerPack, pictureUrl, useMapPack } from "./mapPack";
 import { NavIcon } from "./NavIcon";
 import { Chip, Choices, Heading, usePreview } from "./parts";
 import { DoubleLegend, Team } from "./TrainerParts";
@@ -75,21 +75,26 @@ function sidesOf(pack: Pack, row: Row) {
 }
 
 /** The next key trainer, big: who they are, how strong, and what they carry. */
-function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBeaten, mineWon, theirsWon, teams, isNext, nextId, onPick, onOpenMap }: {
+function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBeaten, mineWon, theirsWon, teams, reveal, isNext, nextId, onPick, onOpenMap }: {
   pack: Pack; row: Row; /** The key trainer's number in the list of milestones (the row may be one version of a fight). */ milestone: number;
   number: number; total: number; beaten: Set<number>; partnerBeaten: Set<number>; mineWon?: WonWith[]; theirsWon?: WonWith[]; teams: boolean;
+  /** False when the rule to show the next key trainer is off: the next one's picture, team and place are question marks. */
+  reveal: boolean;
   isNext: boolean; nextId?: number; onPick: (id: number) => void; onOpenMap: (marker: string) => void;
 }) {
   const trainers = pack.trainers!;
   const place = trainers.places[row[3]];
-  const double = sidesOf(pack, row);
+  const secret = isNext && !reveal && !beaten.has(row[0]);
+  const double = secret ? undefined : sidesOf(pack, row);
   const top = isTop(pack, row);
   const champ = trainers.classes[row[1]] === "Champion";
   const byNumber = useMemo(() => new Map(trainers.list.map((one) => [one[0], one])), [trainers]);
+  // Six question-mark cards: a hidden team shows no sign of how big it is.
+  const hiddenTeam = useMemo<TrainerMon[]>(() => Array.from({ length: 6 }, () => [0, 0, [], 0, 0]), []);
   return (
     <section aria-label="Next key trainer" className="overflow-hidden rounded-2xl border-2 border-ink bg-white shadow-[0_4px_0_#1c2947]">
       <div className="relative grid gap-x-6 gap-y-3 overflow-hidden px-5 py-4 text-white sm:grid-cols-[auto_minmax(0,1fr)_auto]"
-        style={{ background: champ ? "radial-gradient(circle at 50% 0%, #4b3a8f, transparent 70%), linear-gradient(135deg, #1a1538, #2b1f5c 55%, #161230)" : vibe(pack, row) }}>
+        style={{ background: champ && !secret ? "radial-gradient(circle at 50% 0%, #4b3a8f, transparent 70%), linear-gradient(135deg, #1a1538, #2b1f5c 55%, #161230)" : secret ? "linear-gradient(115deg, #1c2947 0%, #2f4170 45%, #5679aa 100%)" : vibe(pack, row) }}>
         {/* The champion: a night-sky banner with a thick gold rim and twinkling stars. */}
         {champ && <span aria-hidden className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 0 4px #ffd23f, inset 0 0 0 7px #1a1538, inset 0 0 0 9px #ffe27a99, inset 0 0 40px #ffd23f66" }} />}
         {champ && [["12%", "18%", "0s"], ["38%", "70%", "0.7s"], ["58%", "16%", "1.4s"], ["76%", "74%", "0.35s"], ["90%", "24%", "1.1s"]].map(([left, topPos, delay]) => (
@@ -103,7 +108,9 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
         {/* A fixed width, so a wide picture can't push the writing along. */}
         <div className="relative flex w-44 items-end justify-center self-end max-sm:mx-auto">
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
-          <Portrait pack={pack} row={row} className={`relative object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)] ${double ? "h-36 max-w-[50%]" : "h-44 max-w-full"}`} />
+          {secret
+            ? <span aria-label="Hidden" className="relative grid h-44 w-32 place-items-center text-9xl text-white/70 drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]">?</span>
+            : <Portrait pack={pack} row={row} className={`relative object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)] ${double ? "h-36 max-w-[50%]" : "h-44 max-w-full"}`} />}
           {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="relative h-36 max-w-[50%] object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
         </div>
         <div className="relative min-w-0 space-y-2 self-start pt-2">
@@ -122,7 +129,7 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
                 <span className="shrink-0">Double battle</span><DoubleLegend names={double.sides} />
               </span>
             )}
-            <span className="flex min-w-0"><PlaceButton pack={pack} place={place} onOpen={onOpenMap} /></span>
+            <span className="flex min-w-0">{secret ? <AreaPlate name="?" label="? ? ?" small /> : <PlaceButton pack={pack} place={place} onOpen={onOpenMap} />}</span>
           </p>
           {/* How far through the key trainers you are: a box for each, all on one line. */}
           <ol aria-label="Key trainers" className="grid gap-1 pt-1" style={{ gridTemplateColumns: `repeat(${trainers.milestones.length}, minmax(0, 1fr))` }}>
@@ -132,8 +139,9 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
               const current = id === milestone;
               return (
                 <li key={id} className="min-w-0">
-                  <button type="button" onClick={() => onPick(id)} aria-current={current} title={one ? `${trainers.classes[one[1]]} ${one[2]}` : undefined}
-                    className={`grid h-9 w-full min-w-0 place-items-center rounded-md border-2 text-sm hover:brightness-110 ${
+                  <button type="button" id={`key-trainer-${id}`} onClick={() => onPick(id)} aria-current={current}
+                    title={one && !(id === nextId && !reveal) ? `${trainers.classes[one[1]]} ${one[2]}` : id === nextId ? "Next key trainer" : undefined}
+                    className={`grid aspect-square w-full min-w-0 place-items-center rounded-lg border-2 text-sm hover:brightness-110 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-white ${
                       current ? "border-[#ffcc33] bg-[#ffcc33] text-[#1b2540]"
                       : id === nextId ? "border-[#7be39a] bg-[#3fbf6a] text-[#0d2a18]"
                       : done ? "border-white bg-white text-[#1b2540]"
@@ -147,13 +155,13 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
         </div>
         <p className="relative grid min-w-28 place-items-center self-start rounded-2xl border-2 border-white/60 bg-black/25 px-5 py-3 text-center">
           <span className="text-[#cfe3ff]">Level cap</span>
-          <span className="text-6xl leading-none">{highest(row)}</span>
+          <span className="text-6xl leading-none">{secret ? "?" : highest(row)}</span>
         </p>
       </div>
       <div className={`bg-raised p-3 ${isNext ? "" : "opacity-70 saturate-50"}`}>
-        <Team key={row[0]} mons={row[4]} pack={pack} shown={teams} large animate aces sides={double?.sides} split={double?.pair.split} />
+        <Team key={row[0]} mons={secret ? hiddenTeam : row[4]} pack={pack} shown={teams && !secret} large animate aces={!secret} sides={double?.sides} split={double?.pair.split} />
       </div>
-      {!teams && <p className="bg-raised px-3 pb-3 text-muted">{row[4].length} Pokémon · highest level {highest(row)}. Their team is hidden in Settings.</p>}
+      {!teams && !secret && <p className="bg-raised px-3 pb-3 text-muted">{row[4].length} Pokémon · highest level {highest(row)}. Their team is hidden in Settings.</p>}
       {(mineWon || theirsWon) && <div className="bg-raised px-3 pb-3"><Victory mine={mineWon} theirs={theirsWon} /></div>}
     </section>
   );
@@ -318,10 +326,14 @@ function Loaded({ map }: { map: LoadedMap }) {
       if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.defaultPrevented) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
-      const to = trainers.milestones[shownIndex + (event.key === "ArrowRight" ? 1 : -1)];
-      if (shownIndex < 0 || to === undefined) return;
+      const count = trainers.milestones.length;
+      if (shownIndex < 0 || count < 2) return;
+      // Past either end it carries on from the other (left of the first is the last).
+      const to = trainers.milestones[(shownIndex + (event.key === "ArrowRight" ? 1 : -1) + count) % count];
       event.preventDefault();
       setPeek(to === nextMilestone ? null : to);
+      // The selection outline goes with it, instead of staying on the box that was clicked.
+      requestAnimationFrame(() => document.getElementById(`key-trainer-${to}`)?.focus({ preventScroll: true }));
     };
     window.addEventListener("keydown", walk);
     return () => window.removeEventListener("keydown", walk);
@@ -341,7 +353,7 @@ function Loaded({ map }: { map: LoadedMap }) {
       )}
 
       {shownKey ? (
-        <NextKeyTrainer pack={pack} row={shownKey} milestone={shownMilestone!} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} partnerBeaten={theirs} teams={teams}
+        <NextKeyTrainer pack={pack} row={shownKey} milestone={shownMilestone!} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} partnerBeaten={theirs} teams={teams} reveal={state.rules.showNextTrainer}
           mineWon={wonWith(pack, state.players.mine.beaten_with, shownKey[0])} theirsWon={wonWith(pack, state.players.theirs.beaten_with, shownKey[0])}
           isNext={shownMilestone === nextMilestone} nextId={nextMilestone} onPick={(id) => setPeek(id === nextMilestone ? null : id)}
           onOpenMap={(marker) => openArea(marker)} />

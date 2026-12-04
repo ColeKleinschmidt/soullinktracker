@@ -47,6 +47,10 @@ Run the extractor on the **vanilla** ROM and compare its output with the PokeAPI
 
 `web/src/preview/battle.ts` has `GEN4_CHART` (`TYPES` and a hand-written `CHART`), used by the Team Builder and battle views through the game profile (`chart` in `games.ts`). Gen 5 uses the same 17 types and matchups as Gen 4. A hack with Fairy needs a new chart (and a Fairy colour and type icon, `typeColors.ts`, `summary.tsx` `TYPE_ART`), built from the extracted chart and set on the hack's profile, not by editing `GEN4_CHART`.
 
+## What the data is for: the Pokémon pages (the owner's plan)
+
+The extracted data feeds a Pokémon page for every species of the game, shown when a Pokémon is clicked (party, PC, trainer teams, encounter lists) and in a searchable Pokémon tab: types, abilities, base stats, level-up moves with levels, TMs and HMs it can learn, evolutions, where it can be caught, and, for a hack, what changed from vanilla. **It is meant to replace every outside wiki**, so a game is not finished until this data is extracted from the ROM per game (types, stats, learnsets and the TM and HM lists included), kept alongside a vanilla copy, and everything that shows a type or a stat reads it. Never read types, stats or moves from `gen4.json` for a hack: a hack's Luxray can be Electric/Dark. Details and order of work: `TODO.md`, "Main next task".
+
 ## Gate
 
 - Vanilla extraction equals the baseline exactly (or each difference is explained in the notes).

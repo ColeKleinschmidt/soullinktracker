@@ -61,7 +61,9 @@ Typical changes and where they land (Gen 4 names):
 | Text (names) | message banks | names of anything renamed |
 | New species | personal count grows | `pk4.decode`'s species cap, sprites (PokeAPI has none for fakemon) |
 
-### 3. Data from the ROM, not PokeAPI
+### 3. Data from the ROM, not PokeAPI (types change: Renegade Platinum's Luxray is Electric/Dark)
+
+The Pokémon pages (see `TODO.md`, "Main next task") show each species' stats, types, abilities, learnsets, TMs and evolutions for the game, with the hack's changes from vanilla highlighted; that diff is exactly this step's output.
 
 PokeAPI describes vanilla games. For a hack, the game data file must be extracted from the hack's ROM (see `add-game` phase 4): run the extractor on vanilla first and require it to equal the baseline, then run it on the hack. Save the result as the hack's data (`tracker/data/<id>.json`, or the baseline plus an override file of only the changes), and make `GameData` load it for runs of that game.
 

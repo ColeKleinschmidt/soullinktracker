@@ -94,14 +94,16 @@ export function LevelCapBadge() {
   const cap = useCap();
   const { state } = usePreview();
   const { map } = useMapPack(state.game);
+  const reveal = state.rules.showNextTrainer;
   if (!cap) return null;
   const { trainer } = cap;
   return (
-    <p title={`Until you beat ${trainer.className} ${trainer.name} · ${trainer.place}`} aria-label={`Level cap ${cap.cap}`}
+    <p title={reveal ? `Until you beat ${trainer.className} ${trainer.name} · ${trainer.place}` : `Until you beat ${trainer.className} ${trainer.name}`} aria-label={`Level cap ${cap.cap}`}
       className="flex h-14 items-center gap-3 rounded-2xl border-[3px] border-ink bg-[linear-gradient(#ffe27a,#d9a520)] pl-2 pr-1.5 text-[#1b2540] shadow-[inset_0_0_0_2px_#fff6c9aa,0_4px_0_#1c2947] [text-shadow:none]">
-      {map && trainer.classId !== undefined && (
+      {reveal && map && trainer.classId !== undefined && (
         <img src={pictureUrl(map.pack, `trainers/${trainer.classId}-icon.png`)} alt="" className="sprite size-10 rounded-full border-2 border-ink bg-white" />
       )}
+      {!reveal && <span aria-hidden className="grid size-10 place-items-center rounded-full border-2 border-ink bg-white text-2xl leading-none">?</span>}
       <span className="whitespace-nowrap text-lg font-bold uppercase leading-none tracking-wider">Level cap</span>
       <span className="grid h-11 min-w-16 place-items-center rounded-xl border-2 border-ink bg-[#14203d] px-3 text-4xl leading-none text-white shadow-[inset_0_2px_0_#ffffff22]">{cap.cap}</span>
     </p>
