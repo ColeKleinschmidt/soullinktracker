@@ -20,7 +20,7 @@ const find = async (tree: Tree) => (await findTrackerFolder(fake(tree)))?.name ?
 
 describe("finding the tracker folder", () => {
   test("accepts the downloaded folder before the script has run", async () => {
-    expect(await find({ "platinum_reader.lua": "file" })).toBe("root");
+    expect(await find({ "soullink_reader.lua": "file" })).toBe("root");
   });
 
   test("accepts a folder that already has game data", async () => {
@@ -28,9 +28,9 @@ describe("finding the tracker folder", () => {
   });
 
   test("looks one level down", async () => {
-    expect(await find({ SoulLinkTracker: { "platinum_reader.lua": "file" } }))
+    expect(await find({ SoulLinkTracker: { "soullink_reader.lua": "file" } }))
       .toBe("SoulLinkTracker");
-    expect(await find({ lua: { "platinum_reader.lua": "file" } })).toBe("lua");
+    expect(await find({ lua: { "soullink_reader.lua": "file" } })).toBe("lua");
   });
 
   test("rejects unrelated folders", async () => {
@@ -39,6 +39,6 @@ describe("finding the tracker folder", () => {
 
   test("explains a dropped zip", () => {
     expect(wrongDropMessage("SoulLinkTracker.ZIP")).toMatch(/Extract/);
-    expect(wrongDropMessage("platinum_reader.lua")).toMatch(/whole/);
+    expect(wrongDropMessage("soullink_reader.lua")).toMatch(/whole/);
   });
 });

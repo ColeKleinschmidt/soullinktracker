@@ -20,7 +20,7 @@ describe("setup checklist", () => {
     const sync = { ...fresh, hasFile: false, fileAgeSeconds: null };
     const steps = setupSteps({ folder: "connected", sync, game: null });
     expect(steps[1]).toMatchObject({ state: "current" });
-    expect(steps[1].detail).toMatch(/run platinum_reader/);
+    expect(steps[1].detail).toMatch(/run soullink_reader/);
   });
 
   test("an old file means the script is not running, whatever the server says", () => {

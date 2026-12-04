@@ -24,7 +24,7 @@ from tracker import platinum  # noqa: E402
 GAME_CODE = b"CPUE"
 RAM_START = 0x02000000
 RAM_BYTES = 0x400000
-# Offsets into the DS's main memory. These match lua/platinum_reader.lua.
+# Offsets into the DS's main memory. These match lua/soullink_reader.lua.
 GAME_CODE_OFFSET = 0x3FFE0C
 BASE_POINTER_OFFSET = 0x101D2C
 SAVE_FROM_POINTER = 0xCFF4

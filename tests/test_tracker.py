@@ -840,8 +840,8 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("attachment", headers["Content-Disposition"])
         with zipfile.ZipFile(BytesIO(body)) as archive:
-            self.assertEqual(sorted(archive.namelist()), ["READ ME.txt", "platinum_reader.lua"])
-            script = archive.read("platinum_reader.lua").decode()
+            self.assertEqual(sorted(archive.namelist()), ["READ ME.txt", "soullink_reader.lua"])
+            script = archive.read("soullink_reader.lua").decode()
         # The script must write beside itself, wherever the folder is.
         self.assertIn('script_dir .. "snapshot.json"', script)
 

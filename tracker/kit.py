@@ -9,7 +9,7 @@ from pathlib import Path
 LUA_DIR = Path(__file__).resolve().parent.parent / "lua"
 FILENAME = "SoulLinkTracker.zip"
 # No folder inside the zip: Windows "Extract All" already makes one named after it.
-CONTENTS = ("platinum_reader.lua", "READ ME.txt")
+CONTENTS = ("soullink_reader.lua", "READ ME.txt")
 
 
 def build_kit(folder: Path = LUA_DIR) -> bytes:

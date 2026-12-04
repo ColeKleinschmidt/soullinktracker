@@ -19,7 +19,7 @@ Each item is a separate piece of work with its own check. Do them in this order,
 
 | # | Piece | Platinum today | Done when |
 |---|-------|----------------|-----------|
-| 1 | **Identify** the game and version | `CPUE` check in [platinum_reader.lua](../lua/platinum_reader.lua) and [platinum.py](../tracker/platinum.py); fingerprint in the map pack | The tracker names the game from the ROM header or RAM, and a hack that shares a game code is told apart by fingerprint |
+| 1 | **Identify** the game and version | `CPUE` check in [soullink_reader.lua](../lua/soullink_reader.lua) and [platinum.py](../tracker/platinum.py); fingerprint in the map pack | The tracker names the game from the ROM header or RAM, and a hack that shares a game code is told apart by fingerprint |
 | 2 | **Live reader**: find the save in RAM | A base pointer plus fixed offsets for trainer, party, PC | Party, PC and trainer read correctly from a real save in DeSmuME, in a non-US copy too |
 | 3 | **Pokémon decoder** | [pk4.py](../tracker/pk4.py) | Every species, move, ability, item, nature, gender, shiny and friendship value matches the game's own summary screen |
 | 4 | **Game data**: species, moves, abilities, items, type chart | [gen4.json](../tracker/data/gen4.json), built by [build_data.py](../tools/build_data.py) | Extracted from the ROM and equal to the baseline for the vanilla game |
