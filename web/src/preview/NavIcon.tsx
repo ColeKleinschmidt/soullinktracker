@@ -410,18 +410,24 @@ const LEAGUE = [
   "tttttttttttttttt",
   "ssssssssssssssss",
 ];
-// A pencil, for renaming.
+// A pencil, for renaming: pink rubber, a steel band, a yellow body and a sharpened wooden tip.
 const PENCIL = [
-  "......kkk.",
-  ".....kpppk",
-  "....kyyykk",
-  "...kyyyyk.",
-  "..kyyyyk..",
-  ".kyyyyk...",
-  ".kyyyk....",
-  "kkdyk.....",
-  "kddk......",
-  "kkk.......",
+  "................",
+  "..........kkkk..",
+  ".........kpppmk.",
+  "........kpppmk..",
+  ".......kttssk...",
+  "......kcccck....",
+  ".....kyyyok.....",
+  "....kyyyok......",
+  "...kyyyok.......",
+  "..kyyyok........",
+  ".keeedk.........",
+  "keidk...........",
+  "kck.............",
+  "k...............",
+  "................",
+  "................",
 ];
 const GHOST = [
   ".....kkkkkk.....",
