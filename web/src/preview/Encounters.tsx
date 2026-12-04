@@ -12,6 +12,7 @@ import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { itemUrl } from "../lib/sprites";
+import { trainerNamed } from "./trainerLinks";
 import { groundItems, ITEM_KIND_ONE, ITEM_KINDS, itemWords, squash, type GroundItem, type ItemKind } from "./mapItems";
 import { NavIcon, type NavArt } from "./NavIcon";
 import { Peek, PetSprite } from "./pokemon";
@@ -22,8 +23,8 @@ import { wildPicture } from "./wildMon";
 /** What the map is asked to open on: a place, a pair, or an item to search for. */
 export interface MapFocus { place?: string; bond?: string; item?: string }
 
-/** What is typed in the map's search, so a Pokémon's held item that matches it can stand out. */
-const Searching = createContext("");
+/** What is typed in the map's search, and the Pokémon that may hold an item it names (to Thief it from them). */
+const Searching = createContext<{ query: string; held: ReadonlySet<number> | null }>({ query: "", held: null });
 
 const STATUS: Record<AreaStatus, { label: string; chip: string }> = {
   caught: { label: "Caught here", chip: "bg-soul-soft text-soul" },
@@ -169,7 +170,9 @@ function EncounterList({ map, rows, area, seen, parts }: {
 }) {
   const { state, openSpecies } = usePreview();
   const cap = useCap();
-  const asked = squash(useContext(Searching));
+  const { query, held } = useContext(Searching);
+  const asked = squash(query);
+  const holds = held ?? new Set<number>();
   // Families you already have, which the duplicate rule would count against.
   const owned = useMemo(() => new Set(Object.values(state.mons)
     .filter((mon) => ownerOf(mon.key) === "mine").map((mon) => mon.family)), [state.mons]);
@@ -185,7 +188,7 @@ function EncounterList({ map, rows, area, seen, parts }: {
         return (
           <li key={species} role="button" tabIndex={0} title={`${name}: open its page`} onClick={() => openSpecies({ species })}
             onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openSpecies({ species }); } }}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg border-2 px-1.5 hover:border-ink ${here ? "border-soul bg-soul-soft" : "border-line bg-white"}`}>
+            className={`flex cursor-pointer items-center gap-2 rounded-lg border-2 px-1.5 hover:border-ink ${here ? "border-soul bg-soul-soft" : holds.has(species) ? "border-[#e0a800] bg-[#fff4cc]" : "border-line bg-white"}`}>
             <img src={spriteUrl(wildPicture(species))} alt="" loading="lazy" className={`sprite -my-1 size-12 shrink-0 ${dupe ? "opacity-40 grayscale" : ""}`} />
             <span className="min-w-0 flex-1">
               <span className={`flex items-center gap-1.5 truncate ${dupe ? "text-muted" : ""}`}>
@@ -218,12 +221,43 @@ function EncounterList({ map, rows, area, seen, parts }: {
 type Way = "grass" | "surf" | "fish";
 const RODS = [["oldRod", "Old Rod"], ["goodRod", "Good Rod"], ["superRod", "Super Rod"]] as const;
 
+/** The Pokémon that hold the item searched for, if any of them can be met in this area. */
+function useHolders(area: MapArea): ReadonlySet<number> | null {
+  const { held } = useContext(Searching);
+  return held && area.tables.some((table) => allRows(table).some(([species]) => held.has(species))) ? held : null;
+}
+
+/** Where, how and when the Pokémon that hold a searched item can be met in an area, so the filters can start on that. */
+function autoFilters(area: MapArea, held: ReadonlySet<number> | null): { part: number | "all"; way: Way | "all"; time: Time | "all" } {
+  const none = { part: "all" as const, way: "all" as const, time: "all" as const };
+  if (!held) return none;
+  const has = (rows: EncounterRow[]) => rows.some(([species]) => held.has(species));
+  const used = area.tables.map((table, index) => ({
+    index,
+    grass: !!table.grass && has([...table.grass.morning, ...table.grass.day, ...table.grass.night]),
+    surf: has(table.surf?.rows ?? []),
+    fish: RODS.some(([rod]) => has(table[rod]?.rows ?? [])),
+    times: table.grass ? (["morning", "day", "night"] as const).filter((one) => has(table.grass![one])) : [],
+  })).filter((one) => one.grass || one.surf || one.fish);
+  if (!used.length) return none;
+  const ways = (["grass", "surf", "fish"] as const).filter((id) => used.some((one) => one[id]));
+  const times = [...new Set(used.flatMap((one) => one.times))];
+  return {
+    part: used.length === 1 && area.tables.length > 1 ? used[0].index : "all",
+    way: ways.length === 1 ? ways[0] : "all",
+    time: ways.includes("grass") && times.length === 1 ? times[0] : "all",
+  };
+}
+
 function Wild({ map, area }: { map: LoadedMap; area: MapArea }) {
   // Caves and big routes are several game maps under one name. Everything is shown
-  // together by default; a part, a way of finding them or a time can narrow it.
-  const [part, setPart] = useState<number | "all">("all");
-  const [way, setWay] = useState<Way | "all">("all");
-  const [time, setTime] = useState<Time | "all">("all");
+  // together by default; a part, a way of finding them or a time can narrow it. After searching for an item a wild
+  // Pokémon holds, they start on the part, way and time that Pokémon can be met in, and only it is listed.
+  const held = useHolders(area);
+  const [start] = useState(() => autoFilters(area, held));
+  const [part, setPart] = useState<number | "all">(start.part);
+  const [way, setWay] = useState<Way | "all">(start.way);
+  const [time, setTime] = useState<Time | "all">(start.time);
   if (!area.tables.length) return <p className="text-muted">No wild Pokémon appear here.</p>;
   const tables = part === "all" ? area.tables : [area.tables[Math.min(part, area.tables.length - 1)]];
   const grassTables = tables.filter((table) => table.grass);
@@ -237,7 +271,7 @@ function Wild({ map, area }: { map: LoadedMap; area: MapArea }) {
 
   const show = (id: Way) => way === "all" || way === id;
   const section = (title: ReactNode, lists: EncounterRow[][], parts: number, key: string, tally = true) => {
-    const { rows, seen } = mergeParts(lists);
+    const { rows, seen } = mergeParts(held ? lists.map((list) => list.filter(([species]) => held.has(species))) : lists);
     if (!rows.length) return null;
     return (
       <div key={key} className="space-y-1">
@@ -290,9 +324,11 @@ function Wild({ map, area }: { map: LoadedMap; area: MapArea }) {
 
 /** Swarms and the Poké Radar change what grass holds, which is rarely what you're after. */
 function Swarms({ map, area }: { map: LoadedMap; area: MapArea }) {
+  const held = useHolders(area);
   const grass = area.tables.filter((table) => table.grass);
-  const swarm = mergeParts(grass.map((table) => table.grass!.swarm));
-  const radar = mergeParts(grass.map((table) => table.grass!.radar));
+  const only = (rows: EncounterRow[]) => held ? rows.filter(([species]) => held.has(species)) : rows;
+  const swarm = mergeParts(grass.map((table) => only(table.grass!.swarm)));
+  const radar = mergeParts(grass.map((table) => only(table.grass!.radar)));
   const count = (swarm.rows.length ? 1 : 0) + (radar.rows.length ? 1 : 0);
   // Open from the start only if this is the one way to meet anything here.
   const normal = area.tables.some((table) => !!(table.surf || table.oldRod || table.goodRod || table.superRod
@@ -338,36 +374,68 @@ function Fold({ title, count, icon, defaultOpen = false, children }: {
 /** A gift or static taken is saved in the same list as missed areas, under a number no area has. */
 const takenKey = (area: number, species: number) => 1_000_000 + area * 1000 + species;
 
+/** A sentence with words that stand for a trainer, a Pokémon or an item, which are links. */
+type Part = string | { trainer: string } | { species: string } | { item: string };
+
 /** What the data's condition names mean, in proper sentences. */
-const CONDITIONS: Record<string, string> = {
-  "item-adamant-orb": "With the Adamant Orb", "item-lustrous-orb": "With the Lustrous Orb",
-  "item-odd-keystone": "With the Odd Keystone",
-  "item-armor-fossil": "Needs the Armor Fossil", "item-claw-fossil": "Needs the Claw Fossil",
-  "item-dome-fossil": "Needs the Dome Fossil", "item-helix-fossil": "Needs the Helix Fossil",
-  "item-root-fossil": "Needs the Root Fossil", "item-skull-fossil": "Needs the Skull Fossil",
-  "item-old-amber": "Needs the Old Amber",
-  "other-giratina-not-caught-in-distortion-world": "If you didn't catch Giratina in the Distortion World",
-  "other-regirock-regice-registeel-in-party": "With Regirock, Regice and Registeel in your party",
-  "other-talk-to-cynthias-grandmother": "After talking to Cynthia's grandmother",
-  "other-talked-to-32-people-underground": "After talking to 32 people underground",
-  "story-progress-beat-galactic-coronet": "After beating Team Galactic on Mt. Coronet",
-  "story-progress-beat-team-galactic-iron-island": "After beating Team Galactic on Iron Island",
-  "story-progress-before-national-dex": "Before you get the National Dex",
-  "story-progress-cure-eldritch-nightmares": "After curing the nightmares",
-  "story-progress-defeat-jupiter": "After defeating Jupiter",
-  "story-progress-defeat-mars": "After defeating Mars",
-  "story-progress-hall-of-fame": "After entering the Hall of Fame",
-  "story-progress-national-dex": "After you get the National Dex",
-  "story-progress-oak-eterna-city": "After meeting Professor Oak in Eterna City",
-  "time-night": "At night",
+const CONDITIONS: Record<string, Part[]> = {
+  "item-adamant-orb": ["With the ", { item: "Adamant Orb" }], "item-lustrous-orb": ["With the ", { item: "Lustrous Orb" }],
+  "item-odd-keystone": ["With the ", { item: "Odd Keystone" }],
+  "item-armor-fossil": ["Needs the ", { item: "Armor Fossil" }], "item-claw-fossil": ["Needs the ", { item: "Claw Fossil" }],
+  "item-dome-fossil": ["Needs the ", { item: "Dome Fossil" }], "item-helix-fossil": ["Needs the ", { item: "Helix Fossil" }],
+  "item-root-fossil": ["Needs the ", { item: "Root Fossil" }], "item-skull-fossil": ["Needs the ", { item: "Skull Fossil" }],
+  "item-old-amber": ["Needs the ", { item: "Old Amber" }],
+  "other-giratina-not-caught-in-distortion-world": ["If you didn't catch ", { species: "Giratina" }, " in the Distortion World"],
+  "other-regirock-regice-registeel-in-party": ["With ", { species: "Regirock" }, ", ", { species: "Regice" }, " and ", { species: "Registeel" }, " in your party"],
+  "other-talk-to-cynthias-grandmother": ["After talking to Cynthia's grandmother"],
+  "other-talked-to-32-people-underground": ["After talking to 32 people underground"],
+  "story-progress-beat-galactic-coronet": ["After beating Team Galactic on Mt. Coronet"],
+  "story-progress-beat-team-galactic-iron-island": ["After beating Team Galactic on Iron Island"],
+  "story-progress-before-national-dex": ["Before you get the National Dex"],
+  "story-progress-cure-eldritch-nightmares": ["After curing the nightmares"],
+  "story-progress-defeat-jupiter": ["After defeating ", { trainer: "Jupiter" }],
+  "story-progress-defeat-mars": ["After defeating ", { trainer: "Mars" }],
+  "story-progress-hall-of-fame": ["After entering the Hall of Fame"],
+  "story-progress-national-dex": ["After you get the National Dex"],
+  "story-progress-oak-eterna-city": ["After meeting Professor Oak in Eterna City"],
+  "time-night": ["At night"],
 };
 
-function describe(conditions: string[]): string[] {
-  return conditions.flatMap((one) => {
+function describe(conditions: string[]): Part[][] {
+  return conditions.flatMap((one): Part[][] => {
     if (one.startsWith("honey-tree-group")) return [];
-    if (one.startsWith("trade-")) return [`In exchange for a ${one.slice(6)[0].toUpperCase()}${one.slice(7)}`];
-    return [CONDITIONS[one] ?? one.replace(/^[a-z]+-/, "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())];
+    if (one.startsWith("trade-")) return [["In exchange for a ", { species: one.slice(6) }]];
+    return [CONDITIONS[one] ?? [one.replace(/^[a-z]+-/, "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())]];
   });
+}
+
+/** One condition: its words, with each trainer, Pokémon and item a button to its own page (the Trainers screen, the Pokémon's page, the map). */
+function Condition({ map, parts }: { map: LoadedMap; parts: Part[] }) {
+  const { openSpecies, openTrainer, openItem } = usePreview();
+  const items = useMemo(() => new Set(groundItems(map.pack).map((one) => squash(one.name))), [map.pack]);
+  const link = "rounded-sm text-[#2a4fa3] underline decoration-dotted underline-offset-2 hover:bg-raised";
+  return (
+    <>
+      {parts.map((part, index) => {
+        if (typeof part === "string") return <span key={index}>{part}</span>;
+        if ("species" in part) {
+          const found = Object.entries(map.pack.species).find(([, [name]]) => squash(name) === squash(part.species));
+          return found
+            ? <button key={index} type="button" className={link} title={`Open ${found[1][0]}'s page`} onClick={() => openSpecies({ species: Number(found[0]) })}>{found[1][0]}</button>
+            : <span key={index}>{part.species.replace(/^./, (c) => c.toUpperCase())}</span>;
+        }
+        if ("trainer" in part) {
+          const number = trainerNamed(map.pack, part.trainer);
+          return number !== undefined
+            ? <button key={index} type="button" className={link} title={`Show ${part.trainer} in Trainers`} onClick={() => openTrainer(number)}>{part.trainer}</button>
+            : <span key={index}>{part.trainer}</span>;
+        }
+        return items.has(squash(part.item))
+          ? <button key={index} type="button" className={link} title={`Find the ${part.item} on the map`} onClick={() => openItem(part.item)}>{part.item}</button>
+          : <span key={index}>{part.item}</span>;
+      })}
+    </>
+  );
 }
 
 function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
@@ -398,7 +466,7 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
           <span className="block text-muted">Lv {one.low === one.high ? one.low : `${one.low}–${one.high}`}</span>
           {notes.length > 0 && (
             <ul className="text-left text-muted">
-              {notes.map((note) => <li key={note} className="flex gap-1.5"><span aria-hidden>·</span>{note}</li>)}
+              {notes.map((note, index) => <li key={index} className="flex gap-1.5"><span aria-hidden>·</span><span><Condition map={map} parts={note} /></span></li>)}
             </ul>
           )}
         </span>
@@ -503,27 +571,26 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
   );
 }
 
-type HereChoice = ItemChoice | "given";
+type HereChoice = ItemChoice;
 
 /** The items lying in one area, everything in it whether or not its kind is on the map, with a row of kinds to narrow them. */
 function ItemsHere({ items }: { items: GroundItem[] }) {
   const [choice, setChoice] = useState<HereChoice>("all");
-  const fits = (id: HereChoice, one: GroundItem) => id === "given" ? one.source === "given" : fitsChoice(id, one);
+  const fits = (id: HereChoice, one: GroundItem) => fitsChoice(id, one);
   // Only the kinds that are here, each with how many.
   const options: (readonly [HereChoice, string])[] = [
     ["all", `All ${items.length}`],
     ...ITEM_KINDS.filter(([id]) => items.some((one) => one.kind === id)).map(([id]) => [id, `${items.filter((one) => one.kind === id).length}`] as const),
     ...(items.some((one) => one.source === "hidden") ? [["hidden", `${items.filter((one) => one.source === "hidden").length}`] as const] : []),
-    ...(items.some((one) => one.source === "given") ? [["given", `${items.filter((one) => one.source === "given").length}`] as const] : []),
   ];
   // One line: a picture and a count for each, the name when the pointer rests on it.
-  const hints: Partial<Record<HereChoice, string>> = { ...Object.fromEntries(ITEM_KINDS.map(([id, text]) => [id, text])), hidden: "Hidden items", given: "Given by someone", all: "Everything here" };
+  const hints: Partial<Record<HereChoice, string>> = { ...Object.fromEntries(ITEM_KINDS.map(([id, text]) => [id, text])), hidden: "Hidden items", all: "Everything here" };
   const shown = items.filter((one) => fits(choice, one));
   return (
     <div className="space-y-1.5">
       {options.length > 2 && (
         <Choices full tight label="Kind of item here" value={choice} onChange={(id) => setChoice(id === choice ? "all" : id)}
-          options={options} hints={hints} icons={{ ...ITEM_PICTURES, given: <ItemIcon name="Premier Ball" className="size-5" /> }} />
+          options={options} hints={hints} icons={ITEM_PICTURES} />
       )}
       <ul className="space-y-1">
         {shown.map((one, index) => (
@@ -602,6 +669,8 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
     ? Object.entries(pack.held ?? {}).filter(([, list]) => list.some(([item]) => squash(item).includes(squashed))).map(([id]) => Number(id)) : []),
   [pack.held, squashed]);
   const wanted = new Set([...species.map(([id]) => Number(id)), ...heldBy]);
+  const heldSet = useMemo(() => (heldBy.length ? new Set(heldBy) : null), [heldBy]);
+  const searching = useMemo(() => ({ query, held: heldSet }), [query, heldSet]);
   /** Areas matching the search (by Pokémon or place) and the filter. */
   // Items are found by kind and by name, the same way Pokémon are.
   const itemsWanted = useMemo(() => everyItem.filter((one) => (itemKind !== "none" && fitsChoice(itemKind, one))
@@ -624,7 +693,10 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const pokemonFilterOn = kind !== "none" || filter !== "none";
   const itemsOnly = itemFilterOn && !pokemonFilterOn;
   const pokemonOnly = pokemonFilterOn && !itemFilterOn;
-  const areaItems = area ? everyItem.filter((one) => one.area === area.id && (!itemsOnly || fitsChoice(itemKind, one))) : [];
+  // Searching an item some wild Pokémon here hold: the area shows just those Pokémon (and the item itself, if it lies here).
+  const heldMode = !!heldSet && !!area && area.tables.some((table) => allRows(table).some(([one]) => heldSet.has(one)));
+  const areaItems = area ? everyItem.filter((one) => one.area === area.id && (!itemsOnly || fitsChoice(itemKind, one))
+    && (!heldMode || squash(one.name).includes(squashed))) : [];
   const counts = pack.areas.reduce((all, one) => {
     const kind = status(one.id);
     return { ...all, [kind]: (all[kind] ?? 0) + 1 };
@@ -638,7 +710,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   );
 
   return (
-    <Searching.Provider value={query}>
+    <Searching.Provider value={searching}>
     <div className="map-screen">
       <section aria-label="Map" className="panel isolate flex min-h-0 flex-col overflow-hidden">
         {/* The search stays at the end of the first line. When there is no room, the two filter groups wrap among themselves, never the search. */}
@@ -671,17 +743,22 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               {STATUS[kind].label} <span className="text-muted">{counts[kind] ?? 0}</span>
             </li>
           ))}
-        {(heldBy.length > 0 || itemsWanted.length > 0) && <li aria-hidden className="w-0.5 self-stretch rounded-full bg-muted/40" />}
-        {heldBy.length > 0 && (
-            <li className="flex items-center gap-1.5">
-              <ItemIcon name={itemWords(pack.held[String(heldBy[0])].find(([item]) => squash(item).includes(squashed))![0])} className="size-5" held />
-              Held by {heldBy.slice(0, 5).map((id) => pack.species[String(id)]?.[0] ?? `#${id}`).join(", ")}{heldBy.length > 5 ? ` and ${heldBy.length - 5} more` : ""}: Thief it from them.
-            </li>
-          )}
-        {itemsWanted.length > 0 && (
-            <li className="flex items-center gap-1.5">
-              <ItemIcon name="Itemfinder" className="size-5" />
-              {itemsWanted.length} item{itemsWanted.length === 1 ? "" : "s"}, {onMap.length} on the map{onMap.length ? ". Zoom in to see them." : ""}
+        {/* What the search found, on the right, with a little divider before it and a pale yellow wash so it is easy to see. */}
+        {(heldBy.length > 0 || itemsWanted.length > 0) && (
+            <li className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right">
+              <span aria-hidden className="h-6 w-0.5 rounded-full bg-muted/40" />
+              {heldBy.length > 0 && (
+                <span className="flex items-center gap-1.5 rounded-md border-2 border-[#e0a800] bg-[#fff4cc] px-2 text-[#6b4d00]">
+                  <ItemIcon name={itemWords(pack.held[String(heldBy[0])].find(([item]) => squash(item).includes(squashed))![0])} className="size-5" held />
+                  Held by {heldBy.slice(0, 5).map((id) => pack.species[String(id)]?.[0] ?? `#${id}`).join(", ")}{heldBy.length > 5 ? ` and ${heldBy.length - 5} more` : ""}: Thief it from them.
+                </span>
+              )}
+              {itemsWanted.length > 0 && (
+                <span className="flex items-center gap-1.5 rounded-md border-2 border-[#e0a800] bg-[#fff4cc] px-2 text-[#6b4d00]">
+                  <ItemIcon name="Itemfinder" className="size-5" />
+                  {itemsWanted.length} item{itemsWanted.length === 1 ? "" : "s"}, {onMap.length} on the map{onMap.length ? ". Zoom in to see them." : ""}
+                </span>
+              )}
             </li>
           )}
         </ul>
@@ -695,9 +772,9 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               {!itemsOnly && <Chip className={`${STATUS[status(area.id)].chip} [text-shadow:none]`}>{STATUS[status(area.id)].label}</Chip>}
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
-              {!itemsOnly && section("Your run here", <RunHere area={area} focus={focus} />)}
-              {!itemsOnly && section("Wild Pokémon", <Wild key={area.id} map={map} area={area} />)}
-              {!itemsOnly && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
+              {!itemsOnly && !heldMode && section("Your run here", <RunHere area={area} focus={focus} />)}
+              {!itemsOnly && section("Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}`} map={map} area={area} />)}
+              {!itemsOnly && !heldMode && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
               {!itemsOnly && <Swarms map={map} area={area} />}
               {!pokemonOnly && areaItems.length > 0 && (
                 <Fold key={area.id} defaultOpen title="Items here" count={areaItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>

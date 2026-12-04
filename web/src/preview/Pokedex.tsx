@@ -292,7 +292,7 @@ function AbilityCard({ dex, ability, label }: { dex: Dex; ability: number; label
   const repeated = !!effect && !!text && squash(effect).includes(squash(text));
   return (
     <li className="rounded-xl border-2 border-line bg-white p-2">
-      <p className="flex items-center justify-between gap-2"><b>{dex.abilities[String(ability)] ?? `Ability ${ability}`}</b><span className="text-sm text-muted">{label}</span></p>
+      <p className="flex items-center justify-between gap-2"><b className="text-[#2a4fa3]">{dex.abilities[String(ability)] ?? `Ability ${ability}`}</b><span className="text-sm text-muted">{label}</span></p>
       {effect && <p className="leading-snug">{effect}</p>}
       {/* The game's own words, which a hack may have rewritten; the numbers above are the vanilla ability's. */}
       {!repeated && <p className="text-sm leading-snug text-muted">{text}</p>}
@@ -520,9 +520,10 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   return (
     <Dialog label={one?.name ?? "Pokémon"} onClose={onClose}
       className="m-auto max-h-none w-[min(58rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
-      {/* A thin line across the top in the Pokémon's first type colour, fading out to the right. */}
-      {one && <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[5px]" style={{ background: `linear-gradient(90deg, ${colorOf(one.types[0])}, transparent)` }} />}
       <div className="no-scrollbar relative max-h-[calc(100dvh-2.5rem)] overflow-y-auto">
+        {/* A thin line across the top in the Pokémon's first type colour that fades down into nothing. It sits behind the page. */}
+        {one && <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-24"
+          style={{ background: `linear-gradient(180deg, ${colorOf(one.types[0])} 0, ${colorOf(one.types[0])} 4px, color-mix(in srgb, ${colorOf(one.types[0])} 32%, transparent) 4px, transparent 100%)` }} />}
         {/* Over the corner of the page instead of in a row of its own, so the top has no more room than the bottom. */}
         <div className="pointer-events-none sticky top-0 z-10 h-0">
           <span className="pointer-events-auto absolute right-2 top-2"><Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button></span>

@@ -48,7 +48,8 @@ export interface GroundItem {
 
 /** Every item in the world of this pack: on the ground, hidden, or handed over by someone. */
 export function groundItems(pack: MapPack): GroundItem[] {
-  return (pack.items ?? []).map(([area, x, y, id, count, how]) => {
+  // The game's unused item numbers are named "???"; a script that mentions one is not handing anyone an item.
+  return (pack.items ?? []).filter(([, , , id]) => !/^\?+$/.test(pack.itemNames?.[String(id)] ?? "")).map(([area, x, y, id, count, how]) => {
     const source = SOURCES[how ?? 0] ?? "ground";
     // Older packs don't say which item a hidden one is.
     const base = id === 0 ? "Hidden item" : itemWords(pack.itemNames?.[String(id)] ?? `Item ${id}`);
