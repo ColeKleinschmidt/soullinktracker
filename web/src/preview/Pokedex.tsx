@@ -231,7 +231,9 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const places = useMemo(() => (pack ? wherePokemon(pack, focus.species) : []), [pack, focus.species]);
   const root = useMemo(() => (dex ? rootOf(dex, focus.species) : focus.species), [dex, focus.species]);
   const byName = useMemo(() => new Map(Object.entries(dex?.moves ?? {}).map(([number, move]) => [move[0], Number(number)])), [dex]);
-  const [tab, setTab] = useState<"level" | "machines">("level");
+  const [tab, setTab] = useState<"level" | "machines" | "egg">("level");
+  // Egg moves are listed under the first stage of a line, so an evolved Pokémon shows its line's.
+  const eggMoves = dex ? dex.species[String(root)]?.egg ?? [] : [];
   const total = one ? one.stats.reduce((sum, value) => sum + value, 0) : 0;
   const mon = focus.mon;
   const bond = mon ? bondFor(state, mon.key) : undefined;
@@ -239,8 +241,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const body = !pack ? <p className="p-6 text-center">Loading…</p>
     : !dex || !one ? <p className="p-6 text-center">This game's data doesn't have the Pokémon pages yet. Rebuild its map pack.</p>
     : (
-      <div className="space-y-4 p-4">
-        <div className="flex items-center gap-5 max-sm:flex-col">
+      <div className="space-y-4 px-4 py-[15px]">
+        <div className="flex items-center gap-5 pr-8 max-sm:flex-col max-sm:pr-0">
           <div className="flex shrink-0 flex-col items-center gap-1">
             {/* It moves as soon as the page opens. */}
             <SpeciesArt id={focus.species} types={one.types} className="size-44" animate={motion} />
@@ -354,23 +356,6 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           {dex.species[String(root)]?.evolves.length === 0 && <p className="text-muted">Does not evolve.</p>}
         </Section>
 
-        <Section title="Moves">
-          <div role="group" aria-label="Kind of move" className="flex w-fit gap-1 rounded-lg border-2 border-ink bg-white p-0.5">
-            {([["level", "Level up"], ["machines", "TMs and HMs"]] as const).map(([id, text]) => (
-              <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
-                className={`rounded-md px-2.5 py-0.5 ${tab === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>{text}</button>
-            ))}
-          </div>
-          {MOVE_HEAD}
-          <ul className="space-y-1">
-            {tab === "level"
-              ? one.learns.map(([level, move], index) => <MoveRow key={`${level}-${move}-${index}`} dex={dex} move={move} lead={level} />)
-              : one.machines.map((machine) => (
-                <MoveRow key={machine} dex={dex} move={dex.machines[machine - 1]} lead={machine <= 92 ? `TM${String(machine).padStart(2, "0")}` : `HM${String(machine - 92).padStart(2, "0")}`} />))}
-            {tab === "machines" && !one.machines.length && <li className="text-muted">Learns no TMs or HMs.</li>}
-          </ul>
-        </Section>
-
         <Section title="Where to find it">
           {places.length ? (
             <ul className="space-y-1">
@@ -388,15 +373,34 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
             </ul>
           ) : <p className="text-muted">Not found in the wild in this game: it comes from evolving, a gift, a trade or an event.</p>}
         </Section>
+        <Section title="Moves">
+          <div role="group" aria-label="Kind of move" className="flex w-fit gap-1 rounded-lg border-2 border-ink bg-white p-0.5">
+            {([["level", "Level up"], ["machines", "TMs and HMs"], ["egg", "Egg moves"]] as const).filter(([id]) => id !== "egg" || eggMoves.length > 0).map(([id, text]) => (
+              <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
+                className={`rounded-md px-2.5 py-0.5 ${tab === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>{text}</button>
+            ))}
+          </div>
+          {MOVE_HEAD}
+          <ul className="space-y-1">
+            {tab === "egg" && eggMoves.map((move) => <MoveRow key={move} dex={dex} move={move} lead="Egg" />)}
+            {tab === "level"
+              ? one.learns.map(([level, move], index) => <MoveRow key={`${level}-${move}-${index}`} dex={dex} move={move} lead={level} />)
+              : tab === "machines" && one.machines.map((machine) => (
+                <MoveRow key={machine} dex={dex} move={dex.machines[machine - 1]} lead={machine <= 92 ? `TM${String(machine).padStart(2, "0")}` : `HM${String(machine - 92).padStart(2, "0")}`} />))}
+            {tab === "machines" && !one.machines.length && <li className="text-muted">Learns no TMs or HMs.</li>}
+          </ul>
+        </Section>
+
       </div>
     );
 
   return (
     <Dialog label={one?.name ?? "Pokémon"} onClose={onClose}
-      className="w-[min(58rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
-      <div className="no-scrollbar max-h-[calc(100vh-2rem)] overflow-y-auto">
-        <div className="sticky top-0 z-10 flex justify-end bg-surface/95 px-3 pt-2">
-          <Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button>
+      className="m-auto w-[min(58rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
+      <div className="no-scrollbar relative max-h-[calc(100vh-2rem)] overflow-y-auto">
+        {/* Over the corner of the page instead of in a row of its own, so the top has no more room than the bottom. */}
+        <div className="pointer-events-none sticky top-0 z-10 h-0">
+          <span className="pointer-events-auto absolute right-2 top-2"><Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button></span>
         </div>
         {body}
       </div>
@@ -438,13 +442,13 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
 
   return (
     <div className="space-y-3">
-      <div className="panel flex flex-wrap items-center gap-2 p-2">
+      <div className="panel flex flex-wrap items-center gap-2 px-2 py-1.5">
         <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search Pokémon"
           placeholder="Name, number, type, ability, move or place" className="min-w-52 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
         <div role="group" aria-label="Type" className="flex flex-wrap gap-1">
           {types.map((one) => (
             <button key={one} type="button" aria-pressed={type === one} onClick={() => setType(type === one ? null : one)}
-              className={`rounded-md border-2 p-0.5 ${type === one ? "border-ink bg-ink" : "border-transparent hover:border-line"}`}>
+              className={`flex rounded-md border-2 p-px ${type === one ? "border-white/60 bg-black/25" : "border-transparent hover:border-line"}`}>
               <Type type={one} className="h-5 w-12" />
             </button>
           ))}
@@ -460,7 +464,6 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
               <span className="text-muted">#{number.padStart(3, "0")}</span>
               <span className="w-full truncate text-lg leading-tight">{one.name}</span>
               <span className="flex justify-center gap-1">{one.types.map((kind) => <Type key={kind} type={kind} className="h-4 w-12" />)}</span>
-              <span className="text-sm" style={{ color: totalTier(one.stats.reduce((sum, value) => sum + value, 0)).text }}>{one.stats.reduce((sum, value) => sum + value, 0)} total</span>
             </button>
           </li>
         ))}

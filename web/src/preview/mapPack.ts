@@ -30,6 +30,8 @@ export interface DexSpecies {
   learns: [level: number, move: number][];
   /** Which TMs and HMs it can learn: 1 to 92 are TMs, 93 to 100 are HMs 1 to 8. */
   machines: number[];
+  /** Moves it can pass on by breeding (for an evolved Pokémon, its first stage's list holds them). */
+  egg?: number[];
   /** [method, parameter, the species it becomes] */
   evolves: [method: number, param: number, target: number][];
 }

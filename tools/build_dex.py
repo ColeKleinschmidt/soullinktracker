@@ -52,6 +52,43 @@ def banks_like(rom: Rom, wanted: dict[str, tuple[int, int, str]]) -> tuple[dict[
     return found, at
 
 
+def egg_moves(rom: Rom, species_count: int, move_count: int) -> dict[int, list[int]]:
+    """The moves a Pokémon can pass on by breeding. They are a list in an overlay: the number 20000 + a species, then
+    its moves, then the next species, ..., ending in 0xFFFF. Found as the longest run of rising species markers."""
+    from rom_probe import overlays
+
+    pool = {"arm9": rom.program(), **{f"overlay {n}": blob for n, (_, blob) in overlays(rom).items()}}
+    best: tuple[int, list[int], int] = (0, [], 0)
+    for name, data in pool.items():
+        values = struct.unpack_from(f"<{len(data) // 2}H", data, 0)
+        run: list[int] = []
+        for at, value in enumerate(values):
+            if not 20000 < value <= 20000 + species_count:
+                continue
+            if run and value > values[run[-1]] and at - run[-1] < 40:
+                run.append(at)
+            else:
+                run = [at]
+            if len(run) > len(best[1]):
+                best = (0, list(run), 0)
+                best_values = values
+    if len(best[1]) < 40:
+        return {}
+    found: dict[int, list[int]] = {}
+    current = 0
+    for value in best_values[best[1][0]:]:
+        if value == 0xFFFF:
+            break
+        if 20000 < value <= 20000 + species_count:
+            current = value - 20000
+            found[current] = []
+        elif current and 0 < value <= move_count:
+            found[current].append(value)
+        else:
+            break
+    return found
+
+
 def read_dex(rom: Rom, machines: list[int]) -> dict:
     """The dex of a Generation 4 game. `machines` is the move each TM then HM teaches (see machine_moves)."""
     names, at = banks_like(rom, {"species": (490, 620, "Bulbasaur"), "moves": (460, 480, "Pound"),
@@ -86,6 +123,7 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
         moves[str(number)] = [names["moves"][number], TYPES[kind], CATEGORIES[category], power if power > 1 else None,
                               accuracy or None, pp]
 
+    eggs = egg_moves(rom, SPECIES, len(moves))
     species = {}
     used_items: set[int] = set()
     used_abilities: set[int] = set()
@@ -123,7 +161,7 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
             "growth": GROWTH[data[19]] if data[19] < len(GROWTH) else str(data[19]),
             "eggs": [EGG_GROUPS[g] for g in (data[20], data[21]) if g and g < len(EGG_GROUPS)] if data[20] != data[21]
             else [EGG_GROUPS[data[20]]],
-            "learns": learned, "machines": teaches, "evolves": evolves,
+            "learns": learned, "machines": teaches, "evolves": evolves, "egg": eggs.get(number, []),
         }
     return {
         "species": species, "moves": moves, "machines": machines,

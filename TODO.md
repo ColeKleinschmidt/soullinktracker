@@ -10,7 +10,7 @@ The owner wants to click any Pokémon and see everything about it **in this game
 
 **What a Pokémon page shows (one per species, per game):**
 - Name, picture, types (the game's, with any change from vanilla marked), abilities (and hidden ability in Gen 5), base stats as bars with the total, catch rate, growth rate, egg groups, base experience, held items it may carry.
-- Level-up moves with the level each is learned, TMs it can learn, HMs it can learn, egg moves where the game has them, and move details on hover (type, category, power, accuracy, PP).
+- Level-up moves with the level each is learned, TMs it can learn, HMs it can learn, egg moves, and move details on hover (type, category, power, accuracy, PP).
 - Its evolution line with the method of each step.
 - Where to catch it: every area, method, time, level range and odds (from the map pack), plus gifts, statics and trades. Click an area to open it on the map.
 - For a ROM hack: **changes from vanilla**, highlighted (stat and type differences, new or changed moves, new evolution methods, new locations).
