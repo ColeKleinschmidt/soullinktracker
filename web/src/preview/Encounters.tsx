@@ -417,10 +417,10 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
   );
 }
 
-const FILTERS = [["all", "All"], ["open", "Uncaught"], ["caught", "Caught"], ["missed", "Missed"]] as const;
+const FILTERS = [["all", "None"], ["open", "Uncaught"], ["caught", "Caught"], ["missed", "Missed"]] as const;
 type Filter = (typeof FILTERS)[number][0];
 
-const KINDS = [["any", "All"], ["Wild", "Wild"], ["Gift", "Gift"], ["Egg", "Egg"], ["Static", "Static"],
+const KINDS = [["any", "None"], ["Wild", "Wild"], ["Gift", "Gift"], ["Egg", "Egg"], ["Static", "Static"],
   ["Trade", "Trade"], ["Honey tree", "Honey Tree"], ["Daily", "Daily"]] as const;
 type Kind = (typeof KINDS)[number][0];
 
@@ -457,7 +457,7 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
     const list = row.current;
-    if (!list || open) return;
+    if (!list) return;
     const measure = () => {
       const chips = [...list.children] as HTMLElement[];
       if (chips.length) setFit(chips.filter((chip) => chip.offsetTop === chips[0].offsetTop).length);
@@ -466,11 +466,11 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
     const watch = new ResizeObserver(measure);
     watch.observe(list);
     return () => watch.disconnect();
-  }, [places, open]);
+  }, [places]);
   const more = places.length - fit;
   return (
-    <div className="flex items-start gap-2 border-b-[3px] border-ink bg-raised p-2">
-      <ul ref={row} className={`flex min-w-0 flex-1 flex-wrap gap-1.5 ${open ? "max-h-40 overflow-y-auto" : "h-7 overflow-hidden"}`}>
+    <div className="relative z-40 flex items-start gap-2 border-b-[3px] border-ink bg-raised p-2">
+      <ul ref={row} className="flex h-7 min-w-0 flex-1 flex-wrap gap-1.5 overflow-hidden">
         {places.map((one) => (
           <li key={one.id}>
             <Button className="h-7 py-0!" aria-pressed={one.id === selected} onClick={() => onSelect(one.id)}>{one.name}</Button>
@@ -480,6 +480,16 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
       </ul>
       {(more > 0 || open) && (
         <Button className="h-7 shrink-0 py-0!" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Less" : `+${more}`}</Button>
+      )}
+      {/* Floats over the map, so opening it never moves anything. */}
+      {open && (
+        <ul className="absolute inset-x-0 top-full flex max-h-60 flex-wrap gap-1.5 overflow-y-auto border-b-[3px] border-ink bg-raised p-2 shadow-[0_8px_0_#10182c55]">
+          {places.map((one) => (
+            <li key={one.id}>
+              <Button className="h-7 py-0!" aria-pressed={one.id === selected} onClick={() => onSelect(one.id)}>{one.name}</Button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -610,7 +620,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
           <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} onSelect={setSelected} />
         </div>
         {everyItem.length > 0 && (
-          <div className="nav-title flex flex-wrap items-center gap-2 border-t-[3px] border-ink px-3 py-1">
+          <div className="nav-title flex shrink-0 flex-wrap items-center gap-2 border-t-[3px] border-ink px-3 py-2">
             <span className="text-ink [text-shadow:none]">
               <Choices label="Kind of item" value={itemKind} onChange={(id) => setItemKind(id === itemKind ? "none" : id)}
                 options={itemOptions} icons={ITEM_PICTURES} disabled={itemOptions.filter(([id]) => id !== "none" && !everyItem.some((one) => fitsChoice(id, one))).map(([id]) => id)} />

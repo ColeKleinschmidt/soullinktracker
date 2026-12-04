@@ -5,8 +5,8 @@ export type ItemKind = "item" | "ball" | "tm" | "hm" | "berry" | "key";
 
 /** The kinds that can be picked, each with the item whose picture stands for it. */
 export const ITEM_KINDS: readonly (readonly [ItemKind, string, string])[] = [
-  ["item", "Items", "Potion"], ["ball", "Poké Balls", "Poké Ball"], ["tm", "TMs", "TM01"], ["hm", "HMs", "HM01"],
-  ["berry", "Berries", "Leppa Berry"], ["key", "Key items", "Bicycle"],
+  ["item", "Items", "Potion"], ["ball", "Poké Balls", "Poké Ball"], ["tm", "TMs", "TM01"], ["hm", "HMs", "hm05"],
+  ["berry", "Berries", "Leppa Berry"], ["key", "Key items", "Town Map"],
 ];
 
 /** Which kind an item is, by the game's own item numbers (Generation 4). */
