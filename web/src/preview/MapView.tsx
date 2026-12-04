@@ -305,7 +305,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
         return (
           <img key={index} src={itemUrl(one.picture)} alt="" title={`${one.name}${one.count > 1 ? ` x${one.count}` : ""}`}
-            className={`sprite absolute z-[5] size-6 -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_1px_0_#10182c] ${one.source === "hidden" ? "rounded-full bg-[#10182c]/60 ring-2 ring-white/80" : ""}`}
+            className={`sprite absolute z-[5] size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-[#ff9d2e]/45 p-px ${one.source === "hidden" ? "border-dashed border-white/90" : "border-white/55"}`}
             style={{ left: x, top: y }} />
         );
       })}
