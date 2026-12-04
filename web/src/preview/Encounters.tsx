@@ -166,7 +166,7 @@ function Odds({ chance }: { chance: number }) {
 function EncounterList({ map, rows, area, seen, parts }: {
   map: LoadedMap; rows: EncounterRow[]; area: number; seen?: Map<number, number>; parts?: number;
 }) {
-  const { state } = usePreview();
+  const { state, openSpecies } = usePreview();
   const cap = useCap();
   // Families you already have, which the duplicate rule would count against.
   const owned = useMemo(() => new Set(Object.values(state.mons)
@@ -181,7 +181,9 @@ function EncounterList({ map, rows, area, seen, parts }: {
         const dupe = state.rules.dupesWarning && !here && owned.has(family);
         const over = !!cap && low > cap.cap;
         return (
-          <li key={species} className={`flex items-center gap-2 rounded-lg border-2 px-1.5 ${here ? "border-soul bg-soul-soft" : "border-line bg-white"}`}>
+          <li key={species} role="button" tabIndex={0} title={`${name}: open its page`} onClick={() => openSpecies({ species })}
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openSpecies({ species }); } }}
+            className={`flex cursor-pointer items-center gap-2 rounded-lg border-2 px-1.5 hover:border-ink ${here ? "border-soul bg-soul-soft" : "border-line bg-white"}`}>
             <img src={spriteUrl(wildPicture(species))} alt="" loading="lazy" className={`sprite -my-1 size-12 shrink-0 ${dupe ? "opacity-40 grayscale" : ""}`} />
             <span className="min-w-0 flex-1">
               <span className={`flex items-center gap-1.5 truncate ${dupe ? "text-muted" : ""}`}>

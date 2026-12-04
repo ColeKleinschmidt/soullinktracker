@@ -18,6 +18,8 @@ import { Linker } from "./Linker";
 import { MiniWindow } from "./MiniWindow";
 import { NavIcon } from "./NavIcon";
 import { PairSheet } from "./PairSheet";
+import { Pokemon, SpeciesSheet } from "./Pokedex";
+import type { SpeciesFocus } from "./parts";
 import { Button, PreviewContext } from "./parts";
 import { RuleSetup } from "./RuleSetup";
 import { paintBackdrop, useSettings } from "./settings";
@@ -31,6 +33,7 @@ import { HeaderSky } from "./themes";
 const TABS = [
   ["party", "Poke Ball", "#e2483f", "Party", "Party"],
   ["boxes", "pc", "#3f86d8", "PC", "PC"],
+  ["pokemon", "Poke Radar", "#2f9e8a", "Pokémon", "Pokémon"],
   ["map", "Town Map", "#41a85f", "Map", "Map"],
   ["trainers", "Vs Recorder", "#d4a017", "Trainers", "Trainers"],
   ["team", "versus", "#f08c2e", "Team Builder", "Team"],
@@ -422,6 +425,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   useEffect(() => {
     setOpen(null);
     setLinker(null);
+    setSpecies(null);
     setRulesLater(false);
     setSaving({});
     setMapFocus(null);
@@ -470,9 +474,12 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     window.scrollTo({ top: 0 });
   }, []);
   const openLinker = useCallback((start?: string) => setLinker({ start }), []);
+  // A Pokémon's page, open over whatever screen asked for it.
+  const [species, setSpecies] = useState<SpeciesFocus | null>(null);
+  const openSpecies = useCallback((focus: SpeciesFocus) => setSpecies(focus), []);
   const preview = useMemo(
-    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea }),
-    [state, dispatch, motion, settings, openBond, openLinker, openArea]);
+    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openSpecies }),
+    [state, dispatch, motion, settings, openBond, openLinker, openArea, openSpecies]);
 
   return (
     <PreviewContext.Provider value={preview}>
@@ -490,7 +497,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
             </div>
           </div>
 
-          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-6 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1500px]:order-none min-[1500px]:flex min-[1500px]:w-auto">
+          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-7 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1500px]:order-none min-[1500px]:flex min-[1500px]:w-auto">
             {TABS.map(([id, item, color, label, short]) => (
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={tab === id ? "page" : undefined}
                 aria-label={label} style={{ "--tile": color } as CSSProperties}
@@ -549,6 +556,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         {tab === "trainers" && <Trainers />}
         {tab === "team" && <TeamBuilder />}
         {tab === "boxes" && <Boxes />}
+        {tab === "pokemon" && <Pokemon />}
         {tab === "map" && <Encounters key={mapFocus?.at ?? 0} focus={mapFocus} />}
         {tab === "journal" && <Journal />}
         </ErrorBoundary>
@@ -573,6 +581,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
       {mini && <MiniWindow onClose={() => setMini(false)} />}
       {open && <PairSheet key={open} id={open} onClose={() => setOpen(null)} />}
+      {species && <SpeciesSheet focus={species} onClose={() => setSpecies(null)} />}
       {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} />}
       {!state.rulesSet && !rulesLater && !menu && <RuleSetup onLater={() => setRulesLater(true)} />}
       {linker && <Linker start={linker.start} onClose={() => setLinker(null)} />}

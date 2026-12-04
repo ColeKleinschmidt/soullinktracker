@@ -1,5 +1,6 @@
 // The pieces of the Trainers screen: a trainer's Pokémon laid out as a team sheet.
 import { memo } from "react";
+import { usePreview } from "./parts";
 import { Sprite } from "../components/PokemonVisuals";
 import { itemUrl } from "../lib/sprites";
 import { type LoadedMap, type TrainerMon } from "./mapPack";
@@ -21,6 +22,7 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
   mon: TrainerMon; pack: Pack; shown: boolean; large: boolean; animate: boolean; accent?: string; ace: boolean; hint?: string;
 }) {
   const names = pack.trainers!.names;
+  const { openSpecies } = usePreview();
   const [species, level, moves, item, ability] = mon;
   const frame = "relative flex min-w-0 flex-col overflow-hidden rounded-xl border-2";
   const strip = accent ? <span aria-hidden className="absolute inset-x-0 top-0 z-10 h-1.5" style={{ background: accent }} /> : null;
@@ -38,7 +40,9 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
   const abilityName = ability ? names?.abilities[String(ability)] : undefined;
   const known = moves.filter(Boolean).slice(0, 4);
   return (
-    <div className={`${frame} bg-white ${ace ? "border-[#e0a800] shadow-[0_0_0_2px_#ffd23f,0_3px_0_#1c294733]" : "border-ink shadow-[0_3px_0_#1c294733]"}`}>
+    <div role="button" tabIndex={0} title={`${name}: open its page`} onClick={() => openSpecies({ species, set: { level, moves, item, ability } })}
+      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openSpecies({ species, set: { level, moves, item, ability } }); } }}
+      className={`${frame} cursor-pointer bg-white hover:brightness-95 ${ace ? "border-[#e0a800] shadow-[0_0_0_2px_#ffd23f,0_3px_0_#1c294733]" : "border-ink shadow-[0_3px_0_#1c294733]"}`}>
       {strip}
       <div className="relative grid place-items-center px-2 pb-1 pt-4" style={{ background: wash(types) }}>
         <span className="absolute left-2 top-2.5 z-10 rounded-md border-2 border-ink bg-white px-1.5 leading-5">Lv {level}</span>

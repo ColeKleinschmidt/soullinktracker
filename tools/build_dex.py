@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Read every Pokémon's stats, types, abilities, moves, evolutions and TM and HM list out of a game file.
+
+    .venv/Scripts/python -X utf8 tools/build_dex.py "D:/Roms/game.nds"            # print a summary
+    .venv/Scripts/python -X utf8 tools/build_dex.py "D:/Roms/game.nds" --check    # compare with the vanilla baseline
+
+The result is the pack's `dex`: what the website's Pokémon pages show, from the game itself, so a ROM hack's
+changed stats, types, moves and evolutions are what players see. Layouts are for Generation 4 (Platinum);
+`.claude/skills/add-game/reference/04-game-data.md` says where each file lives and what to expect of the others.
+"""
+
+from __future__ import annotations
+
+import argparse
+import struct
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+
+from nds_rom import Rom, archive  # noqa: E402
+
+TYPES = ["Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "???",
+         "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark"]
+EGG_GROUPS = ["", "Monster", "Water 1", "Bug", "Flying", "Field", "Fairy", "Grass", "Human-Like", "Water 3",
+              "Mineral", "Amorphous", "Water 2", "Ditto", "Dragon", "Undiscovered"]
+GROWTH = ["Medium Fast", "Erratic", "Fluctuating", "Medium Slow", "Fast", "Slow"]
+CATEGORIES = ["physical", "special", "status"]
+STATS = ["hp", "attack", "defense", "speed", "sp_attack", "sp_defense"]
+SPECIES = 493
+
+
+def banks_like(rom: Rom, wanted: dict[str, tuple[int, int, str]]) -> dict[str, list[str]]:
+    """Message banks found by what is in them: {name: (fewest lines, most lines, a word it holds)}."""
+    from build_map_pack import text_bank
+
+    found: dict[str, list[str]] = {}
+    for blob in archive(rom.file("msgdata/pl_msg.narc")):
+        if len(blob) < 4:
+            continue
+        count = struct.unpack_from("<H", blob)[0]
+        for name, (low, high, word) in wanted.items():
+            if name not in found and low <= count <= high:
+                lines = text_bank(blob)
+                if any(line.lower() == word.lower() for line in lines):
+                    found[name] = lines
+    return found
+
+
+def read_dex(rom: Rom, machines: list[int]) -> dict:
+    """The dex of a Generation 4 game. `machines` is the move each TM then HM teaches (see machine_moves)."""
+    names = banks_like(rom, {"species": (490, 620, "Bulbasaur"), "moves": (460, 480, "Pound"),
+                             "abilities": (120, 130, "Stench"), "items": (400, 600, "Master Ball")})
+    personal = archive(rom.file("poketool/personal/pl_personal.narc"))
+    learnsets = archive(rom.file("poketool/personal/wotbl.narc"))
+    evolutions = archive(rom.file("poketool/personal/evo.narc"))
+    moves_data = archive(rom.file("poketool/waza/pl_waza_tbl.narc"))
+
+    # The game writes Pokémon names in capitals. Names the baseline knows keep its spelling (Mr. Mime, Farfetch'd);
+    # others, such as a hack's new ones, are capitalised.
+    import json
+
+    spelled = {one["name"].lower(): one["name"] for one in json.loads(
+        (ROOT / "tracker" / "data" / "gen4.json").read_text(encoding="utf-8"))["species"].values()}
+    names["species"] = [spelled.get(line.lower(), line.title()) if line.isupper() else line for line in names["species"]]
+
+    moves = {}
+    for number, blob in enumerate(moves_data):
+        if number == 0 or number >= len(names["moves"]):
+            continue
+        category, power, kind, accuracy, pp = blob[2], blob[3], blob[4], blob[5], blob[6]
+        # A power of 1 marks a move whose damage depends on something else (Return, Flail, Grass Knot).
+        moves[str(number)] = [names["moves"][number], TYPES[kind], CATEGORIES[category], power if power > 1 else None,
+                              accuracy or None, pp]
+
+    species = {}
+    used_items: set[int] = set()
+    used_abilities: set[int] = set()
+    for number in range(1, SPECIES + 1):
+        data = personal[number]
+        stats = list(data[0:6])
+        types = [TYPES[data[6]]] if data[6] == data[7] else [TYPES[data[6]], TYPES[data[7]]]
+        yields = struct.unpack_from("<H", data, 10)[0]
+        items = [struct.unpack_from("<H", data, 12)[0], struct.unpack_from("<H", data, 14)[0]]
+        abilities = [a for a in (data[22], data[23]) if a]
+        used_items.update(i for i in items if i)
+        used_abilities.update(abilities)
+        # Which TMs and HMs it can learn: a bit each, 92 TMs and then 8 HMs.
+        bits = int.from_bytes(data[28:44], "little")
+        teaches = [index + 1 for index in range(100) if bits >> index & 1]
+        learned = []
+        data_l = learnsets[number]
+        for at in range(0, len(data_l) - 1, 2):
+            value = struct.unpack_from("<H", data_l, at)[0]
+            if value == 0xFFFF:
+                break
+            learned.append([value >> 9, value & 0x1FF])
+        evolves = []
+        data_e = evolutions[number]
+        for at in range(0, 42, 6):
+            method, param, target = struct.unpack_from("<HHH", data_e, at)
+            if method and target:
+                evolves.append([method, param, target])
+                if method in (6, 7, 16, 17, 18, 19):
+                    used_items.add(param)
+        species[str(number)] = {
+            "name": names["species"][number], "stats": stats, "types": types, "abilities": abilities,
+            "catch": data[8], "exp": data[9], "yield": [yields >> (2 * i) & 3 for i in range(6)],
+            "items": items, "gender": data[16], "cycles": data[17], "friendship": data[18],
+            "growth": GROWTH[data[19]] if data[19] < len(GROWTH) else str(data[19]),
+            "eggs": [EGG_GROUPS[g] for g in (data[20], data[21]) if g and g < len(EGG_GROUPS)] if data[20] != data[21]
+            else [EGG_GROUPS[data[20]]],
+            "learns": learned, "machines": teaches, "evolves": evolves,
+        }
+    return {
+        "species": species, "moves": moves, "machines": machines,
+        "abilities": {str(a): names["abilities"][a] for a in sorted(used_abilities) if a < len(names["abilities"])},
+        "items": {str(i): names["items"][i] for i in sorted(used_items) if 0 < i < len(names["items"])},
+    }
+
+
+def check(dex: dict) -> int:
+    """Compare with the vanilla baseline (PokeAPI, as it was in Generation 4). Returns how many things differ."""
+    import json
+
+    baseline = json.loads((ROOT / "tracker" / "data" / "gen4.json").read_text(encoding="utf-8"))
+    wrong: list[str] = []
+    for number, one in dex["species"].items():
+        base = baseline["species"][number]
+        if one["name"] != base["name"]:
+            wrong.append(f"name {number}: {one['name']} vs {base['name']}")
+        if one["types"] != base["types"]:
+            wrong.append(f"types {one['name']}: {one['types']} vs {base['types']}")
+        if one["stats"][0] != baseline["base_hp"][number]:
+            wrong.append(f"HP {one['name']}: {one['stats'][0]} vs {baseline['base_hp'][number]}")
+    for number, move in dex["moves"].items():
+        base = baseline["move_info"].get(number)
+        if not base:
+            continue
+        kind, category, _, power, accuracy, pp = base
+        ours = (move[1], move[2], move[3], move[4], move[5])
+        if ours != (kind, category, power, accuracy, pp) and category != "status":
+            wrong.append(f"move {number} {move[0]}: {ours} vs {(kind, category, power, accuracy, pp)}")
+        elif ours[0] != kind or ours[4] != pp:
+            wrong.append(f"move {number} {move[0]}: {ours} vs {(kind, category, power, accuracy, pp)}")
+    for line in wrong[:40]:
+        print("  differs:", line)
+    print(f"{len(wrong)} differences from the vanilla baseline")
+    return len(wrong)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("rom")
+    parser.add_argument("--check", action="store_true", help="compare with tracker/data/gen4.json")
+    args = parser.parse_args()
+    from build_map_pack import machine_moves
+
+    rom = Rom(args.rom)
+    dex = read_dex(rom, machine_moves(rom.program(), 467))
+    import json
+
+    print(f"{len(dex['species'])} species, {len(dex['moves'])} moves, {len(dex['machines'])} machines, "
+          f"{len(json.dumps(dex)) / 1024:.0f} KB")
+    if args.check:
+        sys.exit(1 if check(dex) else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -4,6 +4,45 @@
 import { useEffect, useState } from "react";
 import { apiBase } from "./api";
 
+/** One Pokémon of the game's own data (tools/build_dex.py): what the Pokémon page shows. */
+export interface DexSpecies {
+  name: string;
+  /** Base stats in the game's order: HP, Attack, Defense, Speed, Sp. Atk, Sp. Def. */
+  stats: number[];
+  types: string[];
+  /** Ability numbers (names are in `Dex.abilities`). */
+  abilities: number[];
+  catch: number;
+  exp: number;
+  /** Effort points it gives, in the same order as `stats`. */
+  yield: number[];
+  /** The items a wild one may hold (item numbers; 0 for none). */
+  items: number[];
+  /** The game's gender number: 0 always male, 254 always female, 255 none, otherwise the female chance is (n + 1) / 256. */
+  gender: number;
+  cycles: number;
+  friendship: number;
+  growth: string;
+  eggs: string[];
+  /** [level, move number] */
+  learns: [level: number, move: number][];
+  /** Which TMs and HMs it can learn: 1 to 92 are TMs, 93 to 100 are HMs 1 to 8. */
+  machines: number[];
+  /** [method, parameter, the species it becomes] */
+  evolves: [method: number, param: number, target: number][];
+}
+
+export type DexMove = [name: string, type: string, category: string, power: number | null, accuracy: number | null, pp: number];
+
+export interface Dex {
+  species: Record<string, DexSpecies>;
+  moves: Record<string, DexMove>;
+  /** The move each TM (92) and then each HM (8) teaches, as move numbers. */
+  machines: number[];
+  abilities: Record<string, string>;
+  items: Record<string, string>;
+}
+
 /** [species, lowest level, highest level, chance in percent] */
 export type EncounterRow = [number, number, number, number];
 
@@ -105,6 +144,8 @@ export interface MapPack {
   items?: [area: number, x: number | null, y: number | null, item: number, count: number, how?: number][];
   /** The names of those items, by item number. */
   itemNames?: Record<string, string>;
+  /** Every Pokémon's and move's facts from the game itself. Absent in packs built before the Pokémon pages. */
+  dex?: Dex;
   /** By item number, for the TMs and HMs: [the move it teaches, that move's type]. */
   machines?: Record<string, [move: string, type: string]>;
   /** By species number: its name, evolution family and types. */

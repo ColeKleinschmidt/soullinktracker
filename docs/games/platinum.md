@@ -21,7 +21,7 @@
 | Wild encounters | `fielddata/encountdata/pl_enc_data.narc` | 424 bytes each | verified |
 | Species stats | `poketool/personal/pl_personal.narc` | held items at 12/14, abilities at 22/23 | verified (those fields) |
 | Learnsets | `poketool/personal/wotbl.narc` | u16 move + level << 9, end 0xFFFF | verified |
-| Moves | `poketool/waza/pl_waza_tbl.narc` | | expected, not read yet |
+| Moves | `poketool/waza/pl_waza_tbl.narc` | 16 bytes × 471 | verified (467 moves vs the baseline; differences are baseline errors) |
 | Items | `itemtool/itemdata/pl_item_data.narc` | | expected, not read yet |
 | Trainers | `poketool/trainer/trdata.narc`, `trpoke.narc` | 20 bytes × 928; parties 8 to 108 bytes | verified |
 | Trainer pictures | `poketool/trgra/trfgra.narc` | 5 files per class | verified |
@@ -48,7 +48,7 @@
 
 ## Game data
 
-`tracker/data/gen4.json` from PokeAPI via `tools/build_data.py`, with Gen 4 types, move values and base HP. Not yet extracted from the ROM (needed before the first hack).
+`tracker/data/gen4.json` from PokeAPI via `tools/build_data.py` still feeds the tracker's own Pokémon descriptions. The Pokémon pages read the ROM instead: `tools/build_dex.py` (stats, types, abilities, learnsets, TMs, evolutions, moves) is stored in the pack as `dex` and equals the baseline for all 493 species.
 
 ## Encounters
 

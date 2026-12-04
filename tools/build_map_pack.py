@@ -966,7 +966,8 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
     # What each TM and HM teaches, and that move's type, so a TM is named and coloured by its move.
     machines: dict[str, list[str]] = {}
     gd = GameData()._data
-    for index, move in enumerate(machine_moves(rom.program(), len(gd["moves"]))):
+    machine_list = machine_moves(rom.program(), len(gd["moves"]))
+    for index, move in enumerate(machine_list):
         item = FIRST_TM_ITEM + index if index < 92 else FIRST_HM_ITEM + index - 92
         if str(move) in gd["moves"] and str(move) in gd["move_info"]:
             machines[str(item)] = [gd["moves"][str(move)], gd["move_info"][str(move)][0]]
@@ -1008,6 +1009,9 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
                          "at": [holder["at"][0] + dx, holder["at"][1] + dy]}
         by_name[name] = areas[number]
 
+    from build_dex import read_dex
+
+    dex = read_dex(rom, machine_list)
     kept = [a for a in areas.values() if a["name"] != nowhere and a["at"]]
     game = GameData()._data
     used = {row[0] for a in kept for table in a["tables"] for part in table.values()
@@ -1268,6 +1272,8 @@ def build(path: str, draw: bool = True) -> tuple[dict, dict[str, bytes]]:
         "itemNames": found_items,
         # By item number: [the move a TM or HM teaches, its type].
         "machines": machines,
+        # Every Pokémon's stats, types, abilities, learnset, TMs and evolutions, and every move, from the game (tools/build_dex.py).
+        "dex": dex,
         "held": held,
         "areas": sorted(kept, key=lambda a: a["id"]),
         # Names and evolution families of every wild species, for search and the duplicate rule.

@@ -52,6 +52,12 @@ These are decisions the owner has made about how the app looks and behaves, coll
 - **A team of one type must still get a background**: the banner gradient mixes the team's two commonest types, and with one type it must reuse the first, otherwise the whole CSS value is invalid and the banner is white with white text (this made the first Barry card, a lone Chimchar, blank).
 - The **Team Builder** pair preview shows each Pokémon, its name, level and types only; no move lists.
 
+## Pokémon pages (replace the wikis)
+
+- **A Pokémon's page** (`Pokedex.tsx`, opened with `openSpecies` from the preview context) is a dialog over whatever screen opened it: sprite and number, name and types, abilities, gender, growth, egg groups, catch rate, base exp, friendship, EV yield and held items; "Used here" (a trainer's level, item, ability and moves) or "Yours" when it came from a trainer's card or one of your Pokémon; **base stats as bars with the total** (bar colour by value, game order HP, Attack, Defense, Sp. Atk, Sp. Def, Speed); the evolution line (both directions, each a button to that Pokémon, with what the evolution takes in words); moves with a Level up / TMs and HMs switch (level or TM number, name, type chip, category icon, power, accuracy, PP); and every place it is found (each opens the map on that area). All of it comes from the pack's `dex` and map tables, never from a fixed vanilla list, so a hack's types and moves show.
+- **Where it opens from**: a trainer's Pokémon card, a wild Pokémon row in an area, each side of a pair's sheet (a linked pair keeps its sheet), the **Pokémon tab** after the PC. A single Pokémon in the party, the PC, the Journal and the Team Builder is still to be wired (see `TODO.md`).
+- **The Pokémon tab**: a search box (name, number, type, ability, move or place) and one row of type badges, then a grid of every Pokémon with sprite, number, name, types and stat total.
+
 ## Runs
 
 - **Renaming and deleting** a run: two small matching bordered buttons (a line-drawn pencil and a line-drawn trash can, 20 px, same size and style) beside the current run's name inside the open "Your runs" menu. Nothing sits beside the run menu in the top bar. Each opens its own window (rename: type a name; delete: the long explanation, with the Delete button appearing only after a two second pause).
