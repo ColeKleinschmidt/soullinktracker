@@ -585,6 +585,13 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const matches = query || filter !== "none" || kind !== "none" || itemKind !== "none" ? new Set(matching.map((area) => area.id)) : null;
 
   const area = pack.areas.find((one) => one.id === selected);
+  // With an item filter on and no Pokémon filter, an area shows only its items (of that kind); with a Pokémon filter and
+  // no item filter, only its Pokémon. With both, or neither, it shows everything.
+  const itemFilterOn = itemKind !== "none";
+  const pokemonFilterOn = kind !== "none" || filter !== "none";
+  const itemsOnly = itemFilterOn && !pokemonFilterOn;
+  const pokemonOnly = pokemonFilterOn && !itemFilterOn;
+  const areaItems = area ? everyItem.filter((one) => one.area === area.id && (!itemsOnly || fitsChoice(itemKind, one))) : [];
   const counts = pack.areas.reduce((all, one) => {
     const kind = status(one.id);
     return { ...all, [kind]: (all[kind] ?? 0) + 1 };
@@ -661,18 +668,19 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
           <>
             <div className="nav-title flex items-center justify-between gap-2 px-3 py-2">
               <AreaPlate name={area.name} />
-              <Chip className={`${STATUS[status(area.id)].chip} [text-shadow:none]`}>{STATUS[status(area.id)].label}</Chip>
+              {!itemsOnly && <Chip className={`${STATUS[status(area.id)].chip} [text-shadow:none]`}>{STATUS[status(area.id)].label}</Chip>}
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
-              {section("Your run here", <RunHere area={area} focus={focus} />)}
-              {section("Wild Pokémon", <Wild key={area.id} map={map} area={area} />)}
-              {area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null}
-              <Swarms map={map} area={area} />
-              {everyItem.some((one) => one.area === area.id) && (
-                <Fold key={area.id} defaultOpen title="Items here" count={everyItem.filter((one) => one.area === area.id).length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
-                  <ItemsHere items={everyItem.filter((one) => one.area === area.id)} />
+              {!itemsOnly && section("Your run here", <RunHere area={area} focus={focus} />)}
+              {!itemsOnly && section("Wild Pokémon", <Wild key={area.id} map={map} area={area} />)}
+              {!itemsOnly && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
+              {!itemsOnly && <Swarms map={map} area={area} />}
+              {!pokemonOnly && areaItems.length > 0 && (
+                <Fold key={area.id} defaultOpen title="Items here" count={areaItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
+                  <ItemsHere items={areaItems} />
                 </Fold>
               )}
+              {itemsOnly && !areaItems.length && <p className="text-muted">None of the chosen kind of item are here.</p>}
             </div>
           </>
         ) : <p className="p-4 text-muted">Choose an area on the map.</p>}
