@@ -8,6 +8,7 @@ import { FittedArt } from "./art";
 import { AreaPlate } from "./AreaPlate";
 import { fuzzyIncludes } from "./fuzzy";
 import { Icon } from "./icons";
+import { natureInfo } from "./natures";
 import { NavIcon } from "./NavIcon";
 import { groundItems, squash } from "./mapItems";
 import { type AreaTable, type Dex, type DexSpecies, type LoadedMap, type MapPack, useMapPack } from "./mapPack";
@@ -109,14 +110,14 @@ const RARITY = {
   legendary: {
     text: "Legendary", hint: "A Legendary Pokémon", bg: "linear-gradient(135deg, #ffe27a, #f2a81d)",
     star: "M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z",
-    ink: "#ffcc33", edge: "#e0a800", glow: "#ffd23f", cardEdge: "border-[#e0a800]! [--panel-edge:#ffe27a]",
+    ink: "#ffcc33", edge: "#e0a800", glow: "#ffd23f", cardEdge: "border-[#e0a800]! [--panel-edge:#ffe27a] [--panel-drop:#e0a80066]",
     head: "border-[#f0c850] bg-[linear-gradient(135deg,#fff8dc,#fff1b8_45%,#ffffff)]",
     name: "from-[#a97300] via-[#f2a81d] to-[#a97300]", dialog: "border-[#e0a800]! shadow-[0_0_0_3px_#ffe27a77,0_0_30px_#ffd23f66]",
   },
   mythical: {
     text: "Mythical", hint: "A Mythical Pokémon: it only comes from special events", bg: "linear-gradient(135deg, #f9b7ec, #a98bff)",
     star: "M12 1l2.2 8.8L23 12l-8.8 2.2L12 23l-2.2-8.8L1 12l8.8-2.2z",
-    ink: "#d9a8ff", edge: "#8b5cf6", glow: "#b794ff", cardEdge: "border-[#8b5cf6]! [--panel-edge:#d9c4ff]",
+    ink: "#d9a8ff", edge: "#8b5cf6", glow: "#b794ff", cardEdge: "border-[#8b5cf6]! [--panel-edge:#d9c4ff] [--panel-drop:#8b5cf666]",
     head: "border-[#b79bff] bg-[linear-gradient(135deg,#f6efff,#e6d8ff_45%,#ffffff)]",
     name: "from-[#5b32c9] via-[#d65fc4] to-[#5b32c9]", dialog: "border-[#8b5cf6]! shadow-[0_0_0_3px_#d9c4ff88,0_0_30px_#b794ff66]",
   },
@@ -558,6 +559,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
               Level {focus.set.level}
               {focus.set.item ? ` · holding ${dex.items[String(focus.set.item)] ?? "an item"}` : ""}
               {focus.set.ability ? ` · ${dex.abilities[String(focus.set.ability)] ?? ""}` : ""}
+              {natureInfo(focus.set.nature) ? ` · ${natureInfo(focus.set.nature)!.text} nature` : ""}
             </p>
             {focus.set.moves.filter(Boolean).length > 0 && (
               <ul className="space-y-1">{focus.set.moves.filter(Boolean).map((move) => <MoveRow key={move} dex={dex} move={move} />)}</ul>

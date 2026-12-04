@@ -2,7 +2,7 @@
 // passed in, so this can be tested on its own.
 
 export const TIMING = {
-  minUploadGapMs: 3000,
+  minUploadGapMs: 1000,
   heartbeatMs: 5000,
   // Older files are left over from an earlier session or a paused game.
   freshSeconds: 15,
@@ -40,17 +40,19 @@ export function createSync({ send, hash }: Dependencies) {
   let lastContactAt = -Infinity;
   let problem: string | null = null;
 
-  async function observe(text: string, modified: number): Promise<void> {
-    if (latest && latest.modified === modified) return;
+  /** Takes a read of the file. False if it was only half written, so the caller should look again. */
+  async function observe(text: string, modified: number): Promise<boolean> {
+    if (latest && latest.modified === modified) return true;
     let snapshot: Record<string, unknown>;
     try {
       snapshot = JSON.parse(text);
     } catch {
-      return; // Half written. The next read will get it.
+      return false; // Half written. The next read will get it.
     }
     // The sequence number always changes, so it is not part of the content.
     const { sequence: _sequence, ...content } = snapshot;
     latest = { text, modified, id: await hash(JSON.stringify(content)) };
+    return true;
   }
 
   async function request(path: string, report: Report, now: number) {

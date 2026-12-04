@@ -8,6 +8,7 @@ import { CALL_ROTOM } from "./Jolt";
 import { RulesPage } from "./RulesPage";
 import { Icon, type IconName } from "./icons";
 import { Button, Choices, usePreview } from "./parts";
+import { type EmuSize } from "./emu";
 import { DEFAULTS, paintBackdrop, type Settings } from "./settings";
 import { PixelPicker } from "./PixelPicker";
 
@@ -80,7 +81,10 @@ function SpriteSample({ file }: { file: string }) {
 /** The page open when the menu was last closed, so it opens there again. */
 let lastPage: Page | null = null;
 
-export function SettingsMenu({ settings, onChange, start = "bar", onClose, runPage }: {
+export function SettingsMenu({ settings, onChange, start = "bar", onClose, runPage, emuSize, onEmuSize }: {
+  /** How much room DeSmuME mode keeps for the emulator, and the way to change it. */
+  emuSize: EmuSize;
+  onEmuSize: (size: EmuSize) => void;
   /** The website adds a page for the run itself: the invite, connecting the game and leaving. */
   runPage?: ReactNode;
   settings: Settings;
@@ -167,6 +171,10 @@ export function SettingsMenu({ settings, onChange, start = "bar", onClose, runPa
           <Toggle label="Pop-ups and panels move" checked={settings.motion} onChange={(motion) => onChange({ motion })}
             hint="Your computer's reduced motion setting also turns this off." />
           <Toggle label="Text drop shadows" checked={settings.textShadow} onChange={(textShadow) => onChange({ textShadow })} />
+        </Group>
+        <Group title="DeSmuME mode" hint="The DeSmuME button in the top bar squeezes the app into the left of the window. This is how much room it leaves on the right for the emulator's window.">
+          <Choices label="Room for the emulator" value={emuSize} onChange={onEmuSize}
+            options={[["small", "Small (1x screen)"], ["medium", "Medium (2x)"], ["large", "Large (3x)"]]} />
         </Group>
         <Group title="Start over" hint="Puts appearance settings back. The run's rules stay.">
           <Button onClick={() => onChange(DEFAULTS)}><Icon name="swap" />Reset appearance</Button>

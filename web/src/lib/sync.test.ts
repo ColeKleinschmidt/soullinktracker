@@ -30,16 +30,16 @@ describe("sync", () => {
     expect(sent).toEqual(["snapshot", "heartbeat", "heartbeat"]);
   });
 
-  test("changes are uploaded no more than every 3 seconds, newest first", async () => {
+  test("changes are uploaded no more than every second, newest first", async () => {
     const { sent, sync, step } = setup();
     await step(0, "a");
-    await step(1000, "b");
-    await step(2000, "c");
+    await step(300, "b");
+    await step(600, "c");
     expect(sent).toHaveLength(1);
-    expect(sync.status(2000).pending).toBe(true);
-    await step(3000, "d");
+    expect(sync.status(600).pending).toBe(true);
+    await step(1000, "d");
     expect(sent).toEqual(["snapshot", "snapshot"]);
-    expect(sync.status(3000).pending).toBe(false);
+    expect(sync.status(1000).pending).toBe(false);
   });
 
   test.each([true, "offline"] as const)("a failed upload is retried (%s)", async (failure) => {

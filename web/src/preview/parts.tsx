@@ -8,7 +8,7 @@ import { bondFor, type Action, type BondMood, type State } from "./store";
 export interface SpeciesFocus {
   species: number;
   /** A trainer's Pokémon of this species: its level, moves, item and ability (numbers from the game). */
-  set?: { level: number; moves: number[]; item: number; ability: number };
+  set?: { level: number; moves: number[]; item: number; ability: number; nature?: number };
   /** One of your or your partner's Pokémon of this species. */
   mon?: Pokemon;
 }

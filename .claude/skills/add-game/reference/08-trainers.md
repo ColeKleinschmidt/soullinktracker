@@ -9,7 +9,7 @@ Goal: the Trainers screen lists every trainer with their team (moves, items, abi
 - `poketool/trainer/trdata.narc`: one 20-byte record per trainer (Platinum: 928). Used fields: byte 0 flags (bit 0: the party lists moves; bit 1: the party lists held items), byte 1 trainer class, byte 3 party size. (Check the rest against the decompilation's trainer struct: items the trainer uses, AI flags, double battle flag.)
 - `poketool/trainer/trpoke.narc`: one file per trainer, `party size` entries of equal size (the size depends on the flags). Each entry: byte 0 difficulty (IVs), byte 1 high nibble the ability slot, u16 level at +2, u16 species at +4 (low 10 bits; the form is in the high bits), then the held item (u16) if flag bit 1, then four moves (u16 each) if flag bit 0.
 - When moves are not listed, the Pokémon has the last four moves it learns by its level (`learned_moves` from `wotbl.narc`).
-- The ability is the species' ability in the slot the entry names (personal bytes 22 and 23).
+- The ability is the species' ability in the slot the entry names (personal bytes 22 and 23); when no slot is named (vanilla Platinum names none), the personality value decides, which always gives the first ability (see "Natures and abilities" below).
 - Trainer class names and trainer names come from message banks found by content (phase 1): classes contain "Lass" and "Youngster"; names have exactly as many lines as `trdata.narc` has files and contain "Roark".
 - Class pictures: `poketool/trgra/trfgra.narc`, five files per class (tiles, palette, cell, two unused); `tools/nds_sprites.py` assembles them into a battle sprite and a head icon, saved as `trainers/<class>.png` and `-icon.png` in the pack's pictures.
 
@@ -33,6 +33,10 @@ The story's blocking battles are found by class: `KEY_CLASSES` (Leader, Elite Fo
   - Each new game needs its own `RIVAL_FIGHTS` equivalent (HeartGold/SoulSilver's Silver, Black/White's Cheren and Bel). Decide the list with the owner.
 
 For a new game: make a per-game version of each table above (classes such as "Rocket Executive" for HeartGold/SoulSilver, "Team Plasma" and the Seven Sages for Black/White), and keep each entry commented with who it is.
+
+## Natures and abilities of trainer Pokémon (Generation 4: not random)
+
+A trainer's Pokémon do not roll a nature. The game works out the personality value (`TrainerData_BuildParty` in the decompilation) and the nature is that value modulo 25: seed the game's random number generator (`seed = seed * 0x41C64E6D + 0x6073`) with the Pokémon's **difficulty byte (the first byte of its party entry) + level + species + the trainer's number**, step it once for **each number of the trainer's class** (taking the top 16 bits of the seed each time; with class 0 the first sum itself), shift that up a byte and add **120 for a female trainer class or 136 for any other** (`trainer_personality()` in `tools/build_map_pack.py`). The class genders are a one-byte-per-class table in the main program (`class_genders()`, found by how it starts; Platinum EU 0xF0714, all 105 entries equal to the decompilation's). The ability follows the same value: an even value (always, since both 120 and 136 are even) gives the Pokémon its **first ability**, unless a hack names a slot in the high half of the party entry's second byte. The pack stores the nature number as the sixth value of each trainer Pokémon, and the abilities of every trainer Pokémon. Verified against the decompilation's code, not yet against a live fight: check one fight in the game (the opponent's summary shows nature and ability) when a game is added or a hack changes its battle code.
 
 ## Defeated flags (from the save)
 

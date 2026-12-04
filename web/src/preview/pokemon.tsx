@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { animatedUrl, spriteUrl } from "../lib/sprites";
 import { FittedArt } from "./art";
+import { appWidth } from "./emu";
 import { gameProfile } from "./games";
 import { STATS } from "../lib/pokemon";
 import { TYPE_COLORS } from "./typeColors";
@@ -181,7 +182,7 @@ function Floating({ anchor, bounds, align, width, children }: {
   const [pointer, setPointer] = useState<{ side: string; at: number } | null>(null);
   useLayoutEffect(() => {
     const height = ref.current!.offsetHeight;
-    const screen = { width: document.documentElement.clientWidth, height: window.innerHeight };
+    const screen = { width: appWidth(), height: window.innerHeight };
     // Anything marked to stay visible, such as the PC screen's link bar, is
     // treated like the top of the screen.
     const clear = document.querySelector("[data-keep-clear]")?.getBoundingClientRect();

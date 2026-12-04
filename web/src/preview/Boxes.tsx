@@ -11,6 +11,7 @@ import type { Pokemon } from "../types";
 import { PARTNER, ownerOf, type Owner } from "./data";
 import { MetPlate } from "./AreaPlate";
 import { Confirm } from "./Confirm";
+import { appWidth } from "./emu";
 import { headerHeight } from "./Fit";
 import { gameProfile } from "./games";
 import { Icon } from "./icons";
@@ -33,12 +34,12 @@ const SMALLEST = 900;
 
 function measureStage() {
   const space = {
-    width: document.documentElement.clientWidth - 24,
+    width: appWidth() - 24,
     height: window.innerHeight - headerHeight() - 28,
   };
   const scale = Math.min(1, (space.width * SHARE) / MIN_WIDTH, (space.height * SHARE) / MIN_HEIGHT);
   return {
-    wide: window.innerWidth >= SMALLEST, scale, space,
+    wide: appWidth() >= SMALLEST, scale, space,
     width: (space.width * SHARE) / scale, height: (space.height * SHARE) / scale,
   };
 }

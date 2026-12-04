@@ -578,6 +578,26 @@ def berry_patches(rom: Rom) -> list[int]:
 
 
 
+def class_genders(program: bytes, count: int) -> list[int] | None:
+    """Whether each trainer class is male (0), female (1) or neither (2): a table of one byte per class in the main program,
+    found by how it starts (Player, Player, Youngster, Lass, Camper, Picnicker, Bug Catcher, Aroma Lady...)."""
+    start = bytes([0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 2, 0])
+    at = program.find(start)
+    return list(program[at:at + count]) if at >= 0 and program.find(start, at + 1) < 0 else None
+
+
+def trainer_personality(trainer: int, trclass: int, species: int, level: int, difficulty: int, female: bool) -> int:
+    """The personality value of a trainer's Pokémon in Generation 4. Nothing about it is random: the game seeds its
+    random number generator with the Pokémon's difficulty byte, level and species and the trainer's number, steps it once for
+    each number of the trainer's class, and shifts the result up a byte, with 120 (a female class) or 136 below it.
+    Its nature is that value modulo 25, and an even value always gives the Pokémon its first ability."""
+    rnd = seed = (difficulty + level + species + trainer) & 0xFFFFFFFF
+    for _ in range(trclass):
+        seed = (seed * 0x41C64E6D + 0x6073) & 0xFFFFFFFF
+        rnd = seed >> 16
+    return ((rnd << 8) + (120 if female else 136)) & 0xFFFFFFFF
+
+
 def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: list[str], name_id: dict) -> dict:
     """Every trainer that stands somewhere in the game, with the Pokémon they carry."""
     trdata = archive(rom.file("poketool/trainer/trdata.narc"))
@@ -645,6 +665,7 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
                     known.pop(0)
         return known + [0] * (4 - len(known))
 
+    genders = class_genders(rom.program(), len(classes))
     used_classes: dict[int, int] = {}
     rows = []
     used_moves: set[int] = set()
@@ -669,8 +690,15 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
                 moves = list(struct.unpack_from("<4H", party, at))
             moves = moves if moves is not None else learned_moves(species, level)
             slot = party[base + 1] >> 4
-            ability = personal[species][21 + slot] if slot in (1, 2) and species < len(personal) else 0
-            mons.append([species, level, moves, item, ability])
+            # Its nature comes from the personality value, which the game works out from the trainer, never at random.
+            pid = trainer_personality(number, data[1], species, level, party[base], bool(genders and data[1] < len(genders) and genders[data[1]] == 1)) if genders else None
+            if species < len(personal):
+                # A hack may name the ability slot; otherwise it follows the personality value (always the first, since it is even).
+                first, second = personal[species][22], personal[species][23]
+                ability = personal[species][21 + slot] if slot in (1, 2) else (second if pid is not None and pid & 1 and second else first)
+            else:
+                ability = 0
+            mons.append([species, level, moves, item, ability] + ([pid % 25] if pid is not None else []))
             used_moves.update(move for move in moves if move)
             if item:
                 used_items.add(item)
