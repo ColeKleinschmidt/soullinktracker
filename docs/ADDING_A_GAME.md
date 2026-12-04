@@ -4,6 +4,8 @@ The goal of this app is to be the one place a soul link player looks while playi
 
 Platinum is the worked example. Everything below says where Platinum does it today.
 
+The `add-game` skill in [.claude/skills/add-game/](../.claude/skills/add-game/SKILL.md) is the short working version of this page.
+
 ## Rules that hold for every game
 
 1. **Read the player's game in place.** Never upload or copy a ROM. Anything built from a ROM is derived data (names, tables, pictures), built once per game version, and shared.
@@ -26,6 +28,7 @@ Each item is a separate piece of work with its own check. Do them in this order,
 | 5 | **Encounter tables** | `encounter_table()` in [build_map_pack.py](../tools/build_map_pack.py) | Matches a wiki for several areas, at every time or season, and every method |
 | 6 | **Special encounters**: gifts, statics, trades, daily and event spawns | [special_platinum.json](../tools/data/special_platinum.json), [fetch_special_encounters.py](../tools/fetch_special_encounters.py) | Every one-off Pokémon a player can get is listed against the place they get it |
 | 7 | **Map pack**: names, areas, pictures | [build_map_pack.py](../tools/build_map_pack.py) | Areas are named and placed, nothing blank or wrong at the edges, encounters attach to the right area |
+| 7b | **Items on the map**: ground, hidden, berry patches, gifts | `read_items()` in [build_map_pack.py](../tools/build_map_pack.py) | Every item a player can pick up is listed with its area (and its spot, outdoors), and counts match the decompilation |
 | 8 | **Profile** in the web app | `platinum` in [games.ts](../web/src/preview/games.ts) | Type chart, PC size, logo, sprites, level caps and rules come from the profile |
 | 9 | **Example and tests** | [seed_mock_run.py](../tools/seed_mock_run.py) | A mock run for the game opens in the preview and the Python and web tests pass |
 
@@ -34,7 +37,7 @@ Each item is a separate piece of work with its own check. Do them in this order,
 Work in the same loop every time. It keeps the knowledge from living only in someone's head.
 
 1. **Write down what you expect** before opening the ROM, in the game's notes file (see below). Expectations come from the previous game, the community research (pret decompilations, Project Pokémon, Bulbapedia, PokeAPI) and the data format docs.
-2. **Find it by structure.** Look for tables by their shape: a row size that repeats, a field that must stay under a known count, a string table with a known number of entries. [build_map_pack.py](../tools/build_map_pack.py) finds the map table with `map_headers()` by checking that every row's index fields stay in range. Do the same for new tables. This is what keeps regions from mattering.
+2. **Find it by structure.** [rom_probe.py](../tools/rom_probe.py) does this from the command line (`table` describes one row and finds every place where that row repeats, `find` searches bytes, `scripts` finds script commands). Read the decompilation's struct first when there is one. Look for tables by their shape: a row size that repeats, a field that must stay under a known count, a string table with a known number of entries. [build_map_pack.py](../tools/build_map_pack.py) finds the map table with `map_headers()` by checking that every row's index fields stay in range. Do the same for new tables. This is what keeps regions from mattering.
 3. **Check against an oracle.** Run the extractor on the vanilla ROM and compare with an independent source. Write the comparison as a test that you can run again on a hack.
 4. **Record what you found** in the notes file: where it lives, the layout, the oddities, and what you could not verify.
 5. **Only then** wire it into the pipeline and the app.

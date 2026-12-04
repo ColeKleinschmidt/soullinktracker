@@ -615,15 +615,17 @@ input[type="checkbox"]:checked {
   background-size: 28px 28px, 28px 28px, 100% 100%;
   animation: gingham 4s linear infinite;
 }
-/* The starter: Turtwig's green, Chimchar's red and Piplup's blue, with a bright slanted glint sweeping across. */
+/* The starter: Turtwig's mint, Chimchar's coral and Piplup's sky, melted into one soft colour wash that drifts slowly, with a few faint glints. */
 .area-starter {
   background:
-    linear-gradient(105deg, transparent 38%, #ffffffcc 46%, #ffffff00 54%) 100% 0 / 260% 100% no-repeat,
-    repeating-linear-gradient(105deg, #ffffff26 0 2px, transparent 2px 8px),
-    linear-gradient(105deg, #1fae5e 0 33.3%, #e8402f 33.3% 66.6%, #2f6fe0 66.6%);
-  animation: starter-glint 2.4s ease-in-out infinite;
+    radial-gradient(circle at 18% 30%, #ffffffaa 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 62% 70%, #ffffff88 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 86% 28%, #ffffff99 0 1px, transparent 2px),
+    linear-gradient(100deg, #7fd6ab, #f4a98f, #8fb8f2, #7fd6ab, #f4a98f) 0 0 / 300% 100%;
+  animation: starter-drift 9s ease-in-out infinite alternate;
+  box-shadow: inset 0 0 0 2px #ffffff88, inset 0 -8px 12px #ffffff22, 0 3px 0 #10182c55;
 }
-@keyframes starter-glint { to { background-position: 0% 0, 0 0, 0 0; } }
+@keyframes starter-drift { to { background-position: 0 0, 0 0, 0 0, 100% 0; } }
 @media (prefers-reduced-motion: reduce) { .area-gift, .area-static, .area-starter { animation: none; } }
 /* A gym: the red of its emblem. */
 .area-gym { background: repeating-linear-gradient(135deg, #ffffff1a 0 5px, transparent 5px 10px), linear-gradient(#e2584f, #a8302b); }
