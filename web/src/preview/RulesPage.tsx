@@ -1,6 +1,7 @@
 // The run's soul link rules, set out like the games' Options menu: a row for each
 // rule, a Poké Ball marking the choice, and a message box that explains the row
 // you're on.
+import { useRemembered } from "./remember";
 import { useState, type CSSProperties } from "react";
 import { itemUrl } from "../lib/sprites";
 import { NavIcon } from "./NavIcon";
@@ -101,8 +102,8 @@ export function RulesPage() {
   const { state, dispatch } = usePreview();
   // The rule being pointed at: its explanation is in the box under the options, which never moves.
   const [help, setHelp] = useState<Rule | null>(null);
-  // One kind of rule at a time, each in its own tab.
-  const [tab, setTab] = useState<Kind>(SECTIONS[0].id);
+  // One kind of rule at a time, each in its own tab. The tab you left is the one you come back to.
+  const [tab, setTab] = useRemembered<Kind>("rules-tab", SECTIONS[0].id, SECTIONS.map((section) => section.id));
   const change = (rules: Partial<Rules>) => dispatch({ type: "rules", rules });
   const cap = useCap();
   const row = "option-row flex flex-wrap items-center justify-between gap-x-2 px-3 py-0.5";
