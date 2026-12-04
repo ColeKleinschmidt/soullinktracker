@@ -28,11 +28,20 @@ export function versionFor(numbers: number[], starter: number | null): number {
   return starter === null ? numbers[0] : numbers[(starter + 1) % numbers.length];
 }
 
-/** The trainers beaten, counting every version of a fight as beaten once one is. */
+/** The trainers beaten, counting every version of a fight as beaten once one is. A rival fight also counts once a
+    later key trainer is beaten: the game lets you lose the first one and carries on, so its flag may never be set. */
 export function beatenWith(pack: MapPack, defeated: readonly number[] | undefined): Set<number> {
   const beaten = new Set(defeated ?? []);
-  for (const numbers of Object.values(pack.trainers?.variants ?? {})) {
+  const fights = Object.values(pack.trainers?.variants ?? {});
+  for (const numbers of fights) {
     if (numbers.some((one) => beaten.has(one))) numbers.forEach((one) => beaten.add(one));
+  }
+  const order = pack.trainers?.milestones ?? [];
+  let later = false;
+  for (let at = order.length - 1; at >= 0; at--) {
+    const fight = fights.find((numbers) => numbers.includes(order[at]));
+    if (later && fight) fight.forEach((one) => beaten.add(one));
+    if (beaten.has(order[at])) later = true;
   }
   return beaten;
 }

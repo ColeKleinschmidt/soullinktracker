@@ -36,6 +36,7 @@ The owner prefers not to have routine test suites or browser checks run after ev
 | 9 | Web app profile and the places that still say Platinum | [09-web-app.md](reference/09-web-app.md) | A run of the new game can be created and every screen uses the profile |
 | 10 | Verify, publish, ship | [10-verify-and-ship.md](reference/10-verify-and-ship.md) | Checklist done, mock and live databases updated, pushed, TODO updated |
 | - | UI conventions: the owner's design rules and decisions | [11-ui-conventions.md](reference/11-ui-conventions.md) | Read before adding or changing any screen, filter, plate or icon |
+| - | Public sources: docs, decompilations, tools, sprites and oracles for every DS game and the big hacks (all links checked) | [13-sources.md](reference/13-sources.md) | Start every phase here before scanning bytes; re-check links with `tools/check_links.py` |
 
 Phases 3 to 8 can overlap once phase 1 is done, since they read different files. Phase 2 needs the owner, so start it early and work on 4 to 8 while waiting.
 
@@ -60,6 +61,7 @@ All run from the repo root with `.venv/Scripts/python -X utf8` (plain `python3` 
 | `tools/seed_mock_run.py`, `tools/preview_server.py` | The mock two-player run and the local preview (Vite on port 5180) |
 | `tools/build_data.py` | Rebuild the baseline game data from PokeAPI |
 | `tools/fetch_special_encounters.py` | Gifts, statics, trades, roamers, honey trees from PokeAPI |
+| `tools/check_links.py FILE.md` | Check every link in a Markdown file still opens (the sources list) |
 
 ## How to work each piece (the loop)
 
