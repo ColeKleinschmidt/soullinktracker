@@ -61,10 +61,11 @@ export function Sprite({ mon, className = "size-20", animate = false }: {
 }
 
 /** A held item's picture. A plain dot stands in if there isn't one. */
-export function ItemIcon({ name, className = "size-6" }: { name: string; className?: string }) {
+/** An item's picture. `held` says it is a Pokémon's held item; anywhere else it is just the item. */
+export function ItemIcon({ name, className = "size-6", held = false }: { name: string; className?: string; held?: boolean }) {
   const url = itemUrl(name);
   const [failed, setFailed] = useState<string | null>(null);
-  const label = `Holding ${name}`;
+  const label = held ? `Holding ${name}` : name;
   return (
     <span title={label} className={`grid shrink-0 place-items-center ${className}`}>
       {failed === url

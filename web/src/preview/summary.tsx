@@ -55,7 +55,7 @@ export function Traits({ mon }: { mon: Pokemon }) {
       <Field label="Item">
         {mon.held_item ? (
           <span className="flex min-w-0 items-center gap-1">
-            <ItemIcon name={mon.held_item} className="size-6" />
+            <ItemIcon name={mon.held_item} className="size-6" held />
             <span className="min-w-0">{mon.held_item}</span>
           </span>
         ) : <span className="text-muted">None</span>}

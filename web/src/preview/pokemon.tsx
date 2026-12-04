@@ -43,7 +43,7 @@ export function PetSprite({ mon, className, animate, itemClass = "size-6", bare 
       </span>
       {mon.held_item && settings.showItems && !bare && (
         // Kept inside the picture's box, so it never spills over a neighbor.
-        <ItemIcon name={mon.held_item}
+        <ItemIcon name={mon.held_item} held
           className={`pet-item absolute bottom-0 right-0 ${itemClass}`} />
       )}
     </span>
