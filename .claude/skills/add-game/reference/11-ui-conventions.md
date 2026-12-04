@@ -36,19 +36,21 @@ These are decisions the owner has made about how the app looks and behaves, coll
 ## Trainers and the home screen
 
 - Elite Four and Champion banners: gold rim and a glint that sweeps the whole banner, fading in at the start and out at the end, then rests. The Champion's banner is a night sky with twinkling stars and a gold name. ACE Pokémon get gold "ACE" lettering. Cards keep a fixed size.
-- **Next key trainer card (home screen)**: each row is a leading icon then its content, like the other cards. Row 1: the trainer's class head icon (leading, outside the name), then their name in a bordered white button (clickable, opens their card), then their level. Row 2: a Town Map picture (leading), then the location as the Trainers screen's plate in its slim form (`slim` on `AreaPlate`: as tall as a text row, name shortened with an ellipsis; clickable, opens the map), then the team's sprites or a count. No "map" text. The three cards must stay the same width and height: cards are `min-w-0`, names truncate, plates never grow the row.
+- **Next key trainer card (home screen)**: each row is a leading icon then its content, like the other cards. Row 1: the trainer's class head icon (leading, outside the name), then their name in a bordered white button (clickable, opens their card), then their level. Row 2: a Town Map picture (leading), then the location as the Trainers screen's plate in its slim form (`slim` and `fill` on `AreaPlate`: as tall as a text row, name shortened with an ellipsis; clickable, opens the map), then the team's sprites (small, overlapping) or a count. **The name button and the place plate are the same width and height**, and each is followed by a column of equal width (the level; the team). No "map" text. The three cards must stay the same width and height: cards are `min-w-0`, names truncate, plates never grow the row.
 - **Level cap badge** (top of the party screen): a large gold plate (56 px tall) with the next key trainer's head icon, "LEVEL CAP" on one line in capitals, and the number very large in a dark inset box. It must never wrap the words onto two lines.
 - **Living pairs** use the Pokémon Center sprite (shrunk from the real one); fallen pairs the gravestone. **The gravestone** (`GRAVE` in `NavIcon.tsx`, used everywhere through `Icon name="grave"`) is drawn like the overworld gravestones in Emerald's Mt. Pyre: a gray slab with a lit left edge, shaded right edge, plain engraving, grass at its foot.
+- **Trainer sheets** (a Pokémon's card): name, types, then held item and ability, then four move cards. A move card shows the move's **name first, then its category icon (physical, special, status) after it**. An empty held item is a dashed box with a dash, never the words "No item"; empty move slots are the same dashed box.
+- **Elite Four and Champion banners**: the class is shown **once**, as a golden chip beside the location (not again at the top). Other trainers' class chips are plain.
 - The **Team Builder** pair preview shows each Pokémon, its name, level and types only; no move lists.
 
 ## Runs
 
-- **Renaming** a run: a small bordered pencil button beside the current run's name inside the open "Your runs" menu (not in the top bar, not a text button). It opens a small window to type the new name.
+- **Renaming and deleting** a run: two small matching bordered buttons (a line-drawn pencil and a line-drawn trash can, 20 px, same size and style) beside the current run's name inside the open "Your runs" menu. Nothing sits beside the run menu in the top bar. Each opens its own window (rename: type a name; delete: the long explanation, with the Delete button appearing only after a two second pause).
 - The partner's signal icon (three bars) does not change size on hover.
 
 ## Rules (soul link options)
 
-- Rules are plain on/off with a short explanation each. Added: "Ignore early deaths" (deaths before either player has more than one non-egg Pokémon do not count, on by default).
+- Rules are plain on/off. The explanation of a rule (what it does on and off) opens as a small floating box right at the rule being pointed at or focused, below it, or above it near the bottom of the window. It is fixed to the window so the options window's rounded frame cannot cut it, and it never moves the rows. There is no explanation box at the bottom of the page (it could not be seen from the top rules). Added: "Ignore early deaths" (deaths before either player has more than one non-egg Pokémon do not count, on by default).
 - The level cap rule shows a cap from the next unbeaten key trainer.
 
 ## Reader and speed

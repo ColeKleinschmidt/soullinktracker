@@ -96,7 +96,14 @@ function Answer({ text, chosen, label, onClick }: {
 
 export function RulesPage() {
   const { state, dispatch } = usePreview();
-  const [help, setHelp] = useState<Rule | null>(null);
+  // The rule being pointed at, and whether its explanation fits below the row or has to open above it.
+  const [help, setHelp] = useState<{ rule: Rule; style: CSSProperties } | null>(null);
+  const explain = (rule: Rule, row: HTMLElement) => {
+    // Fixed to the window, so the window's rounded frame can't cut it off.
+    const box = row.getBoundingClientRect();
+    const above = window.innerHeight - box.bottom < 200 && box.top > 200;
+    setHelp({ rule, style: { left: box.left, width: box.width, ...(above ? { bottom: window.innerHeight - box.top + 4 } : { top: box.bottom + 4 }) } });
+  };
   const change = (rules: Partial<Rules>) => dispatch({ type: "rules", rules });
   const cap = useCap();
   const row = "option-row flex flex-wrap items-center justify-between gap-x-2 px-3 py-0.5";
@@ -128,8 +135,17 @@ export function RulesPage() {
           <p className="options-title"><Icon name={one.icon} className="size-5" />{one.name} options</p>
           <ul className="space-y-0.5 p-1.5">
             {RULES.filter((rule) => rule.kind === one.id).map((rule) => (
-              <li key={rule.key} className={row}
-                onMouseEnter={() => setHelp(rule)} onFocus={() => setHelp(rule)}>
+              <li key={rule.key} className={`${row} relative`}
+                onMouseEnter={(event) => explain(rule, event.currentTarget)} onFocus={(event) => explain(rule, event.currentTarget)}
+                onBlur={() => setHelp(null)}>
+                {/* Opens right at the rule, over the rows around it, so there is nothing to scroll to. */}
+                {help?.rule === rule && (
+                  <div role="status" style={help.style} className="message-box pointer-events-none fixed z-40 space-y-1 px-4 py-2 shadow-[0_6px_0_#10182c66]">
+                    <p className="text-lg">{rule.title}</p>
+                    <p><span className="mr-1 rounded bg-[#2f9e5b] px-1.5 text-white [text-shadow:none]">{rule.answers?.[0] ?? "On"}</span>{rule.on}</p>
+                    <p><span className="mr-1 rounded bg-[#8a93ab] px-1.5 text-white [text-shadow:none]">{rule.answers?.[1] ?? "Off"}</span>{rule.off}</p>
+                  </div>
+                )}
                 <span className="flex min-w-40 flex-1 items-center gap-2">
                   {rule.title}
                   {rule.key === "levelCapAuto" && (
@@ -154,16 +170,6 @@ export function RulesPage() {
         </div>
       ))}
 
-            {/* A fixed size, so the rows above never move whatever the rule says. */}
-      <div className="message-box h-40 space-y-1 overflow-y-auto px-4 py-2" aria-live="polite">
-        {help ? (
-          <>
-            <p className="text-lg">{help.title}</p>
-            <p><span className="mr-1 rounded bg-[#2f9e5b] px-1.5 text-white [text-shadow:none]">{help.answers?.[0] ?? "On"}</span>{help.on}</p>
-            <p><span className="mr-1 rounded bg-[#8a93ab] px-1.5 text-white [text-shadow:none]">{help.answers?.[1] ?? "Off"}</span>{help.off}</p>
-          </>
-        ) : <p>Point at a rule to read what it does when it is on and when it is off.</p>}
-      </div>
     </div>
   );
 }

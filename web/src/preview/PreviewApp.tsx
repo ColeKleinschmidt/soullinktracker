@@ -6,7 +6,7 @@ import { Boxes } from "./Boxes";
 import { Camp } from "./Camp";
 import { loadRun, send } from "./api";
 import { PARTNER, gameKey, setPartnerName, type RunData } from "./data";
-import { DeleteRunButton } from "./DeleteRun";
+import { DeleteRunDialog } from "./DeleteRun";
 import { RenameRunDialog } from "./RenameRun";
 import { Encounters } from "./Encounters";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -139,11 +139,12 @@ export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReco
 }
 
 /** The current run's name, opening a list of every run you're in. */
-function RunSwitcher({ state, onSwitch, onNewRun, onRename }: {
-  state: State; onSwitch: (id: string) => void; onNewRun?: () => void; onRename?: (name: string) => Promise<void>;
+function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete }: {
+  state: State; onSwitch: (id: string) => void; onNewRun?: () => void; onRename?: (name: string) => Promise<void>; onDelete?: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -189,6 +190,13 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename }: {
                           <Icon name="edit" className="size-3" />
                         </button>
                       )}
+                      {run.id === state.runId && onDelete && (
+                        <button type="button" aria-label="Delete this run" title="Delete this run"
+                          onClick={(event) => { event.stopPropagation(); setOpen(false); setDeleting(true); }}
+                          className="grid size-5 shrink-0 place-items-center rounded border-2 border-ink/70 bg-white text-bad hover:bg-bad-soft">
+                          <Icon name="trash" className="size-3" />
+                        </button>
+                      )}
                     </span>
                     <span className="block truncate text-muted">{gameTitle(run.game)} · with {run.partner}</span>
                   </span>
@@ -209,6 +217,10 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename }: {
         </div>
       )}
       {renaming && onRename && <RenameRunDialog runName={state.runName} onRename={onRename} onClose={() => setRenaming(false)} />}
+      {deleting && onDelete && (
+        <DeleteRunDialog runName={state.runName} onDelete={onDelete} onClose={() => setDeleting(false)}
+          alone={state.runs.find((run) => run.id === state.runId)?.partner === "No partner yet"} />
+      )}
     </div>
   );
 }
@@ -474,11 +486,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-none">
             <GameLogo game={state.game} />
             <div className="flex min-w-0 flex-1 items-stretch justify-center gap-2">
-              <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} />
-              {onDeleteRun && (
-                <DeleteRunButton runName={state.runName} onDelete={onDeleteRun}
-                  alone={state.runs.find((run) => run.id === state.runId)?.partner === "No partner yet"} />
-              )}
+              <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} />
             </div>
           </div>
 

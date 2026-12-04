@@ -57,10 +57,10 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace }: {
       <dl className="space-y-0.5 border-b-2 border-line px-2 py-1">
         <div className="flex h-5 items-center gap-1.5">
           <dt className="sr-only">Holds</dt>
-          <dd className="flex min-w-0 items-center gap-1">
+          <dd className="flex min-w-0 flex-1 items-center gap-1">
             {itemName
               ? <><img src={itemUrl(itemName)} alt="" loading="lazy" className="sprite size-5 shrink-0" /><span className="truncate">{itemName}</span></>
-              : <span className="text-muted/60">No item</span>}
+              : <span aria-label="No item" className="block w-full rounded-md border-2 border-dashed border-line text-center leading-4 text-muted">—</span>}
           </dd>
         </div>
         {abilityName && (
@@ -78,9 +78,9 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace }: {
             <li key={index} title={`${move[0]}: ${move[1]}, ${move[2]}${move[3] ? `, power ${move[3]}` : ""}`}
               className="move-card on-color flex min-w-0 items-center gap-1 rounded-md border-2 border-ink/70 px-1 leading-7 shadow-[inset_0_2px_0_#ffffff55]"
               style={{ background: typeFill(move[1]) }}>
-              <CategoryIcon category={move[2]} className={large ? "h-5 w-8 shrink-0" : "h-4 w-6 shrink-0"} />
               {/* Squeezing a long name looks odd on narrow cards, so there it is cut short instead. */}
               {large ? <Squeeze>{move[0]}</Squeeze> : <span className="min-w-0 flex-1 truncate text-center text-sm">{move[0]}</span>}
+              <CategoryIcon category={move[2]} className={large ? "h-5 w-8 shrink-0" : "h-4 w-6 shrink-0"} />
             </li>
           );
         })}

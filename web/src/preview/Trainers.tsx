@@ -104,13 +104,14 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
         </div>
         <div className="relative min-w-0 space-y-2 self-start pt-2">
           <p className="flex h-7 items-center gap-2 overflow-hidden whitespace-nowrap">
-            {top && <span className="rounded-md border-2 border-[#fff0b3] px-2 text-[#1b2540] [text-shadow:none]" style={{ background: GOLD_EDGE }}>{trainers.classes[row[1]]}</span>}
             <span className="rounded-md bg-[#ffcc33] px-2 text-[#1b2540]">{isNext ? "Next key trainer" : beaten.has(row[0]) ? "Key trainer · beaten" : "Key trainer · coming up"}</span>
             <span className="rounded-md border-2 border-white/50 bg-black/25 px-2 text-[#cfe3ff]">{number}/{total}</span>
           </p>
           <h2 className={`h-9 truncate text-4xl leading-none max-sm:text-3xl ${champ ? "bg-gradient-to-b from-[#fff6c8] via-[#ffd23f] to-[#e0a800] bg-clip-text text-transparent [text-shadow:none] drop-shadow-[0_2px_0_#00000066]" : ""}`}>{row[2]}</h2>
           <p className="flex h-10 items-center gap-2">
-            <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>
+            {top
+              ? <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-[#fff0b3] px-2 text-[#1b2540] [text-shadow:none]" style={{ background: GOLD_EDGE }}>{trainers.classes[row[1]]}</span>
+              : <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">{trainers.classes[row[1]]}</span>}
             {double && <span className="flex h-10 shrink-0 items-center whitespace-nowrap rounded-[0.45rem] border-[3px] border-white/50 bg-white/10 px-2">Double battle</span>}
             <span className="flex min-w-0"><PlaceButton pack={pack} place={place} onOpen={onOpenMap} /></span>
           </p>
