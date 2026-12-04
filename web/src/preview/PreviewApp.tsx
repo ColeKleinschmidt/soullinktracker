@@ -466,9 +466,15 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   }, []);
   const openBond = useCallback((id: string) => setOpen(id), []);
   // A place asked for from another screen, which the map opens on.
-  const [mapFocus, setMapFocus] = useState<{ place: string; bond?: string; at: number } | null>(null);
+  const [mapFocus, setMapFocus] = useState<{ place?: string; bond?: string; item?: string; at: number } | null>(null);
   const openArea = useCallback((place: string, bond?: string) => {
     setMapFocus({ place, bond, at: Date.now() });
+    history.replaceState(null, "", "#map");
+    setTab("map");
+    window.scrollTo({ top: 0 });
+  }, []);
+  const openItem = useCallback((item: string) => {
+    setMapFocus({ item, at: Date.now() });
     history.replaceState(null, "", "#map");
     setTab("map");
     window.scrollTo({ top: 0 });
@@ -478,8 +484,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const [species, setSpecies] = useState<SpeciesFocus | null>(null);
   const openSpecies = useCallback((focus: SpeciesFocus) => setSpecies(focus), []);
   const preview = useMemo(
-    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openSpecies }),
-    [state, dispatch, motion, settings, openBond, openLinker, openArea, openSpecies]);
+    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openSpecies }),
+    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openSpecies]);
 
   return (
     <PreviewContext.Provider value={preview}>

@@ -22,6 +22,8 @@ export interface Preview {
   openBond: (id: string) => void;
   /** Shows a place on the encounter map, picking out a pair if given. */
   openArea: (place: string, bond?: string) => void;
+  /** Shows the map searching for an item, so every place it lies, is given or is held by a wild Pokémon is picked out. */
+  openItem: (name: string) => void;
   /** Opens a Pokémon's page: its stats, moves, evolutions and where it is found, in this game. */
   openSpecies: (focus: SpeciesFocus) => void;
   /** Opens free linking, optionally with one Pokémon already chosen. */

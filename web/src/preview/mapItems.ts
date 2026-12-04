@@ -9,6 +9,17 @@ export const ITEM_KINDS: readonly (readonly [ItemKind, string, string])[] = [
   ["berry", "Berries", "Leppa Berry"], ["key", "Key items", "Town Map"],
 ];
 
+/** What one of a kind is called, for a tag on an item (Berries -> Berry). */
+export const ITEM_KIND_ONE: Record<ItemKind, string> = {
+  item: "Item", ball: "Poké Ball", tm: "TM", hm: "HM", berry: "Berry", key: "Key item",
+};
+
+/** The game writes some items as one word (TwistedSpoon). */
+export const itemWords = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1 $2");
+
+/** A name with only its letters and digits, so "Black Sludge" finds "BlackSludge". */
+export const squash = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+
 /** Which kind an item is, by the game's own item numbers (Generation 4). */
 export function kindOfItem(id: number): ItemKind {
   if (id >= 1 && id <= 16) return "ball";
@@ -40,7 +51,7 @@ export function groundItems(pack: MapPack): GroundItem[] {
   return (pack.items ?? []).map(([area, x, y, id, count, how]) => {
     const source = SOURCES[how ?? 0] ?? "ground";
     // Older packs don't say which item a hidden one is.
-    const base = id === 0 ? "Hidden item" : pack.itemNames?.[String(id)] ?? `Item ${id}`;
+    const base = id === 0 ? "Hidden item" : itemWords(pack.itemNames?.[String(id)] ?? `Item ${id}`);
     // A TM or HM is "TM27 - Return", and its disc is the colour of the move's type.
     const machine = pack.machines?.[String(id)];
     const name = machine ? `${base} - ${machine[0]}` : base;
