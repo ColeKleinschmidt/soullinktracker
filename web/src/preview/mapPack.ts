@@ -73,6 +73,8 @@ export interface TrainerPack {
   pairs?: Record<string, [cls: number, firstTeam: number]>;
   /** For a place with a longer name than its marker: the marker's name. */
   spots?: Record<string, string>;
+  /** Fights that come in versions (the rival's, by which starter he has): the milestone's number, then every version's number. */
+  variants?: Record<string, number[]>;
 }
 
 export interface MapPack {

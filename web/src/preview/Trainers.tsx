@@ -13,7 +13,8 @@ import { type LoadedMap, type TrainerPack, pictureUrl, useMapPack } from "./mapP
 import { NavIcon } from "./NavIcon";
 import { Chip, Choices, Heading, usePreview } from "./parts";
 import { Team } from "./TrainerParts";
-import { markerFor, pairOf, takeWantedTrainer } from "./trainerLinks";
+import { useStarter } from "./levelCap";
+import { beatenWith, markerFor, pairOf, takeWantedTrainer, variantsOf, versionFor } from "./trainerLinks";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
 
@@ -72,8 +73,9 @@ function sidesOf(pack: Pack, row: Row) {
 }
 
 /** The next key trainer, big: who they are, how strong, and what they carry. */
-function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextId, onPick, onOpenMap }: {
-  pack: Pack; row: Row; number: number; total: number; beaten: Set<number>; teams: boolean;
+function NextKeyTrainer({ pack, row, milestone, number, total, beaten, teams, isNext, nextId, onPick, onOpenMap }: {
+  pack: Pack; row: Row; /** The key trainer's number in the list of milestones (the row may be one version of a fight). */ milestone: number;
+  number: number; total: number; beaten: Set<number>; teams: boolean;
   isNext: boolean; nextId?: number; onPick: (id: number) => void; onOpenMap: (marker: string) => void;
 }) {
   const trainers = pack.trainers!;
@@ -120,7 +122,7 @@ function NextKeyTrainer({ pack, row, number, total, beaten, teams, isNext, nextI
             {trainers.milestones.map((id, index) => {
               const one = byNumber.get(id);
               const done = beaten.has(id);
-              const current = id === row[0];
+              const current = id === milestone;
               return (
                 <li key={id} className="min-w-0">
                   <button type="button" onClick={() => onPick(id)} aria-current={current} title={one ? `${trainers.classes[one[1]]} ${one[2]}` : undefined}
@@ -216,15 +218,28 @@ function Loaded({ map }: { map: LoadedMap }) {
   const [peek, setPeek] = useState<number | null>(null);
 
   const readMine = state.players.mine.defeated;
-  const mine = useMemo(() => new Set(readMine ?? []), [readMine]);
-  const theirs = useMemo(() => new Set(state.players.theirs.defeated ?? []), [state.players.theirs.defeated]);
+  // A fight that comes in versions counts as beaten once any version is.
+  const mine = useMemo(() => beatenWith(pack, readMine), [pack, readMine]);
+  const theirs = useMemo(() => beatenWith(pack, state.players.theirs.defeated), [pack, state.players.theirs.defeated]);
   const byNumber = useMemo(() => new Map(trainers.list.map((row) => [row[0], row])), [trainers]);
-  const keys = useMemo(() => new Set(trainers.milestones), [trainers]);
+  const keys = useMemo(() => new Set([...trainers.milestones, ...Object.values(trainers.variants ?? {}).flat()]), [trainers]);
+  // The rival has a team for each starter he may have; only the one you will meet is shown (all of them if your starter isn't known).
+  const starter = useStarter();
+  const hidden = useMemo(() => {
+    const out = new Set<number>();
+    if (starter === null) return out;
+    for (const numbers of Object.values(trainers.variants ?? {})) {
+      const keep = versionFor(numbers, starter);
+      numbers.forEach((one) => one !== keep && out.add(one));
+    }
+    return out;
+  }, [trainers, starter]);
 
   // Places run in the order the game's trainers get tougher, which is roughly how you'd meet them.
   const places = useMemo(() => {
     const groups = new Map<number, Row[]>();
     for (const row of trainers.list) {
+      if (hidden.has(row[0])) continue;
       const rows = groups.get(row[3]);
       if (rows) rows.push(row); else groups.set(row[3], [row]);
     }
@@ -235,7 +250,7 @@ function Loaded({ map }: { map: LoadedMap }) {
         toughness: rows.reduce((sum, row) => sum + highest(row), 0) / rows.length,
       }))
       .sort((a, b) => a.toughness - b.toughness);
-  }, [trainers]);
+  }, [trainers, hidden]);
   // A place with every trainer beaten drops to the bottom.
   const ordered = useMemo(() => {
     const finished = (rows: Row[]) => rows.length > 0 && rows.every((row) => mine.has(row[0]));
@@ -268,16 +283,34 @@ function Loaded({ map }: { map: LoadedMap }) {
     return () => { cancelAnimationFrame(timers[0]); clearTimeout(timers[1]); };
   }, []);
 
-  const nextIndex = trainers.milestones.findIndex((number) => !mine.has(number));
-  const next = nextIndex >= 0 ? byNumber.get(trainers.milestones[nextIndex]) : undefined;
-  const shownKey = (peek !== null ? byNumber.get(peek) : undefined) ?? next;
-  const shownIndex = shownKey ? trainers.milestones.indexOf(shownKey[0]) : -1;
-  const done = useMemo(() => trainers.list.filter((row) => mine.has(row[0])).length, [trainers, mine]);
+  const nextMilestone = trainers.milestones.find((number) => !mine.has(number));
+  const shownMilestone = peek ?? nextMilestone;
+  // The row of the key trainer being looked at: for a fight with versions, the one you will meet.
+  const shownKey = shownMilestone === undefined ? undefined
+    : byNumber.get((() => { const versions = variantsOf(pack, shownMilestone); return versions ? versionFor(versions, starter) : shownMilestone; })());
+  const shownIndex = shownMilestone === undefined ? -1 : trainers.milestones.indexOf(shownMilestone);
+  const total = trainers.list.length - hidden.size;
+  const done = useMemo(() => trainers.list.filter((row) => !hidden.has(row[0]) && mine.has(row[0])).length, [trainers, mine, hidden]);
+
+  // Left and right walk through the key trainers, whatever else is on the screen, unless you are typing.
+  useEffect(() => {
+    const walk = (event: KeyboardEvent) => {
+      if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.defaultPrevented) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if ((event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+      const to = trainers.milestones[shownIndex + (event.key === "ArrowRight" ? 1 : -1)];
+      if (shownIndex < 0 || to === undefined) return;
+      event.preventDefault();
+      setPeek(to === nextMilestone ? null : to);
+    };
+    window.addEventListener("keydown", walk);
+    return () => window.removeEventListener("keydown", walk);
+  }, [shownIndex, trainers.milestones, nextMilestone]);
 
   return (
     <div className="space-y-4">
       <Heading title="Trainers">
-        <span className="on-color">{readMine ? `${done} of ${trainers.list.length} beaten` : ""}</span>
+        <span className="on-color">{readMine ? `${done} of ${total} beaten` : ""}</span>
       </Heading>
 
       {!readMine && (
@@ -288,8 +321,8 @@ function Loaded({ map }: { map: LoadedMap }) {
       )}
 
       {shownKey ? (
-        <NextKeyTrainer pack={pack} row={shownKey} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} teams={teams}
-          isNext={shownKey === next} nextId={next?.[0]} onPick={(id) => setPeek(id === next?.[0] ? null : id)}
+        <NextKeyTrainer pack={pack} row={shownKey} milestone={shownMilestone!} number={shownIndex + 1} total={trainers.milestones.length} beaten={mine} teams={teams}
+          isNext={shownMilestone === nextMilestone} nextId={nextMilestone} onPick={(id) => setPeek(id === nextMilestone ? null : id)}
           onOpenMap={(marker) => openArea(marker)} />
       ) : readMine && trainers.milestones.length > 0 && (
         <p role="status" className="panel p-4 text-center text-xl">Every key trainer is beaten. Well played.</p>

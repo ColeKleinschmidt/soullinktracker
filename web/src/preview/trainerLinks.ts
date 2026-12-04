@@ -12,6 +12,31 @@ export function markerFor(pack: MapPack, place: string): string | undefined {
   return pack.areas.some((area) => area.name === name && area.at) ? name : undefined;
 }
 
+/** Which of the game's starters (by the order in its profile) the player has, from their own Pokémon, or null if none. */
+export function starterOf(species: number[], lines: number[][]): number | null {
+  const found = lines.findIndex((line) => species.some((one) => line.includes(one)));
+  return found >= 0 ? found : null;
+}
+
+/** The rival's three versions of a fight, if this number is one of them. */
+export const variantsOf = (pack: MapPack, number: number): number[] | undefined =>
+  Object.values(pack.trainers?.variants ?? {}).find((numbers) => numbers.includes(number));
+
+/** The version of a fight the player will meet. The rival picks the starter that beats yours: against
+    the first starter his is the second, against the second the third, against the third the first. */
+export function versionFor(numbers: number[], starter: number | null): number {
+  return starter === null ? numbers[0] : numbers[(starter + 1) % numbers.length];
+}
+
+/** The trainers beaten, counting every version of a fight as beaten once one is. */
+export function beatenWith(pack: MapPack, defeated: readonly number[] | undefined): Set<number> {
+  const beaten = new Set(defeated ?? []);
+  for (const numbers of Object.values(pack.trainers?.variants ?? {})) {
+    if (numbers.some((one) => beaten.has(one))) numbers.forEach((one) => beaten.add(one));
+  }
+  return beaten;
+}
+
 /** A double battle's second trainer (their class) and how many Pokémon the first one brings. */
 export function pairOf(pack: MapPack, number: number): { cls: number; split: number } | undefined {
   const pair = pack.trainers?.pairs?.[String(number)] as number | [number, number] | undefined;
