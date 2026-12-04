@@ -5,6 +5,7 @@ import type { Pokemon } from "../types";
 import { PARTNER } from "./data";
 import { MetPlate } from "./AreaPlate";
 import { Confirm } from "./Confirm";
+import { appWidth } from "./emu";
 import { Fit } from "./Fit";
 import { Icon } from "./icons";
 import { Button, Chip, Health, MOODS, PetName, placeText, usePreview } from "./parts";
@@ -49,7 +50,7 @@ export function PairSheet({ id, onClose }: { id: string; onClose: () => void }) 
   return (
     <Dialog label={`${mine.nickname} and ${theirs.nickname}`} onClose={onClose}
       className="sheet-fit rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
-      <Fit width={WIDTH} spaceX={() => window.innerWidth - 24} spaceY={() => window.innerHeight - 24}>
+      <Fit width={WIDTH} spaceX={() => appWidth() - 24} spaceY={() => window.innerHeight - 24}>
         <div className="space-y-3 p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">

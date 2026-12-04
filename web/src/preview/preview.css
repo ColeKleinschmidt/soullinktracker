@@ -126,7 +126,7 @@ html { scrollbar-gutter: stable; }
   border-radius: 0.875rem;
   border: 3px solid var(--color-ink);
   background: var(--color-surface);
-  box-shadow: inset 0 0 0 2px var(--panel-edge, #9cc3e6), 0 5px 0 #10203a40;
+  box-shadow: inset 0 0 0 2px var(--panel-edge, #9cc3e6), 0 5px 0 var(--panel-drop, #10203a40);
 }
 
 @utility eyebrow {
@@ -728,6 +728,11 @@ dialog.sheet[open] { animation: rise 220ms ease-out; }
 /* A dialog sized by its contents, which shrink to fit rather than scroll. */
 dialog.sheet-fit { margin: auto; max-width: none; max-height: none; overflow: hidden; }
 dialog::backdrop { background: rgb(8 20 40 / 0.75); }
+
+/* DeSmuME mode: the app lives in a frame down the left of the window and scrolls on its own, so its scroll bar sits beside
+   the emulator. Pop-up windows centre in that frame too. */
+.emu-frame { position: fixed; inset: 0 var(--emu-right, 0px) 0 0; overflow-x: hidden; overflow-y: auto; }
+html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw - var(--emu-right, 0px) - 1rem) !important; }
 
 [data-motion="off"] *, [data-motion="off"] *::before, [data-motion="off"] *::after {
   animation: none !important;

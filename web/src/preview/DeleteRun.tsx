@@ -38,7 +38,7 @@ export function DeleteRunDialog({ runName, alone, onDelete, onClose }: {
   return (
     <>
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4" onClick={close}>
+        <div className="fixed inset-y-0 left-0 right-[var(--emu-right,0px)] z-50 grid place-items-center bg-black/55 p-4" onClick={close}>
           <div role="dialog" aria-modal="true" aria-label="Delete this run" onClick={(event) => event.stopPropagation()}
             className="panel w-full max-w-md space-y-3 p-4 text-ink">
             <h2 className="text-2xl">Delete {runName}?</h2>

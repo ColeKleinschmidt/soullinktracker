@@ -13,7 +13,7 @@ from .platinum import GameState, SaveNotLoaded, SnapshotError, parse_snapshot
 from .roster import ABSENT_SINCE, apply_snapshot, settle
 from .storage import Store
 
-# The Lua script writes every 3 seconds, so an older file means it has stopped.
+# The Lua script writes every second, so an older file means it has stopped.
 GAME_STALE_AFTER_SECONDS = 15
 # The reading tab checks in every 5 seconds.
 CONTACT_STALE_AFTER_SECONDS = 20

@@ -15,7 +15,8 @@ import { Icon, type IconName } from "./icons";
 import { Journal } from "./Journal";
 import { CapProvider } from "./levelCap";
 import { Linker } from "./Linker";
-import { MiniWindow } from "./MiniWindow";
+import { EMU_SIZES, EMU_WIDTHS, scrollToTop, type EmuSize } from "./emu";
+import { useRemembered } from "./remember";
 import { NavIcon } from "./NavIcon";
 import { PairSheet } from "./PairSheet";
 import { Pokemon, SpeciesSheet } from "./Pokedex";
@@ -27,6 +28,7 @@ import { SettingsMenu, type Page } from "./SettingsMenu";
 import { fromRun, type Action, type State } from "./store";
 import { TeamBuilder } from "./TeamBuilder";
 import { Trainers } from "./Trainers";
+import menuDs from "./assets/menu-ds.png";
 import menuPokedex from "./assets/menu-pokedex.png";
 import { showTrainer } from "./trainerLinks";
 import { HeaderSky } from "./themes";
@@ -48,7 +50,7 @@ const tabFromAddress = (): Tab =>
   TABS.find(([id]) => `#${id}` === location.hash)?.[0] ?? "party";
 
 /** How often to look for changes, by where the run is read from. The example never changes. */
-const REFRESH_MS = { preview: 5000, live: 3000, example: 60000 };
+const REFRESH_MS = { preview: 5000, live: 2000, example: 60000 };
 
 /** Where the run comes from: the website's own, the shared example, or the local design preview. */
 export type Mode = keyof typeof REFRESH_MS;
@@ -417,7 +419,18 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   }, [data.runId, refresh, say]);
 
   const [tab, setTab] = useState<Tab>(tabFromAddress);
-  const [mini, setMini] = useState(false);
+  // DeSmuME mode: the app is squeezed into the left of the window, with room kept on the right for the emulator.
+  const [emuMode, setEmuMode] = useRemembered<"on" | "off">("emu", "off", ["on", "off"]);
+  const [emuSize, setEmuSize] = useRemembered<EmuSize>("emu-size", "medium", EMU_SIZES);
+  const emu = emuMode === "on";
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.emu = emu ? "on" : "off";
+    root.style.setProperty("--emu-right", emu ? `${EMU_WIDTHS[emuSize]}px` : "0px");
+    // Screens that fit themselves to the window measure again.
+    window.dispatchEvent(new Event("resize"));
+    return () => { delete root.dataset.emu; root.style.removeProperty("--emu-right"); };
+  }, [emu, emuSize]);
   const [settings, changeSettings] = useSettings();
   const [menu, setMenu] = useState<Page | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -457,7 +470,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     setMapFocus(null);
     history.replaceState(null, "", `#${next}`);
     setTab(next);
-    window.scrollTo({ top: 0 });
+    scrollToTop();
   };
   const header = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -473,20 +486,20 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     setMapFocus({ place, bond, at: Date.now() });
     history.replaceState(null, "", "#map");
     setTab("map");
-    window.scrollTo({ top: 0 });
+    scrollToTop();
   }, []);
   const openItem = useCallback((item: string) => {
     setMapFocus({ item, at: Date.now() });
     history.replaceState(null, "", "#map");
     setTab("map");
-    window.scrollTo({ top: 0 });
+    scrollToTop();
   }, []);
   const openTrainer = useCallback((number: number) => {
     showTrainer(number);
     setMapFocus(null);
     history.replaceState(null, "", "#trainers");
     setTab("trainers");
-    window.scrollTo({ top: 0 });
+    scrollToTop();
   }, []);
   const openLinker = useCallback((start?: string) => setLinker({ start }), []);
   // A Pokémon's page, open over whatever screen asked for it.
@@ -499,6 +512,9 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   return (
     <PreviewContext.Provider value={preview}>
       <CapProvider>
+      {/* Always this one box, so switching DeSmuME mode on or off changes how it looks and never remounts the screens: plain, it
+          adds nothing to the layout; in the mode it is the frame down the left of the window. */}
+      <div className={emu ? "emu-frame" : "contents"}>
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
       <header ref={header} className="top-bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
@@ -536,12 +552,14 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           <div className="menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onHome={onHome} onAdmin={onAdmin} />
             {([
-              ["window", "Mini", "Mini window", mini, () => setMini(!mini)],
+              ["ds", "DeSmuME", "DeSmuME mode: squeeze the app to the left so the emulator can sit on the right", emu, () => setEmuMode(emu ? "off" : "on")],
               ["gear", "Settings", "Settings", false, () => setMenu("bar")],
             ] as const).map(([icon, label, title, pressed, onClick]) => (
               <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
                 className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2.5 pb-2 pt-1 ${pressed ? "bg-white/20!" : ""}`}>
-                <span className="grid size-9 place-items-center"><Icon name={icon} className="size-7" /></span>
+                <span className="grid size-9 place-items-center">
+                  {icon === "ds" ? <img src={menuDs} alt="" className="sprite size-7" /> : <Icon name={icon} className="size-7" />}
+                </span>
                 <span className="max-sm:sr-only">{label}</span>
               </button>
             ))}
@@ -589,7 +607,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         </p>
       )}
 
-      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 max-sm:bottom-28">
+      <div role="status" className="pointer-events-none fixed left-0 right-[var(--emu-right,0px)] bottom-20 z-40 flex justify-center px-4 max-sm:bottom-28">
         {state.toast && (
           <p key={state.toast.id} className="panel rise flex items-center gap-2.5 px-4 py-2">
             <Icon name={state.toast.icon} className="size-5 text-accent" />{state.toast.text}
@@ -597,12 +615,12 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         )}
       </div>
 
-      {mini && <MiniWindow onClose={() => setMini(false)} />}
       {open && <PairSheet key={open} id={open} onClose={() => setOpen(null)} />}
       {species && <SpeciesSheet focus={species} onClose={() => setSpecies(null)} />}
-      {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} />}
+      {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} emuSize={emuSize} onEmuSize={setEmuSize} />}
       {!state.rulesSet && !rulesLater && !menu && <RuleSetup onLater={() => setRulesLater(true)} />}
       {linker && <Linker start={linker.start} onClose={() => setLinker(null)} />}
+      </div>
       </CapProvider>
     </PreviewContext.Provider>
   );

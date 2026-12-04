@@ -1,0 +1,19 @@
+// DeSmuME mode: the whole app is squeezed into the left of the window, leaving the right free for the emulator to sit over.
+
+export type EmuSize = "small" | "medium" | "large";
+
+/** How much room the emulator gets on the right: its window at 1x, 2x and 3x the DS's own screen size, with its frame. */
+export const EMU_WIDTHS: Record<EmuSize, number> = { small: 290, medium: 540, large: 800 };
+export const EMU_SIZES = ["small", "medium", "large"] as const;
+
+/** The room kept for the emulator on the right just now, in pixels (0 when the mode is off). */
+export const emuRight = () => Number.parseFloat(document.documentElement.style.getPropertyValue("--emu-right")) || 0;
+
+/** How wide the app has: the window, less what is kept for the emulator. */
+export const appWidth = () => document.documentElement.clientWidth - emuRight();
+
+/** Back to the top of the page, which in this mode is the squeezed frame and not the window. */
+export function scrollToTop() {
+  window.scrollTo({ top: 0 });
+  document.querySelector(".emu-frame")?.scrollTo({ top: 0 });
+}

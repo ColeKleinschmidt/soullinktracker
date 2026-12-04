@@ -74,7 +74,7 @@ On later visits the page reconnects by itself if the browser still allows it.
 Otherwise click **Reconnect**. Choosing **Allow on every visit**, if your browser
 offers it, avoids that click.
 
-The script writes about every 3 seconds of real time, whatever the game speed.
+The script writes about every second of real time, whatever the game speed (it re-reads the PC only when your party changes or every third write, so this stays light).
 The browser uploads only when the game data changes. Sprites are loaded from
 [PokeAPI's sprite repository](https://github.com/PokeAPI/sprites).
 Party Pokémon, open details and linked pairs in both parties are animated, using

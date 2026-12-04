@@ -121,7 +121,7 @@ export interface MapArea {
 }
 
 /** A trainer's Pokémon: species, level, four moves (0 for none), held item and ability (0 for none or not known). */
-export type TrainerMon = [species: number, level: number, moves: number[], item: number, ability: number];
+export type TrainerMon = [species: number, level: number, moves: number[], item: number, ability: number, nature?: number];
 
 /** Everyone you can battle: their class, name, where they stand and what they carry. */
 export interface TrainerPack {

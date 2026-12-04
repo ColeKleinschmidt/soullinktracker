@@ -5,7 +5,10 @@
 
 -- Real time, so fast-forwarding does not cause extra reads. os.clock() measures
 -- elapsed time on Windows, which is what this DeSmuME script targets.
-local SECONDS_BETWEEN_SNAPSHOTS = 3
+local SECONDS_BETWEEN_SNAPSHOTS = 1
+-- The PC is most of the bytes and changes rarely, so it is read in full only when the party has changed or every
+-- few snapshots; in between, the copy from last time is sent again. That keeps a snapshot a second cheap.
+local PC_EVERY_SNAPSHOTS = 3
 
 local GAME_CODE_ADDRESS = 0x023FFE0C -- copy of the ROM header in RAM
 
@@ -64,6 +67,9 @@ end
 local BOX_BYTES = 30 * 136
 local BOXES = 18
 
+-- The last full copy of the PC (as hex), the save it came from, the party it was read with, and how many snapshots ago.
+local pc_copy, pc_pointer, pc_party, pc_age
+
 -- Returns a list of steps; each step is a function that does a small piece of the work.
 -- The last step returns the finished snapshot text and a description.
 local function start_snapshot(sequence)
@@ -85,16 +91,30 @@ local function start_snapshot(sequence)
         return nil, header .. ',"state":"no_save"}', "waiting for a save to load"
     end
 
+    local party = read_hex(save + game.party[1], game.party[2])
     local fields = {
         header,
         ',"state":"ok"',
         ',"trainer":"', read_hex(save + game.trainer[1], game.trainer[2]), '"',
         ',"party_header":"', read_hex(save + game.party_header[1], game.party_header[2]), '"',
         ',"trainer_flags":"', read_hex(save + game.flags[1], game.flags[2]), '"',
-        ',"party":"', read_hex(save + game.party[1], game.party[2]), '"',
+        ',"party":"', party, '"',
         game.rival and (',"rival":"' .. read_hex(save + game.rival[1], game.rival[2]) .. '"') or "",
         ',"pc":"',
     }
+    -- Nothing in the party changed and the last full copy of the PC is recent: send that copy again.
+    if pc_copy and pc_pointer == pointer and pc_party == party and pc_age < PC_EVERY_SNAPSHOTS then
+        pc_age = pc_age + 1
+        return {function()
+            if memory.readdword(game.base_pointer) ~= pointer then
+                pc_copy = nil
+                return false
+            end
+            fields[#fields + 1] = pc_copy
+            fields[#fields + 1] = '"}'
+            return true, table.concat(fields), "sending party and PC data"
+        end}
+    end
     local boxes = {}
     local steps = {}
     for box = 0, BOXES - 1 do
@@ -107,7 +127,8 @@ local function start_snapshot(sequence)
         end
     end
     steps[#steps + 1] = function()
-        fields[#fields + 1] = table.concat(boxes)
+        pc_copy, pc_pointer, pc_party, pc_age = table.concat(boxes), pointer, party, 1
+        fields[#fields + 1] = pc_copy
         fields[#fields + 1] = '"}'
         return true, table.concat(fields), "sending party and PC data"
     end

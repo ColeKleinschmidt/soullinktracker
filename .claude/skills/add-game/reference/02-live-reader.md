@@ -41,7 +41,7 @@ These come from fixing "the speed-up button stops working with the script loaded
 - **Spread big work over frames.** The PC (73,440 bytes) is read one box per frame, 18 frames per snapshot. Convert bytes with a lookup table (`HEX[byte]`), never `string.format` per byte.
 - **Abort and retry** if the save pointer changes between steps (a different save was loaded) rather than mixing two saves.
 - **Write atomically**: write `snapshot.json.tmp`, then rename.
-- **Every 3 seconds is plenty.** Do not poll faster.
+- **Every second, with a cheap snapshot.** The owner asked for quicker updates from the game, so a snapshot is made every second of real time (`SECONDS_BETWEEN_SNAPSHOTS = 1`), and it stays cheap because **the PC is the only big part and it is read in full only when the party changed since the last snapshot, the save changed, or every third snapshot**; in between the previous copy of the PC is sent again (a few hundred bytes of party and flags are read, the rest is a string join and one file write). Do not go faster than this, and never read the PC every snapshot. The rest of the pipeline was tightened with it: the browser's worker looks at the file twice a second and reads its text only when its modified time changed, uploads are at least one second apart (`minUploadGapMs`), and the live site refreshes every two seconds. From a change in the game to the screen is now about three to four seconds, from about ten.
 
 DeSmuME's Lua is 5.1 on the UI thread; `memory.readbyterange`, `memory.readdword`, `emu.registerafter`, `os.clock`, `io.open` are available. There are no sockets.
 

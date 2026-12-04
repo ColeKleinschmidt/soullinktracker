@@ -18,6 +18,7 @@ import { KEY_HINT, beatenWith, markerFor, pairOf, takeWantedTrainer, variantsOf,
 import { BeatCount, Victory } from "./Victory";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
+import { scrollToTop } from "./emu";
 import { fuzzyIncludes } from "./fuzzy";
 
 type Row = TrainerPack["list"][number];
@@ -335,7 +336,7 @@ function Loaded({ map }: { map: LoadedMap }) {
     const milestone = trainers.milestones.find((number) => number === wanted || variantsOf(pack, number)?.includes(wanted));
     if (milestone !== undefined) {
       setPeek(milestone === nextMilestone ? null : milestone);
-      window.scrollTo({ top: 0 });
+      scrollToTop();
       return;
     }
     setChosen((now) => ({ ...now, [wanted]: true }));

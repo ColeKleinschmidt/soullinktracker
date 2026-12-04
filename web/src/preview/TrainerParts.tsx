@@ -4,6 +4,7 @@ import { usePreview } from "./parts";
 import { Sprite } from "../components/PokemonVisuals";
 import { itemUrl } from "../lib/sprites";
 import { type LoadedMap, type TrainerMon } from "./mapPack";
+import { natureInfo } from "./natures";
 import { CategoryIcon, Squeeze, Type } from "./summary";
 import { TYPE_COLORS, typeFill } from "./typeColors";
 import { wildPicture } from "./wildMon";
@@ -23,7 +24,7 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
 }) {
   const names = pack.trainers!.names;
   const { openSpecies } = usePreview();
-  const [species, level, moves, item, ability] = mon;
+  const [species, level, moves, item, ability, nature] = mon;
   const frame = "relative flex min-w-0 flex-col overflow-hidden rounded-xl border-2";
   const strip = accent ? <span aria-hidden className="absolute inset-x-0 top-0 z-10 h-1.5" style={{ background: accent }} /> : null;
   if (!shown) {
@@ -38,10 +39,11 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
   const [name, , types = []] = pack.species[String(species)] ?? [`#${species}`, -1];
   const itemName = item ? names?.items[String(item)] : undefined;
   const abilityName = ability ? names?.abilities[String(ability)] : undefined;
+  const natureOf = natureInfo(nature);
   const known = moves.filter(Boolean).slice(0, 4);
   return (
-    <div role="button" tabIndex={0} title={`${name}: open its page`} onClick={() => openSpecies({ species, set: { level, moves, item, ability } })}
-      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openSpecies({ species, set: { level, moves, item, ability } }); } }}
+    <div role="button" tabIndex={0} title={`${name}: open its page`} onClick={() => openSpecies({ species, set: { level, moves, item, ability, nature } })}
+      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openSpecies({ species, set: { level, moves, item, ability, nature } }); } }}
       className={`${frame} cursor-pointer bg-white hover:brightness-95 ${ace ? "border-[#e0a800] shadow-[0_0_0_2px_#ffd23f,0_3px_0_#1c294733]" : "border-ink shadow-[0_3px_0_#1c294733]"}`}>
       {strip}
       <div className="relative grid place-items-center px-2 pb-1 pt-4" style={{ background: wash(types) }}>
@@ -67,12 +69,15 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
               : <span aria-label="No item" className="block w-full rounded-md border-2 border-dashed border-line text-center leading-4 text-muted">—</span>}
           </dd>
         </div>
-        {abilityName && (
-          <div className="flex items-center gap-1.5">
-            <dt className="shrink-0 text-muted">Ability</dt>
-            <dd className="truncate">{abilityName}</dd>
-          </div>
-        )}
+        {/* Always there, a dash when it is not known, so every card is the same height. */}
+        <div className="flex items-center gap-1.5">
+          <dt className="shrink-0 text-muted">Ability</dt>
+          <dd className="truncate">{abilityName ?? "—"}</dd>
+        </div>
+        <div className="flex items-center gap-1.5" title={natureOf?.text}>
+          <dt className="shrink-0 text-muted">Nature</dt>
+          <dd className="truncate">{natureOf?.name ?? "—"}</dd>
+        </div>
       </dl>
       <ul aria-label="Moves" className="mt-auto space-y-1 p-1.5">
         {[0, 1, 2, 3].map((index) => {

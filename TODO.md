@@ -44,9 +44,7 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
 
 ## Requested features
 
-- [ ] **DeSmuME mode.** A narrow layout that sits at the side of the screen next to the emulator.
-  - Start from the mini window. A browser Picture-in-Picture window can stay on top, but may not appear over exclusive fullscreen.
-  - Must not cause lag in other games.
+- [x] **DeSmuME mode** (built, to try beside a real DeSmuME): the DeSmuME button squeezes the app into the left of the window, with 1x, 2x or 3x room for the emulator on the right (Settings, Display). It replaced the floating Mini window. Not tried: staying on top of an emulator in exclusive fullscreen (a browser window cannot), and snapping the browser window to the left half automatically (a page cannot move its own window).
 - [ ] **Encounter map, still to do.**
   - Let the first player of an unknown hack build its pack in their browser (without uploading the ROM), and decide who may publish packs. Match a player's game to its pack by fingerprint (Renegade Platinum shares vanilla's game code).
   - Views inside caves and buildings; better building shapes and terrain art.

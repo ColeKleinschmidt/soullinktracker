@@ -12,13 +12,15 @@ export interface WorkerReport extends SyncStatus {
   fileError: string | null;
 }
 
-const POLL_MS = 1000;
+const POLL_MS = 500;
 const REQUEST_TIMEOUT_MS = 15000;
 let folder: FileSystemDirectoryHandle;
 let player = "";
 let sync: ReturnType<typeof createSync>;
 let timer: number | undefined;
 let generation = 0;
+// The file as it was last read whole. Looking at it is cheap; reading 150 KB twice a second is not, so it is read only when it changes.
+let readModified = -1;
 
 async function hash(text: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -58,7 +60,9 @@ async function poll(run: number) {
     // Look the file up every time, because each write creates a new file.
     const handle = await folder.getFileHandle("snapshot.json");
     const file = await handle.getFile();
-    await current.observe(await file.text(), file.lastModified);
+    if (file.lastModified !== readModified && await current.observe(await file.text(), file.lastModified)) {
+      readModified = file.lastModified;
+    }
   } catch (error) {
     // The file is briefly missing while the Lua script replaces it.
     const name = (error as Error).name;
@@ -73,6 +77,7 @@ async function poll(run: number) {
 onmessage = ({ data }: MessageEvent<StartMessage>) => {
   self.clearTimeout(timer);
   generation += 1;
+  readModified = -1;
   ({ folder, player } = data);
   sync = createSync({ send, hash });
   void poll(generation);
