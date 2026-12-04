@@ -470,7 +470,7 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
   const more = places.length - fit;
   return (
     <div className="relative flex items-start gap-2 border-b-[3px] border-ink bg-raised/95 p-2">
-      <ul ref={row} className="flex h-9 min-w-0 flex-1 flex-wrap gap-1.5 overflow-hidden pb-1.5">
+      <ul ref={row} className="flex h-8 min-w-0 flex-1 flex-wrap gap-1.5 overflow-hidden">
         {places.map((one) => (
           <li key={one.id}>
             <Button className="h-7 py-0!" aria-pressed={one.id === selected} onClick={() => onSelect(one.id)}>{one.name}</Button>
