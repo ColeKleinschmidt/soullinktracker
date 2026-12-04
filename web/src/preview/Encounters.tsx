@@ -512,16 +512,18 @@ function ItemsHere({ items }: { items: GroundItem[] }) {
   // Only the kinds that are here, each with how many.
   const options: (readonly [HereChoice, string])[] = [
     ["all", `All ${items.length}`],
-    ...ITEM_KINDS.filter(([id]) => items.some((one) => one.kind === id)).map(([id, text]) => [id, `${text} ${items.filter((one) => one.kind === id).length}`] as const),
-    ...(items.some((one) => one.source === "hidden") ? [["hidden", `Hidden ${items.filter((one) => one.source === "hidden").length}`] as const] : []),
-    ...(items.some((one) => one.source === "given") ? [["given", `Given ${items.filter((one) => one.source === "given").length}`] as const] : []),
+    ...ITEM_KINDS.filter(([id]) => items.some((one) => one.kind === id)).map(([id]) => [id, `${items.filter((one) => one.kind === id).length}`] as const),
+    ...(items.some((one) => one.source === "hidden") ? [["hidden", `${items.filter((one) => one.source === "hidden").length}`] as const] : []),
+    ...(items.some((one) => one.source === "given") ? [["given", `${items.filter((one) => one.source === "given").length}`] as const] : []),
   ];
+  // One line: a picture and a count for each, the name when the pointer rests on it.
+  const hints: Partial<Record<HereChoice, string>> = { ...Object.fromEntries(ITEM_KINDS.map(([id, text]) => [id, text])), hidden: "Hidden items", given: "Given by someone", all: "Everything here" };
   const shown = items.filter((one) => fits(choice, one));
   return (
     <div className="space-y-1.5">
       {options.length > 2 && (
-        <Choices tight label="Kind of item here" value={choice} onChange={(id) => setChoice(id === choice ? "all" : id)}
-          options={options} icons={{ ...ITEM_PICTURES, given: <ItemIcon name="Premier Ball" className="size-5" /> }} />
+        <Choices full tight label="Kind of item here" value={choice} onChange={(id) => setChoice(id === choice ? "all" : id)}
+          options={options} hints={hints} icons={{ ...ITEM_PICTURES, given: <ItemIcon name="Premier Ball" className="size-5" /> }} />
       )}
       <ul className="space-y-1">
         {shown.map((one, index) => (
@@ -550,7 +552,6 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const [search, setSearch] = useState(focus?.item ?? "");
   const [filter, setFilter] = useState<Filter>("none");
   const [kind, setKind] = useState<Kind>("none");
-  const [roamers, setRoamers] = useState(false);
   // Which kind of item to look for. None at first, so the map stays readable.
   const [itemKind, setItemKind] = useState<ItemChoice>("none");
   const itemOptions: readonly (readonly [ItemChoice, string])[] = [
@@ -640,31 +641,19 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
     <Searching.Provider value={query}>
     <div className="map-screen">
       <section aria-label="Map" className="panel isolate flex min-h-0 flex-col overflow-hidden">
-        <div className="nav-title flex flex-wrap items-center gap-2 px-3 py-2">
-
-          <span className="text-ink [text-shadow:none]">
+        {/* The search stays at the end of the first line. When there is no room, the two filter groups wrap among themselves, never the search. */}
+        <div className="nav-title flex items-start gap-2 px-3 py-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-ink [text-shadow:none]">
             <Choices tight label="Kind of encounter" value={kind} onChange={(id) => setKind(id === kind ? "none" : id)} options={KINDS} icons={KIND_ICONS} />
-          </span>
-          <span className="text-ink [text-shadow:none]">
             <Choices tight label="Show areas" value={filter} onChange={(id) => setFilter(id === filter ? "none" : id)} options={FILTERS} icons={STATUS_ICONS} />
-          </span>
-          {/* As tall as the filter bars beside it, and stretching to the end of the row. */}
+          </div>
+          {/* As tall as one filter bar beside it, and stretching to the end of the row. */}
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
             placeholder="Search…" aria-label="Search the map"
-            className="min-w-40 flex-1 self-stretch rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-ink [text-shadow:none] placeholder:text-muted/60" />
+            className="min-w-28 flex-1 rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-ink [text-shadow:none] placeholder:text-muted/60" />
         </div>
         <div className="relative min-h-0 flex-1">
           {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList places={matching} selected={selected} onSelect={setSelected} /></div>}
-          {roamers && pack.roaming?.length > 0 && (
-            <p className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-2 border-ink bg-white/95 px-2 py-1">
-              {pack.roaming.map(([id, low, high]) => (
-                <span key={id} className="flex items-center gap-1">
-                  <img src={spriteUrl(wildPicture(id))} alt="" className="sprite -my-2 size-9" />
-                  {pack.species[String(id)]?.[0] ?? `#${id}`} <span className="text-muted">Lv {low === high ? low : `${low}–${high}`}</span>
-                </span>
-              ))}
-            </p>
-          )}
           <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} onSelect={setSelected} />
         </div>
         {everyItem.length > 0 && (
@@ -682,6 +671,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               {STATUS[kind].label} <span className="text-muted">{counts[kind] ?? 0}</span>
             </li>
           ))}
+        {(heldBy.length > 0 || itemsWanted.length > 0) && <li aria-hidden className="w-0.5 self-stretch rounded-full bg-muted/40" />}
         {heldBy.length > 0 && (
             <li className="flex items-center gap-1.5">
               <ItemIcon name={itemWords(pack.held[String(heldBy[0])].find(([item]) => squash(item).includes(squashed))![0])} className="size-5" held />
@@ -694,12 +684,6 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               {itemsWanted.length} item{itemsWanted.length === 1 ? "" : "s"}, {onMap.length} on the map{onMap.length ? ". Zoom in to see them." : ""}
             </li>
           )}
-        <li className="ml-auto">
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input type="checkbox" checked={roamers} onChange={() => setRoamers(!roamers)} />
-              Roaming Pokémon
-            </label>
-          </li>
         </ul>
       </section>
 

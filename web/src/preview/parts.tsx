@@ -76,13 +76,15 @@ export function Button({ variant = "soft", className = "", ...props }:
 }
 
 /** A row of choices where exactly one is on. */
-export function Choices<Id extends string>({ label, value, options, onChange, icons, full = false, tight = false, disabled = [] }: {
+export function Choices<Id extends string>({ label, value, options, onChange, icons, hints, full = false, tight = false, disabled = [] }: {
   label: string;
   value: Id;
   options: readonly (readonly [Id, string])[];
   onChange: (id: Id) => void;
   /** A small picture for each choice. */
   icons?: Partial<Record<Id, ReactNode>>;
+  /** What a choice is called when its text is only a number: shown when the pointer rests on it. */
+  hints?: Partial<Record<Id, string>>;
   /** Stretch across the whole row, every choice the same width. */
   full?: boolean;
   /** Choices that don't apply right now: shown, but greyed out. */
@@ -107,7 +109,7 @@ export function Choices<Id extends string>({ label, value, options, onChange, ic
       {options.map(([id, text]) => {
         const off = disabled.includes(id);
         return (
-          <button key={id} type="button" aria-pressed={value === id} disabled={off} onClick={() => onChange(id)}
+          <button key={id} type="button" aria-pressed={value === id} disabled={off} onClick={() => onChange(id)} title={hints?.[id]}
             className={`flex items-center justify-center gap-1.5 rounded-md ${tight ? "px-1.5" : "px-2.5"} py-0.5 ${full ? "flex-1" : ""} ${
               off ? "cursor-not-allowed opacity-40" : value === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>
             {icons?.[id]}

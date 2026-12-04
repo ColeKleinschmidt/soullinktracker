@@ -32,6 +32,8 @@ export interface DexSpecies {
   machines: number[];
   /** Moves it can pass on by breeding (for an evolved Pokémon, its first stage's list holds them). */
   egg?: number[];
+  /** Set for a Legendary or Mythical Pokémon. */
+  rarity?: "legendary" | "mythical";
   /** [method, parameter, the species it becomes] */
   evolves: [method: number, param: number, target: number][];
 }
@@ -44,7 +46,7 @@ export interface Dex {
   /** The move each TM (92) and then each HM (8) teaches, as move numbers. */
   machines: number[];
   abilities: Record<string, string>;
-  /** What each ability does, in the game's own words. */
+  /** The game's own words for an ability, only where they differ from the vanilla game's (a hack reworded it) or there are no numbers for it. */
   abilityText?: Record<string, string>;
   /** What each vanilla ability does, with the numbers (1.5× Attack...). Absent for abilities a hack added. */
   abilityEffect?: Record<string, string>;

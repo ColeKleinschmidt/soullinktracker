@@ -31,6 +31,11 @@ GROWTH = ["Medium Fast", "Erratic", "Fluctuating", "Medium Slow", "Fast", "Slow"
 CATEGORIES = ["physical", "special", "status"]
 STATS = ["hp", "attack", "defense", "speed", "sp_attack", "sp_defense"]
 SPECIES = 493
+# Generation 4's legendary and mythical Pokémon, by national number. The game does not mark them, and a hack keeps the
+# numbers. Another generation's list goes in the same way (see reference/04-game-data.md).
+LEGENDARY = {144, 145, 146, 150, 243, 244, 245, 249, 250, 377, 378, 379, 380, 381, 382, 383, 384,
+             480, 481, 482, 483, 484, 485, 486, 487, 488}
+MYTHICAL = {151, 251, 385, 386, 489, 490, 491, 492, 493}
 
 
 def banks_like(rom: Rom, wanted: dict[str, tuple[int, int, str]]) -> tuple[dict[str, list[str]], dict[str, int]]:
@@ -104,6 +109,7 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
     # What each vanilla ability does in numbers (tools/fetch_ability_text.py); the game's own text is vague.
     effects_file = ROOT / "tracker" / "data" / "gen4_abilities.json"
     effects = json.loads(effects_file.read_text(encoding="utf-8")) if effects_file.exists() else {}
+    flat = lambda text: "".join(ch for ch in text.lower() if ch.isalnum())  # noqa: E731
     personal = archive(rom.file("poketool/personal/pl_personal.narc"))
     learnsets = archive(rom.file("poketool/personal/wotbl.narc"))
     evolutions = archive(rom.file("poketool/personal/evo.narc"))
@@ -142,7 +148,8 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
         types = [TYPES[data[6]]] if data[6] == data[7] else [TYPES[data[6]], TYPES[data[7]]]
         yields = struct.unpack_from("<H", data, 10)[0]
         items = [struct.unpack_from("<H", data, 12)[0], struct.unpack_from("<H", data, 14)[0]]
-        abilities = [a for a in (data[22], data[23]) if a]
+        # A Pokémon with one ability has it in both slots (Gallade: Steadfast and Steadfast): listed once.
+        abilities = list(dict.fromkeys(a for a in (data[22], data[23]) if a))
         used_items.update(i for i in items if i)
         used_abilities.update(abilities)
         # Which TMs and HMs it can learn: a bit each, 92 TMs and then 8 HMs.
@@ -172,11 +179,16 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
             else [EGG_GROUPS[data[20]]],
             "learns": learned, "machines": teaches, "evolves": evolves, "egg": eggs.get(number, []),
         }
+        if number in LEGENDARY or number in MYTHICAL:
+            species[str(number)]["rarity"] = "legendary" if number in LEGENDARY else "mythical"
     return {
         "species": species, "moves": moves, "machines": machines,
         "abilities": {str(a): names["abilities"][a] for a in sorted(used_abilities) if a < len(names["abilities"])},
-        "abilityEffect": {str(a): effects[str(a)] for a in sorted(used_abilities) if str(a) in effects},
-        "abilityText": {str(a): " ".join(described[a].replace("�", " ").split()) for a in sorted(used_abilities) if a < len(described)},
+        "abilityEffect": {str(a): effects[str(a)]["effect"] for a in sorted(used_abilities) if str(a) in effects},
+        # The game's own words, only where they add something: an ability a hack reworded, or one with no numbers here.
+        "abilityText": {str(a): text for a in sorted(used_abilities) if a < len(described)
+                        for text in [" ".join(described[a].replace("�", " ").split())]
+                        if str(a) not in effects or flat(text) != flat(effects[str(a)]["game"])},
         "items": {str(i): names["items"][i] for i in sorted(used_items) if 0 < i < len(names["items"])},
     }
 
