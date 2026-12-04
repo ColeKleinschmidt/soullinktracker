@@ -4,6 +4,15 @@ import type { Pokemon } from "../types";
 import type { Settings } from "./settings";
 import { bondFor, type Action, type BondMood, type State } from "./store";
 
+/** What to show on a Pokémon's page besides the species itself: the set a trainer uses, or one you own. */
+export interface SpeciesFocus {
+  species: number;
+  /** A trainer's Pokémon of this species: its level, moves, item and ability (numbers from the game). */
+  set?: { level: number; moves: number[]; item: number; ability: number };
+  /** One of your or your partner's Pokémon of this species. */
+  mon?: Pokemon;
+}
+
 export interface Preview {
   state: State;
   dispatch: (action: Action) => void;
@@ -13,6 +22,8 @@ export interface Preview {
   openBond: (id: string) => void;
   /** Shows a place on the encounter map, picking out a pair if given. */
   openArea: (place: string, bond?: string) => void;
+  /** Opens a Pokémon's page: its stats, moves, evolutions and where it is found, in this game. */
+  openSpecies: (focus: SpeciesFocus) => void;
   /** Opens free linking, optionally with one Pokémon already chosen. */
   openLinker: (key?: string) => void;
 }

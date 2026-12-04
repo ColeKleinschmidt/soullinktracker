@@ -22,12 +22,18 @@ The owner wants to click any Pokémon and see everything about it **in this game
 3. In the encounter map's area lists, clicking a wild Pokémon opens its page.
 4. A new **Pokémon tab after the PC**: search by name, type, ability, move, or the place it is found, filter by type, and open any species' page. This is the replacement for a Pokédex site.
 
-**Work to do, in order:**
-1. **Extract the species data from the ROM** (this is also phase 4 of the `add-game` skill, and it was never finished for Platinum): per species base stats, types, abilities, catch rate, growth rate, egg groups, TM/HM compatibility (`poketool/personal/pl_personal.narc`), learnsets (`wotbl.narc`), evolutions (`evo.narc`), moves (`poketool/waza/pl_waza_tbl.narc`: type, category, power, accuracy, PP), and the TM and HM lists (the item to move tables in the main program), with names from the message banks. Layouts are in `.claude/skills/add-game/reference/04-game-data.md`; check against the vanilla baseline (PokeAPI) for Platinum before trusting it on a hack. Use `tools/rom_probe.py` and the decompilation's structs (`pokeplatinum`).
-2. **Store it per game** (a new collection keyed by game and fingerprint, or in the map pack if small enough; the full table for 493 species with learnsets is a few hundred KB) and serve it from the API like the map pack. Keep a vanilla copy so a hack's changes can be shown as a diff.
-3. **Make everything use it**: the tracker's own Pokémon descriptions (`tracker/game_data.py`, which reads `gen4.json`), the type chips and washes, the Team Builder's weaknesses (its chart and each species' types must come from the game), trainer team cards (`pack.species` today holds only name, family and types for species used in the pack).
-4. **Build the page component and open it from the places above**, then the Pokémon tab with search and filters.
-5. **Do Platinum first, then Renegade Platinum** (extract the hack's ROM, diff against vanilla, show the changes) as the proof that hack support works.
+**Done so far (iteration 1):**
+- `tools/build_dex.py` reads every Pokémon's base stats, types, abilities, catch rate, growth, egg groups, held items, EV yield, level-up moves, TM and HM compatibility and evolutions, and every move's type, category, power, accuracy and PP, out of the ROM (Platinum). Checked against the vanilla baseline: all 493 species' names, types and base HP match; move differences are the baseline's own mistakes (listed in `docs/games/platinum.md`).
+- It is stored in the map pack as `dex` (about 320 KB) by `build_map_pack.py` and `update_trainers.py`.
+- `web/src/preview/Pokedex.tsx`: the Pokémon page (stats as bars, types, abilities, level-up moves, TMs and HMs, evolutions with methods, where to find it) and a **Pokémon tab after the PC** with search by name, number, type, ability, move or place and a type filter.
+- It opens from: a trainer's Pokémon card (with that trainer's moves, item and ability), an encounter list row, a pair's sheet (each side), and the tab.
+
+**Still to do, in order:**
+1. **Open it from every single Pokémon**: the party, the PC, the Journal and the Team Builder (an unlinked one opens its page; a linked pair keeps its sheet), with a fuller "Yours" panel (IVs, EVs, moves).
+2. **Hack changes**: keep a vanilla copy of the dex beside each hack's and highlight what differs (stats, types, moves, evolutions); show it on the page. Needs a hack ROM to try it on (Renegade Platinum).
+3. **Make the rest of the app use the ROM data** instead of `tracker/data/gen4.json`: the tracker's own Pokémon descriptions (`tracker/game_data.py`), type chips and washes, the Team Builder's weaknesses (types per species from the game), and `pack.species` (name, family, types only for species in the pack).
+4. **Polish**: abilities' descriptions, move descriptions and effects (the game's text banks), egg moves, forms (Deoxys, Rotom, Wormadam, Giratina, Shaymin), per-species sprites for hack-only Pokémon, and the same pages for HeartGold/SoulSilver and Black/White when those games are added (their data layouts differ).
+5. **Do Renegade Platinum** as the proof that hack support works.
 
 Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (one-line filters, None then All, game pictures, no floating panels that push things).
 
