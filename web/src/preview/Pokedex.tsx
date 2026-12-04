@@ -5,7 +5,7 @@ import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { animatedUrl, spriteUrl } from "../lib/sprites";
 import { FittedArt } from "./art";
-import { MetPlate } from "./AreaPlate";
+import { AreaPlate } from "./AreaPlate";
 import { fuzzyIncludes } from "./fuzzy";
 import { Icon } from "./icons";
 import { NavIcon } from "./NavIcon";
@@ -106,26 +106,53 @@ export function wherePokemon(pack: MapPack, species: number): Place[] {
 const colorOf = (type: string | undefined) => TYPE_COLORS[type ?? ""] ?? "#8da2c8";
 
 const RARITY = {
-  legendary: { text: "Legendary", hint: "A Legendary Pokémon", bg: "linear-gradient(135deg, #ffe27a, #f2a81d)", star: "M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z" },
-  mythical: { text: "Mythical", hint: "A Mythical Pokémon: it only comes from special events", bg: "linear-gradient(135deg, #f9b7ec, #a98bff)", star: "M12 1l2.2 8.8L23 12l-8.8 2.2L12 23l-2.2-8.8L1 12l8.8-2.2z" },
+  legendary: {
+    text: "Legendary", hint: "A Legendary Pokémon", bg: "linear-gradient(135deg, #ffe27a, #f2a81d)",
+    star: "M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z",
+    edge: "#e0a800", glow: "#ffd23f", cardEdge: "border-[#e0a800]! shadow-[0_0_0_1px_#ffe27a,0_2px_0_#e0a80055]",
+    head: "border-[#f0c850] bg-[linear-gradient(135deg,#fff8dc,#fff1b8_45%,#ffffff)]",
+    name: "from-[#a97300] via-[#f2a81d] to-[#a97300]", dialog: "border-[#e0a800]! shadow-[0_0_0_3px_#ffe27a77,0_0_30px_#ffd23f66]",
+  },
+  mythical: {
+    text: "Mythical", hint: "A Mythical Pokémon: it only comes from special events", bg: "linear-gradient(135deg, #f9b7ec, #a98bff)",
+    star: "M12 1l2.2 8.8L23 12l-8.8 2.2L12 23l-2.2-8.8L1 12l8.8-2.2z",
+    edge: "#8b5cf6", glow: "#b794ff", cardEdge: "border-[#8b5cf6]! shadow-[0_0_0_1px_#d9c4ff,0_2px_0_#8b5cf655]",
+    head: "border-[#b79bff] bg-[linear-gradient(135deg,#f6efff,#e6d8ff_45%,#ffffff)]",
+    name: "from-[#5b32c9] via-[#d65fc4] to-[#5b32c9]", dialog: "border-[#8b5cf6]! shadow-[0_0_0_3px_#d9c4ff88,0_0_30px_#b794ff66]",
+  },
 } as const;
 
-/** A gold "Legendary" label, or a pink and violet "Mythical" one. Small, it is only the picture (for a card's corner). */
-function Rarity({ kind, small = false }: { kind: "legendary" | "mythical"; small?: boolean }) {
+/** A gold "Legendary" label, or a pink and violet "Mythical" one, with a glint that sweeps across it. */
+function Rarity({ kind }: { kind: "legendary" | "mythical" }) {
   const one = RARITY[kind];
-  const icon = <svg aria-hidden viewBox="0 0 24 24" className={small ? "size-3.5" : "size-4"}><path d={one.star} fill="#fff" stroke="#1b2540" strokeWidth="2" strokeLinejoin="round" /></svg>;
-  return small
-    ? <span title={one.hint} role="img" aria-label={one.text} className="grid size-6 place-items-center rounded-full border-2 border-ink shadow-[0_2px_0_#10182c40]" style={{ background: one.bg }}>{icon}</span>
-    : (
-      <span title={one.hint} className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border-2 border-ink px-2 leading-6 text-[#1b2540] shadow-[0_2px_0_#10182c40] [text-shadow:none]" style={{ background: one.bg }}>
-        {icon}{one.text}
-      </span>
-    );
+  return (
+    <span title={one.hint} className="relative inline-flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-md border-2 border-ink px-2 leading-6 text-[#1b2540] shadow-[0_2px_0_#10182c40] [text-shadow:none]" style={{ background: one.bg }}>
+      <svg aria-hidden viewBox="0 0 24 24" className="size-4"><path d={one.star} fill="#fff" stroke="#1b2540" strokeWidth="2" strokeLinejoin="round" /></svg>
+      {one.text}
+      <span aria-hidden className="sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 will-change-transform"
+        style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.7), transparent)" }} />
+    </span>
+  );
+}
+
+/** Little stars that twinkle round a Legendary or Mythical Pokémon's picture. */
+function Sparkles({ kind }: { kind: "legendary" | "mythical" }) {
+  const one = RARITY[kind];
+  const spots = [["8%", "12%", 14, 0], ["88%", "18%", 10, 0.6], ["4%", "62%", 9, 1.2], ["92%", "70%", 13, 1.8], ["50%", "0%", 8, 0.9]] as const;
+  return (
+    <>
+      {spots.map(([left, top, size, delay], index) => (
+        <svg key={index} aria-hidden viewBox="0 0 24 24" className="twinkle pointer-events-none absolute" style={{ left, top, width: size, height: size, animationDelay: `${delay}s` }}>
+          <path d={one.star} fill={one.glow} stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
+        </svg>
+      ))}
+    </>
+  );
 }
 
 /** A Pokémon in a circle of its types' colours, glowing behind it: fitted and centered, so none is too big or off to one side.
     With `animate` it moves (where the game's art has a moving version). */
-function SpeciesArt({ id, types, className, animate = false }: { id: number; types: string[]; className: string; animate?: boolean }) {
+function SpeciesArt({ id, types, className, animate = false, rarity }: { id: number; types: string[]; className: string; animate?: boolean; rarity?: "legendary" | "mythical" }) {
   // Its first type only, so a whole evolution line glows the same colour.
   const first = colorOf(types[0]);
   const mon = wildPicture(id);
@@ -136,7 +163,9 @@ function SpeciesArt({ id, types, className, animate = false }: { id: number; typ
   };
   return (
     <span className={`relative grid shrink-0 place-items-center ${className}`}>
+      {rarity && <span aria-hidden className="absolute -inset-[8%] rounded-full" style={{ background: `radial-gradient(circle, transparent 52%, color-mix(in srgb, ${RARITY[rarity].glow} 55%, transparent) 62%, transparent 74%)` }} />}
       <span aria-hidden className="absolute inset-[4%] rounded-full blur-[3px]" style={glow} />
+      {rarity && <Sparkles kind={rarity} />}
       <span className="relative block size-full">
         <FittedArt key={moving ?? still} urls={moving ? [moving, still] : [still]} reach={0.44} />
       </span>
@@ -289,6 +318,20 @@ function rootOf(dex: Dex, id: number): number {
   return at;
 }
 
+/** An ability's effect, with the numbers that help the Pokémon green and the ones that hurt it light red (the data marks them {+..} and {-..}). */
+function Effect({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\{[+-][^}]*\})/).map((part, index) => {
+        const marked = /^\{([+-])([^}]*)\}$/.exec(part);
+        return marked
+          ? <b key={index} className={marked[1] === "+" ? "text-[#238a4b]" : "text-[#e4766e]"}>{marked[2]}</b>
+          : <span key={index}>{part}</span>;
+      })}
+    </>
+  );
+}
+
 function AbilityCard({ dex, ability, label }: { dex: Dex; ability: number; label: string }) {
   const effect = dex.abilityEffect?.[String(ability)];
   // The game's words come only with an ability a hack reworded (or one with no numbers); the pack leaves out the vanilla ones.
@@ -297,7 +340,7 @@ function AbilityCard({ dex, ability, label }: { dex: Dex; ability: number; label
   return (
     <li className="rounded-xl border-2 border-line bg-white p-2">
       <p className="flex items-center justify-between gap-2"><b className="text-[#2a4fa3]">{dex.abilities[String(ability)] ?? `Ability ${ability}`}</b><span className="text-sm text-muted">{label}</span></p>
-      {effect && <p className="leading-snug">{effect}</p>}
+      {effect && <p className="leading-snug"><Effect text={effect} /></p>}
       {/* The game's own words, which a hack may have rewritten; the numbers above are the vanilla ability's. */}
       {!repeated && <p className="text-sm leading-snug text-muted">{text}</p>}
     </li>
@@ -347,10 +390,10 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
     : !dex || !one ? <p className="p-6 text-center">This game's data doesn't have the Pokémon pages yet. Rebuild its map pack.</p>
     : (
       <div className="space-y-4 px-4 py-[15px]">
-        <div className="flex items-center gap-5 pr-8 max-sm:flex-col max-sm:pr-0">
+        <div className={`flex items-center gap-5 pr-8 max-sm:flex-col max-sm:pr-0 ${one.rarity ? `rounded-2xl border-2 p-3 ${RARITY[one.rarity].head}` : ""}`}>
           <div className="flex shrink-0 flex-col items-center gap-1">
             {/* It moves as soon as the page opens. */}
-            <SpeciesArt id={focus.species} types={one.types} className="size-44" animate={motion} />
+            <SpeciesArt id={focus.species} types={one.types} className="size-44" animate={motion} rarity={one.rarity} />
             <p className="flex items-center gap-2 text-muted">
               {[before, after].map((target, index) => (
                 <button key={target} type="button" onClick={() => openSpecies({ species: target })} style={{ order: index ? 2 : 0 }}
@@ -362,7 +405,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           </div>
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2 max-sm:justify-center">
-              <h2 className="text-4xl">{one.name}</h2>
+              <h2 className={`text-4xl ${one.rarity ? `bg-gradient-to-r bg-clip-text text-transparent [text-shadow:none] ${RARITY[one.rarity].name}` : ""}`}>{one.name}</h2>
               <span className="flex gap-1">{one.types.map((type) => <Type key={type} type={type} />)}</span>
               {one.rarity && <Rarity kind={one.rarity} />}
             </div>
@@ -480,12 +523,12 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
             <ul className="space-y-1">
               {(allPlaces ? places : places.slice(0, 3)).map((place, index) => (
                 <li key={`${place.area}-${place.method}-${index}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1">
-                  {/* The same plate as on the Pokémon and PC screens; it opens the map on that place. */}
-                  <span className="min-w-0 flex-1">
-                    <MetPlate name={place.name} species={[focus.species]} slim fill onOpen={() => { onClose(); openArea(place.name); }} />
+                  {/* The plate of the place itself (its scenery and icon are the place's, whatever way the Pokémon is got there), always the same width. */}
+                  <span className="w-64 shrink-0 max-sm:w-40">
+                    <AreaPlate name={place.name} slim fill onOpen={() => { onClose(); openArea(place.name); }} />
                   </span>
                   <Chip className="bg-raised text-muted">{place.method}</Chip>
-                  <span className="min-w-24 shrink-0 whitespace-nowrap text-right tabular-nums text-muted">Lv {place.low === place.high ? place.low : `${place.low}–${place.high}`}</span>
+                  <span className="ml-auto min-w-24 shrink-0 whitespace-nowrap text-right tabular-nums text-muted">Lv {place.low === place.high ? place.low : `${place.low}–${place.high}`}</span>
                   <span className="w-12 shrink-0 whitespace-nowrap text-right tabular-nums">{place.chance ? `${place.chance}%` : ""}</span>
                 </li>
               ))}
@@ -523,11 +566,11 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
 
   return (
     <Dialog label={one?.name ?? "Pokémon"} onClose={onClose}
-      className="m-auto max-h-none w-[min(58rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
+      className={`m-auto max-h-none w-[min(58rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! bg-surface! text-ink! ${one?.rarity ? RARITY[one.rarity].dialog : "border-ink!"}`}>
       <div className="no-scrollbar relative max-h-[calc(100dvh-2.5rem)] overflow-y-auto">
         {/* A thin line across the top in the Pokémon's first type colour that fades down into nothing. It sits behind the page. */}
         {one && <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-24"
-          style={{ background: `linear-gradient(180deg, ${colorOf(one.types[0])} 0, ${colorOf(one.types[0])} 4px, color-mix(in srgb, ${colorOf(one.types[0])} 32%, transparent) 4px, transparent 100%)` }} />}
+          style={{ background: `linear-gradient(180deg, ${one.rarity ? RARITY[one.rarity].edge : colorOf(one.types[0])} 0, ${one.rarity ? RARITY[one.rarity].edge : colorOf(one.types[0])} 4px, color-mix(in srgb, ${one.rarity ? RARITY[one.rarity].glow : colorOf(one.types[0])} 38%, transparent) 4px, transparent 100%)` }} />}
         {/* Over the corner of the page instead of in a row of its own, so the top has no more room than the bottom. */}
         <div className="pointer-events-none sticky top-0 z-10 h-0">
           <span className="pointer-events-auto absolute right-2 top-2"><Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button></span>
@@ -538,9 +581,26 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   );
 }
 
+/** One Pokémon of the tab. It moves while the pointer (or the keyboard) is on it; a Legendary one has a gold edge, a Mythical one a purple edge. */
+function TabCard({ number, one }: { number: string; one: DexSpecies }) {
+  const { motion, openSpecies } = usePreview();
+  const [near, setNear] = useState(false);
+  return (
+    <li className="w-full max-w-48" style={{ contentVisibility: "auto", containIntrinsicSize: "auto 11rem" }}>
+      <button type="button" onClick={() => openSpecies({ species: Number(number) })}
+        onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)} onFocus={() => setNear(true)} onBlur={() => setNear(false)}
+        className={`panel flex w-full flex-col items-center gap-0.5 p-2 text-center hover:border-ink ${one.rarity ? RARITY[one.rarity].cardEdge : ""}`}>
+        <SpeciesArt id={Number(number)} types={one.types} className="size-24" animate={motion && near} />
+        <span className="text-muted">#{number.padStart(3, "0")}</span>
+        <span className="w-full truncate text-lg leading-tight">{one.name}</span>
+        <span className="flex justify-center gap-1">{one.types.map((kind) => <Type key={kind} type={kind} className="h-4 w-12" />)}</span>
+      </button>
+    </li>
+  );
+}
+
 /** The Pokémon tab: every Pokémon of the game, found by name, number, type, ability, move or place. */
 export function PokemonTab({ map }: { map: LoadedMap }) {
-  const { openSpecies } = usePreview();
   const dex = map.pack.dex;
   const [search, setSearch] = useState("");
   const [type, setType] = useState<string | null>(null);
@@ -577,9 +637,13 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
 
   return (
     <div className="space-y-3">
-      <div className="panel flex flex-wrap items-center gap-2 px-2 py-1.5">
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search Pokémon"
-          placeholder="Name, number, type, ability, move, held item, legendary or place" className="min-w-52 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
+      {/* Two rows that never rearrange: the search with a count of a set width, then the types. */}
+      <div className="panel space-y-1.5 px-2 py-1.5">
+        <div className="flex items-center gap-2">
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search Pokémon"
+            placeholder="Name, number, type, ability, move, held item, legendary or place" className="min-w-0 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
+          <span className="w-32 shrink-0 whitespace-nowrap text-right tabular-nums text-muted">{shown.length} of {Object.keys(dex.species).length}</span>
+        </div>
         <div role="group" aria-label="Type" className="flex flex-wrap gap-1">
           {types.map((one) => (
             <button key={one} type="button" aria-pressed={type === one} onClick={() => setType(type === one ? null : one)}
@@ -588,21 +652,9 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
             </button>
           ))}
         </div>
-        <span className="text-muted">{shown.length} of {Object.keys(dex.species).length}</span>
       </div>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] justify-items-center gap-2">
-        {shown.map(([number, one]) => (
-          <li key={number} className="w-full max-w-48" style={{ contentVisibility: "auto", containIntrinsicSize: "auto 11rem" }}>
-            <button type="button" onClick={() => openSpecies({ species: Number(number) })}
-              className="panel relative flex w-full flex-col items-center gap-0.5 p-2 text-center hover:border-ink">
-              {one.rarity && <span className="absolute right-1.5 top-1.5"><Rarity kind={one.rarity} small /></span>}
-              <SpeciesArt id={Number(number)} types={one.types} className="size-24" />
-              <span className="text-muted">#{number.padStart(3, "0")}</span>
-              <span className="w-full truncate text-lg leading-tight">{one.name}</span>
-              <span className="flex justify-center gap-1">{one.types.map((kind) => <Type key={kind} type={kind} className="h-4 w-12" />)}</span>
-            </button>
-          </li>
-        ))}
+        {shown.map(([number, one]) => <TabCard key={number} number={number} one={one} />)}
         {!shown.length && <li className="col-span-full text-muted">Nothing matches.</li>}
       </ul>
     </div>

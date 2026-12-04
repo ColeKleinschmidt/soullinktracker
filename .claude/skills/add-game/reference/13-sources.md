@@ -13,6 +13,8 @@ Every link below was opened on 2026-12-04 (see "Checking the links" at the end; 
 
 ## By game
 
+A decompilation also holds the game's own graphics as PNGs (`res/graphics/...`, with palettes and cell layouts): Platinum's Start menu icons are `res/graphics/start_menu/icons.png`, ten 32 px icons in a column (Pokédex first), which is where the Pokémon tab's icon comes from. Look there before drawing a game picture by hand.
+
 Each row is where to look first. "Decomp" is a decompilation (it names every struct and constant).
 
 | Game (codes) | Decomp | Data paths (Project Pokémon RawDB) | Save and RAM | Places and oracles |

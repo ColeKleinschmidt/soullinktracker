@@ -27,6 +27,7 @@ import { SettingsMenu, type Page } from "./SettingsMenu";
 import { fromRun, type Action, type State } from "./store";
 import { TeamBuilder } from "./TeamBuilder";
 import { Trainers } from "./Trainers";
+import menuPokedex from "./assets/menu-pokedex.png";
 import { showTrainer } from "./trainerLinks";
 import { HeaderSky } from "./themes";
 
@@ -518,9 +519,12 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
                 className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-2 pt-1 min-[1500px]:min-w-24 min-[1500px]:px-3">
                 {/* A bag sprite has an empty margin, so the drawn icons are smaller to match. */}
                 <span className="grid size-9 place-items-center">
-                  {item === "pc" || item === "versus" || item === "pokedex"
+                  {item === "pc" || item === "versus"
                     ? <NavIcon name={item} className="size-[26px]" />
-                    : <img src={itemUrl(item)} alt="" className="sprite size-9" />}
+                    : item === "pokedex"
+                      // The Pokédex of the game's own Start menu (from the game's graphics), which the bag has no item for.
+                      ? <img src={menuPokedex} alt="" className="sprite size-7" />
+                      : <img src={itemUrl(item)} alt="" className="sprite size-9" />}
                 </span>
                 <span className="whitespace-nowrap sm:hidden">{short}</span>
                 <span className="hidden whitespace-nowrap sm:inline">{label}</span>

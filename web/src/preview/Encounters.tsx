@@ -581,6 +581,7 @@ type HereChoice = ItemChoice;
 /** The items lying in one area, everything in it whether or not its kind is on the map, with a row of kinds to narrow them. */
 function ItemsHere({ items }: { items: GroundItem[] }) {
   const [choice, setChoice] = useState<HereChoice>("all");
+  const { query, match } = useContext(Searching);
   const fits = (id: HereChoice, one: GroundItem) => fitsChoice(id, one);
   // Only the kinds that are here, each with how many.
   const options: (readonly [HereChoice, string])[] = [
@@ -599,7 +600,7 @@ function ItemsHere({ items }: { items: GroundItem[] }) {
       )}
       <ul className="space-y-1">
         {shown.map((one, index) => (
-          <li key={index} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1">
+          <li key={index} className={`flex items-center gap-2 rounded-lg border-2 px-1.5 py-1 ${query !== "" && match(one.name) ? "border-[#e0a800] bg-[#fff4cc]" : "border-line bg-white"}`}>
             <img src={itemUrl(one.picture)} alt="" loading="lazy" className="sprite size-7 shrink-0" />
             <span className="min-w-0 flex-1">{one.name}{one.count > 1 ? ` x${one.count}` : ""}</span>
             <span className="rounded bg-raised px-1 text-muted">{one.source === "given" ? "Given" : one.source === "hidden" ? "Hidden" : ITEM_KIND_ONE[one.kind]}</span>
@@ -706,8 +707,11 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const pokemonOnly = pokemonFilterOn && !itemFilterOn;
   // Searching an item some wild Pokémon here hold: the area shows just those Pokémon (and the item itself, if it lies here).
   const heldMode = !!area && (wildHolds(area, heldSet) || specialHolds(area, heldSet));
+  // Searching an item that lies in this area: the area shows just that item, and nothing else.
+  const itemMode = !!area && squashed !== "" && everyItem.some((one) => one.area === area.id && saidItem(one.name));
+  const narrowed = heldMode || itemMode;
   const areaItems = area ? everyItem.filter((one) => one.area === area.id && (!itemsOnly || fitsChoice(itemKind, one))
-    && (!heldMode || saidItem(one.name))) : [];
+    && (!narrowed || saidItem(one.name))) : [];
   const counts = pack.areas.reduce((all, one) => {
     const kind = status(one.id);
     return { ...all, [kind]: (all[kind] ?? 0) + 1 };
@@ -786,10 +790,10 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               {!itemsOnly && <Chip className={`${STATUS[status(area.id)].chip} [text-shadow:none]`}>{STATUS[status(area.id)].label}</Chip>}
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
-              {!itemsOnly && !heldMode && section("Your run here", <RunHere area={area} focus={focus} />)}
-              {!itemsOnly && (!heldMode || wildHolds(area, heldSet)) && section("Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}`} map={map} area={area} />)}
-              {!itemsOnly && (!heldMode || specialHolds(area, heldSet)) && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
-              {!itemsOnly && <Swarms map={map} area={area} />}
+              {!itemsOnly && !narrowed && section("Your run here", <RunHere area={area} focus={focus} />)}
+              {!itemsOnly && (!narrowed || (heldMode && wildHolds(area, heldSet))) && section("Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}`} map={map} area={area} />)}
+              {!itemsOnly && (!narrowed || (heldMode && specialHolds(area, heldSet))) && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
+              {!itemsOnly && (!narrowed || heldMode) && <Swarms map={map} area={area} />}
               {!pokemonOnly && areaItems.length > 0 && (
                 <Fold key={area.id} defaultOpen title="Items here" count={areaItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
                   <ItemsHere items={areaItems} />
