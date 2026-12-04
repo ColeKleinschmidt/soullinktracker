@@ -68,27 +68,6 @@ const HEART = [
   ".....k.....",
 ];
 
-/** The Pokédex of the games: a red case with a blue lens, two little lights and a green screen. */
-function pokedex(): string[] {
-  const grid: string[][] = Array.from({ length: 16 }, () => Array<string>(16).fill("."));
-  const put = (x: number, y: number, mark: string) => { grid[y][x] = mark; };
-  const fill = (x0: number, y0: number, x1: number, y1: number, mark: string) => {
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(x, y, mark);
-  };
-  fill(1, 1, 14, 14, "k");
-  fill(2, 2, 13, 13, "r");
-  for (const [x, y] of [[1, 1], [14, 1], [1, 14], [14, 14]]) put(x, y, ".");
-  // The lens: a ring round a blue glass with a bright spot.
-  const lens = [".kkk.", "kwlbk", "klbbk", "kbbuk", ".kkk."];
-  lens.forEach((row, dy) => [...row].forEach((mark, dx) => mark !== "." && put(3 + dx, 3 + dy, mark)));
-  put(9, 4, "y"); put(11, 4, "g"); put(13, 4, "w");
-  // The screen.
-  fill(3, 9, 12, 12, "k");
-  fill(4, 10, 11, 11, "f");
-  put(4, 10, "j"); put(5, 10, "j");
-  return grid.map((row) => row.join(""));
-}
-
 // Information: a blue disc with a white "i".
 const INFO = [
   "................",
@@ -566,7 +545,7 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 }
 
 const ART = {
-  pc: PC, versus: versus(), pokedex: pokedex(), heart: HEART, soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
+  pc: PC, versus: versus(), heart: HEART, soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
   link: CHAIN, unlink: BROKEN, tick: TICK, exit: EXIT,
   grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, gym: GYM, building: BUILDING, windmill: WINDMILL, ruins: RUINS, distortion: DISTORTION, pillar: PILLAR, league: LEAGUE, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),

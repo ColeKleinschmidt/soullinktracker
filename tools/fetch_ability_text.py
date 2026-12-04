@@ -44,6 +44,27 @@ def brief(text: str, limit: int = 140) -> str:
     return kept
 
 
+# The numbers in an effect are marked {+...} when they help the Pokémon that has the ability and {-...} when they hurt it, so
+# the page can show them green and light red (Hustle: {+1.5×} damage but {-0.8×} accuracy). Most help; these are the ones that
+# do not, by which number of the text they are (counting from 0), and the ones that are only a condition and get no colour.
+NUMBER = re.compile(r"\d+(?:\.\d+)?×|\d+%|\d+/\d+(?: of)?(?: their| its| the)?(?: max(?:imum)? HP)?|one stage|six stages|twice as quickly|Doubles")
+HURTS = {55: [1], 79: [1], 87: [0], 94: [1]}
+PLAIN = {91: [0], 97: [1]}
+
+
+def mark(number: int, text: str) -> str:
+    """Wraps each modifier in {+...} or {-...}; thresholds ("at 1/3 max HP or less", "below 1/2 its max HP") stay plain."""
+    seen = [0]
+
+    def one(found: re.Match) -> str:
+        at, seen[0] = seen[0], seen[0] + 1
+        word = found.group(0)
+        if at in PLAIN.get(number, []) or text[found.end():].startswith(" max HP or less")                 or text[:found.start()].endswith("below ") or word.startswith("1/3 max HP"):
+            return word
+        return ("{-" if at in HURTS.get(number, []) else "{+") + word + "}"
+    return NUMBER.sub(one, text)
+
+
 def main() -> None:
     now = {r["ability_id"]: " ".join(r["short_effect"].split()) for r in rows("ability_prose") if r["local_language_id"] == ENGLISH}
     # A change log row says what an ability did *before* the version group it names.
@@ -55,7 +76,7 @@ def main() -> None:
             then[r["ability_id"]] = (group, older[r["id"]])
     game = {r["ability_id"]: " ".join(r["flavor_text"].split()) for r in rows("ability_flavor_text")
             if r["language_id"] == ENGLISH and r["version_group_id"] == PLATINUM}
-    result = {number: {"effect": brief(then[number][1] if number in then else text), "game": game.get(number, "")}
+    result = {number: {"effect": mark(int(number), brief(then[number][1] if number in then else text)), "game": game.get(number, "")}
               for number, text in now.items() if int(number) <= 123}
     OUT.write_text(json.dumps(result, indent=1, ensure_ascii=False, sort_keys=True), encoding="utf-8")
     print(f"{len(result)} abilities, {len(then)} of them as they were in Generation 4 -> {OUT}")
