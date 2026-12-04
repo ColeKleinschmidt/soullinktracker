@@ -89,10 +89,24 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace }: {
   );
 }
 
-const SIDES = ["#4f8cf0", "#ef6a5a"] as const;
+export const SIDES = ["#4f8cf0", "#ef6a5a"] as const;
+
+/** The two trainers of a double battle, each with the colour its Pokémon are marked with. Small and inline, so a double battle's card is no taller than any other. */
+export function DoubleLegend({ names }: { names: [string, string] }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {names.map((name, side) => (
+        <span key={side} className="flex min-w-0 items-center gap-1">
+          <span aria-hidden className="size-2.5 shrink-0 rounded-full border border-black/40" style={{ background: SIDES[side] }} />
+          <span className="truncate">{name}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /** A trainer's whole team: always six places on one line, blank where they have fewer.
-    In a double battle, `sides` names the two trainers and the first one's Pokémon are marked blue and the other's red. */
+    In a double battle, `sides` is true-ish and the first trainer's Pokémon are marked blue and the other's red (the names are shown by `DoubleLegend`, never above the team). */
 export const Team = memo(function Team({ mons, pack, shown, large = false, animate = false, sides, split = 0, aces = false }: {
   mons: TrainerMon[]; pack: Pack; shown: boolean; large?: boolean; animate?: boolean;
   sides?: [string, string]; split?: number;
@@ -103,16 +117,6 @@ export const Team = memo(function Team({ mons, pack, shown, large = false, anima
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[52rem] space-y-1.5">
-        {sides && (
-          <div className="grid grid-cols-6 gap-2">
-            {sides.map((name, side) => (
-              <p key={side} className="truncate rounded-md px-2 text-center text-white [text-shadow:none]"
-                style={{ background: SIDES[side], gridColumn: side === 0 ? `span ${split}` : `span ${mons.length - split}` }}>
-                {name}
-              </p>
-            ))}
-          </div>
-        )}
         <div className="grid grid-cols-6 gap-2">
           {Array.from({ length: 6 }, (_, index) => mons[index]
             ? <MonCard key={index} mon={mons[index]} pack={pack} shown={shown} large={large} animate={animate}

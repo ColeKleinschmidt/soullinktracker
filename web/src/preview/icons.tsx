@@ -1,4 +1,5 @@
 // One consistent set of line icons, drawn here so none depend on emoji support.
+import tombstone from "./assets/pokemon-tombstone.png";
 import { NavIcon } from "./NavIcon";
 const PATHS = {
   camp: "M3 20 12 5l9 15H3Zm6 0 3-5 3 5",
@@ -36,7 +37,7 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, className = "size-4" }: { name: IconName; className?: string }) {
-  if (name === "grave") return <NavIcon name="grave" className={`shrink-0 scale-125 ${className}`} />;
+  if (name === "grave") return <img src={tombstone} alt="" className={`sprite shrink-0 ${className}`} />;
   if (name === "lock" || name === "unlock" || name === "link" || name === "unlink") {
     return <NavIcon name={name} className={`shrink-0 ${className}`} />;
   }
