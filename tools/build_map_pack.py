@@ -423,8 +423,43 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
             if (row[10], x, y, given[0]) not in seen:
                 seen.add((row[10], x, y, given[0]))
                 found.append(entry)
+    # Berry patches: soft soil is a person with picture 100, whose 8th number picks its row in a table of
+    # berries built into one of the game's overlays (a berry, then a count, four bytes each).
+    patches = berry_patches(rom)
+    if patches:
+        for index, row in enumerate(headers):
+            blob = events[row[9]]
+            at = 4 + struct.unpack_from("<I", blob, 0)[0] * 20
+            for k in range(struct.unpack_from("<I", blob, at)[0]):
+                person = struct.unpack_from("<16H", blob, at + 4 + 32 * k)
+                if person[1] != SOFT_SOIL or person[7] >= len(patches):
+                    continue
+                x, y = person[12] - left * SQUARE, person[13] - top * SQUARE
+                out = index in outside and 0 <= x < width and 0 <= y < height
+                found.append([row[10], x if out else None, y if out else None, patches[person[7]], 1])
     names = {str(n): item_names[n] for n in sorted({e[3] for e in found}) if n < len(item_names)}
     return found, names
+
+
+SOFT_SOIL = 100
+BERRY_TABLE_OVERLAY = 57
+BERRY_TABLE_AT = 0x220
+BERRY_PATCHES = 118
+
+
+def berry_patches(rom: Rom) -> list[int]:
+    """The berry each soft soil patch starts with, by patch number (empty when the table isn't where it should be)."""
+    table_at, table_size = struct.unpack_from("<II", rom.data, 0x50)
+    for k in range(table_size // 32):
+        entry = struct.unpack_from("<8I", rom.data, table_at + 32 * k)
+        if entry[0] != BERRY_TABLE_OVERLAY or entry[7] >> 24:
+            continue
+        start, end = rom._files[entry[6]]
+        blob = rom.data[start:end]
+        rows = [struct.unpack_from("<H", blob, BERRY_TABLE_AT + 4 * i)[0] for i in range(BERRY_PATCHES)
+                if BERRY_TABLE_AT + 4 * i + 2 <= len(blob)]
+        return rows if len(rows) == BERRY_PATCHES and all(149 <= berry <= 212 for berry in rows) else []
+    return []
 
 
 
