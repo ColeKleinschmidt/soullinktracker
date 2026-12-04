@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { itemUrl, spriteUrl } from "../lib/sprites";
 import { AreaPlate } from "./AreaPlate";
+import pokemonCenter from "./assets/pokemon-center.png";
 import { wildPicture } from "./wildMon";
 import { threats, type Defence } from "./battle";
 import { PARTNER, ownerOf } from "./data";
@@ -26,7 +27,7 @@ function Card({ title, icon, button, onOpen, children }: {
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className="panel flex h-full flex-col overflow-hidden">
+    <section aria-label={title} className="panel flex h-full min-w-0 flex-col overflow-hidden">
       <h3 className="title-bar py-0.5!"><Pokeball className="size-4" />{title}</h3>
       <ul className="grid flex-1 content-center gap-1 px-2 py-1.5">{children}</ul>
       <div className="px-2 pb-2">
@@ -41,7 +42,7 @@ function Card({ title, icon, button, onOpen, children }: {
 function Line({ icon, picture, bare = false, children }: { icon?: IconName | NavArt; picture?: ReactNode; bare?: boolean; children: ReactNode }) {
   return (
     <li className="flex min-w-0 items-center gap-2 rounded-md bg-raised px-2 py-0.5">
-      {bare ? null : picture ?? (icon === "soul" || icon === "info" || icon === "center"
+      {bare ? null : picture ?? (icon === "soul" || icon === "info"
         ? <NavIcon name={icon} className="size-5 shrink-0" />
         : <Icon name={icon as IconName} className="size-4 text-accent" />)}
       <span className="flex min-w-0 flex-1 items-center justify-between gap-2">{children}</span>
@@ -68,7 +69,7 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
       <div className="summary-cards grid auto-rows-fr gap-3 lg:grid-cols-3">
         <Card title="Trainer card" button="Open the PC" onOpen={() => goTo("boxes")}
           icon={<NavIcon name="pc" className="size-5" />}>
-          <Line icon="center"><span className="text-muted">Living pairs</span>{living}</Line>
+          <Line picture={<img src={pokemonCenter} alt="" className="size-6 shrink-0" />}><span className="text-muted">Living pairs</span>{living}</Line>
           <Line icon="grave"><span className="text-muted">Fallen pairs</span>{state.bonds.length - living}</Line>
         </Card>
 
@@ -76,26 +77,23 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
           icon={<img src={itemUrl("Vs Recorder")} alt="" className="sprite size-7" />}>
           {next ? (
             <>
-              <Line bare>
-                <button type="button" title="Show their trainer card" onClick={() => { showTrainer(next.number); goTo("trainers"); }}
-                  className="flex min-w-0 items-center gap-1.5 rounded-md border-2 border-line bg-white py-0.5 pl-1 pr-2 text-left hover:border-ink">
-                  {map?.pack && next.classId !== undefined && (
-                    <img src={pictureUrl(map.pack, `trainers/${next.classId}-icon.png`)} alt="" className="sprite size-7 shrink-0" />
-                  )}
-                  <span className="min-w-0 truncate">{next.className} {next.name}</span>
-                </button>
+              <Line picture={next.classId !== undefined && map?.pack
+                ? <img src={pictureUrl(map.pack, `trainers/${next.classId}-icon.png`)} alt="" className="sprite size-6 shrink-0" />
+                : <NavIcon name="info" className="size-5 shrink-0" />}>
+                <button type="button" title={`Show ${next.className} ${next.name}'s card`} onClick={() => { showTrainer(next.number); goTo("trainers"); }}
+                  className="min-w-0 truncate rounded-md border-2 border-line bg-white px-1.5 text-left hover:border-ink">{next.className} {next.name}</button>
                 <span className="whitespace-nowrap text-muted">Lv {next.level}</span>
               </Line>
               <Line picture={<img src={itemUrl("Town Map")} alt="" className="sprite size-6 shrink-0" />}>
                 {(() => {
                   const marker = map?.pack ? markerFor(map.pack, next.place) : undefined;
-                  return <AreaPlate name={next.place} small onOpen={marker ? () => openArea(marker) : undefined} />;
+                  return <AreaPlate name={next.place} small slim onOpen={marker ? () => openArea(marker) : undefined} />;
                 })()}
-                <span className="flex">
+                <span className="flex shrink-0">
                   {!settings.showTrainerTeams && <span className="whitespace-nowrap text-muted">{next.mons.length} Pokémon</span>}
                   {settings.showTrainerTeams && next.mons.map((mon, index) => (
                     <img key={index} src={spriteUrl(wildPicture(mon[0]))} alt="" title={`${map?.pack.species[String(mon[0])]?.[0] ?? ""} Lv ${mon[1]}`}
-                      className="sprite -my-1 size-7" />
+                      className="sprite -my-1 size-6" />
                   ))}
                 </span>
               </Line>

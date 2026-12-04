@@ -82,7 +82,7 @@
 
 ## Web
 
-Profile `platinum` in `games.ts` (logo, `GEN4_CHART`, 18 × 30 PC, Platinum still sprites). Banner theme group "Pokémon Platinum".
+Home screen uses the Pokémon Center sprite (`web/src/preview/assets/pokemon-center.png`, shrunk from the owner's link) for living pairs. Profile `platinum` in `games.ts` (logo, `GEN4_CHART`, 18 × 30 PC, Platinum still sprites). Banner theme group "Pokémon Platinum".
 
 ## Known gaps
 
