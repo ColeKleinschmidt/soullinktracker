@@ -2,7 +2,7 @@
 // won't go past until you beat them: gym leaders, the Elite Four, the champion, Team Galactic's
 // commanders and boss) that you haven't beaten, and it moves on as you beat them.
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { type MapPack, type TrainerMon, useMapPack } from "./mapPack";
+import { type MapPack, type TrainerMon, pictureUrl, useMapPack } from "./mapPack";
 import { usePreview } from "./parts";
 import type { Rules } from "./data";
 
@@ -16,6 +16,8 @@ export interface TrainerInfo {
   mons: TrainerMon[];
   /** The highest level among them. */
   level: number;
+  /** The game's number for their trainer class, to find its picture. */
+  classId?: number;
 }
 
 export interface LevelCap {
@@ -40,7 +42,7 @@ export function nextBigTrainer(defeated: number[] | undefined, pack: MapPack | u
   if (!row) return null;
   return {
     number: row[0], name: row[2], className: trainers.classes[row[1]], place: trainers.places[row[3]],
-    mons: row[4], level: Math.max(...row[4].map((mon) => mon[1])),
+    mons: row[4], level: Math.max(...row[4].map((mon) => mon[1])), classId: trainers.classIds?.[row[1]],
   };
 }
 
@@ -64,16 +66,21 @@ export function CapProvider({ children }: { children: ReactNode }) {
 export const useCap = () => useContext(TrainerContext).cap;
 export const useNextTrainer = () => useContext(TrainerContext).next;
 
-/** The cap, small enough to sit in the middle of the party screen's top row. Only while the rule is on. */
+/** The cap, in the middle of the party screen's top row: the trainer it comes from, and the level you may not pass. Only while the rule is on. */
 export function LevelCapBadge() {
   const cap = useCap();
+  const { state } = usePreview();
+  const { map } = useMapPack(state.game);
   if (!cap) return null;
+  const { trainer } = cap;
   return (
-    <p title={`Until you beat ${cap.trainer.className} ${cap.trainer.name} · ${cap.trainer.place}`}
-      aria-label={`Level cap ${cap.cap}`}
-      className="flex items-center gap-2 rounded-lg border-2 border-ink bg-[#cca832] px-3 py-0.5 text-[#1b2540] shadow-[0_3px_0_#1c2947] [text-shadow:none]">
-      <span>Level cap</span>
-      <span className="text-2xl leading-none">{cap.cap}</span>
+    <p title={`Until you beat ${trainer.className} ${trainer.name} · ${trainer.place}`} aria-label={`Level cap ${cap.cap}`}
+      className="flex h-11 items-center gap-2 rounded-xl border-[3px] border-ink bg-[linear-gradient(#ffe27a,#d9a520)] pl-1.5 pr-1 text-[#1b2540] shadow-[inset_0_0_0_2px_#fff6c9aa,0_3px_0_#1c2947] [text-shadow:none]">
+      {map && trainer.classId !== undefined && (
+        <img src={pictureUrl(map.pack, `trainers/${trainer.classId}-icon.png`)} alt="" className="sprite size-8 rounded-full border-2 border-ink bg-white" />
+      )}
+      <span className="flex flex-col text-[0.7rem] font-bold uppercase leading-[0.8rem] tracking-wider"><span>Level</span><span>cap</span></span>
+      <span className="grid h-8 min-w-12 place-items-center rounded-lg border-2 border-ink bg-[#14203d] px-2 text-2xl leading-none text-white shadow-[inset_0_2px_0_#ffffff22]">{cap.cap}</span>
     </p>
   );
 }

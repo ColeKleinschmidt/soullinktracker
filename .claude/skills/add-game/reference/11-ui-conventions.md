@@ -1,0 +1,56 @@
+# UI conventions and decisions (the owner's design rules)
+
+These are decisions the owner has made about how the app looks and behaves, collected while building Platinum. They apply to every game: when a new game adds a screen, a filter, a plate or an icon, follow them. **When a new decision is made, add it here the same day** (see "Keeping this current" in `SKILL.md`).
+
+## Principles
+
+- **Static things.** Bars, boxes and menus do not float or stick unless they must (the Rules page top bar and message box were un-stuck for this). Opening a menu must never push the page or map around: expanding things hover over the content (`absolute`, `z-index`), or sit in a space already reserved.
+- **One line.** The owner dislikes controls that wrap into several lines. Prefer one row that fits; if a list is long, show what fits plus a "+N" button that opens a floating panel with only the rest (never repeat what is already visible). No sideways scroll bars for result lists.
+- **Fixed sizes.** Things that can vary in content keep one size: banners, plates, cards, rows (fixed height, `truncate`, `whitespace-nowrap`) so nothing pushes its neighbours.
+- **Pictures over words.** Prefer the game's own item pictures, pixel art and small icons to text, with the name next to them. Use the same icon for the same thing everywhere (Town Map for the map, Pokémon Center for living pairs, Itemfinder/Dowsing Machine for hidden things).
+- **Accurate hover text.** A tooltip must describe the thing under the pointer. `ItemIcon` says "Holding X" only with the `held` prop (a Pokémon's real held item); anywhere else it is just the item's name.
+- **Pixel art stays crisp.** Draw `NavIcon` art on a grid and show it at an integer scale (16-pixel art at `size-4`, `size-8`); odd sizes blur. Original art only (no copied game sprites); item and Pokémon pictures come from PokeAPI's sprite repository.
+- **Soft, not harsh.** Colours and effects are gentle: the starter plate is a soft drifting mint, coral and sky wash, not hard stripes.
+- **Lag matters.** Nothing polls the game near every frame; animations respect `prefers-reduced-motion`.
+
+## Filters and search
+
+- The map's top bar, in order: **encounter kind** (None, All, Wild, Gift, Egg, Static, Trade, Honey Tree, Daily), **area status** (None, All, Uncaught, Caught, Missed), then a **small search box** last, all on one line. The Pokémon filtering menu is first.
+- Every filter group starts with **None** (the default, nothing highlighted), then **All** (everything of that kind), then the specific choices. Clicking the chosen choice again returns to None.
+- **Item filter**: its own thin bar at the bottom of the map (styled like the top bar, `nav-title`), choices None, All, Items, Poké Balls, TMs, HMs, Berries, Key items, Hidden, each with the game's picture and a count. Pictures: Potion, Poké Ball, TM disc, blue HM disc (`hm05`), Leppa Berry, Town Map, Dowsing Machine. Items are also found by typing their name in the search box.
+- **Left and right arrow keys** move through a filter group's choices once a button in it has focus (`Choices` in `parts.tsx`).
+- **Matching places**: one floating row over the top of the map (it never pushes the map), the first row of chips, then "+N" opening a floating panel of only the remaining places. Chip row height is exactly one chip plus its 3D edge.
+- A filter result bar must not cover the run menu: the map panels are their own stacking layers (`isolate`).
+
+## Plates and scenery (`AreaPlate.tsx`)
+
+- A place's plate has scenery by kind, judged from the name: route grass, forest, cave rock (all caves, Ravaged Path and similar included), water, town, factory, building, windmill, ruins, Distortion World swirl, Spear Pillar starry dusk, League gold on blue, gym red, ghost purple haze.
+- **Gifts** get a slanted green, white and pink gingham that drifts; **statics** a holographic shimmer; the **starter** its own plate labelled "Starter" in soft mint, coral and sky with a slow drift and faint glints. These show where the Pokémon was obtained, which may be the same route as a wild catch.
+- **Gifts and statics never count as an area's wild encounter** (status, auto-link, "uncaught"), but their picture still shows on the map at the place they were obtained. When an area has a wild catch and a gift, the wild one is the big disc and up to two more sit beside it in small discs.
+
+## Map items
+
+- Each item on the map is its picture on a warm semi-transparent amber disc with a pale ring (dashed ring for hidden items). They show at zoom 3 and closer. Items inside buildings and caves have no overworld spot, so they appear only in the area's "Items here" list.
+- **Items here** is a collapsible row in the area panel, closed by default, one full-width row per item so names are never cut off, tagged Hidden, Given, or its kind.
+
+## Trainers and the home screen
+
+- Elite Four and Champion banners: gold rim and a glint that sweeps the whole banner, fading in at the start and out at the end, then rests. The Champion's banner is a night sky with twinkling stars and a gold name. ACE Pokémon get gold "ACE" lettering. Cards keep a fixed size.
+- **Next key trainer card (home screen)**: the trainer's class head icon inside a bordered white button with their name (clickable, opens their card); the location as the same plate used on the Trainers screen (clickable, opens the map); a Town Map picture leading the location row; no "map" text; the team's sprites or a count.
+- **Level cap badge** (top of the party screen): a gold plate with the next key trainer's head icon, "LEVEL CAP" in small capitals and the number large in a dark inset box.
+- **Living pairs** use the Pokémon Center icon; fallen pairs the gravestone.
+- The **Team Builder** pair preview shows each Pokémon, its name, level and types only; no move lists.
+
+## Runs
+
+- **Renaming** a run: a small bordered pencil button beside the current run's name inside the open "Your runs" menu (not in the top bar, not a text button). It opens a small window to type the new name.
+- The partner's signal icon (three bars) does not change size on hover.
+
+## Rules (soul link options)
+
+- Rules are plain on/off with a short explanation each. Added: "Ignore early deaths" (deaths before either player has more than one non-egg Pokémon do not count, on by default).
+- The level cap rule shows a cap from the next unbeaten key trainer.
+
+## Reader and speed
+
+- The live reader script never drives the emulator's frame loop and must not affect the speed-up button (see `reference/02-live-reader.md`).

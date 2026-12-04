@@ -410,6 +410,25 @@ const LEAGUE = [
   "tttttttttttttttt",
   "ssssssssssssssss",
 ];
+// A Pokémon Center: red roof with its Poké Ball sign over white walls, two windows and a door.
+const CENTER = [
+  "................",
+  "..kkkkkkkkkkkk..",
+  ".krrrrrrrrrrrrk.",
+  ".krrrrkkkkrrrrk.",
+  ".krrrrkwwkrrrrk.",
+  ".krrrrkwwkrrrrk.",
+  ".krrrrkkkkrrrrk.",
+  ".kkkkkkkkkkkkkk.",
+  ".kwwwwwwwwwwwwk.",
+  ".kwwbbwwwwbbwwk.",
+  ".kwwbbwwwwbbwwk.",
+  ".kwwwwkiikwwwwk.",
+  ".kwwwwkiikwwwwk.",
+  ".kwwwwkiikwwwwk.",
+  ".kkkkkkkkkkkkkk.",
+  "................",
+];
 const GHOST = [
   ".....kkkkkk.....",
   "...kkwwwwwwkk...",
@@ -564,7 +583,7 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 }
 
 const ART = {
-  pc: PC, grave: GRAVE, versus: versus(), soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
+  pc: PC, center: CENTER, grave: GRAVE, versus: versus(), soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
   link: CHAIN, unlink: BROKEN, tick: TICK, trash: TRASH, exit: EXIT,
   grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, gym: GYM, building: BUILDING, windmill: WINDMILL, ruins: RUINS, distortion: DISTORTION, pillar: PILLAR, league: LEAGUE, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),

@@ -35,6 +35,7 @@ The owner prefers not to have routine test suites or browser checks run after ev
 | 8 | Trainers, key battles, level caps, defeated flags | [08-trainers.md](reference/08-trainers.md) | Key trainers in story order with correct teams; beating one in game moves the cap |
 | 9 | Web app profile and the places that still say Platinum | [09-web-app.md](reference/09-web-app.md) | A run of the new game can be created and every screen uses the profile |
 | 10 | Verify, publish, ship | [10-verify-and-ship.md](reference/10-verify-and-ship.md) | Checklist done, mock and live databases updated, pushed, TODO updated |
+| - | UI conventions: the owner's design rules and decisions | [11-ui-conventions.md](reference/11-ui-conventions.md) | Read before adding or changing any screen, filter, plate or icon |
 
 Phases 3 to 8 can overlap once phase 1 is done, since they read different files. Phase 2 needs the owner, so start it early and work on 4 to 8 while waiting.
 
@@ -84,6 +85,18 @@ These are the places a second game must change or generalise. Each reference fil
 - Tools: `seed_mock_run.py`, `publish_example.py`, `use_map_pack.py` default to Platinum.
 
 `docs/ADDING_A_GAME.md` ("Code structure") says when to refactor: when the second game arrives, first move Platinum behind a per-game spec (`tracker/games/<id>.py`, `tools/games/<id>/`) with its behaviour unchanged, then add the new game as a second spec. Do not copy Platinum's files.
+
+## Keeping these skills current (always)
+
+The owner makes design and process decisions continuously while the app is built. **Every time a decision is made or changed, update the skills in the same change**, then mention it in the commit:
+
+- A look or behaviour decision (an icon, a filter, a layout rule, what a control does): `reference/11-ui-conventions.md`.
+- A finding about a ROM, a layout or a method: the matching phase file in `reference/`, `find-rom-data`, and `docs/games/<id>.md`.
+- A new tool or command: the tools table above and `find-rom-data`.
+- A place in the code that was Platinum-specific and now is not (or the reverse): the work list above and `reference/09-web-app.md`.
+- A step that turned out missing or wrong: fix it where it is written, so the next game does not hit it.
+
+Do this without being asked. A decision that lives only in a chat is lost.
 
 ## Start here
 
