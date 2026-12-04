@@ -17,8 +17,8 @@ function wash(types: string[]) {
 }
 
 /** One of a trainer's Pokémon: picture, name, types and level, what it holds, and what it knows. */
-function MonCard({ mon, pack, shown, large, animate, accent, ace }: {
-  mon: TrainerMon; pack: Pack; shown: boolean; large: boolean; animate: boolean; accent?: string; ace: boolean;
+function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
+  mon: TrainerMon; pack: Pack; shown: boolean; large: boolean; animate: boolean; accent?: string; ace: boolean; hint?: string;
 }) {
   const names = pack.trainers!.names;
   const [species, level, moves, item, ability] = mon;
@@ -26,10 +26,10 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace }: {
   const strip = accent ? <span aria-hidden className="absolute inset-x-0 top-0 z-10 h-1.5" style={{ background: accent }} /> : null;
   if (!shown) {
     return (
-      <div className={`${frame} border-line bg-raised`}>
+      // The whole card is one question mark: no word under it, no picture, nothing to read.
+      <div className={`${frame} border-line bg-raised`} title={hint}>
         {strip}
-        <div className="grid h-28 place-items-center text-5xl text-muted">?</div>
-        <p className="border-t-2 border-line px-2 py-1 text-center text-muted">Hidden</p>
+        <div className="grid h-full min-h-60 place-items-center text-7xl text-muted">?</div>
       </div>
     );
   }
@@ -107,8 +107,10 @@ export function DoubleLegend({ names }: { names: [string, string] }) {
 
 /** A trainer's whole team: always six places on one line, blank where they have fewer.
     In a double battle, `sides` is true-ish and the first trainer's Pokémon are marked blue and the other's red (the names are shown by `DoubleLegend`, never above the team). */
-export const Team = memo(function Team({ mons, pack, shown, large = false, animate = false, sides, split = 0, aces = false }: {
+export const Team = memo(function Team({ mons, pack, shown, large = false, animate = false, sides, split = 0, aces = false, hint }: {
   mons: TrainerMon[]; pack: Pack; shown: boolean; large?: boolean; animate?: boolean;
+  /** What hovering over a hidden card says. */
+  hint?: string;
   sides?: [string, string]; split?: number;
   /** Mark the highest-level Pokémon (all of them if tied). Only key trainers have aces. */
   aces?: boolean;
@@ -121,7 +123,7 @@ export const Team = memo(function Team({ mons, pack, shown, large = false, anima
           {Array.from({ length: 6 }, (_, index) => mons[index]
             ? <MonCard key={index} mon={mons[index]} pack={pack} shown={shown} large={large} animate={animate}
                 accent={sides ? SIDES[index < split ? 0 : 1] : undefined}
-                ace={aces && mons[index][1] === top} />
+                ace={aces && mons[index][1] === top} hint={hint} />
             : <div key={index} aria-hidden className="min-h-40 rounded-xl border-[3px] border-dashed border-line" />)}
         </div>
       </div>

@@ -669,7 +669,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               {area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null}
               <Swarms map={map} area={area} />
               {everyItem.some((one) => one.area === area.id) && (
-                <Fold title="Items here" count={everyItem.filter((one) => one.area === area.id).length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
+                <Fold key={area.id} defaultOpen title="Items here" count={everyItem.filter((one) => one.area === area.id).length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
                   <ItemsHere items={everyItem.filter((one) => one.area === area.id)} />
                 </Fold>
               )}

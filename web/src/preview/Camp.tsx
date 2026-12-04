@@ -14,7 +14,7 @@ import { pictureUrl, useMapPack } from "./mapPack";
 import { Button, Pokeball, usePreview } from "./parts";
 import { PartyScreen } from "./PartyScreen";
 import { Type } from "./summary";
-import { markerFor, showTrainer } from "./trainerLinks";
+import { KEY_HINT, markerFor, showTrainer } from "./trainerLinks";
 import { livingBonds } from "./store";
 
 /** The three cards share one shape; the grid keeps them the same size. */
@@ -39,9 +39,13 @@ function Card({ title, icon, button, onOpen, children }: {
   );
 }
 
-function Line({ icon, picture, bare = false, children }: { icon?: IconName | NavArt; picture?: ReactNode; bare?: boolean; children: ReactNode }) {
+function Line({ icon, picture, bare = false, tall = false, children }: {
+  icon?: IconName | NavArt; picture?: ReactNode; bare?: boolean;
+  /** A row for a 32 px picture: exactly as tall as the picture, so it never sticks out. */
+  tall?: boolean; children: ReactNode;
+}) {
   return (
-    <li className="flex min-w-0 items-center gap-2 rounded-md bg-raised px-2 py-0.5">
+    <li className={`flex min-w-0 items-center gap-2 rounded-md bg-raised px-2 ${tall ? "h-8 py-0" : "py-0.5"}`}>
       {bare ? null : picture ?? (icon === "soul" || icon === "info"
         ? <NavIcon name={icon} className="size-5 shrink-0" />
         : <Icon name={icon as IconName} className="size-4 text-accent" />)}
@@ -53,7 +57,7 @@ function Line({ icon, picture, bare = false, children }: { icon?: IconName | Nav
 export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => void }) {
   const { state, settings, openArea } = usePreview();
   const next = useNextTrainer();
-  const reveal = state.rules.showNextTrainer;
+  const reveal = state.rules.showKeyTrainers;
   const { map } = useMapPack(state.game);
   const living = livingBonds(state).length;
   // Each party's biggest weakness.
@@ -70,8 +74,8 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
       <div className="summary-cards grid auto-rows-fr gap-3 lg:grid-cols-3">
         <Card title="Trainer card" button="Open the PC" onOpen={() => goTo("boxes")}
           icon={<NavIcon name="pc" className="size-5" />}>
-          <Line picture={<img src={pokemonCenter} alt="" className="-my-1 size-8 shrink-0" />}><span className="text-muted">Living pairs</span>{living}</Line>
-          <Line picture={<Icon name="grave" className="-my-1 size-8" />}><span className="text-muted">Fallen pairs</span>{state.bonds.length - living}</Line>
+          <Line tall picture={<img src={pokemonCenter} alt="" className="size-8 shrink-0" />}><span className="text-muted">Living pairs</span>{living}</Line>
+          <Line tall picture={<Icon name="grave" className="size-8" />}><span className="text-muted">Fallen pairs</span>{state.bonds.length - living}</Line>
         </Card>
 
         <Card title="Next key trainer" button="Open Trainers" onOpen={() => goTo("trainers")}
@@ -83,8 +87,8 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
                 : next.classId !== undefined && map?.pack
                 ? <img src={pictureUrl(map.pack, `trainers/${next.classId}-icon.png`)} alt="" className="sprite size-6 shrink-0" />
                 : <NavIcon name="info" className="size-5 shrink-0" />}>
-                <button type="button" title={`Show ${next.className} ${next.name}'s card`} onClick={() => { showTrainer(next.number); goTo("trainers"); }}
-                  className="h-7 min-w-0 flex-1 truncate rounded-md border-2 border-line bg-white px-1.5 text-left leading-6 hover:border-ink">{next.className} {next.name}</button>
+                <button type="button" title={reveal ? `Show ${next.className} ${next.name}'s card` : KEY_HINT} onClick={() => { showTrainer(next.number); goTo("trainers"); }}
+                  className="h-7 min-w-0 flex-1 truncate rounded-md border-2 border-line bg-white px-1.5 text-left leading-6 hover:border-ink">{reveal ? `${next.className} ${next.name}` : "?"}</button>
                 <span className="w-24 shrink-0 text-right text-muted">Lv {reveal ? next.level : "?"}</span>
               </Line>
               <Line picture={<img src={itemUrl("Town Map")} alt="" className="sprite size-6 shrink-0" />}>
