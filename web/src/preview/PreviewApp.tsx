@@ -65,7 +65,11 @@ const REFRESH_MS = { preview: 5000, live: 2000, example: 60000 };
 export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, onRenameRun, runPage, setupNeeded = false }: {
+export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, onRenameRun, runPage, setupNeeded = false, maxRuns, onRunShown }: {
+  /** The most runs a player may be in: the run list says how many they have, and offers no new one at the limit. */
+  maxRuns?: number;
+  /** Told which run is on show, when it first is and each time it changes (the website keeps the rest of the page in step). */
+  onRunShown?: (id: string) => void;
   /** Opens the admin dashboard. Only given to the administrator. */
   onAdmin?: () => void;
   /** Back to the start page, for someone looking at the example. */
@@ -129,6 +133,9 @@ export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReco
     }
   }, [run]);
 
+  const shown = run?.run.id;
+  useEffect(() => { if (shown) onRunShown?.(shown); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const switchRun = (id: string) => {
     localStorage.setItem(`${CHOSEN_RUN}:${mode}`, id);
     wanted.current = id;
@@ -149,14 +156,16 @@ export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReco
     );
   }
   // The frame stays put when the run changes; only the screen inside starts afresh.
-  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun} onDeleteRun={onDeleteRun} onRenameRun={onRenameRun}
+  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun} onDeleteRun={onDeleteRun} onRenameRun={onRenameRun} maxRuns={maxRuns}
     onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut}
     onAdmin={onAdmin} onHome={onHome} onReconnect={onReconnect} />;
 }
 
 /** The current run's name, opening a list of every run you're in. */
-function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete }: {
+function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }: {
   state: State; onSwitch: (id: string) => void; onNewRun?: () => void; onRename?: (name: string) => Promise<void>; onDelete?: () => Promise<void>;
+  /** The most runs a player may be in. Past it there is no button for another, only the reason. */
+  maxRuns?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -224,10 +233,17 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete }: {
           {onNewRun && (
             <>
               <hr className="my-2 border-t-2 border-line" />
-              <button type="button" onClick={() => { setOpen(false); onNewRun(); }}
-                className="flex w-full items-center gap-2 rounded-lg border-2 border-dashed border-line bg-white px-2 py-1.5 text-left hover:border-ink">
-                <Icon name="plus" className="size-5" />Start new run
-              </button>
+              {maxRuns !== undefined && state.runs.length >= maxRuns ? (
+                <p className="rounded-lg border-2 border-dashed border-line bg-raised px-2 py-1.5 text-muted">
+                  You're in {state.runs.length} of {maxRuns} runs, the most you can be. Leave or delete one to start or join another.
+                </p>
+              ) : (
+                <button type="button" onClick={() => { setOpen(false); onNewRun(); }}
+                  className="flex w-full items-center gap-2 rounded-lg border-2 border-dashed border-line bg-white px-2 py-1.5 text-left hover:border-ink">
+                  <Icon name="plus" className="size-5" />Start or join a run
+                  {maxRuns !== undefined && <span className="ml-auto text-muted">{state.runs.length} of {maxRuns}</span>}
+                </button>
+              )}
             </>
           )}
         </div>
@@ -343,7 +359,8 @@ function AccountMenu({ state, mode, onLogOut, onHome, onAdmin }: {
   );
 }
 
-function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, switching, onLogOut, onAdmin, onHome, onReconnect, runPage, setupNeeded }: {
+function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, maxRuns, switching, onLogOut, onAdmin, onHome, onReconnect, runPage, setupNeeded }: {
+  maxRuns?: number;
   setupNeeded?: boolean;
   onAdmin?: () => void;
   onHome?: () => void;
@@ -569,7 +586,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           <div className="flex min-w-[17.5rem] flex-1 items-center gap-3 max-sm:min-w-0 max-sm:flex-none">
             <GameLogo game={state.game} />
             <div className="flex min-w-0 flex-1 items-stretch gap-2">
-              <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} />
+              <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} maxRuns={maxRuns} />
             </div>
           </div>
 

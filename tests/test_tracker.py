@@ -31,7 +31,7 @@ import uvicorn  # noqa: E402
 
 from tracker import pk4, platinum  # noqa: E402
 from tracker.accounts import (  # noqa: E402
-    CACHE_SECONDS, INVITE_LENGTH, JOIN_ATTEMPTS, SESSION_SECONDS, AccountError, Accounts)
+    CACHE_SECONDS, INVITE_LENGTH, JOIN_ATTEMPTS, MAX_RUNS, SESSION_SECONDS, AccountError, Accounts, clean_invite)
 from tracker.config import (  # noqa: E402
     ConfigError, Serving, public_address, read_env_file, serving)
 from tracker.diagnostics import log_failures  # noqa: E402
@@ -409,16 +409,77 @@ class AccountTests(unittest.TestCase):
                 self.accounts.join_run(third, attempt)
         self.assertIsNone(self.accounts.player(third_token).run)
 
-    def test_one_run_at_a_time(self):
+    def test_a_player_is_in_three_runs_at_most(self):
         token, player = self.sign_in(1)
-        self.accounts.create_run(player, "First")
+        ids = []
+        for number in range(MAX_RUNS):
+            ids.append(self.accounts.create_run(self.accounts.player(token), f"Run {number}"))
+            self.now += 1
         player = self.accounts.player(token)
-        with self.assertRaisesRegex(AccountError, "Leave your current run"):
-            self.accounts.create_run(player, "Second")
+        # The newest is the one looked at, unless another is asked for.
+        self.assertEqual((player.run["_id"], [one["_id"] for one in player.runs]), (ids[2], ids[::-1]))
+        self.assertEqual(self.accounts.player(token, ids[0]).run["_id"], ids[0])
+        self.assertEqual(self.accounts.player(token, "made-up").run["_id"], ids[2])
+        # A fourth cannot be started or joined, however it is tried.
+        with self.assertRaisesRegex(AccountError, "3 runs at most"):
+            self.accounts.create_run(player, "Fourth")
         other_token, other = self.sign_in(2)
         self.accounts.create_run(other, "Other")
-        with self.assertRaisesRegex(AccountError, "Leave your current run"):
+        with self.assertRaisesRegex(AccountError, "3 runs at most"):
             self.accounts.join_run(player, self.accounts.player(other_token).run["invite"])
+        self.assertEqual(len(self.store.runs_for("discord:1")), MAX_RUNS)
+        # Leaving one makes room.
+        self.accounts.leave_run(self.accounts.player(token, ids[1]))
+        self.accounts.join_run(self.accounts.player(token), self.accounts.player(other_token).run["invite"])
+        self.assertEqual(len(self.accounts.player(token).runs), MAX_RUNS)
+
+    def test_the_limit_holds_when_two_requests_race(self):
+        token, player = self.sign_in(1)
+        for number in range(MAX_RUNS - 1):
+            self.accounts.create_run(self.accounts.player(token), f"Run {number}")
+        # Both checked before either added: the one that makes a fourth is undone.
+        real = self.store.runs_for
+        calls = {"n": 0}
+
+        def stale(user_id):
+            calls["n"] += 1
+            return real(user_id)[:MAX_RUNS - 1] if calls["n"] == 1 else real(user_id)
+
+        self.store.runs_for = stale
+        self.accounts.create_run(player, "Third")
+        self.store.runs_for = real
+        calls["n"] = 0
+        self.store.runs_for = stale
+        with self.assertRaisesRegex(AccountError, "3 runs at most"):
+            self.accounts.create_run(player, "Fourth")
+        self.store.runs_for = real
+        self.assertEqual(len(real("discord:1")), MAX_RUNS)
+
+    def test_nobody_joins_a_run_they_are_in(self):
+        token, player = self.sign_in(1)
+        self.accounts.create_run(player, "Mine")
+        player = self.accounts.player(token)
+        with self.assertRaisesRegex(AccountError, "already in that run"):
+            self.accounts.join_run(player, player.run["invite"])
+        self.assertEqual(player.run["members"], ["discord:1"])
+
+    def test_an_invite_can_be_a_link_and_shows_what_it_is_for(self):
+        first, player = self.sign_in(1, "Ash")
+        self.accounts.create_run(player, "Sinnoh")
+        code = self.accounts.player(first).run["invite"]
+        second, joiner = self.sign_in(2, "Misty")
+        for text in (code, f"https://example.com/?join={code}", f"https://example.com/join/{code.lower()}",
+                     f"  http://localhost:8000/?x=1&join={code}&y=2 "):
+            self.assertEqual(clean_invite(text), code)
+        seen = self.accounts.peek_invite(joiner, f"https://example.com/?join={code}")
+        self.assertEqual(seen, {"name": "Sinnoh", "players": ["Ash"], "joined": False, "full": False, "limit": False})
+        self.accounts.join_run(joiner, f"https://example.com/?join={code}")
+        self.assertEqual(self.accounts.player(second).run["name"], "Sinnoh")
+        with self.assertRaisesRegex(AccountError, "doesn't work"):
+            self.accounts.peek_invite(self.accounts.player(second), "A" * INVITE_LENGTH)
+        # A third player is told it is full.
+        _, third = self.sign_in(3)
+        self.assertTrue(self.accounts.peek_invite(third, code)["full"])
 
     def test_leaving_changes_the_code_and_an_empty_run_is_deleted(self):
         first, player = self.sign_in(1)
@@ -566,6 +627,46 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(sorted(state["trainer"]), ["id", "name"])
         _, reply, _ = self.request("/api/heartbeat", b"", self.headers(*who))
         self.assertEqual(json.loads(reply), {"resend": False})
+
+    def test_a_player_in_several_runs_names_the_one_they_mean(self):
+        cookie = self.sign_in(1)
+        ids = []
+        for name in ("One", "Two"):
+            status, body, _ = self.post("/api/runs", cookie, name=name)
+            self.assertEqual(status, 200)
+            ids.append(json.loads(body)["id"])
+        me = self.me(cookie)
+        self.assertEqual((me["run"]["id"], [one["id"] for one in me["runs"]], me["max_runs"]), (ids[1], ids[::-1], 3))
+        asked = json.loads(self.request(f"/api/me?run={ids[0]}", headers={"Cookie": cookie})[1])
+        self.assertEqual(asked["run"]["id"], ids[0])
+        self.assertTrue(asked["player"].startswith(ids[0] + "/"))
+        # An upload goes to the run in the key it names, if the player is in it.
+        self.assertEqual(self.send((cookie, asked["player"]))[0], 200)
+        self.assertEqual([d["owner"] for d in self.store.documents.values()], [asked["player"]])
+        self.assertEqual(self.send((cookie, "made-up/discord:1"))[0], 409)
+        # Changing or removing a whole run needs it named once there is more than one.
+        self.assertEqual(self.post("/api/runs/delete", cookie)[0], 400)
+        self.assertEqual(self.request("/api/runs/rename", json.dumps({"name": "Nope"}).encode(),
+                                      {"X-Soul-Link": "1", "Cookie": cookie, "Content-Type": "application/json"})[0], 400)
+        self.assertEqual(self.post("/api/runs/leave", cookie)[0], 400)
+        self.assertEqual(self.post(f"/api/runs/delete?run={ids[0]}", cookie)[0], 200)
+        self.assertEqual([one["id"] for one in self.me(cookie)["runs"]], [ids[1]])
+        # The limit holds over the web too: three runs, and a fourth is refused.
+        for name, expected in (("Three", 200), ("Four", 200), ("Five", 409)):
+            self.assertEqual(self.post("/api/runs", cookie, name=name)[0], expected, name)
+        self.assertEqual(len(self.me(cookie)["runs"]), 3)
+
+    def test_a_link_shows_the_run_and_joins_it(self):
+        first = self.player(1)
+        second = self.sign_in(2)
+        code = self.me(first[0])["run"]["invite"]
+        link = f"{self.url}/?join={code}"
+        status, body, _ = self.post("/api/runs/peek", second, code=link)
+        self.assertEqual((status, json.loads(body)["name"], json.loads(body)["full"]), (200, "Run", False))
+        self.assertEqual(self.post("/api/runs/peek", "", code=link)[0], 401)
+        status, body, _ = self.post("/api/runs/join", second, code=link)
+        self.assertEqual((status, json.loads(body)["id"]), (200, self.me(first[0])["run"]["id"]))
+        self.assertEqual(self.post("/api/runs/join", second, code=link)[0], 409)  # already in it
 
     def test_nothing_works_without_signing_in(self):
         nobody = ("soul_link_session=made-up", "run/discord:1")

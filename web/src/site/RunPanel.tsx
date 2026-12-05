@@ -14,14 +14,16 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alone = run.players.length === 1;
+  // What the partner opens: this page, which asks them to join.
+  const link = `${location.origin}/?join=${run.invite}`;
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(run.invite!);
+      await navigator.clipboard.writeText(link);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError("Select the code and copy it by hand.");
+      setError("Select the link and copy it by hand.");
     }
   }
 
@@ -48,11 +50,15 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
             {alone && <li className="text-muted">Waiting for your partner…</li>}
           </ul>
           {run.invite && (
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="text-muted">Invite code</span>
-              <code className="select-all rounded border-2 border-dashed border-line px-2 tracking-widest">{run.invite}</code>
-              <Button onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
-            </p>
+            <div className="space-y-1">
+              <p className="text-muted">Send this link to your partner</p>
+              <p className="flex flex-wrap items-center gap-2">
+                <input readOnly value={link} onFocus={(event) => event.currentTarget.select()} aria-label="Invite link"
+                  className="min-w-0 flex-1 rounded-md border-2 border-line bg-white px-2 py-0.5 text-ink" />
+                <Button onClick={copy}>{copied ? "Copied" : "Copy link"}</Button>
+              </p>
+              <p className="text-muted">Or they can enter the code <code className="select-all rounded border-2 border-dashed border-line px-1 tracking-widest">{run.invite}</code> after signing in.</p>
+            </div>
           )}
         </div>
       </section>
@@ -63,7 +69,7 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
           {confirming ? (
             <>
               <p>{alone ? "You are the only player, so this deletes the run. You can't return to it."
-                : "To come back, you'll need the new invite code from your partner."}</p>
+                : "To come back, you'll need a new invite link from your partner."}</p>
               <span className="flex gap-2">
                 <Button onClick={() => setConfirming(false)}>Stay</Button>
                 <Button variant="primary" onClick={leave}>Leave run</Button>

@@ -15,12 +15,28 @@ async function read<T>(response: Response): Promise<T> {
   return data as T;
 }
 
-export async function get<T>(path: string): Promise<T> {
-  return read<T>(await fetch(path, { cache: "no-store" }));
+/** Where the run screens remember which of the player's runs they are showing (see PreviewApp). */
+export const CHOSEN_RUN_KEY = "soul-link-preview-run:live";
+
+/** Makes this run the one every request is about (a player may be in up to three). */
+export function chooseRun(id: string) {
+  try { localStorage.setItem(CHOSEN_RUN_KEY, id); } catch { /* private mode: the newest run is used */ }
 }
 
-export async function post(path: string, body?: object): Promise<void> {
-  await read(await fetch(path, {
+/** The server's own pages take `?run=` to know which of the player's runs a request is about. Asking for the one being shown,
+    every time, means a request never goes to a different run than the screen. */
+function aboutChosenRun(path: string): string {
+  let run = "";
+  try { run = localStorage.getItem(CHOSEN_RUN_KEY) ?? ""; } catch { /* nothing remembered */ }
+  return run && path.startsWith("/api/") ? `${path}${path.includes("?") ? "&" : "?"}run=${encodeURIComponent(run)}` : path;
+}
+
+export async function get<T>(path: string): Promise<T> {
+  return read<T>(await fetch(aboutChosenRun(path), { cache: "no-store" }));
+}
+
+export async function post<T = void>(path: string, body?: object): Promise<T> {
+  return read<T>(await fetch(aboutChosenRun(path), {
     method: "POST",
     // The server requires this header, which other websites cannot add.
     headers: { "X-Soul-Link": "1", "Content-Type": "application/json" },

@@ -16,6 +16,8 @@ from .storage import AlreadyInRun, Store
 
 SESSION_SECONDS = 30 * 24 * 60 * 60
 MAX_PLAYERS = 2
+# The most runs one player may be in at once. Enforced here, never only in the page.
+MAX_RUNS = 3
 MAX_RUN_NAME = 40
 # No 0/O or 1/I/L, which are easy to misread. 10 characters is about 49 bits.
 INVITE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -38,10 +40,12 @@ class AccountError(ValueError):
 
 @dataclass(frozen=True)
 class Player:
-    """The signed-in player, as worked out from their session."""
+    """The signed-in player, as worked out from their session. `run` is the one they are looking at (the one a request asked
+    for, if they are in it, else their newest); `runs` is every run they are in."""
 
     user: dict
     run: dict | None
+    runs: tuple[dict, ...] = ()
 
     @property
     def tracking_key(self) -> str | None:
@@ -67,7 +71,13 @@ def new_invite() -> str:
 
 
 def clean_invite(code: str) -> str:
-    return re.sub(r"[\s-]", "", code).upper()
+    """The code from what a player typed or pasted: the code itself (in any case, with spaces or dashes), or an invite link."""
+    found = re.search(r"[?&/]join[=/]([^\s&#]+)", code)
+    return re.sub(r"[\s-]", "", found.group(1) if found else code).upper()
+
+
+def _limit_message() -> str:
+    return f"You can be in {MAX_RUNS} runs at most. Leave or delete one first."
 
 
 class Accounts:
@@ -75,7 +85,7 @@ class Accounts:
         self._store = store
         self._clock = clock
         self._lock = threading.Lock()
-        self._cache: dict[str, tuple[float, Player]] = {}
+        self._cache: dict[str, tuple[float, dict, list[dict]]] = {}
         self._generation = 0
         self._join_attempts: dict[str, list[float]] = {}
 
@@ -109,7 +119,8 @@ class Accounts:
         self._store.delete_session(_digest(token))
         self._forget_cached()
 
-    def player(self, token: str | None) -> Player | None:
+    def player(self, token: str | None, run_id: str | None = None) -> Player | None:
+        """The player the session belongs to, looking at run `run_id` if they are in it, else at their newest run."""
         if not token:
             return None
         key = _digest(token)
@@ -118,56 +129,102 @@ class Accounts:
             cached = self._cache.get(key)
             generation = self._generation
         if cached and now - cached[0] < CACHE_SECONDS:
-            return cached[1]
-        user_id = self._store.session_user(key, self._time())
-        user = self._store.user(user_id) if user_id else None
-        if not user:
-            return None
-        player = Player(user, self._store.run_for(user_id))
-        with self._lock:
-            # Don't keep a result that a change made stale while we were reading.
-            if generation == self._generation:
-                self._cache[key] = (now, player)
-        return player
+            user, runs = cached[1], cached[2]
+        else:
+            user_id = self._store.session_user(key, self._time())
+            user = self._store.user(user_id) if user_id else None
+            if not user:
+                return None
+            runs = self._store.runs_for(user_id)
+            with self._lock:
+                # Don't keep a result that a change made stale while we were reading.
+                if generation == self._generation:
+                    self._cache[key] = (now, user, runs)
+        chosen = next((one for one in runs if one["_id"] == run_id), runs[0] if runs else None)
+        return Player(user, chosen, tuple(runs))
 
     # Runs ---------------------------------------------------------------
 
-    def create_run(self, player: Player, name: str) -> None:
+    def create_run(self, player: Player, name: str) -> str:
+        """Starts a run with the player in it, and says its number."""
         name = " ".join(name.split())
         if not 1 <= len(name) <= MAX_RUN_NAME:
             raise AccountError(f"Give the run a name of up to {MAX_RUN_NAME} characters.")
+        user_id = player.user["_id"]
+        if len(self._store.runs_for(user_id)) >= MAX_RUNS:
+            raise AccountError(_limit_message(), 409)
         run = {
             "_id": secrets.token_hex(12),
             "name": name,
             "game": "platinum",
-            "members": [player.user["_id"]],
+            "members": [user_id],
             "invite": new_invite(),
             "created_at": self._time(),
         }
         try:
-            self._store.create_run(run)
-        except AlreadyInRun:
-            raise AccountError("Leave your current run first.", 409) from None
+            for attempt in range(3):
+                try:
+                    self._store.create_run(run)
+                    break
+                except AlreadyInRun:
+                    # Two runs were given the same invite by chance: try another.
+                    if attempt == 2:
+                        raise AccountError("The run could not be created. Try again.", 409) from None
+                    run["invite"] = new_invite()
+            # Two requests at once could both have passed the check above: the one that goes over the limit undoes itself.
+            if len(self._store.runs_for(user_id)) > MAX_RUNS:
+                self._store.delete_run(run["_id"])
+                raise AccountError(_limit_message(), 409)
         finally:
             self._forget_cached()
+        return run["_id"]
 
-    def join_run(self, player: Player, code: str) -> None:
-        user_id = player.user["_id"]
-        self._count_join_attempt(user_id)
+    def _invited_run(self, player: Player, code: str) -> tuple[str, dict]:
+        """The run an invite (a code, or a link) is for. Each try counts against the limit on guessing."""
+        self._count_join_attempt(player.user["_id"])
         code = clean_invite(code)
+        run = self._store.run_by_invite(code) if len(code) == INVITE_LENGTH else None
+        if not run:
+            raise AccountError("That link or code doesn't work. Check it, or the run may be full.", 404)
+        return code, run
+
+    def peek_invite(self, player: Player, code: str) -> dict:
+        """What an invite is for, so the player can see before they join: the run's name and who made it."""
+        _, run = self._invited_run(player, code)
+        user_id = player.user["_id"]
+        return {
+            "name": run["name"],
+            "players": [(self._store.user(member) or {}).get("name", "Player") for member in run["members"] if member != user_id],
+            "joined": user_id in run["members"],
+            "full": len(run["members"]) >= MAX_PLAYERS and user_id not in run["members"],
+            "limit": len(self._store.runs_for(user_id)) >= MAX_RUNS and user_id not in run["members"],
+        }
+
+    def join_run(self, player: Player, code: str) -> str:
+        """Joins the run an invite is for, and says its number."""
+        user_id = player.user["_id"]
+        code, run = self._invited_run(player, code)
+        if user_id in run["members"]:
+            raise AccountError("You're already in that run.", 409)
+        if len(self._store.runs_for(user_id)) >= MAX_RUNS:
+            raise AccountError(_limit_message(), 409)
         try:
-            joined = (len(code) == INVITE_LENGTH
-                      and self._store.join_run(code, user_id, MAX_PLAYERS))
-        except AlreadyInRun:
-            raise AccountError("Leave your current run first.", 409) from None
+            joined = self._store.join_run(code, user_id, MAX_PLAYERS)
+            if not joined:
+                raise AccountError("That link or code doesn't work. Check it, or the run may be full.", 404)
+            # As when creating: a second request at the same moment could have taken the last place under the limit.
+            if len(self._store.runs_for(user_id)) > MAX_RUNS:
+                self._store.leave_run(user_id, run["_id"], None)
+                raise AccountError(_limit_message(), 409)
         finally:
             self._forget_cached()
-        if not joined:
-            raise AccountError("That code doesn't work. Check it, or the run may be full.", 404)
+        return run["_id"]
 
     def leave_run(self, player: Player) -> None:
+        if not player.run:
+            raise AccountError("You're not in a run.", 404)
         # A new code stops whoever left from using the old one to return.
-        self._store.leave_run(player.user["_id"], new_invite())
+        self._store.leave_run(player.user["_id"], player.run["_id"], new_invite())
         self._forget_cached()
 
     def rename_run(self, player: Player, name: str) -> None:
@@ -207,11 +264,13 @@ class Accounts:
                 players.append({**_public(user), "you": member == player.user["_id"]})
             full = len(players) >= MAX_PLAYERS
             run = {
+                "id": player.run["_id"],
                 "name": player.run["name"],
                 "players": players,
                 "invite": None if full else player.run["invite"],
             }
-        return {"user": _public(player.user), "run": run, "player": player.tracking_key}
+        return {"user": _public(player.user), "run": run, "player": player.tracking_key,
+                "runs": [{"id": one["_id"], "name": one["name"]} for one in player.runs], "max_runs": MAX_RUNS}
 
 
 def _public(user: dict) -> dict:

@@ -181,15 +181,24 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         if player.user["_id"] not in admins:
             raise HTTPException(403, "Only an administrator can do that.")
 
-    def current_player(request: Request) -> Player:
-        player = accounts.player(request.cookies.get(session_cookie))
+    def current_player(request: Request, run: str | None = None) -> Player:
+        """The signed-in player, looking at the run named by `?run=` (or by `run`) if they are in it, else at their newest."""
+        player = accounts.player(request.cookies.get(session_cookie), run if run is not None else request.query_params.get("run"))
         if not player:
             raise HTTPException(401, "Sign in first.")
         return player
 
+    def named_run(request: Request) -> Player:
+        """For what changes or removes a whole run: a player in several must say which one, so nothing is ever done to the wrong one."""
+        player = current_player(request)
+        if len(player.runs) > 1 and "run" not in request.query_params:
+            raise HTTPException(400, "Say which run.")
+        return player
+
     def own_tracker(request: Request, claimed: str | None = None) -> TrackerService:
         """The session decides whose game this is, never the request."""
-        player = current_player(request)
+        # The run a page uploads for is the one in the key it sends ("run/player"); it only counts if the player is in it.
+        player = current_player(request, claimed.partition("/")[0] if claimed else None)
         if not player.tracking_key:
             raise HTTPException(409, "Create or join a run first.")
         # `claimed` only catches a page left open from a different account or run.
@@ -261,7 +270,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
 
     @app.get("/api/me")
     def me(request: Request):
-        player = accounts.player(request.cookies.get(session_cookie))
+        player = accounts.player(request.cookies.get(session_cookie), request.query_params.get("run"))
         return {**accounts.describe(player), "admin": player.user["_id"] in admins} if player else {"user": None}
 
     @app.post("/api/runs")
@@ -269,21 +278,27 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         [name] = await read_fields(request, "name")
         require_own_page(request)
         player = await run_in_threadpool(current_player, request)
-        await run_in_threadpool(accounts.create_run, player, name)
-        return {}
+        return {"id": await run_in_threadpool(accounts.create_run, player, name)}
+
+    @app.post("/api/runs/peek")
+    async def peek_invite(request: Request):
+        """What an invite link is for (the run's name, who is in it), so the page can ask before joining."""
+        [code] = await read_fields(request, "code")
+        require_own_page(request)
+        player = await run_in_threadpool(current_player, request)
+        return await run_in_threadpool(accounts.peek_invite, player, code)
 
     @app.post("/api/runs/join")
     async def join_run(request: Request):
         [code] = await read_fields(request, "code")
         require_own_page(request)
         player = await run_in_threadpool(current_player, request)
-        await run_in_threadpool(accounts.join_run, player, code)
-        return {}
+        return {"id": await run_in_threadpool(accounts.join_run, player, code)}
 
     @app.post("/api/runs/leave")
     def leave_run(request: Request):
         require_own_page(request)
-        accounts.leave_run(current_player(request))
+        accounts.leave_run(named_run(request))
         return {}
 
     @app.post("/api/runs/rename")
@@ -291,13 +306,13 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         require_own_page(request)
         if not isinstance(body.get("name"), str):
             raise HTTPException(400, "Missing 'name'.")
-        accounts.rename_run(current_player(request), body["name"])
+        accounts.rename_run(named_run(request), body["name"])
         return {}
 
     @app.post("/api/runs/delete")
     def delete_run(request: Request):
         require_own_page(request)
-        accounts.delete_run(current_player(request))
+        accounts.delete_run(named_run(request))
         return {}
 
     # The player's own game ----------------------------------------------

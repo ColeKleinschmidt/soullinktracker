@@ -16,7 +16,7 @@ from typing import Callable
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import Response
 
-from .accounts import AccountError, Accounts, Player
+from .accounts import MAX_RUNS, AccountError, Accounts, Player
 from .links import Links, is_down, same_place_pairs, who_fell_first
 from .roster import ABSENT_SINCE
 from .service import Trackers
@@ -89,6 +89,7 @@ class RunViews:
 
         return {
             "runs": self.summaries(player),
+            "maxRuns": MAX_RUNS,
             "run": {"id": run_id, "name": described["run"]["name"], "game": player.run["game"]},
             "rules": {**DEFAULT_RULES, **{name: value for name, value in app_data.get("rules", {}).items() if name in DEFAULT_RULES}},
             "rulesSet": app_data.get("rulesSet", False),
@@ -105,10 +106,12 @@ class RunViews:
         }
 
     def summaries(self, player: Player) -> list[dict]:
-        """The runs the player can switch between. Players of the website have only one."""
-        partner = next((m for m in player.run["members"] if m != player.user["_id"]), None)
-        return [{"id": player.run["_id"], "name": player.run["name"], "game": player.run["game"],
-                 "partner": (self.store.user(partner) or {}).get("name", "No partner yet") if partner else "No partner yet"}]
+        """The runs the player can switch between (the newest first), each with its partner's name."""
+        def partner_of(run: dict) -> str:
+            partner = next((m for m in run["members"] if m != player.user["_id"]), None)
+            return (self.store.user(partner) or {}).get("name", "No partner yet") if partner else "No partner yet"
+        return [{"id": one["_id"], "name": one["name"], "game": one["game"], "partner": partner_of(one)}
+                for one in (player.runs or (player.run,))]
 
     def _sides(self, player: Player) -> tuple[dict, dict]:
         mine, theirs = ((self.store.latest(owner) or {"pokemon": {}})["pokemon"]

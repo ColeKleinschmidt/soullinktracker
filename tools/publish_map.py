@@ -35,7 +35,7 @@ def main() -> None:
     if not uri:
         raise SystemExit("Set MONGODB_URI in .env.")
     try:
-        store = MongoStore(uri, MOCK_DATABASE, one_run_per_player=False)
+        store = MongoStore(uri, MOCK_DATABASE)
     except StorageError as error:
         raise SystemExit(str(error))
     source = store.client[MOCK_DATABASE]

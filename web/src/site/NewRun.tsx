@@ -1,6 +1,6 @@
 // A signed-in player with no run yet: start one, or join their partner's.
 import { useState, type FormEvent } from "react";
-import { errorText, post } from "../api";
+import { chooseRun, errorText, post } from "../api";
 import { Button } from "../preview/parts";
 import type { User } from "../types";
 
@@ -21,7 +21,9 @@ export function NewRun({ user, onChanged, onSignOut, onCancel }: {
     setBusy(true);
     setError(null);
     try {
-      await post(path, body);
+      // The run just made or joined is the one to look at.
+      const made = await post<{ id: string }>(path, body);
+      chooseRun(made.id);
       await onChanged();
     } catch (problem) {
       setError(errorText(problem));
@@ -40,12 +42,12 @@ export function NewRun({ user, onChanged, onSignOut, onCancel }: {
           <Button onClick={onSignOut}>Log out</Button>
         </span>
       </header>
-      <p className="on-color text-center">One of you creates the run. The other joins with its invite code.</p>
+      <p className="on-color text-center">One of you creates the run and sends the other its invite link. The other opens the link, or pastes it below.</p>
       {error && <p role="alert" className="panel bg-bad-soft! p-3 text-center">{error}</p>}
       <div className="grid gap-4 md:grid-cols-2">
         <section className="panel space-y-3 p-5">
           <h2 className="text-2xl">Start a new run</h2>
-          <p className="text-muted">You'll get a code to send your partner.</p>
+          <p className="text-muted">You'll get an invite link to send your partner.</p>
           <form className="space-y-3" onSubmit={(event) => submit(event, "/api/runs", { name })}>
             <input className="w-full" value={name} onChange={(e) => setName(e.target.value)}
               maxLength={40} required placeholder="Run name" aria-label="Run name" />
@@ -54,10 +56,10 @@ export function NewRun({ user, onChanged, onSignOut, onCancel }: {
         </section>
         <section className="panel space-y-3 p-5">
           <h2 className="text-2xl">Join your partner</h2>
-          <p className="text-muted">Enter the code they sent you.</p>
+          <p className="text-muted">Open the link they sent you. Or paste the link (or just its code) here.</p>
           <form className="space-y-3" onSubmit={(event) => submit(event, "/api/runs/join", { code })}>
-            <input className="w-full uppercase" value={code} onChange={(e) => setCode(e.target.value)} maxLength={20}
-              required autoComplete="off" spellCheck={false} placeholder="Invite code" aria-label="Invite code" />
+            <input className="w-full" value={code} onChange={(e) => setCode(e.target.value)} maxLength={300}
+              required autoComplete="off" spellCheck={false} placeholder="Invite link or code" aria-label="Invite link or code" />
             <Button type="submit" disabled={busy} className="w-full">Join run</Button>
           </form>
         </section>
