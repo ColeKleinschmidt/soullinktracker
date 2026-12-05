@@ -12,6 +12,9 @@ changed stats, types, moves and evolutions are what players see. Layouts are for
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+import io
 import json
 import re
 import struct
@@ -23,6 +26,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 from ability_words import NONCOMBAT  # noqa: E402
 from nds_rom import Rom, archive  # noqa: E402
+from nds_sprites import pokemon_front  # noqa: E402
 
 TYPES = ["Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "???",
          "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark"]
@@ -48,6 +52,165 @@ PICKUP_TOTALS = bytes([30, 40, 50, 60, 70, 80, 90, 94, 98])
 # The friendship a Pokémon needs to evolve by it. The game keeps this number in its program, not in a table, so a hack
 # that changes it has to be set from the hack's own documentation. Generation 4 is 220 (Generation 8 lowered it to 160).
 FRIENDSHIP_TO_EVOLVE = 220
+
+
+# Pokémon that have a form with a personal-data entry of its own. The game picks the entry by species and form
+# (pokeplatinum, pokemon.c: Pokemon_GetFormNarcIndex): the entries after the Egg and the Bad Egg, which follow the last species.
+# {species: (what its first form is called, [(what each other form is called, the number PokeAPI's picture of it has)])}.
+FORMS = {
+    386: ("Normal Forme", [("Attack Forme", 10001), ("Defense Forme", 10002), ("Speed Forme", 10003)]),
+    413: ("Plant Cloak", [("Sandy Cloak", 10004), ("Trash Cloak", 10005)]),
+    487: ("Altered Forme", [("Origin Forme", 10007)]),
+    492: ("Land Forme", [("Sky Forme", 10006)]),
+    479: ("Rotom", [("Heat Rotom", 10008), ("Wash Rotom", 10009), ("Frost Rotom", 10010), ("Fan Rotom", 10011), ("Mow Rotom", 10012)]),
+}
+# The move a Rotom form takes the place of one of its moves with (pokeplatinum, pokemon.c: Pokemon_SetRotomForm).
+ROTOM_FORM_MOVES = {"Heat Rotom": 315, "Wash Rotom": 56, "Frost Rotom": 59, "Fan Rotom": 403, "Mow Rotom": 437}
+# Where the game's shops are (pokeplatinum: generated/mart_specialties_id.txt, and the maps' scripts that open them), by area name.
+# Every shop of the first list sells the common items; each of the second has a stock of its own, in the order of the game's table.
+COMMON_SHOPS = ["Sandgem Town", "Jubilife City", "Oreburgh City", "Floaroma Town", "Eterna City", "Hearthome City", "Solaceon Town",
+                "Pastoria City", "Celestic Town", "Canalave City", "Snowpoint City", "Sunyshore City", "Pokémon League", "Fight Area",
+                "Survival Area"]
+SPECIAL_SHOPS = [("Jubilife City", ""), ("Oreburgh City", ""), ("Floaroma Town", ""), ("Eterna City", ""), ("Eterna City", "Herb shop"),
+                 ("Hearthome City", ""), ("Solaceon Town", ""), ("Pastoria City", ""), ("Veilstone City", "Department store, 1F right"),
+                 ("Veilstone City", "Department store, 1F left"), ("Veilstone City", "Department store, 2F upper"),
+                 ("Veilstone City", "Department store, 2F middle"), ("Veilstone City", "Department store, 3F upper"),
+                 ("Veilstone City", "Department store, 3F lower"), ("Celestic Town", ""), ("Snowpoint City", ""), ("Canalave City", ""),
+                 ("Sunyshore City", ""), ("Pokémon League", ""), ("Veilstone City", "Department store, basement")]
+# The common stock grows with the badges: an item has a step from 1 to 6, and a shop sells it once the player has this many badges
+# for that step (pokeplatinum, scrcmd_shop.c: ScrCmd_PokeMartCommon).
+COMMON_STEP_BADGES = [0, 1, 3, 5, 7, 8]
+# The pictures of Pokémon as they are in the vanilla game, to tell which a hack redrew (see own_sprites).
+VANILLA_PICTURES = ROOT / "tools" / "data" / "vanilla_pokegra_platinum.json"
+
+
+def read_shops(rom: Rom, item_names: list[str]) -> dict:
+    """The shops of the game: the common stock (each item with its step) and the stock of each special shop, as item numbers.
+    Both are tables built into the main program, found by their shape: the common one is rows of (item, step) that start with
+    the Poké Ball, and the special ones are lists of items ending in 0xFFFF that a run of pointers (a table of them) points at."""
+    program = rom.program()
+    ram = struct.unpack_from("<I", rom.data, 0x28)[0]
+    ball = item_names.index("Poké Ball") if "Poké Ball" in item_names else 0
+    count = len(item_names)
+    common: list[list[int]] = []
+    for at in range(0, len(program) - 8, 4):
+        if struct.unpack_from("<HH", program, at) != (ball, 1):
+            continue
+        rows, cursor = [], at
+        while cursor + 4 <= len(program):
+            item, step = struct.unpack_from("<HH", program, cursor)
+            if not (1 <= item < count and 1 <= step <= len(COMMON_STEP_BADGES)):
+                break
+            rows.append([item, step])
+            cursor += 4
+        if len(rows) >= 12:
+            common = rows
+            break
+
+    def stock(offset: int) -> list[int] | None:
+        items = []
+        while offset + 2 <= len(program):
+            value = struct.unpack_from("<H", program, offset)[0]
+            if value == 0xFFFF:
+                return items
+            if not 1 <= value < count:
+                return None
+            items.append(value)
+            offset += 2
+        return None
+
+    # The table of pointers to the special shops' stocks: the last run of valid pointers with at least as many as there are shops.
+    best: list[list[int]] = []
+    at = 0
+    while at + 4 <= len(program):
+        run: list[list[int]] = []
+        cursor = at
+        while cursor + 4 <= len(program):
+            target = struct.unpack_from("<I", program, cursor)[0] - ram
+            found = stock(target) if 0 <= target < len(program) and target % 2 == 0 else None
+            if not found:
+                break
+            run.append(found)
+            cursor += 4
+        if len(run) >= len(SPECIAL_SHOPS):
+            best = run
+            at = cursor
+        else:
+            at += 4
+    special = best[-len(SPECIAL_SHOPS):] if best else []
+    if not common or len(special) != len(SPECIAL_SHOPS):
+        return {}
+    return {"common": common, "commonPlaces": COMMON_SHOPS, "stepBadges": COMMON_STEP_BADGES,
+            "special": [{"place": place, "label": label, "items": items} for (place, label), items in zip(SPECIAL_SHOPS, special)]}
+
+
+def png_of(picture) -> bytes:
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.fromarray(picture).save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+def own_sprites(rom: Rom, count: int) -> dict[str, str]:
+    """The pictures of the Pokémon a hack redrew, as data addresses: {species number: "data:image/png;base64,..."}.
+    The site draws Pokémon from PokeAPI's pictures of the vanilla game, which are wrong for a Pokémon whose picture the hack changed.
+    A picture counts as changed when it is not the one in tools/data/vanilla_pokegra_platinum.json (a hash of each vanilla one);
+    nothing is stored for the vanilla game itself."""
+    path = "poketool/pokegra/pl_pokegra.narc"
+    if path not in rom.paths or not VANILLA_PICTURES.exists():
+        return {}
+    files = archive(rom.file(path))
+    vanilla = json.loads(VANILLA_PICTURES.read_text(encoding="utf-8"))
+    found = {}
+    for number in range(1, count + 1):
+        picture = pokemon_front(files, number)
+        if picture is None or hashlib.sha1(picture.tobytes()).hexdigest() == vanilla.get(str(number)):
+            continue
+        found[str(number)] = "data:image/png;base64," + base64.b64encode(png_of(picture)).decode()
+    return found
+
+
+def write_picture_hashes(rom: Rom) -> None:
+    """Records a hash of each Pokémon's picture in this game, as the vanilla ones (run on the vanilla game only)."""
+    files = archive(rom.file("poketool/pokegra/pl_pokegra.narc"))
+    hashes = {str(n): hashlib.sha1(pokemon_front(files, n).tobytes()).hexdigest() for n in range(1, SPECIES + 1)}
+    VANILLA_PICTURES.write_text(json.dumps(hashes, indent=0), encoding="utf-8")
+    print(f"wrote {len(hashes)} picture hashes to {VANILLA_PICTURES}")
+
+
+def read_forms(personal: list[bytes], learnsets: list[bytes], names: list[str], moves: dict) -> dict:
+    """The forms that have an entry of their own, as {species number: {"base": name of the first form, "forms": [...]}}.
+    A form's own entry says its stats, types, abilities and which moves and TMs it learns; the rest it shares with its species."""
+    first = SPECIES + 3  # after the Egg and the Bad Egg
+    found: dict[str, dict] = {}
+    entry = first
+    for species, (base, others) in FORMS.items():
+        forms = []
+        for name, art in others:
+            if entry >= len(personal):
+                break
+            data = personal[entry]
+            learned = []
+            for at in range(0, len(learnsets[entry]) - 1, 2):
+                value = struct.unpack_from("<H", learnsets[entry], at)[0]
+                if value == 0xFFFF:
+                    break
+                learned.append([value >> 9, value & 0x1FF])
+            bits = int.from_bytes(data[28:44], "little")
+            form = {
+                "name": name, "art": art, "stats": list(data[0:6]),
+                "types": [TYPES[data[6]]] if data[6] == data[7] else [TYPES[data[6]], TYPES[data[7]]],
+                "abilities": list(dict.fromkeys(a for a in (data[22], data[23]) if a)),
+                "learns": learned, "machines": [index + 1 for index in range(100) if bits >> index & 1],
+            }
+            if name in ROTOM_FORM_MOVES and str(ROTOM_FORM_MOVES[name]) in moves:
+                form["formMove"] = ROTOM_FORM_MOVES[name]
+            forms.append(form)
+            entry += 1
+        if forms:
+            found[str(species)] = {"base": base, "forms": forms}
+    return found
 
 
 def banks_like(rom: Rom, wanted: dict[str, tuple[int, int, str]]) -> tuple[dict[str, list[str]], dict[str, int]]:
@@ -232,7 +395,11 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
     if pickup and pickup["honey"] and "118" in effect_of:
         # Honey Gather's chance rises with the level, in ten steps.
         effect_of["118"] = f"May pick up Honey after a battle: {{+{pickup['honey'][0]}%}} at Lv 1–10, up to {{+{pickup['honey'][-1]}%}} at Lv 91–100."
+    shops = read_shops(rom, names["items"])
     return {
+        # Forms with an entry of their own (Deoxys, Wormadam, Giratina, Shaymin, Rotom), the shops, and the pictures of Pokémon a hack redrew.
+        "forms": read_forms(personal, learnsets, names["species"], moves), **({"shops": shops} if shops else {}),
+        "ownSprites": own_sprites(rom, SPECIES),
         "species": species, "moves": moves, "machines": machines, "evolveFriendship": FRIENDSHIP_TO_EVOLVE,
         "abilities": {str(a): names["abilities"][a] for a in sorted(used_abilities) if a < len(names["abilities"])},
         "abilityEffect": effect_of,
@@ -316,15 +483,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("rom")
     parser.add_argument("--check", action="store_true", help="compare with tracker/data/gen4.json")
+    parser.add_argument("--write-picture-hashes", action="store_true", help="record this (vanilla) game's pictures as the ones a hack is compared with")
     args = parser.parse_args()
     from build_map_pack import machine_moves
 
     rom = Rom(args.rom)
+    if args.write_picture_hashes:
+        write_picture_hashes(rom)
+        return
     dex = read_dex(rom, machine_moves(rom.program(), 467))
     import json
 
     print(f"{len(dex['species'])} species, {len(dex['moves'])} moves, {len(dex['machines'])} machines, "
-          f"{len(json.dumps(dex)) / 1024:.0f} KB")
+          f"{len(json.dumps(dex)) / 1024:.0f} KB; {sum(len(v['forms']) for v in dex['forms'].values())} forms, "
+          f"{len(dex.get('shops', {}).get('special', []))} special shops, {len(dex['ownSprites'])} redrawn pictures")
     if args.check:
         sys.exit(1 if check(dex) else 0)
 

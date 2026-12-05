@@ -1,6 +1,6 @@
 // The Items tab: every item of the game, found by name, kind, what it says, who holds it or what move a TM teaches.
-// Its words and prices are the game's own (they are rewritten in a ROM hack), and a card opens the map on that item.
-import { useMemo, useState } from "react";
+// Its words and prices are the game's own (they are rewritten in a ROM hack), and a card opens that item's page (ItemSheet.tsx).
+import { useEffect, useMemo, useState } from "react";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { fuzzyIncludes } from "./fuzzy";
 import { ITEM_KINDS, ITEM_KIND_ONE, itemWords, kindOfItem, type ItemKind } from "./mapItems";
@@ -15,19 +15,20 @@ interface Card {
   kind: ItemKind;
   text: string;
   price: number;
-  /** How many places in the world have it, and the Pokémon that hold it. */
+  /** How many places in the world have it, the Pokémon that hold it, and how many shops sell it. */
   places: number;
   holders: string[];
+  shops: number;
   /** Everything a search can find it by, in lower case. */
   words: string;
 }
 
 function ItemCard({ card }: { card: Card }) {
-  const { openItem } = usePreview();
+  const { openItemPage } = usePreview();
   return (
     <li className="w-full" style={{ contentVisibility: "auto", containIntrinsicSize: "auto 8rem" }}>
-      <button type="button" onClick={() => openItem(card.name.split(" - ")[0])}
-        title={`${card.name}: show it on the map`}
+      <button type="button" onClick={() => openItemPage(card.id)}
+        title={`${card.name}: open its page`}
         className="panel flex h-full w-full flex-col gap-1 p-2 text-left hover:border-ink">
         <span className="flex items-center gap-2">
           <ItemIcon name={card.picture} className="size-9" />
@@ -37,8 +38,9 @@ function ItemCard({ card }: { card: Card }) {
           </span>
         </span>
         <span className="block flex-1 text-sm leading-snug">{card.text || <span className="text-muted">No description.</span>}</span>
-        {(card.places > 0 || card.holders.length > 0) && (
+        {(card.places > 0 || card.holders.length > 0 || card.shops > 0) && (
           <span className="flex min-w-0 flex-wrap gap-1 text-sm">
+            {card.shops > 0 && <Chip className="bg-[#e3f0ff] text-ink">{card.shops === 1 ? "Sold in 1 shop" : `Sold in ${card.shops} shops`}</Chip>}
             {card.places > 0 && <Chip className="bg-soul-soft text-soul">{card.places === 1 ? "1 place on the map" : `${card.places} places on the map`}</Chip>}
             {/* However long the names, the chip stays inside the card: the names are cut short, and all of them are in the tooltip. */}
             {card.holders.length > 0 && (
@@ -57,6 +59,9 @@ export function ItemsTab({ map, only: asked }: { map: LoadedMap; /** Show just t
   const [only, setOnly] = useState(asked);
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<ItemKind | null>(null);
+  // Asked for one item (from a held item or Pickup's list), its page opens over the tab, with the one card behind it.
+  const { openItemPage } = usePreview();
+  useEffect(() => { if (asked?.items.length === 1) openItemPage(asked.items[0]); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cards = useMemo<Card[]>(() => {
     if (!dex) return [];
@@ -64,6 +69,13 @@ export function ItemsTab({ map, only: asked }: { map: LoadedMap; /** Show just t
     for (const one of Object.values(dex.species)) for (const item of new Set(one.items)) if (item) holders.set(item, [...(holders.get(item) ?? []), one.name]);
     const places = new Map<number, number>();
     for (const [, , , item] of pack.items ?? []) places.set(item, (places.get(item) ?? 0) + 1);
+    // The shops that sell each item: the common stock is sold in every common shop, each special stock in its own.
+    const sold = new Map<number, string[]>();
+    const shops = dex.shops;
+    if (shops) {
+      for (const [item] of shops.common) sold.set(item, [...shops.commonPlaces]);
+      for (const shop of shops.special) for (const item of shop.items) sold.set(item, [...(sold.get(item) ?? []), shop.place]);
+    }
     return Object.entries(dex.items).map(([number, raw]) => {
       const id = Number(number);
       const base = itemWords(raw);
@@ -72,10 +84,11 @@ export function ItemsTab({ map, only: asked }: { map: LoadedMap; /** Show just t
       const info = dex.itemInfo?.[number];
       const kindOf = kindOfItem(id);
       const held = holders.get(id) ?? [];
+      const at = sold.get(id) ?? [];
       return {
-        id, name, kind: kindOf, text: info?.[0] ?? "", price: info?.[1] ?? 0, places: places.get(id) ?? 0, holders: held,
+        id, name, kind: kindOf, text: info?.[0] ?? "", price: info?.[1] ?? 0, places: places.get(id) ?? 0, holders: held, shops: at.length,
         picture: machine ? `${base.startsWith("HM") ? "hm" : "tm"}-${machine[1].toLowerCase()}` : base,
-        words: [name, raw, info?.[0] ?? "", ITEM_KIND_ONE[kindOf], machine?.[1] ?? "", ...held.map((holder) => `held by ${holder}`)].join("\n").toLowerCase(),
+        words: [name, raw, info?.[0] ?? "", ITEM_KIND_ONE[kindOf], machine?.[1] ?? "", ...held.map((holder) => `held by ${holder}`), ...[...new Set(at)].map((place) => `sold in ${place}`)].join("\n").toLowerCase(),
       };
     }).sort((a, b) => a.id - b.id);
   }, [dex, pack.items, pack.machines]);
@@ -93,7 +106,7 @@ export function ItemsTab({ map, only: asked }: { map: LoadedMap; /** Show just t
       <div className="panel space-y-1.5 px-2 py-1.5">
         <div className="flex items-center gap-2">
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search items"
-            placeholder="Name, kind, description, who holds it or the move a TM teaches" className="min-w-0 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
+            placeholder="Name, kind, description, who holds it, where it is sold or the move a TM teaches" className="min-w-0 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
           <span className="w-32 shrink-0 whitespace-nowrap text-right tabular-nums text-muted">{shown.length} of {cards.length}</span>
         </div>
         <div role="group" aria-label="Kind of item" className="flex flex-wrap gap-1">

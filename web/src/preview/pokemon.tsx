@@ -4,7 +4,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ItemIcon } from "../components/PokemonVisuals";
-import { animatedUrl, spriteUrl } from "../lib/sprites";
+import { animatedUrl, ownPicture, spriteUrl } from "../lib/sprites";
 import { FittedArt } from "./art";
 import { appWidth } from "./emu";
 import { gameProfile } from "./games";
@@ -32,7 +32,7 @@ export function PetSprite({ mon, className, animate, itemClass = "size-6", bare 
   const { settings } = usePreview();
   const [first, second = first] = mon.types;
   const { sprites: ownSprites } = gameProfile(usePreview().state.game);
-  const still = settings.sprites === "platinum" && ownSprites && !mon.is_egg
+  const still = settings.sprites === "platinum" && ownSprites && !mon.is_egg && !ownPicture(mon.species_id)
     ? `${SPRITE_SITE}${ownSprites}${mon.is_shiny ? "shiny/" : ""}${mon.species_id}.png` : spriteUrl(mon);
   const moving = animate && settings.sprites === "animated" ? animatedUrl(mon) : null;
   return (

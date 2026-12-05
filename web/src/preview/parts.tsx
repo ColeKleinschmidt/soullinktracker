@@ -32,6 +32,8 @@ export interface Preview {
   openMoves: (title: string, moves: number[]) => void;
   /** Opens one move's page as a window over whatever screen is showing, so a run of moves can be looked at without leaving it. */
   openMove: (move: number) => void;
+  /** The same for an item's page: what it does and costs, where it is sold and found, who holds it, what evolves with it. */
+  openItemPage: (item: number) => void;
   /** Opens the Items tab showing only these items (the one a Pokémon holds), under a title that says why. */
   openItems: (title: string, items: number[]) => void;
   /** Opens free linking, optionally with one Pokémon already chosen. */

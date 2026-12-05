@@ -93,3 +93,37 @@ def head_icon(sprite: np.ndarray, side: int = 36) -> np.ndarray:
             if 0 <= left + x < sprite.shape[1]:
                 icon[y, x] = sprite[y, left + x]
     return icon
+
+
+def pokemon_front(files: list[bytes], number: int, shiny: bool = False, face: int = 3) -> np.ndarray | None:
+    """A Pokémon's front picture as an 80 x 80 RGBA image, from Platinum's `pl_pokegra` archive, or None if it has none.
+
+    Each Pokémon has six files in a row: the back pictures of each sex, the front pictures of each sex (`face` 3 is the
+    male one, 2 the female), then the normal and the shiny colours. A picture file holds two frames side by side (160 x 80,
+    4 bits a pixel, row by row); the first is the one used here. Its data is scrambled: each 16-bit word is XORed with the
+    low half of a number that starts as the first scrambled word and moves on by the game's usual random step
+    (pokeplatinum, pokemon_sprite.c: PokemonSprite_DecryptPt). Colour 0 is see-through.
+    """
+    first = number * 6
+    if first + 5 >= len(files):
+        return None
+    # A Pokémon that is always female has no male picture (an empty file): its female one is used.
+    ncgr, nclr = files[first + face] or files[first + 5 - face], files[first + 4 + int(shiny)]
+    if len(ncgr) < 0x30 + 6400 or len(nclr) < 0x28 + 32:
+        return None
+    words = np.frombuffer(ncgr, "<u2", 3200, 0x30).copy()
+    seed = int(words[0])
+    for index in range(3200):
+        words[index] ^= seed & 0xFFFF
+        seed = (seed * 0x41C64E6D + 0x6073) & 0xFFFFFFFF
+    raw = np.frombuffer(words.tobytes(), np.uint8).reshape(80, 80)
+    pixels = np.empty((80, 160), np.uint8)
+    pixels[:, 0::2] = raw & 15
+    pixels[:, 1::2] = raw >> 4
+    colors = np.frombuffer(nclr, "<u2", 16, 0x28)
+    rgb = np.stack([((colors >> shift) & 31) * 255 // 31 for shift in (0, 5, 10)], axis=1).astype(np.uint8)
+    frame = pixels[:, :80]
+    image = np.zeros((80, 80, 4), np.uint8)
+    image[..., :3] = rgb[frame]
+    image[..., 3] = np.where(frame > 0, 255, 0)
+    return image

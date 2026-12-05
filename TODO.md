@@ -37,8 +37,11 @@ The owner wants to click any Pokémon and see everything about it **in this game
 4. **Polish**:
    - [x] Abilities' descriptions (the game's numbers, short wording, outside-battle effects from the game's code), move descriptions and effects (the game's text banks), egg moves.
    - [x] Pickup, Honey Gather and one-hit KO lists from the game; pseudo-legendary cards; item and move pages as tabs.
-   - [ ] Forms (Deoxys, Rotom, Wormadam, Giratina, Shaymin), per-species sprites for hack-only Pokémon, and the same pages for HeartGold/SoulSilver and Black/White when those games are added (their data layouts differ).
-   - [ ] An item's page (who holds it, where it is found, what evolves with it) and shop lists in the Items tab.
+   - [x] Forms (Deoxys, Wormadam, Giratina, Shaymin, Rotom): a chooser on the Pokémon's page switches its stats, types, abilities, moves and picture (`dex.forms`, from the form entries after the Egg and the Bad Egg in the personal data).
+   - [x] Pictures of Pokémon a hack redrew: read from the game's own files (`pl_pokegra`) and compared with a hash of each vanilla picture; only the changed ones are stored in the pack (`dex.ownSprites`) and the site draws those instead of PokeAPI's. **Not tried on a real hack** (the vanilla game has none): needs Renegade Platinum.
+   - [x] An item's page (what it does and costs, where it is sold and lies, who holds it, what evolves with it, the move a TM teaches) and the shop lists (`dex.shops`, from the program); the Items tab says how many shops sell each item and finds items by shop.
+   - [ ] The same pages for HeartGold/SoulSilver and Black/White when those games are added (their data layouts differ: forms, shops and pictures are read from Platinum's tables).
+   - [ ] A tracked Pokémon's own form (Deoxys's, Rotom's, Giratina's...): the reader does not send it yet, so the party, PC and pop-ups show the first form's stats and picture.
 5. [ ] **Do Renegade Platinum** as the proof that hack support works.
 
 Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (one-line filters, None then All, game pictures, no floating panels that push things).
@@ -56,7 +59,7 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
   - Views inside caves and buildings; better building shapes and terrain art.
   - Live "you are here" markers, and detecting missed encounters automatically.
   - Feebas spots.
-- [ ] **Items, still to do.** Items in shops. Mark an item as taken (by hand or from the bag). Give items inside buildings their own spot. The Old Rod and Good Rod gifts (their scripts use another pattern). What the berry patch count means.
+- [ ] **Items, still to do.** (Shops are done: see the item page.) Mark an item as taken (by hand or from the bag). Give items inside buildings their own spot. The Old Rod and Good Rod gifts (their scripts use another pattern). What the berry patch count means.
 - [ ] **Map fixes asked for, not started.**
   - Cave entrances have a strange black border: redraw them to blend with the ground.
   - Solaceon and the Valor Lakefront still show as underwater: the water rule is catching land there.
