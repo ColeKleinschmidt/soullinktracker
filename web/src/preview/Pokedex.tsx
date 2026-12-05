@@ -12,7 +12,8 @@ import { natureInfo } from "./natures";
 import { NavIcon } from "./NavIcon";
 import { groundItems, squash } from "./mapItems";
 import { type AreaTable, type Dex, type DexSpecies, type LoadedMap, type MapPack, useMapPack } from "./mapPack";
-import { Button, Chip, type SpeciesFocus, usePreview } from "./parts";
+import { Button, Chip, Pokeball, type SpeciesFocus, usePreview } from "./parts";
+import { Tip } from "./Tip";
 import { CategoryIcon, Type } from "./summary";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
@@ -106,6 +107,11 @@ export function wherePokemon(pack: MapPack, species: number): Place[] {
 
 const colorOf = (type: string | undefined) => TYPE_COLORS[type ?? ""] ?? "#8da2c8";
 
+/** The colour of the gradient across the top of a Pokémon's page. Normal and Steel are pale greys in the game's type labels, which
+    would hardly show on a white page, so their gradient is a darker grey. */
+const LINE_COLORS: Record<string, string> = { Normal: "#8b8b72", Steel: "#7d8399" };
+const lineColor = (type: string | undefined) => LINE_COLORS[type ?? ""] ?? colorOf(type);
+
 const RARITY = {
   legendary: {
     text: "Legendary", hint: "A Legendary Pokémon", bg: "linear-gradient(135deg, #ffe27a, #f2a81d)",
@@ -121,11 +127,21 @@ const RARITY = {
     head: "border-[#b79bff] bg-[linear-gradient(135deg,#f6efff,#e6d8ff_45%,#ffffff)]",
     name: "from-[#5b32c9] via-[#d65fc4] to-[#5b32c9]", dialog: "border-[#8b5cf6]! shadow-[0_0_0_3px_#d9c4ff88,0_0_30px_#b794ff66]",
   },
+  pseudo: {
+    text: "Pseudo-legendary", hint: "A pseudo-legendary Pokémon: a three-stage line of 600 base stats in all", bg: "linear-gradient(135deg, #9fe8ff, #4a8bd8)",
+    // A diamond, the shape of the three-stage line's gem.
+    star: "M12 1l9 11-9 11L3 12z",
+    ink: "#6fe0ff", edge: "#2f8fd8", glow: "#5ccfff", cardEdge: "border-[#2f8fd8]! [--panel-edge:#bfeaff] [--panel-drop:#2f8fd866]",
+    head: "border-[#7cc3f0] bg-[linear-gradient(135deg,#eaf8ff,#d3ecff_45%,#ffffff)]",
+    name: "from-[#1d5fa8] via-[#3fb8e8] to-[#1d5fa8]", dialog: "border-[#2f8fd8]! shadow-[0_0_0_3px_#bfeaff88,0_0_30px_#5ccfff66]",
+  },
 } as const;
+
+type RarityKind = keyof typeof RARITY;
 
 /** The same lettering as the ACE label on a trainer's Pokémon: capitals with a dark outline, in gold for a Legendary and
     in violet for a Mythical. */
-function Rarity({ kind }: { kind: "legendary" | "mythical" }) {
+function Rarity({ kind }: { kind: RarityKind }) {
   const one = RARITY[kind];
   return (
     <span title={one.hint} className="text-lg leading-5 tracking-wider"
@@ -135,8 +151,8 @@ function Rarity({ kind }: { kind: "legendary" | "mythical" }) {
   );
 }
 
-/** Little stars that twinkle round a Legendary or Mythical Pokémon's picture. */
-function Sparkles({ kind }: { kind: "legendary" | "mythical" }) {
+/** Little stars that twinkle round a Legendary or Mythical Pokémon's picture (diamonds round a pseudo-legendary one). */
+function Sparkles({ kind }: { kind: RarityKind }) {
   const one = RARITY[kind];
   const spots = [["8%", "12%", 14, 0], ["88%", "18%", 10, 0.6], ["4%", "62%", 9, 1.2], ["92%", "70%", 13, 1.8], ["50%", "0%", 8, 0.9]] as const;
   return (
@@ -152,7 +168,7 @@ function Sparkles({ kind }: { kind: "legendary" | "mythical" }) {
 
 /** A Pokémon in a circle of its types' colours, glowing behind it: fitted and centered, so none is too big or off to one side.
     With `animate` it moves (where the game's art has a moving version). */
-function SpeciesArt({ id, types, className, animate = false, rarity }: { id: number; types: string[]; className: string; animate?: boolean; rarity?: "legendary" | "mythical" }) {
+function SpeciesArt({ id, types, className, animate = false, rarity }: { id: number; types: string[]; className: string; animate?: boolean; rarity?: RarityKind }) {
   // Its first type only, so a whole evolution line glows the same colour.
   const first = colorOf(types[0]);
   const mon = wildPicture(id);
@@ -222,10 +238,10 @@ function EvolutionArrow({ dex, method, param, links }: { dex: Dex; method: numbe
   const label = <>{heart && <NavIcon name="heart" className="size-5 shrink-0" />}{text}{item && <ItemIcon name={item} className="-my-1 size-6" />}</>;
   const shape = (
     <>
-      <span className="flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-l-full border-y-2 border-l-2 border-[#9fb0d2] bg-[#eaf0fb] pl-4 pr-0.5 text-sm leading-tight group-hover:bg-[#fff6d6]">{label}</span>
+      <span className="flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-l-full border-y-2 border-l-2 border-[#cdb27a] bg-[#fffdf6] pl-4 pr-0.5 text-sm leading-tight group-hover:bg-[#ffeeb4]">{label}</span>
       <svg aria-hidden viewBox="0 0 20 36" className="-ml-px h-9 w-5 shrink-0 overflow-visible">
-        <path d="M0 1 L16.5 18 L0 35 Z" className="fill-[#eaf0fb] group-hover:fill-[#fff6d6]" />
-        <path d="M0 1 L16.5 18 L0 35" fill="none" stroke="#9fb0d2" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        <path d="M0 1 L16.5 18 L0 35 Z" className="fill-[#fffdf6] group-hover:fill-[#ffeeb4]" />
+        <path d="M0 1 L16.5 18 L0 35" fill="none" stroke="#cdb27a" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
     </>
   );
@@ -311,7 +327,7 @@ function FitWidth({ children }: { children: ReactNode }) {
 }
 
 /** The first Pokémon of the line this one is in. */
-function rootOf(dex: Dex, id: number): number {
+export function rootOf(dex: Dex, id: number): number {
   const parents = new Map<number, number>();
   for (const [number, one] of Object.entries(dex.species)) for (const [, , target] of one.evolves) if (!parents.has(target)) parents.set(target, Number(number));
   let at = id;
@@ -319,17 +335,79 @@ function rootOf(dex: Dex, id: number): number {
   return at;
 }
 
-/** An ability's effect, with the numbers that help the Pokémon green and the ones that hurt it light red (the data marks them {+..} and {-..}). */
-function Effect({ text }: { text: string }) {
+const escapeWord = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** An ability's effect, with the numbers that help the Pokémon green and the ones that hurt it light red (the data marks them {+..} and {-..}).
+    `tips` maps a phrase of the text to the card that opens when the pointer rests on it. */
+function Effect({ text, tips = {} }: { text: string; tips?: Record<string, ReactNode> }) {
+  const pattern = new RegExp(`(\\{[+-][^}]*\\}${Object.keys(tips).map((word) => `|${escapeWord(word)}`).join("")})`);
   return (
     <>
-      {text.split(/(\{[+-][^}]*\})/).map((part, index) => {
+      {text.split(pattern).map((part, index) => {
         const marked = /^\{([+-])([^}]*)\}$/.exec(part);
-        return marked
-          ? <b key={index} className={marked[1] === "+" ? "text-[#238a4b]" : "text-[#e4766e]"}>{marked[2]}</b>
-          : <span key={index}>{part}</span>;
+        if (marked) return <b key={index} className={marked[1] === "+" ? "text-[#238a4b]" : "text-[#e4766e]"}>{marked[2]}</b>;
+        return tips[part] ? <Tip key={index} tip={tips[part]}>{part}</Tip> : <span key={index}>{part}</span>;
       })}
     </>
+  );
+}
+
+/** The moves of this game that knock out in one hit: the game's own move table says which they are. */
+function OhkoMoves({ dex }: { dex: Dex }) {
+  return (
+    <span className="block space-y-1">
+      <span className="block text-sm text-muted">One-hit KO moves in this game</span>
+      {(dex.ohko ?? []).map((move) => {
+        const one = dex.moves[String(move)];
+        return one && (
+          <span key={move} className="flex items-center gap-2">
+            <span className="min-w-28 flex-1">{one[0]}</span>
+            <Type type={one[1]} className="h-4 w-12" />
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+const LEVELS = Array.from({ length: 10 }, (_, index) => `${index * 10 + 1}–${index * 10 + 10}`);
+/** A cell's shade by how likely it is: the likelier, the deeper the yellow. */
+const shade = (chance: number) => chance >= 30 ? "#ffd23f" : chance >= 10 ? "#ffe58a" : chance >= 4 ? "#fff0b8" : "#fff8dc";
+
+/** What Pickup finds, from the game: each item with its chance at each ten levels of the Pokémon that has it. A Pokémon's level
+    picks which nine of the eighteen common items it can find (and which two of the eleven rare ones), the first the likeliest. */
+function PickupTable({ dex }: { dex: Dex }) {
+  const pickup = dex.pickup!;
+  const rows = (title: string, items: number[], chance: (index: number, bracket: number) => number) => (
+    <>
+      <tr><th colSpan={11} className="pb-0.5 pt-1.5 text-left text-sm font-normal text-muted">{title}</th></tr>
+      {items.map((item, index) => (
+        <tr key={`${title}-${index}`}>
+          <td className="whitespace-nowrap pr-2"><span className="flex items-center gap-1"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-4" />{dex.items[String(item)] ?? `Item ${item}`}</span></td>
+          {LEVELS.map((_, bracket) => {
+            const value = chance(index, bracket);
+            return <td key={bracket} className="h-[1.15rem] w-9 border border-white text-center text-xs tabular-nums" style={value ? { background: shade(value) } : undefined}>{value ? `${value}%` : ""}</td>;
+          })}
+        </tr>
+      ))}
+    </>
+  );
+  return (
+    <span className="block">
+      <span className="block text-sm text-muted">What Pickup finds, by the level of the Pokémon that has it</span>
+      <table className="mt-0.5 border-separate border-spacing-0 text-sm leading-none">
+        <thead>
+          <tr>
+            <th />
+            {LEVELS.map((level) => <th key={level} className="pb-0.5 text-center text-[0.65rem] font-normal text-muted">{level}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows("Common", pickup.common, (index, bracket) => index - bracket >= 0 && index - bracket < 9 ? pickup.chances[index - bracket] : 0)}
+          {rows("Rare", pickup.rare, (index, bracket) => index - bracket === 0 || index - bracket === 1 ? pickup.chances[9 + index - bracket] : 0)}
+        </tbody>
+      </table>
+    </span>
   );
 }
 
@@ -338,10 +416,14 @@ function AbilityCard({ dex, ability, label }: { dex: Dex; ability: number; label
   // The game's words come only with an ability a hack reworded (or one with no numbers); the pack leaves out the vanilla ones.
   const text = dex.abilityText?.[String(ability)] ?? "";
   const repeated = !!effect && !!text && squash(effect).includes(squash(text));
+  // Phrases that say more when the pointer rests on them: which moves are one-hit KOs, what Pickup finds.
+  const tips: Record<string, ReactNode> = {};
+  if (dex.ohko?.length) tips["one-hit KO"] = <OhkoMoves dex={dex} />;
+  if (dex.pickup && ability === 53) tips["pick up an item"] = <PickupTable dex={dex} />;
   return (
     <li className="rounded-xl border-2 border-line bg-white p-2">
-      <p className="flex items-center justify-between gap-2"><b className="text-[#2a4fa3]">{dex.abilities[String(ability)] ?? `Ability ${ability}`}</b><span className="text-sm text-muted">{label}</span></p>
-      {effect && <p className="leading-snug"><Effect text={effect} /></p>}
+      <p className="flex items-center justify-between gap-2"><b className="text-[#2a4fa3]">{dex.abilities[String(ability)] ?? `Ability ${ability}`}</b><span className="shrink-0 rounded-md bg-raised px-1.5 text-sm leading-5 text-muted">{label}</span></p>
+      {effect && <p className="leading-snug"><Effect text={effect} tips={tips} /></p>}
       {/* The game's own words, which a hack may have rewritten; the numbers above are the vanilla ability's. */}
       {!repeated && <p className="text-sm leading-snug text-muted">{text}</p>}
     </li>
@@ -623,16 +705,17 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
 
         <Section title="Abilities">
           <ul className="grid gap-2 sm:grid-cols-2">
-            {abilities.map((ability, index) => <AbilityCard key={ability} dex={dex} ability={ability} label={index === 0 ? "Ability" : "Second ability"} />)}
+            {abilities.map((ability) => <AbilityCard key={ability} dex={dex} ability={ability} label="Ability" />)}
             {/* Only games with hidden abilities have any. */}
             {(one.hidden ?? []).map((ability) => <AbilityCard key={`h-${ability}`} dex={dex} ability={ability} label="Hidden ability" />)}
           </ul>
         </Section>
 
         <Section title="Evolution">
-          {/* A faint wash of the line's first type colour over a light panel, so the cards stand out from the page. */}
-          <div className="rounded-xl border-2 border-line p-2.5"
-            style={{ background: `radial-gradient(ellipse at 15% 20%, color-mix(in srgb, ${colorOf(dex.species[String(root)]?.types[0])} 16%, transparent), transparent 62%), linear-gradient(135deg, #fbfdff, #e6edf8)` }}>
+          {/* A cosy panel: warm paper with a faint dotted pattern, a glow of the line's first type colour, and a big pale Poké Ball in the corner. */}
+          <div className="relative overflow-hidden rounded-xl border-2 border-[#e2cd9e] p-3 shadow-[inset_0_2px_10px_#c9a96a30]"
+            style={{ background: `radial-gradient(ellipse at 12% 15%, color-mix(in srgb, ${colorOf(dex.species[String(root)]?.types[0])} 24%, transparent), transparent 62%), radial-gradient(circle, #d6b97f55 1.3px, transparent 1.8px) 0 0 / 15px 15px, linear-gradient(135deg, #fffaf1, #fbeed6)` }}>
+            <Pokeball className="pointer-events-none absolute -bottom-12 -right-10 size-48 opacity-[0.08]" />
             <FitWidth>
               <EvolutionTree dex={dex} id={root} current={focus.species} chars={longestName(dex, root)} onPick={(id) => openSpecies({ species: id })}
                 links={{
@@ -695,9 +778,9 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
     <Dialog label={one?.name ?? "Pokémon"} onClose={onClose}
       className={`m-auto max-h-none w-[min(58rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! bg-surface! text-ink! ${one?.rarity ? RARITY[one.rarity].dialog : "border-ink!"}`}>
       <div className="no-scrollbar relative max-h-[calc(100dvh-2.5rem)] overflow-y-auto">
-        {/* A thin line across the top in the Pokémon's first type colour that fades down into nothing. It sits behind the page. */}
-        {one && <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-24"
-          style={{ background: `linear-gradient(180deg, ${colorOf(one.types[0])} 0, ${colorOf(one.types[0])} 4px, color-mix(in srgb, ${colorOf(one.types[0])} 32%, transparent) 4px, transparent 100%)` }} />}
+        {/* The Pokémon's first type colour across the top, fading down into nothing: all gradient, never solid. It sits behind the page. */}
+        {one && <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-28"
+          style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${lineColor(one.types[0])} 78%, transparent) 0%, color-mix(in srgb, ${lineColor(one.types[0])} 26%, transparent) 45%, transparent 100%)` }} />}
         {/* Over the corner of the page instead of in a row of its own, so the top has no more room than the bottom. */}
         <div className="pointer-events-none sticky top-0 z-10 h-0">
           <span className="pointer-events-auto absolute right-2 top-2"><Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button></span>
@@ -708,7 +791,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   );
 }
 
-/** One Pokémon of the tab. It moves while the pointer (or the keyboard) is on it; a Legendary one has a gold edge, a Mythical one a purple edge. */
+/** One Pokémon of the tab. It moves while the pointer (or the keyboard) is on it; a Legendary one has a gold edge, a Mythical one a purple edge, a pseudo-legendary one a steel-blue edge. */
 function TabCard({ number, one }: { number: string; one: DexSpecies }) {
   const { motion, openSpecies } = usePreview();
   const [near, setNear] = useState(false);
@@ -745,7 +828,7 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
     for (const [number, one] of Object.entries(dex.species)) {
       by.set(number, [
         one.name, `#${number}`, number, ...one.types, ...one.abilities.map((a) => dex.abilities[String(a)] ?? ""),
-        ...one.items.map((item) => dex.items[String(item)] ?? ""), one.rarity ?? "",
+        ...one.items.map((item) => dex.items[String(item)] ?? ""), one.rarity === "pseudo" ? "pseudo-legendary pseudo" : one.rarity ?? "",
         ...one.learns.map(([, move]) => dex.moves[String(move)]?.[0] ?? ""), ...one.machines.map((m) => dex.moves[String(dex.machines[m - 1])]?.[0] ?? ""),
       ].join("\n").toLowerCase());
     }

@@ -4,207 +4,207 @@
   "game": "The stench helps keep wild Pokémon away."
  },
  "10": {
-  "effect": "Absorbs Electric moves, healing for {+1/4 max HP}.",
+  "effect": "Immune to Electric moves; they heal it {+1/4 max HP} instead.",
   "game": "Restores HP if hit by an Electric-type move."
  },
  "100": {
-  "effect": "Makes the Pokémon move last within its move's priority bracket.",
+  "effect": "Always moves last within its priority bracket.",
   "game": "The Pokémon moves after even slower foes."
  },
  "101": {
-  "effect": "This Pokémon's moves have {+1.5×} their power if their base power is 60 or less.",
+  "effect": "Moves with 60 power or less do {+1.5×} damage.",
   "game": "Powers up the Pokémon’s weaker moves."
  },
  "102": {
-  "effect": "This Pokémon cannot be given a major status ailment during strong sunlight. This ability does not heal prior status ailments.",
+  "effect": "Can't get a status condition in sun.",
   "game": "Prevents status problems in sunny weather."
  },
  "103": {
-  "effect": "In battle, this Pokémon cannot use its held item, nor will the item have any passive effect on the battle, positive or negative.",
+  "effect": "Can't use its held item, and the item does nothing.",
   "game": "The Pokémon can’t use any held items."
  },
  "104": {
-  "effect": "Bypasses targets' abilities if they could hinder or prevent a move.",
+  "effect": "Its moves ignore the target's ability.",
   "game": "Moves can be used regardless of abilities."
  },
  "105": {
-  "effect": "Raises moves' critical hit rates {+one stage}.",
+  "effect": "Critical hits are more likely ({+one stage}).",
   "game": "Heightens the critical-hit ratios of moves."
  },
  "106": {
-  "effect": "Damages the attacker for {+1/4 its max HP} when knocked out by a contact move.",
+  "effect": "If a contact move knocks it out, the attacker loses {+1/4} of its max HP.",
   "game": "Damages the foe landing the finishing hit."
  },
  "107": {
-  "effect": "Notifies all trainers upon entering battle if an opponent has a super-effective move, Self-Destruct, Explosion, or a one-hit KO move.",
+  "effect": "Shivers when it enters battle if an opponent has a super-effective, one-hit KO, Self-Destruct or Explosion move.",
   "game": "Senses the foe’s dangerous moves."
  },
  "108": {
-  "effect": "Reveals the opponents' strongest move upon entering battle.",
+  "effect": "Shows the opponent's strongest move when it enters battle.",
   "game": "Determines what moves the foe has."
  },
  "109": {
-  "effect": "Ignores other Pokémon's stat modifiers for damage and accuracy calculation.",
+  "effect": "Ignores the opponent's stat changes.",
   "game": "Ignores any change in ability by the foe."
  },
  "11": {
-  "effect": "Absorbs Water moves, healing for {+1/4 max HP}.",
+  "effect": "Immune to Water moves; they heal it {+1/4 max HP} instead.",
   "game": "Restores HP if hit by a Water-type move."
  },
  "110": {
-  "effect": "{+Doubles} damage inflicted with not-very-effective moves.",
+  "effect": "Not-very-effective moves do {+double} damage.",
   "game": "Powers up “not very effective” moves."
  },
  "111": {
-  "effect": "Decreases damage taken from super-effective moves by {+1/4}.",
+  "effect": "Takes {+1/4} less damage from super-effective moves.",
   "game": "Powers down super­ effective moves."
  },
  "112": {
-  "effect": "Halves Attack and Speed for five turns upon entering battle.",
+  "effect": "Attack and Speed are {-halved} for five turns after it enters battle.",
   "game": "Temporarily halves Attack and Speed."
  },
  "113": {
-  "effect": "Lets the Pokémon's Normal and Fighting moves hit Ghost Pokémon.",
+  "effect": "Normal and Fighting moves can hit Ghost-types.",
   "game": "Enables moves to hit Ghost-type foes."
  },
  "114": {
-  "effect": "If this Pokemon is not the target of a single-target Water-type move used by another Pokemon, this Pokemon redirects that move to itself.",
+  "effect": "In double battles, draws single-target Water moves to itself.",
   "game": "The Pokémon draws in all Water-type moves."
  },
  "115": {
-  "effect": "Heals for {+1/16 max HP} after each turn during hail. Protects against hail damage.",
+  "effect": "Heals {+1/16 max HP} each turn in hail, and takes no hail damage.",
   "game": "The Pokémon regains HP in a hailstorm."
  },
  "116": {
-  "effect": "Decreases damage taken from super-effective moves by {+1/4}.",
+  "effect": "Takes {+1/4} less damage from super-effective moves.",
   "game": "Powers down super­ effective moves."
  },
  "117": {
-  "effect": "Summons hail that lasts indefinitely upon entering battle.",
+  "effect": "Brings hail when it enters battle, until another weather replaces it.",
   "game": "The Pokémon summons a hailstorm in battle."
  },
  "118": {
-  "effect": "The Pokémon may pick up Honey after battle.",
+  "effect": "May pick up Honey after a battle.",
   "game": "The Pokémon may gather Honey from somewhere."
  },
  "119": {
-  "effect": "Reveals an opponent's held item upon entering battle.",
+  "effect": "Shows an opponent's held item when it enters battle.",
   "game": "The Pokémon can check the foe’s held item."
  },
  "12": {
-  "effect": "Prevents infatuation and protects against Captivate.",
+  "effect": "Can't be infatuated or hit by Captivate.",
   "game": "Prevents the Pokémon from becoming infatuated."
  },
  "120": {
-  "effect": "Strengthens recoil moves to {+1.2×} their power.",
+  "effect": "Recoil moves do {+1.2×} damage.",
   "game": "Powers up moves that have recoil damage."
  },
  "121": {
-  "effect": "Changes Arceus's type and form to match its held Plate.",
+  "effect": "Arceus changes type and form to match its held Plate.",
   "game": "Changes type to match the held Plate."
  },
  "122": {
-  "effect": "Increases friendly Pokémon's Attack and Special Defense to {+1.5×} during strong sunlight.",
+  "effect": "Itself and its allies get {+1.5×} Attack and Sp. Def in sun.",
   "game": "Powers up party Pokémon when it is sunny."
  },
  "123": {
-  "effect": "Damages sleeping opponents for {+1/8 their max HP} after each turn.",
+  "effect": "Sleeping opponents lose {+1/8} of their max HP each turn.",
   "game": "Reduces a sleeping foe’s HP."
  },
  "13": {
-  "effect": "Negates all effects of weather, but does not prevent the weather itself.",
+  "effect": "Cancels the effects of weather while it is in battle.",
   "game": "Eliminates the effects of weather."
  },
  "14": {
-  "effect": "Increases moves' accuracy to {+1.3×}.",
+  "effect": "Its moves are {+1.3×} as accurate.",
   "game": "The Pokémon’s accuracy is boosted."
  },
  "15": {
-  "effect": "Prevents sleep.",
+  "effect": "Can't fall asleep.",
   "game": "Prevents the Pokémon from falling asleep."
  },
  "16": {
-  "effect": "Whenever this Pokémon takes damage from a move, the Pokémon's type changes to match the move.",
+  "effect": "Becomes the type of the move that hit it.",
   "game": "Changes the Pokémon’s type to the foe’s move."
  },
  "17": {
-  "effect": "Prevents poison.",
+  "effect": "Can't be poisoned.",
   "game": "Prevents the Pokémon from getting poisoned."
  },
  "18": {
-  "effect": "Protects against Fire moves. Once one has been blocked, the Pokémon's own Fire moves inflict {+1.5×} damage until it leaves battle.",
+  "effect": "Immune to Fire moves; each one blocked powers up its own Fire moves {+1.5×}.",
   "game": "Powers up Fire-type moves if hit by a fire move."
  },
  "19": {
-  "effect": "Protects against incoming moves' extra effects.",
+  "effect": "Blocks the extra effects of moves that hit it.",
   "game": "Blocks the added effects of attacks taken."
  },
  "2": {
-  "effect": "Summons rain that lasts indefinitely upon entering battle.",
+  "effect": "Makes it rain when it enters battle, until another weather replaces it.",
   "game": "The Pokémon makes it rain if it appears in battle."
  },
  "20": {
-  "effect": "Prevents confusion.",
+  "effect": "Can't be confused.",
   "game": "Prevents the Pokémon from becoming confused."
  },
  "21": {
-  "effect": "Prevents being forced out of battle by other Pokémon's moves.",
+  "effect": "Can't be forced out of battle.",
   "game": "Negates moves that force switching out."
  },
  "22": {
-  "effect": "Lowers opponents' Attack {+one stage} upon entering battle.",
+  "effect": "Lowers the opponents' Attack {+one stage} when it enters battle.",
   "game": "Lowers the foe’s Attack stat."
  },
  "23": {
-  "effect": "Prevents opponents from fleeing or switching out.",
+  "effect": "Opponents can't flee or switch out.",
   "game": "Prevents the foe from escaping."
  },
  "24": {
-  "effect": "Damages attacking Pokémon for {+1/8 their max HP} on contact.",
+  "effect": "Hurts an attacker that makes contact for {+1/8} of its max HP.",
   "game": "Inflicts damage to the foe on contact."
  },
  "25": {
-  "effect": "This Pokemon is only damaged by Fire Fang, supereffective moves, indirect damage.",
+  "effect": "Only super-effective moves, Fire Fang and indirect damage can hurt it.",
   "game": "Only supereffective moves will hit."
  },
  "26": {
-  "effect": "Evades Ground moves.",
+  "effect": "Immune to Ground moves.",
   "game": "Gives full immunity to all Ground-type moves."
  },
  "27": {
-  "effect": "Has a {+30%} chance of inflcting either paralysis, poison, or sleep on attacking Pokémon on contact.",
+  "effect": "{+30%} chance to poison, paralyze or put to sleep an attacker that makes contact.",
   "game": "Contact may paralyze, poison, or cause sleep."
  },
  "28": {
-  "effect": "Whenever this Pokémon is burned, paralyzed, or poisoned, the Pokémon who gave this Pokémon that ailment is also given the ailment.",
+  "effect": "Passes burn, paralysis or poison on to whoever caused it.",
   "game": "Passes on a burn, poison, or paralysis to the foe."
  },
  "29": {
-  "effect": "Prevents stats from being lowered by other Pokémon.",
+  "effect": "Other Pokémon can't lower its stats.",
   "game": "Prevents the Pokémon’s stats from being lowered."
  },
  "3": {
-  "effect": "Raises Speed {+one stage} after each turn.",
+  "effect": "Raises Speed {+one stage} every turn.",
   "game": "The Pokémon’s Speed stat is gradually boosted."
  },
  "30": {
-  "effect": "Cures any major status ailment upon switching out.",
+  "effect": "Cures any status condition when it switches out.",
   "game": "All status problems are healed upon switching out."
  },
  "31": {
-  "effect": "If this Pokemon is not the target of a single-target Electric-type move used by another Pokemon, this Pokemon redirects that move to itself.",
+  "effect": "In double battles, draws single-target Electric moves to itself.",
   "game": "The Pokémon draws in all Electric-type moves."
  },
  "32": {
-  "effect": "{+Doubles} the chance of moves' extra effects occurring.",
+  "effect": "{+Doubles} the chance of its moves' extra effects.",
   "game": "Boosts the likelihood of added effects appearing."
  },
  "33": {
-  "effect": "{+Doubles} Speed during rain.",
+  "effect": "{+Doubles} Speed in rain.",
   "game": "Boosts the Pokémon’s Speed in rain."
  },
  "34": {
-  "effect": "{+Doubles} Speed during strong sunlight.",
+  "effect": "{+Doubles} Speed in sun.",
   "game": "Boosts the Pokémon’s Speed in sunshine."
  },
  "35": {
@@ -212,283 +212,283 @@
   "game": "Raises the likelihood of meeting wild Pokémon."
  },
  "36": {
-  "effect": "When this Pokémon enters battle, it copies a random opponent's ability. This ability cannot copy Forecast, Multitype, or Trace.",
+  "effect": "Copies a random opponent's ability when it enters battle.",
   "game": "The Pokémon copies the foe’s ability."
  },
  "37": {
-  "effect": "{+Doubles} Attack in battle.",
+  "effect": "{+Doubles} Attack.",
   "game": "Raises the Pokémon’s Attack stat."
  },
  "38": {
-  "effect": "Has a {+30%} chance of poisoning attacking Pokémon on contact.",
+  "effect": "{+30%} chance to poison an attacker that makes contact.",
   "game": "Contact with the Pokémon may poison the foe."
  },
  "39": {
-  "effect": "Prevents flinching.",
+  "effect": "Can't flinch.",
   "game": "The Pokémon is protected from flinching."
  },
  "4": {
-  "effect": "Protects against critical hits.",
+  "effect": "Can't be hit by critical hits.",
   "game": "The Pokémon is protected against critical hits."
  },
  "40": {
-  "effect": "Prevents freezing.",
+  "effect": "Can't be frozen.",
   "game": "Prevents the Pokémon from becoming frozen."
  },
  "41": {
-  "effect": "Prevents burns.",
+  "effect": "Can't be burned.",
   "game": "Prevents the Pokémon from getting a burn."
  },
  "42": {
-  "effect": "Prevents Steel opponents from fleeing or switching out.",
+  "effect": "Steel-type opponents can't flee or switch out.",
   "game": "Prevents Steel-type Pokémon from escaping."
  },
  "43": {
-  "effect": "This Pokémon is immune to moves flagged as being sound-based. Prevents Heal Bell from curing the Pokémon, whether or not it is in battle.",
+  "effect": "Immune to sound-based moves.",
   "game": "Gives full immunity to all sound-based moves."
  },
  "44": {
-  "effect": "Heals for {+1/16 max HP} after each turn during rain.",
+  "effect": "Heals {+1/16 max HP} every turn in rain.",
   "game": "The Pokémon gradually recovers HP in rain."
  },
  "45": {
-  "effect": "Summons a sandstorm that lasts indefinitely upon entering battle.",
+  "effect": "Brings a sandstorm when it enters battle, until another weather replaces it.",
   "game": "The Pokémon summons a sandstorm in battle."
  },
  "46": {
-  "effect": "Increases the PP cost of moves targetting the Pokémon by one.",
+  "effect": "Moves used on it cost {+1 extra PP}.",
   "game": "The Pokémon raises the foe’s PP usage."
  },
  "47": {
-  "effect": "Halves damage from Fire and Ice moves.",
+  "effect": "Takes {+half} damage from Fire and Ice moves.",
   "game": "Raises resistance to Fire-​ and Ice-type moves."
  },
  "48": {
-  "effect": "Makes sleep pass {+twice as quickly}.",
+  "effect": "Wakes from sleep {+twice as fast}.",
   "game": "The Pokémon awakens quickly from sleep."
  },
  "49": {
-  "effect": "Has a {+30%} chance of burning attacking Pokémon on contact.",
+  "effect": "{+30%} chance to burn an attacker that makes contact.",
   "game": "Contact with the Pokémon may burn the foe."
  },
  "5": {
-  "effect": "One Hit KO moves have no effect when used on this Pokemon.",
+  "effect": "Immune to one-hit KO moves.",
   "game": "The Pokémon is protected against 1-hit KO attacks."
  },
  "50": {
-  "effect": "Ensures success fleeing from wild battles.",
+  "effect": "Always escapes from wild battles.",
   "game": "Enables sure getaway from wild Pokémon."
  },
  "51": {
-  "effect": "Prevents accuracy from being lowered.",
+  "effect": "Its accuracy can't be lowered.",
   "game": "Prevents the Pokémon from losing accuracy."
  },
  "52": {
-  "effect": "Prevents Attack from being lowered by other Pokémon.",
+  "effect": "Its Attack can't be lowered by other Pokémon.",
   "game": "Prevents the Attack stat from being lowered."
  },
  "53": {
-  "effect": "After each battle, this Pokémon has a {+10%} chance of picking up an item if it is not already holding one.",
+  "effect": "{+10%} chance after a battle to pick up an item, if it holds none.",
   "game": "The Pokémon may pick up items."
  },
  "54": {
-  "effect": "Skips every second turn.",
+  "effect": "Only attacks every other turn.",
   "game": "The Pokémon can’t attack on consecutive turns."
  },
  "55": {
-  "effect": "Strengthens physical moves to inflict {+1.5×} damage, but decreases their accuracy to {-0.8×}.",
+  "effect": "Physical moves do {+1.5×} damage but are only {-0.8×} as accurate.",
   "game": "Boosts the Attack stat, but lowers accuracy."
  },
  "56": {
-  "effect": "Has a {+30%} chance of infatuating attacking Pokémon on contact.",
+  "effect": "{+30%} chance to infatuate an attacker that makes contact.",
   "game": "Contact with the Pokémon may cause infatuation."
  },
  "57": {
-  "effect": "This Pokémon has {+1.5×} its Special Attack if any friendly Pokémon has Minus.",
+  "effect": "{+1.5×} Sp. Atk if an ally has Minus.",
   "game": "Boosts Sp. Atk if another Pokémon has Minus."
  },
  "58": {
-  "effect": "This Pokémon has {+1.5×} its Special Attack if any friendly Pokémon has Plus.",
+  "effect": "{+1.5×} Sp. Atk if an ally has Plus.",
   "game": "Boosts Sp. Atk if another Pokémon has Plus."
  },
  "59": {
-  "effect": "Changes Castform's type and form to match the weather.",
+  "effect": "Castform changes type and form with the weather.",
   "game": "CASTFORM transforms with the weather."
  },
  "6": {
-  "effect": "Prevents Self-Destruct, Explosion, and Aftermath from working while the Pokémon is in battle.",
+  "effect": "Stops Self-Destruct, Explosion and Aftermath while it is in battle.",
   "game": "Prevents combatants from self destructing."
  },
  "60": {
-  "effect": "Prevents a held item from being removed by other Pokémon.",
+  "effect": "Its held item can't be taken.",
   "game": "Protects the Pokémon from item theft."
  },
  "61": {
-  "effect": "After each turn, this Pokémon has a {+30%} of being cured of any major status ailment.",
+  "effect": "{+30%} chance each turn to cure a status condition.",
   "game": "The Pokémon may heal its own status problems."
  },
  "62": {
-  "effect": "Increases Attack to {+1.5×} with a major status ailment.",
+  "effect": "{+1.5×} Attack with a status condition.",
   "game": "Boosts Attack if there is a status problem."
  },
  "63": {
-  "effect": "Increases Defense to {+1.5×} with a major status ailment.",
+  "effect": "{+1.5×} Defense with a status condition.",
   "game": "Boosts Defense if there is a status problem."
  },
  "64": {
-  "effect": "Damages opponents using leeching moves for as much as they would heal.",
+  "effect": "Moves that drain its HP hurt the user instead of healing it.",
   "game": "Inflicts damage on foes using any draining move."
  },
  "65": {
-  "effect": "Strengthens Grass moves to inflict {+1.5×} damage at 1/3 max HP or less.",
+  "effect": "Grass moves do {+1.5×} damage at 1/3 HP or less.",
   "game": "Powers up Grass-type moves in a pinch."
  },
  "66": {
-  "effect": "Strengthens Fire moves to inflict {+1.5×} damage at 1/3 max HP or less.",
+  "effect": "Fire moves do {+1.5×} damage at 1/3 HP or less.",
   "game": "Powers up Fire-type moves in a pinch."
  },
  "67": {
-  "effect": "Strengthens Water moves to inflict {+1.5×} damage at 1/3 max HP or less.",
+  "effect": "Water moves do {+1.5×} damage at 1/3 HP or less.",
   "game": "Powers up Water-type moves in a pinch."
  },
  "68": {
-  "effect": "Strengthens Bug moves to inflict {+1.5×} damage at 1/3 max HP or less.",
+  "effect": "Bug moves do {+1.5×} damage at 1/3 HP or less.",
   "game": "Powers up Bug-type moves in a pinch."
  },
  "69": {
-  "effect": "Protects against recoil damage.",
+  "effect": "Takes no recoil damage.",
   "game": "Protects the Pokémon from recoil damage."
  },
  "7": {
-  "effect": "Prevents paralysis.",
+  "effect": "Can't be paralyzed.",
   "game": "The Pokémon is protected from paralysis."
  },
  "70": {
-  "effect": "Summons strong sunlight that lasts indefinitely upon entering battle.",
+  "effect": "Brings sun when it enters battle, until another weather replaces it.",
   "game": "The Pokémon makes it sunny if it is in battle."
  },
  "71": {
-  "effect": "Prevents opponents from fleeing or switching out. Eluded by Flying-types and Pokémon in the air.",
+  "effect": "Opponents can't flee or switch out, unless they fly or levitate.",
   "game": "Prevents the foe from fleeing."
  },
  "72": {
-  "effect": "Prevents sleep.",
+  "effect": "Can't fall asleep.",
   "game": "Prevents the Pokémon from falling asleep."
  },
  "73": {
-  "effect": "Prevents stats from being lowered by other Pokémon.",
+  "effect": "Other Pokémon can't lower its stats.",
   "game": "Prevents the Pokémon’s stats from being lowered."
  },
  "74": {
-  "effect": "{+Doubles} Attack in battle.",
+  "effect": "{+Doubles} Attack.",
   "game": "Boosts the power of physical attacks."
  },
  "75": {
-  "effect": "Protects against critical hits.",
+  "effect": "Can't be hit by critical hits.",
   "game": "The Pokémon is protected against critical hits."
  },
  "76": {
-  "effect": "Negates all effects of weather, but does not prevent the weather itself.",
+  "effect": "Cancels the effects of weather while it is in battle.",
   "game": "Eliminates the effects of weather."
  },
  "77": {
-  "effect": "{+Doubles} evasion when confused.",
+  "effect": "{+Doubles} evasion while confused.",
   "game": "Raises evasion if the Pokémon is confused."
  },
  "78": {
-  "effect": "Absorbs Electric moves, raising Speed {+one stage}.",
+  "effect": "Immune to Electric moves; one raises its Speed {+one stage}.",
   "game": "Raises Speed if hit by an Electric-type move."
  },
  "79": {
-  "effect": "Increases damage inflicted to {+1.25×} against Pokémon of the same gender, but decreases damage to {-0.75×} against the opposite gender.",
+  "effect": "{+1.25×} damage against the same gender, {-0.75×} against the opposite.",
   "game": "Raises Attack if the foe is of the same gender."
  },
  "8": {
-  "effect": "Increases evasion to {+1.25×} during a sandstorm. Protects against sandstorm damage.",
+  "effect": "Evasion {+1.25×} in a sandstorm, and takes no sandstorm damage.",
   "game": "Boosts the Pokémon’s evasion in a sandstorm."
  },
  "80": {
-  "effect": "Raises Speed {+one stage} upon flinching.",
+  "effect": "Raises Speed {+one stage} when it flinches.",
   "game": "Raises Speed each time the Pokémon flinches."
  },
  "81": {
-  "effect": "Increases evasion to {+1.25×} during hail. Protects against hail damage.",
+  "effect": "Evasion {+1.25×} in hail, and takes no hail damage.",
   "game": "Raises evasion in a hailstorm."
  },
  "82": {
-  "effect": "Makes the Pokémon eat any held Berry triggered by low HP below 1/2 its max HP.",
+  "effect": "Eats its low-HP Berry at 1/2 HP instead of 1/4.",
   "game": "Encourages the early use of a held Berry."
  },
  "83": {
-  "effect": "Raises Attack to the maximum of {+six stages} upon receiving a critical hit.",
+  "effect": "A critical hit raises its Attack to the {+maximum}.",
   "game": "Raises Attack upon taking a critical hit."
  },
  "84": {
-  "effect": "{+Doubles} Speed upon using or losing a held item.",
+  "effect": "{+Doubles} Speed once its held item is used or lost.",
   "game": "Raises Speed if a held item is used."
  },
  "85": {
-  "effect": "Halves damage from Fire moves and burns.",
+  "effect": "Takes {+half} damage from Fire moves and burns.",
   "game": "Weakens the power of Fire-type moves."
  },
  "86": {
-  "effect": "{+Doubles} the Pokémon's stat modifiers. These doubled modifiers are still capped at -6 or 6 stages.",
+  "effect": "{+Doubles} its stat changes.",
   "game": "The Pokémon is prone to wild stat changes."
  },
  "87": {
-  "effect": "Causes {-1/8 max HP} in damage each turn during strong sunlight, but heals for {+1/8 max HP} during rain.",
+  "effect": "Water moves heal it {+1/4 max HP}, but Fire moves do {-1.25×}. Loses {-1/8 max HP} each turn in sun, heals {+1/8 max HP} in rain.",
   "game": "Reduces HP if it is hot. Water restores HP."
  },
  "88": {
-  "effect": "Raises the attack stat corresponding to the opponents' weaker defense {+one stage} upon entering battle.",
+  "effect": "Raises Attack or Sp. Atk {+one stage} when it enters battle, whichever the opponents defend worse.",
   "game": "Adjusts power according to the foe’s ability."
  },
  "89": {
-  "effect": "Strengthens punch-based moves to {+1.2×} their power.",
+  "effect": "Punching moves do {+1.2×} damage.",
   "game": "Boosts the power of punching moves."
  },
  "9": {
-  "effect": "Has a {+30%} chance of paralyzing attacking Pokémon on contact.",
+  "effect": "{+30%} chance to paralyze an attacker that makes contact.",
   "game": "Contact with the Pokémon may cause paralysis."
  },
  "90": {
-  "effect": "If this Pokémon is poisoned, it will heal for {+1/8 of its maximum HP} after each turn rather than taking damage. This includes bad poison.",
+  "effect": "Heals {+1/8 max HP} each turn when poisoned, instead of taking damage.",
   "game": "Restores HP if the Pokémon is poisoned."
  },
  "91": {
-  "effect": "Increases the same-type attack bonus from 1.5× to {+2×}.",
+  "effect": "Same-type moves do {+2×} damage instead of 1.5×.",
   "game": "Powers up moves of the same type."
  },
  "92": {
-  "effect": "This Pokémon always hits five times with two-to-five-hit moves, such as Icicle Spear.",
+  "effect": "Multi-hit moves always hit five times.",
   "game": "Increases the frequency of multi-strike moves."
  },
  "93": {
-  "effect": "Cures any major status ailment after each turn during rain.",
+  "effect": "Cures status conditions each turn in rain.",
   "game": "Heals status problems if it is raining."
  },
  "94": {
-  "effect": "Increases Special Attack to {+1.5×} but costs {-1/8 max HP} after each turn during strong sunlight.",
+  "effect": "{+1.5×} Sp. Atk in sun, but loses {-1/8 max HP} each turn.",
   "game": "Boosts Sp. Atk, but lowers HP in sunshine."
  },
  "95": {
-  "effect": "Increases Speed to {+1.5×} with a major status ailment.",
+  "effect": "{+1.5×} Speed with a status condition.",
   "game": "Boosts Speed if there is a status problem."
  },
  "96": {
-  "effect": "Makes the Pokémon's moves all act Normal-type.",
+  "effect": "All its moves become Normal-type.",
   "game": "All the Pokémon’s moves become the Normal type."
  },
  "97": {
-  "effect": "Strengthens critical hits to inflict {+3×} damage rather than 2×.",
+  "effect": "Critical hits do {+3×} damage instead of 2×.",
   "game": "Powers up moves if they become critical hits."
  },
  "98": {
-  "effect": "This Pokémon is immune to damage not directly caused by a move.",
+  "effect": "Only moves can hurt it, no other damage.",
   "game": "The Pokémon only takes damage from attacks."
  },
  "99": {
-  "effect": "Ensures all moves used by and against the Pokémon hit.",
+  "effect": "Every move used by or against it hits.",
   "game": "Ensures the Pokémon and its foe’s attacks land."
  }
 }

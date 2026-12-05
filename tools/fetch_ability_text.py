@@ -2,7 +2,8 @@
 """What each ability does, in numbers, as it worked in Generation 4, and what the Platinum game itself says about it:
 tracker/data/gen4_abilities.json, {ability number: {"effect": ..., "game": ...}}.
 
-    .venv/Scripts/python -X utf8 tools/fetch_ability_text.py
+    .venv/Scripts/python -X utf8 tools/fetch_ability_text.py                # download PokeAPI's, then apply the wording
+    .venv/Scripts/python -X utf8 tools/fetch_ability_text.py --words-only   # only apply tools/ability_words.py to the file
 
 The game's own ability text is vague ("Powers up Grass-type moves in a pinch"). Players of hard ROM hacks
 want the numbers (1.5x damage at 1/3 HP or less), so the Pokémon pages show PokeAPI's short effects, using its
@@ -18,8 +19,12 @@ import csv
 import io
 import json
 import re
+import sys
 import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ability_words import WORDS, tidy  # noqa: E402
 
 BASE = "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/"
 OUT = Path(__file__).resolve().parent.parent / "tracker" / "data" / "gen4_abilities.json"
@@ -65,7 +70,18 @@ def mark(number: int, text: str) -> str:
     return NUMBER.sub(one, text)
 
 
+def reword() -> None:
+    """Puts tools/ability_words.py's wording on the file that is already there, with no download."""
+    result = json.loads(OUT.read_text(encoding="utf-8"))
+    for number, one in result.items():
+        one["effect"] = WORDS.get(int(number)) or tidy(one["effect"])
+    OUT.write_text(json.dumps(result, indent=1, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+    print(f"{len(result)} abilities reworded -> {OUT}")
+
+
 def main() -> None:
+    if "--words-only" in sys.argv:
+        return reword()
     now = {r["ability_id"]: " ".join(r["short_effect"].split()) for r in rows("ability_prose") if r["local_language_id"] == ENGLISH}
     # A change log row says what an ability did *before* the version group it names.
     older = {r["ability_changelog_id"]: " ".join(r["effect"].split()) for r in rows("ability_changelog_prose") if r["local_language_id"] == ENGLISH}
@@ -76,7 +92,7 @@ def main() -> None:
             then[r["ability_id"]] = (group, older[r["id"]])
     game = {r["ability_id"]: " ".join(r["flavor_text"].split()) for r in rows("ability_flavor_text")
             if r["language_id"] == ENGLISH and r["version_group_id"] == PLATINUM}
-    result = {number: {"effect": mark(int(number), brief(then[number][1] if number in then else text)), "game": game.get(number, "")}
+    result = {number: {"effect": WORDS.get(int(number)) or mark(int(number), tidy(brief(then[number][1] if number in then else text))), "game": game.get(number, "")}
               for number, text in now.items() if int(number) <= 123}
     OUT.write_text(json.dumps(result, indent=1, ensure_ascii=False, sort_keys=True), encoding="utf-8")
     print(f"{len(result)} abilities, {len(then)} of them as they were in Generation 4 -> {OUT}")

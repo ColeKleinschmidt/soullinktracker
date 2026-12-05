@@ -36,6 +36,13 @@ SPECIES = 493
 LEGENDARY = {144, 145, 146, 150, 243, 244, 245, 249, 250, 377, 378, 379, 380, 381, 382, 383, 384,
              480, 481, 482, 483, 484, 485, 486, 487, 488}
 MYTHICAL = {151, 251, 385, 386, 489, 490, 491, 492, 493}
+# The pseudo-legendary Pokémon of Generation 4: the fully evolved Pokémon of the three-stage lines whose stats total 600.
+PSEUDO = {149, 248, 373, 376, 445}
+# The battle effect number that makes a move a one-hit KO (Guillotine, Horn Drill, Fissure, Sheer Cold): the game's own move
+# table says which moves have it, so a hack's new one-hit KO moves are listed too.
+OHKO_EFFECT = 38
+# Pickup's chances, as the running totals of its nine common items (30, 10, 10...); they sit in the battle overlay.
+PICKUP_TOTALS = bytes([30, 40, 50, 60, 70, 80, 90, 94, 98])
 # The friendship a Pokémon needs to evolve by it. The game keeps this number in its program, not in a table, so a hack
 # that changes it has to be set from the hack's own documentation. Generation 4 is 220 (Generation 8 lowered it to 160).
 FRIENDSHIP_TO_EVOLVE = 220
@@ -98,6 +105,30 @@ def egg_moves(rom: Rom, species_count: int, move_count: int) -> dict[int, list[i
     return found
 
 
+def pickup_tables(rom: Rom, item_count: int) -> dict:
+    """What Pickup and Honey Gather find, from the battle overlay: {"common": 18 items, "rare": 11 items, "chances": the
+    percentages of the 9 common items then the 2 rare ones, "honey": Honey Gather's chance for each ten levels}.
+
+    The chances are found by their running totals (30, 40, 50 ... 98); Honey Gather's ten numbers (5, 10 ... 50) follow them
+    after three bytes of padding, and the two item lists lie a fixed distance before (the common one 0x43C, the rare one
+    0x518). Empty when they are not there, which a page takes to mean it has nothing to show."""
+    from rom_probe import overlays
+
+    for _, (_, blob) in sorted(overlays(rom).items()):
+        at = blob.find(PICKUP_TOTALS)
+        if at < 0 or at < 0x518:
+            continue
+        honey = list(blob[at + 12:at + 22])
+        common = list(struct.unpack_from("<18H", blob, at - 0x43C))
+        rare = list(struct.unpack_from("<11H", blob, at - 0x518))
+        if honey != sorted(honey) or not all(0 < value < item_count for value in common + rare) or len(set(common)) < 15 or len(set(rare)) < 9:
+            continue
+        totals = list(PICKUP_TOTALS)
+        chances = [totals[0]] + [b - a for a, b in zip(totals, totals[1:])] + [(100 - totals[-1]) // 2] * 2
+        return {"common": common, "rare": rare, "chances": chances, "honey": honey}
+    return {}
+
+
 def read_dex(rom: Rom, machines: list[int]) -> dict:
     """The dex of a Generation 4 game. `machines` is the move each TM then HM teaches (see machine_moves)."""
     names, at = banks_like(rom, {"species": (490, 620, "Bulbasaur"), "moves": (460, 480, "Pound"),
@@ -142,8 +173,20 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
                               accuracy or None, pp]
 
     eggs = egg_moves(rom, SPECIES, len(moves))
+    say = lambda text: " ".join(text.replace("�", " ").replace("￾", " ").split())  # noqa: E731  (the game's line breaks)
+    item_text = text_bank(banks[at["items"] - 1]) if at["items"] >= 1 else []
+    item_data = archive(rom.file("itemtool/itemdata/pl_item_data.narc")) if "itemtool/itemdata/pl_item_data.narc" in rom.paths else []
+    item_info = {str(i): [say(item_text[i]) if len(item_text) == len(names["items"]) else "", struct.unpack_from("<H", item_data[i], 0)[0] if i < len(item_data) else 0]
+                 for i, name in enumerate(names["items"]) if i and name.strip() and set(name) != {"?"}}
+    move_text = text_bank(banks[at["moves"] - 1]) if at["moves"] >= 1 else []
+    move_info = {}
+    for number, blob in enumerate(moves_data):
+        if number and str(number) in moves:
+            priority = blob[10] - 256 if blob[10] > 127 else blob[10]
+            move_info[str(number)] = [say(move_text[number]) if len(move_text) == len(names["moves"]) else "", priority, blob[7], blob[11] & 1]
+    ohko = [number for number, blob in enumerate(moves_data) if number and str(number) in moves and struct.unpack_from("<H", blob, 0)[0] == OHKO_EFFECT]
+    pickup = pickup_tables(rom, len(names["items"]))
     species = {}
-    used_items: set[int] = set()
     used_abilities: set[int] = set()
     for number in range(1, SPECIES + 1):
         data = personal[number]
@@ -153,7 +196,6 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
         items = [struct.unpack_from("<H", data, 12)[0], struct.unpack_from("<H", data, 14)[0]]
         # A Pokémon with one ability has it in both slots (Gallade: Steadfast and Steadfast): listed once.
         abilities = list(dict.fromkeys(a for a in (data[22], data[23]) if a))
-        used_items.update(i for i in items if i)
         used_abilities.update(abilities)
         # Which TMs and HMs it can learn: a bit each, 92 TMs and then 8 HMs.
         bits = int.from_bytes(data[28:44], "little")
@@ -171,8 +213,6 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
             method, param, target = struct.unpack_from("<HHH", data_e, at)
             if method and target:
                 evolves.append([method, param, target])
-                if method in (6, 7, 16, 17, 18, 19):
-                    used_items.add(param)
         species[str(number)] = {
             "name": names["species"][number], "stats": stats, "types": types, "abilities": abilities,
             "catch": data[8], "exp": data[9], "yield": [yields >> (2 * i) & 3 for i in range(6)],
@@ -182,17 +222,27 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
             else [EGG_GROUPS[data[20]]],
             "learns": learned, "machines": teaches, "evolves": evolves, "egg": eggs.get(number, []),
         }
-        if number in LEGENDARY or number in MYTHICAL:
-            species[str(number)]["rarity"] = "legendary" if number in LEGENDARY else "mythical"
+        if number in LEGENDARY or number in MYTHICAL or number in PSEUDO:
+            species[str(number)]["rarity"] = "legendary" if number in LEGENDARY else "mythical" if number in MYTHICAL else "pseudo"
+    effect_of = {str(a): effects[str(a)]["effect"] for a in sorted(used_abilities) if str(a) in effects}
+    if pickup and pickup["honey"] and "118" in effect_of:
+        # Honey Gather's chance rises with the level, in ten steps.
+        effect_of["118"] = f"May pick up Honey after a battle: {{+{pickup['honey'][0]}%}} at Lv 1–10, up to {{+{pickup['honey'][-1]}%}} at Lv 91–100."
     return {
         "species": species, "moves": moves, "machines": machines, "evolveFriendship": FRIENDSHIP_TO_EVOLVE,
         "abilities": {str(a): names["abilities"][a] for a in sorted(used_abilities) if a < len(names["abilities"])},
-        "abilityEffect": {str(a): effects[str(a)]["effect"] for a in sorted(used_abilities) if str(a) in effects},
+        "abilityEffect": effect_of,
+        # The moves that knock out in one hit (Sturdy and Anticipation show them), and what Pickup finds (it shows them).
+        "ohko": ohko, **({"pickup": pickup} if pickup else {}),
         # The game's own words, only where they add something: an ability a hack reworded, or one with no numbers here.
         "abilityText": {str(a): text for a in sorted(used_abilities) if a < len(described)
                         for text in [" ".join(described[a].replace("�", " ").split())]
                         if str(a) not in effects or flat(text) != flat(effects[str(a)]["game"])},
-        "items": {str(i): names["items"][i] for i in sorted(used_items) if 0 < i < len(names["items"])},
+        # Every real item (the game's unused numbers are named "???"), with what it says and costs, for the Items tab.
+        "items": {str(i): name for i, name in enumerate(names["items"]) if i and name.strip() and set(name) != {"?"}},
+        "itemInfo": item_info,
+        # Each move's own words, its priority, the chance of its extra effect and whether it makes contact, for the Moves tab.
+        "moveInfo": move_info,
     }
 
 

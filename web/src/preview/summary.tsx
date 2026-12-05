@@ -173,7 +173,7 @@ export function CategoryIcon({ category, className = "h-5 w-8 shrink-0" }: { cat
 
 /** One line of text. If it's too wide it's narrowed to fit, keeping its height,
     as the games do with long names. */
-export function Squeeze({ children }: { children: string }) {
+export function Squeeze({ children, start = false }: { children: string; /** Keep the text at the left instead of centering it. */ start?: boolean }) {
   const outer = useRef<HTMLSpanElement>(null);
   const inner = useRef<HTMLSpanElement>(null);
   const [scale, setScale] = useState(1);
@@ -190,9 +190,9 @@ export function Squeeze({ children }: { children: string }) {
     return () => watcher.disconnect();
   }, [children]);
   return (
-    <span ref={outer} className="flex min-w-0 flex-1 justify-center overflow-hidden whitespace-nowrap">
-      <span className="flex w-0 justify-center">
-        <span ref={inner} className="shrink-0" style={{ transform: `scale(${scale}, 1)` }}>{children}</span>
+    <span ref={outer} className={`flex min-w-0 flex-1 overflow-hidden whitespace-nowrap ${start ? "justify-start" : "justify-center"}`}>
+      <span className={`flex w-0 ${start ? "justify-start" : "justify-center"}`}>
+        <span ref={inner} className="shrink-0" style={{ transform: `scale(${scale}, 1)`, transformOrigin: start ? "left center" : undefined }}>{children}</span>
       </span>
     </span>
   );
