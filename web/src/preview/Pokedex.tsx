@@ -691,7 +691,7 @@ function YourMon({ dex, mon, look, onOpenMove, onOpenItem, onPair, onLink }: {
 }
 
 export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose: () => void }) {
-  const { state, motion, openArea, openItem, openSpecies, openBond, openLinker, openMoves, openItems } = usePreview();
+  const { state, motion, openArea, openItem, openSpecies, openBond, openLinker, openMoves, openMove, openItems } = usePreview();
   const { map } = useMapPack(state.game);
   const pack = map?.pack;
   const dex = pack?.dex;
@@ -719,8 +719,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const flair = one?.rarity && one.rarity !== "pseudo" ? one.rarity : undefined;
   // An ability's link to a group of moves closes this page and shows them on the Moves tab.
   const goToMoves = (title: string, moves: number[]) => { onClose(); openMoves(title, moves); };
-  // Clicking a move of this Pokémon shows it on the Moves tab, with its page open.
-  const showMove = (move: number) => { onClose(); openMoves(dex?.moves[String(move)]?.[0] ?? "this move", [move], move); };
+  // Clicking a move of this Pokémon opens that move's page over this one, so several can be looked at in a row.
+  const showMove = (move: number) => openMove(move);
   // An item's name and picture, and a click on one shows it on the Items tab.
   const look = (item: number) => pack ? itemLook(pack, item) : { name: `Item ${item}`, picture: "" };
   const showItem = (item: number) => { onClose(); openItems(look(item).name, [item]); };
@@ -736,6 +736,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
     const step = (event: KeyboardEvent) => {
       if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+      // Another window open over this page (a move's) keeps the arrow keys to itself.
+      if (document.querySelectorAll("dialog[open]").length > 1) return;
       event.preventDefault();
       openSpecies({ species: event.key === "ArrowLeft" ? before : after });
     };

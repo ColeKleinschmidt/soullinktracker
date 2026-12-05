@@ -29,7 +29,9 @@ export interface Preview {
   /** Opens a Pokémon's page: its stats, moves, evolutions and where it is found, in this game. */
   openSpecies: (focus: SpeciesFocus) => void;
   /** Opens the Moves tab showing only these moves (the one-hit KO moves, the draining moves), under a title that says why. */
-  openMoves: (title: string, moves: number[], show?: number) => void;
+  openMoves: (title: string, moves: number[]) => void;
+  /** Opens one move's page as a window over whatever screen is showing, so a run of moves can be looked at without leaving it. */
+  openMove: (move: number) => void;
   /** Opens the Items tab showing only these items (the one a Pokémon holds), under a title that says why. */
   openItems: (title: string, items: number[]) => void;
   /** Opens free linking, optionally with one Pokémon already chosen. */

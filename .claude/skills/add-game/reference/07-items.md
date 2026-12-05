@@ -45,4 +45,5 @@ A TM or HM is shown as "TM27 - Return", with a disc coloured by the move's type 
 
 - Ground, hidden, berry and given counts recorded in the notes and matching the decompilation (or Bulbapedia's per-area item lists for a sample of areas).
 - Every item name has a picture.
+- **An item lies in one area.** Neighbouring zones list the same event at the same spot (Jubilife City and Route 202 both listed the hidden Stardust, so clicking Route 202 showed it); nine items were doubled. `read_items` keeps an overworld item only in the area that owns the 32-tile square under it (`square_area`), so no spot is listed twice. Run `tools/update_trainers.py` to refresh a database.
 - In the preview, each kind filter shows its items on the map at close zoom, and an area's "Items here" lists the indoor ones.

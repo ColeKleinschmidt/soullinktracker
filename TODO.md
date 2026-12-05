@@ -18,7 +18,7 @@ The owner wants to click any Pokémon and see everything about it **in this game
 
 **Where it opens from:**
 1. [x] Clicking any single Pokémon in the party or the PC shows that Pokémon's page. Clicking a *linked pair* keeps its current pair breakdown, and each side of the pair has a button to open its species page.
-   - [ ] The same from the Journal and the Team Builder.
+   - [x] The same from the Journal (the fallen) and the Team Builder (each Pokémon's picture).
 2. [x] In the Trainers tab, clicking one of a trainer's Pokémon opens its page with that trainer's set (moves, item, ability) at the top.
 3. [x] In the encounter map's area lists, clicking a wild Pokémon opens its page.
 4. [x] A new **Pokémon tab after the PC**: search by name, type, ability, move, or the place it is found, filter by type, and open any species' page. This is the replacement for a Pokédex site.
@@ -31,7 +31,7 @@ The owner wants to click any Pokémon and see everything about it **in this game
 - It opens from: a trainer's Pokémon card (with that trainer's moves, item and ability), an encounter list row, a pair's sheet (each side), and the tab.
 
 **Still to do, in order:**
-1. [ ] **Open it from the Journal and the Team Builder too** (the party and the PC are done: an unlinked Pokémon opens its page, a linked pair keeps its sheet).
+1. [x] **Open it from the Journal and the Team Builder too** (done with the party and the PC: a Pokémon opens its page, a linked pair keeps its sheet).
 2. [ ] **Hack changes (built, not yet tried on a real hack)**: building a hack's pack with `--vanilla <vanilla ROM>` (`build_map_pack.py` and `update_trainers.py`) stores `dex.changes` (`diff_dex` in `build_dex.py`), and a Pokémon the hack changed gets an **Updates** tab beside Details (types, base stats, abilities, catch rate, exp, EVs, held items, gender, growth, egg groups, friendship, evolution, moves added and removed by level, TM and egg, and changed moves it learns). Tested with an edited copy of the vanilla dex; needs a real hack ROM (Renegade Platinum) to prove it. Idea: a "changed in this hack" filter on the Pokémon tab.
 3. [ ] **Make the rest of the app use the ROM data** instead of `tracker/data/gen4.json`: the tracker's own Pokémon descriptions (`tracker/game_data.py`), type chips and washes, the Team Builder's weaknesses (types per species from the game), and `pack.species` (name, family, types only for species in the pack).
 4. **Polish**:
