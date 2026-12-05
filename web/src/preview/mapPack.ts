@@ -2,6 +2,7 @@
 // stored in the database and shared by everyone playing that game. The overworld
 // itself is pictures drawn from the game's own models, fetched as they're needed.
 import { useEffect, useState } from "react";
+import { setOwnPictures } from "../lib/sprites";
 import { apiBase } from "./api";
 
 /** One Pokémon of the game's own data (tools/build_dex.py): what the Pokémon page shows. */
@@ -80,6 +81,31 @@ export interface Dex {
   moveInfo?: Record<string, [text: string, priority: number, chance: number, contact: number]>;
   /** What Pickup finds, and Honey Gather's chance: the common list (18 items, nine of them by level), the rare list (11, two by level), the percentages of the nine common then the two rare ones, and Honey Gather's chance for each ten levels. */
   pickup?: { common: number[]; rare: number[]; chances: number[]; honey: number[] };
+  /** Forms with an entry of their own (Deoxys, Wormadam, Giratina, Shaymin, Rotom), by species number: the first form's name and the others. */
+  forms?: Record<string, { base: string; forms: DexForm[] }>;
+  /** The shops: the common stock (item and step), the places that sell it, the badges each step needs, and the shops with a stock of their own. */
+  shops?: {
+    common: [item: number, step: number][];
+    commonPlaces: string[];
+    stepBadges: number[];
+    special: { place: string; label: string; items: number[] }[];
+  };
+  /** Pictures of the Pokémon a hack redrew, by species number, as data addresses (empty for the vanilla game). */
+  ownSprites?: Record<string, string>;
+}
+
+/** What a form changes about its species: its own stats, types, abilities and moves. The rest it shares. */
+export interface DexForm {
+  name: string;
+  /** The number PokeAPI's picture of this form has. */
+  art: number;
+  stats: number[];
+  types: string[];
+  abilities: number[];
+  learns: [level: number, move: number][];
+  machines: number[];
+  /** A Rotom form's move, which replaces one of its others. */
+  formMove?: number;
 }
 
 /** [species, lowest level, highest level, chance in percent] */
@@ -207,6 +233,8 @@ function fetchMap(game: string): Promise<LoadedMap> {
     pending = fetch(`${apiBase()}/map?game=${encodeURIComponent(game)}`).then(async (response) => {
       const reply = await response.json().catch(() => null);
       if (!response.ok || !reply) throw new Error(reply?.detail ?? "The map couldn't be loaded.");
+      // The pictures of Pokémon the game redrew are drawn instead of the vanilla ones (nothing, in the vanilla game).
+      setOwnPictures((reply as MapPack).dex?.ownSprites);
       return { pack: reply as MapPack };
     });
     // A failure isn't remembered, so opening the screen again retries.

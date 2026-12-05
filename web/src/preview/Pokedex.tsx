@@ -695,7 +695,15 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const { map } = useMapPack(state.game);
   const pack = map?.pack;
   const dex = pack?.dex;
-  const one: DexSpecies | undefined = dex?.species[String(focus.species)];
+  const base: DexSpecies | undefined = dex?.species[String(focus.species)];
+  // Deoxys, Wormadam, Giratina, Shaymin and Rotom have forms with their own stats, types, abilities and moves: one is chosen at a time,
+  // and a new Pokémon starts on its first.
+  const formsOf = dex?.forms?.[String(focus.species)];
+  const [formAt, setFormAt] = useState(0);
+  useEffect(() => setFormAt(0), [focus.species]);
+  const form = formsOf && formAt > 0 ? formsOf.forms[formAt - 1] : undefined;
+  const one: DexSpecies | undefined = base && form
+    ? { ...base, stats: form.stats, types: form.types, abilities: form.abilities, learns: form.learns, machines: form.machines } : base;
   const places = useMemo(() => (pack ? wherePokemon(pack, focus.species) : []), [pack, focus.species]);
   const root = useMemo(() => (dex ? rootOf(dex, focus.species) : focus.species), [dex, focus.species]);
   const [chosen, setTab] = useState<"level" | "tms" | "hms" | "egg">("level");
@@ -752,7 +760,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
         <div className={`flex items-center gap-5 pr-8 max-sm:flex-col max-sm:pr-0 ${flair ? `rounded-2xl border-2 p-3 ${RARITY[flair].head}` : ""}`}>
           <div className="flex shrink-0 flex-col items-center gap-1">
             {/* It moves as soon as the page opens. */}
-            <SpeciesArt id={focus.species} types={one.types} className="size-44" animate={motion} rarity={flair} />
+            <SpeciesArt id={form?.art ?? focus.species} types={one.types} className="size-44" animate={motion} rarity={flair} />
             <p className="flex items-center gap-2 text-muted">
               {[before, after].map((target, index) => (
                 <button key={target} type="button" onClick={() => openSpecies({ species: target })} style={{ order: index ? 2 : 0 }}
@@ -768,6 +776,10 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
               <span className="flex gap-1">{one.types.map((type) => <Type key={type} type={type} />)}</span>
               {one.rarity && <Rarity kind={one.rarity} />}
             </div>
+            {formsOf && (
+              <Choices label="Form" value={String(formAt)} onChange={(id) => setFormAt(Number(id))} tight
+                options={[["0", formsOf.base], ...formsOf.forms.map((one, index) => [String(index + 1), one.name] as const)]} />
+            )}
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
               <dt className="text-muted">Gender</dt><dd>{genderText(one.gender)}</dd>
               <dt className="text-muted">Growth</dt><dd>{one.growth}</dd>
@@ -907,6 +919,14 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
                 className={`rounded-md px-2.5 py-0.5 ${tab === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>{text}</button>
             ))}
           </div>
+          {form?.formMove && dex.moves[String(form.formMove)] && (
+            <p className="flex flex-wrap items-center gap-x-1.5 rounded-lg bg-[#fff4cc] px-2 py-0.5">
+              <span>In this form it also knows</span>
+              <button type="button" onClick={() => showMove(form.formMove!)} title={`Open ${dex.moves[String(form.formMove)][0]}`}
+                className="rounded-md px-1 text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4 hover:bg-[#2a4fa3]/10">{dex.moves[String(form.formMove)][0]}</button>
+              <span className="text-muted">(it takes the place of one of its moves).</span>
+            </p>
+          )}
           <MoveHead />
           <ul className="space-y-1">
             {tab === "egg" && eggMoves.map((move) => <MoveRow onOpen={showMove} key={move} dex={dex} move={move} lead="Egg" />)}

@@ -8,12 +8,20 @@ const LAST_ANIMATED = 649;
 
 const shiny = (mon: Pokemon) => (mon.is_shiny ? "shiny/" : "");
 
+// Pictures drawn from the game's own files, for the Pokémon a ROM hack redrew: species number to a data address. PokeAPI only has
+// the vanilla game's pictures, which would be the wrong ones for these. Empty for the vanilla game. Set when the game's data loads.
+let own: Record<string, string> = {};
+export const setOwnPictures = (pictures: Record<string, string> | undefined) => { own = pictures ?? {}; };
+/** The game's own picture of a species, if a hack redrew it. */
+export const ownPicture = (species: number): string | undefined => own[String(species)];
+
 export const spriteUrl = (mon: Pokemon) =>
   // An egg looks the same whether or not what's inside is shiny.
-  `${SPRITES}pokemon/${mon.is_egg ? "egg" : `${shiny(mon)}${mon.species_id}`}.png`;
+  (!mon.is_egg && ownPicture(mon.species_id))
+  || `${SPRITES}pokemon/${mon.is_egg ? "egg" : `${shiny(mon)}${mon.species_id}`}.png`;
 
 export const animatedUrl = (mon: Pokemon): string | null =>
-  mon.is_egg || mon.species_id > LAST_ANIMATED
+  mon.is_egg || mon.species_id > LAST_ANIMATED || ownPicture(mon.species_id)
     ? null : `${SPRITES}${ANIMATED}${shiny(mon)}${mon.species_id}.gif`;
 
 // Still sprites are drawn on a square canvas this many pixels wide.

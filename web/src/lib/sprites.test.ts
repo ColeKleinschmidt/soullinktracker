@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Pokemon } from "../types";
-import { animatedSize, animatedUrl, itemFile, spriteUrl } from "./sprites";
+import { animatedSize, animatedUrl, itemFile, setOwnPictures, spriteUrl } from "./sprites";
 
 const mon = (extra: Partial<Pokemon> = {}) =>
   ({ species_id: 387, is_egg: false, is_shiny: false, ...extra }) as Pokemon;
@@ -23,6 +23,21 @@ describe("Pokémon sprites", () => {
     expect(animatedUrl(mon({ species_id: 650 }))).toBeNull();
   });
 
+  test("a Pokémon a hack redrew is drawn from the game's own picture, and does not move", () => {
+    setOwnPictures({ "387": "data:image/png;base64,AAAA" });
+    try {
+      expect(spriteUrl(mon())).toBe("data:image/png;base64,AAAA");
+      expect(spriteUrl(mon({ is_shiny: true }))).toBe("data:image/png;base64,AAAA");
+      expect(animatedUrl(mon())).toBeNull();
+      // Others, and eggs, are as before.
+      expect(spriteUrl(mon({ species_id: 388 }))).toMatch(/\/sprites\/pokemon\/388\.png$/);
+      expect(spriteUrl(mon({ is_egg: true }))).toMatch(/\/egg\.png$/);
+    } finally {
+      setOwnPictures(undefined);
+    }
+    expect(spriteUrl(mon())).toMatch(/\/sprites\/pokemon\/387\.png$/);
+  });
+
   test("small animations stay small and large ones shrink to fit", () => {
     expect(animatedSize(48, 24)).toEqual({ width: "50%", height: "25%" });
     expect(animatedSize(192, 96)).toEqual({ width: "100%", height: "50%" });
@@ -40,6 +55,6 @@ describe("item pictures", () => {
     ["S.S. Ticket", "ss-ticket"],
     ["Leek", "stick"],
     ["TM26", "tm-normal"],
-    ["HM03", "hm-normal"],
+    ["HM03", "hm05"],
   ])("%s", (name, file) => expect(itemFile(name)).toBe(file));
 });
