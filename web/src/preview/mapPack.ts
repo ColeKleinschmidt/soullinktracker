@@ -69,6 +69,8 @@ export interface Dex {
   abilityText?: Record<string, string>;
   /** What each vanilla ability does, with the numbers (1.5× Attack...). Absent for abilities a hack added. */
   abilityEffect?: Record<string, string>;
+  /** What an ability does outside battle (the encounter changes of the Pokémon leading the party, egg hatching), shown on request. */
+  abilityField?: Record<string, string>;
   items: Record<string, string>;
   /** Groups of moves an ability names, as move numbers: "ohko" (one-hit KO moves) and "drain" (moves that heal by damage dealt). */
   groups?: Record<string, number[]>;

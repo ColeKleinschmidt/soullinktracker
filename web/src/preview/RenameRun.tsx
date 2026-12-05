@@ -1,5 +1,6 @@
 // The little window that asks for a run's new name. The run menu opens it.
 import { useEffect, useState, type FormEvent } from "react";
+import { useBackdropClose } from "../components/ui";
 import { Button } from "./parts";
 
 /** The longest name the server accepts. */
@@ -13,6 +14,7 @@ export function RenameRunDialog({ runName, onRename, onClose }: {
   const [error, setError] = useState<string | null>(null);
 
   const close = onClose;
+  const backdrop = useBackdropClose(close);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => event.key === "Escape" && close();
     window.addEventListener("keydown", escape);
@@ -34,7 +36,7 @@ export function RenameRunDialog({ runName, onRename, onClose }: {
   return (
     <>
       {(
-        <div className="fixed inset-y-0 left-0 right-[var(--emu-right,0px)] z-50 grid place-items-center bg-black/55 p-4" onClick={close}>
+        <div className="fixed inset-y-0 left-0 right-[var(--emu-right,0px)] z-50 grid place-items-center bg-black/55 p-4" {...backdrop}>
           <form role="dialog" aria-modal="true" aria-label="Rename this run" onClick={(event) => event.stopPropagation()} onSubmit={save}
             className="panel w-full max-w-md space-y-3 p-4 text-ink">
             <h2 className="text-2xl">Rename run</h2>

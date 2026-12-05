@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
+from ability_words import NONCOMBAT  # noqa: E402
 from nds_rom import Rom, archive  # noqa: E402
 
 TYPES = ["Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "???",
@@ -235,6 +236,8 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
         "species": species, "moves": moves, "machines": machines, "evolveFriendship": FRIENDSHIP_TO_EVOLVE,
         "abilities": {str(a): names["abilities"][a] for a in sorted(used_abilities) if a < len(names["abilities"])},
         "abilityEffect": effect_of,
+        # What an ability does outside battle (Static, Synchronize, Compound Eyes...), read from the game's code (tools/ability_words.py).
+        "abilityField": {str(a): NONCOMBAT[a] for a in sorted(used_abilities) if a in NONCOMBAT},
         # Groups of moves an ability names (one-hit KO, draining: the ability's text links to them), and what Pickup finds.
         "groups": groups, **({"pickup": pickup} if pickup else {}),
         # The game's own words, only where they add something: an ability a hack reworded, or one with no numbers here.

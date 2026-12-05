@@ -502,9 +502,9 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     scrollToTop();
   }, []);
   // The moves an ability named, which the Moves tab shows alone.
-  const [movesFocus, setMovesFocus] = useState<{ title: string; moves: number[]; at: number } | null>(null);
-  const openMoves = useCallback((title: string, moves: number[]) => {
-    setMovesFocus({ title, moves, at: Date.now() });
+  const [movesFocus, setMovesFocus] = useState<{ title: string; moves: number[]; show?: number; at: number } | null>(null);
+  const openMoves = useCallback((title: string, moves: number[], show?: number) => {
+    setMovesFocus({ title, moves, show, at: Date.now() });
     setMapFocus(null);
     history.replaceState(null, "", "#moves");
     setTab("moves");
