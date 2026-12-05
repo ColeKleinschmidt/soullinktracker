@@ -118,7 +118,7 @@ function Profile({ mon, focused, onOpen }: { mon: Pokemon; focused: boolean; onO
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(); }
       }}
-      className={`flex min-h-0 min-w-0 cursor-pointer flex-col gap-1 overflow-hidden rounded-xl border-[3px] p-2 hover:border-ink hover:bg-white ${focused ? "border-[#ff9f1c] bg-white" : "border-line bg-white/70"}`}>
+      className={`flex min-h-0 min-w-0 cursor-pointer flex-col gap-1 overflow-hidden rounded-xl border-[3px] p-2 [&:hover:not(:has(.move-card:hover))]:border-ink [&:hover:not(:has(.move-card:hover))]:bg-white ${focused ? "border-[#ff9f1c] bg-white" : "border-line bg-white/70"}`}>
       <div className="relative min-h-14 flex-1 [container-type:size]">
         <span className="absolute inset-0 grid place-items-center">
           <PetSprite mon={mon} className="size-[min(100cqmin,12rem)]" itemClass="size-[28%]" animate={motion} />

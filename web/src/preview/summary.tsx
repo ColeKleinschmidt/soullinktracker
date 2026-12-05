@@ -221,6 +221,9 @@ export function Squeeze({ children, start = false }: { children: string; /** Kee
   );
 }
 
+/** A move's card when the pointer is on its button: it brightens, lifts and gets a dark rim, so it reads as the thing that will open. */
+const LIFT = "transition has-[button:hover]:-translate-y-px has-[button:hover]:border-ink has-[button:hover]:brightness-110 has-[button:hover]:shadow-[inset_0_2px_0_#ffffff55,0_2px_0_#10182c]";
+
 /** A move's name, narrowed to fit. Once the game's data is loaded it is a button that opens the move on the Moves tab; whatever it
     sits in (a card that opens the Pokémon, a pop-up) is left alone by the click. */
 function MoveName({ name, open }: { name: string; open?: (name: string) => void }) {
@@ -229,7 +232,7 @@ function MoveName({ name, open }: { name: string; open?: (name: string) => void 
     <button type="button" title={`${name}: open it on the Moves tab`}
       onClick={(event) => { event.stopPropagation(); open(name); }}
       onKeyDown={(event) => event.stopPropagation()}
-      className="flex min-w-0 flex-1 px-1 hover:brightness-110">
+      className="flex min-w-0 flex-1 px-1 underline-offset-4 hover:underline hover:decoration-2">
       <Squeeze>{name}</Squeeze>
     </button>
   );
@@ -244,7 +247,7 @@ export function Moves({ mon }: { mon: Pokemon }) {
         const name = mon.moves[i];
         if (!name) return <li key={i} aria-hidden className="rounded-md border-2 border-dashed border-line text-center leading-8 text-muted">—</li>;
         return (
-          <li key={name} className="move-card on-color flex min-w-0 overflow-hidden rounded-md border-2 border-ink/70 leading-8 shadow-[inset_0_2px_0_#ffffff55]"
+          <li key={name} className={`move-card on-color flex min-w-0 overflow-hidden rounded-md border-2 border-ink/70 leading-8 shadow-[inset_0_2px_0_#ffffff55] ${LIFT}`}
             style={{ background: typeFill(mon.move_details?.[i]?.type) }}>
             <MoveName name={name} open={open} />
           </li>
@@ -287,7 +290,7 @@ export function MoveTable({ mon }: { mon: Pokemon }) {
           return (
             <tr key={name} className="bg-white text-center">
               <th scope="row" className="rounded-l-md">
-                <span className="on-color flex overflow-hidden rounded-md border-2 border-ink/70 leading-7 shadow-[inset_0_2px_0_#ffffff55]"
+                <span className={`move-card on-color flex overflow-hidden rounded-md border-2 border-ink/70 leading-7 shadow-[inset_0_2px_0_#ffffff55] ${LIFT}`}
                   style={{ background: typeFill(move?.type) }}>
                   <MoveName name={name} open={open} />
                 </span>
