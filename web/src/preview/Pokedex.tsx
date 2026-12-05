@@ -7,18 +7,21 @@ import { animatedUrl, spriteUrl } from "../lib/sprites";
 import { FittedArt } from "./art";
 import { AreaPlate } from "./AreaPlate";
 import { fuzzyIncludes } from "./fuzzy";
+import { PARTNER, ownerOf } from "./data";
 import { Icon } from "./icons";
 import { natureInfo } from "./natures";
 import { NavIcon } from "./NavIcon";
-import { groundItems, squash } from "./mapItems";
+import { groundItems, itemLook, squash } from "./mapItems";
 import { type AreaTable, type Dex, type DexSpecies, type LoadedMap, type MapPack, useMapPack } from "./mapPack";
 import { Odds } from "./Odds";
 import { useRemembered } from "./remember";
-import { Button, Chip, Choices, Pokeball, type SpeciesFocus, usePreview } from "./parts";
+import { Button, Chip, Choices, Gender, Health, PetName, Pokeball, type SpeciesFocus, placeText, usePreview } from "./parts";
+import { PetSprite } from "./pokemon";
 import { CategoryIcon, Type } from "./summary";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
 import { bondFor } from "./store";
+import type { Pokemon } from "../types";
 
 const STAT_NAMES = ["HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"];
 /** The order wikis and the games' summary screens list them in. */
@@ -217,13 +220,16 @@ function MoveRow({ dex, move, lead, onOpen }: { dex: Dex; move: number; lead?: R
   );
 }
 
-const MOVE_HEAD = (
-  <p className="flex items-center gap-2 px-1.5 text-muted">
-    <span className="w-12 shrink-0 text-center">Lv</span><span className="flex-1">Move</span>
-    <span className="w-12 text-center">Type</span><span className="w-6" />
-    <span className="w-10 text-right">Pow</span><span className="w-10 text-right">Acc</span><span className="w-8 text-right">PP</span>
-  </p>
-);
+/** The headings over a list of MoveRows; `lead` is false when the rows have no first column (the level a move is learned at). */
+function MoveHead({ lead = true }: { lead?: boolean }) {
+  return (
+    <p className="flex items-center gap-2 px-1.5 text-muted">
+      {lead && <span className="w-12 shrink-0 text-center">Lv</span>}<span className="flex-1">Move</span>
+      <span className="w-12 text-center">Type</span><span className="w-6" />
+      <span className="w-10 text-right">Pow</span><span className="w-10 text-right">Acc</span><span className="w-8 text-right">PP</span>
+    </p>
+  );
+}
 
 /** What opens the map on an item or a place, if the map has it. */
 interface EvolutionLinks {
@@ -361,7 +367,13 @@ const LEVELS = Array.from({ length: 10 }, (_, index) => [String(index), `${index
 
 /** What Pickup finds, from the game: choose the level of the Pokémon that has it, and see which items it can find and how likely each is.
     A level picks which nine of the eighteen common items are open to it (the first likeliest) and which two of the eleven rare ones. */
-function PickupDialog({ dex, level, onClose }: { dex: Dex; level?: number; onClose: () => void }) {
+function PickupDialog({ dex, level, look, onOpenItem, onClose }: {
+  dex: Dex; level?: number;
+  /** An item's name (a TM with its move) and picture. */
+  look: (item: number) => { name: string; picture: string };
+  /** Shows an item on the Items tab. */
+  onOpenItem: (item: number) => void; onClose: () => void;
+}) {
   const pickup = dex.pickup!;
   const [bracket, setBracket] = useState(String(Math.min(9, Math.max(0, Math.floor(((level ?? 1) - 1) / 10)))));
   const at = Number(bracket);
@@ -378,14 +390,20 @@ function PickupDialog({ dex, level, onClose }: { dex: Dex; level?: number; onClo
   }, []);
   const common = pickup.common.slice(at, at + 9).map((item, index) => [item, pickup.chances[index]] as const);
   const rare = pickup.rare.slice(at, at + 2).map((item, index) => [item, pickup.chances[9 + index]] as const);
-  // Each item with the same odds bar as the map's encounter lists.
-  const row = ([item, chance]: readonly [number, number]) => (
-    <li key={`${item}-${chance}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-px">
-      <ItemIcon name={dex.items[String(item)] ?? ""} className="size-6" />
-      <span className="min-w-0 flex-1 truncate">{dex.items[String(item)] ?? `Item ${item}`}</span>
-      <Odds inline chance={chance} what="of the time it finds something" />
-    </li>
-  );
+  // Each item with the same odds bar as the map's encounter lists. A row opens the item on the Items tab.
+  const row = ([item, chance]: readonly [number, number]) => {
+    const { name, picture } = look(item);
+    return (
+      <li key={`${item}-${chance}`}>
+        <button type="button" onClick={() => onOpenItem(item)} title={`Find ${name} on the Items tab`}
+          className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-px text-left hover:border-ink">
+          <ItemIcon name={picture} className="size-6 shrink-0" />
+          <span className="min-w-0 flex-1"><span className="inline-block max-w-full truncate align-bottom text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{name}</span></span>
+          <Odds inline chance={chance} what="of the time it finds something" />
+        </button>
+      </li>
+    );
+  };
   return (
     <Dialog label="Pickup" onClose={onClose}
       className="m-auto max-h-none w-[min(40rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
@@ -414,7 +432,10 @@ function PickupDialog({ dex, level, onClose }: { dex: Dex; level?: number; onClo
   );
 }
 
-function AbilityCard({ dex, ability, label, level, field, onOpenMoves }: { dex: Dex; ability: number; label: string; level?: number; /** Show what it does outside battle too. */ field: boolean; onOpenMoves: (title: string, moves: number[]) => void }) {
+function AbilityCard({ dex, ability, label, level, field, onOpenMoves, look, onOpenItem }: {
+  dex: Dex; ability: number; label: string; level?: number; /** Show what it does outside battle too. */ field: boolean; onOpenMoves: (title: string, moves: number[]) => void;
+  look: (item: number) => { name: string; picture: string }; onOpenItem: (item: number) => void;
+}) {
   const effect = dex.abilityEffect?.[String(ability)];
   // The game's words come only with an ability a hack reworded (or one with no numbers); the pack leaves out the vanilla ones.
   const text = dex.abilityText?.[String(ability)] ?? "";
@@ -436,7 +457,7 @@ function AbilityCard({ dex, ability, label, level, field, onOpenMoves }: { dex: 
       )}
       {/* The game's own words, which a hack may have rewritten; the numbers above are the vanilla ability's. */}
       {!repeated && <p className="text-sm leading-snug text-muted">{text}</p>}
-      {pickup && dex.pickup && <PickupDialog dex={dex} level={level} onClose={() => setPickup(false)} />}
+      {pickup && dex.pickup && <PickupDialog dex={dex} level={level} look={look} onOpenItem={onOpenItem} onClose={() => setPickup(false)} />}
     </li>
   );
 }
@@ -549,6 +570,126 @@ function Updates({ dex, id, one, eggMoves }: { dex: Dex; id: number; one: DexSpe
   );
 }
 
+const STAT_KEYS = ["hp", "attack", "defense", "speed", "sp_attack", "sp_defense"] as const;
+
+/** A label and what it says, one line of a Pokémon's facts. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="whitespace-nowrap rounded bg-raised px-1.5 text-center text-sm leading-5 text-muted">{label}</dt>
+      <dd className="flex min-h-5 min-w-0 flex-wrap items-center gap-x-2">{children}</dd>
+    </>
+  );
+}
+
+/** One of your (or your partner's) Pokémon of this species, as a card: who it is and how it is doing at the top, its nature,
+    ability and item beside its stats, its moves below, and its link at the foot. */
+function YourMon({ dex, mon, look, onOpenMove, onOpenItem, onPair, onLink }: {
+  dex: Dex; mon: Pokemon; look: (item: number) => { name: string; picture: string };
+  onOpenMove: (move: number) => void; onOpenItem: (item: number) => void; onPair: (bond: string) => void; onLink: (key: string) => void;
+}) {
+  const { state, settings } = usePreview();
+  const bond = bondFor(state, mon.key);
+  const partner = bond ? state.mons[bond.mine === mon.key ? bond.theirs : bond.mine] : undefined;
+  const byName = new Map(Object.entries(dex.moves).map(([number, move]) => [squash(move[0]), Number(number)]));
+  const held = mon.held_item ? Object.entries(dex.items).find(([, name]) => squash(name) === squash(mon.held_item!))?.[0] : undefined;
+  const raises = mon.nature_raises ? STAT_NAMES[STAT_KEYS.indexOf(mon.nature_raises)] : undefined;
+  const lowers = mon.nature_lowers ? STAT_NAMES[STAT_KEYS.indexOf(mon.nature_lowers)] : undefined;
+  const showStats = !!mon.ivs && !!mon.evs && (settings.showIvs || settings.showEvs);
+  return (
+    <div className="overflow-hidden rounded-xl border-2 border-soul bg-white">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b-2 border-soul bg-soul-soft px-3 py-1.5">
+        <PetSprite mon={mon} className="size-16" itemClass="size-6" />
+        <div className="min-w-0 flex-1 basis-40">
+          <p className="flex items-center gap-2 text-2xl"><PetName mon={mon} /><Gender mon={mon} /></p>
+          <p className="text-muted">Lv {mon.level} · {placeText(mon)}</p>
+        </div>
+        <div className="w-full max-w-60 sm:w-60"><Health mon={mon} /></div>
+      </div>
+
+      <div className="grid gap-x-5 gap-y-3 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-2 gap-y-1.5">
+          <Fact label="Nature">
+            <span>{mon.nature}</span>
+            {raises && lowers
+              ? <span className="flex gap-x-2 text-sm"><span className="stat-up">▲{raises}</span><span className="stat-down">▼{lowers}</span></span>
+              : <span className="text-sm text-muted">no stat changes</span>}
+          </Fact>
+          <Fact label="Ability"><span className="text-[#2a4fa3]">{mon.ability}</span></Fact>
+          <Fact label="Item">
+            {mon.held_item
+              ? <button type="button" disabled={held === undefined} title={`Find ${mon.held_item} on the Items tab`} onClick={() => held !== undefined && onOpenItem(Number(held))}
+                  className="flex items-center gap-1 rounded-md text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4 hover:bg-[#2a4fa3]/10">
+                  <ItemIcon name={held !== undefined ? look(Number(held)).picture : mon.held_item} className="size-5" held />{held !== undefined ? look(Number(held)).name : mon.held_item}
+                </button>
+              : <span className="text-muted">None</span>}
+          </Fact>
+          {mon.friendship != null && settings.showFriendship && <Fact label="Friendship"><span className="tabular-nums">{mon.friendship}</span><span className="text-sm text-muted">of 255</span></Fact>}
+          <Fact label="Met"><span className="min-w-0">{mon.met_location}, Lv {mon.met_level}</span></Fact>
+        </dl>
+
+        {showStats && (
+          <table className="w-full table-fixed border-collapse self-start">
+            <caption className="sr-only">Individual and effort values</caption>
+            <thead>
+              <tr className="text-sm text-muted">
+                <th scope="col" className="w-[28%] pb-0.5 text-left font-normal">Stat</th>
+                {settings.showIvs && <th scope="col" className="pb-0.5 text-left font-normal">IV</th>}
+                {settings.showEvs && <th scope="col" className="w-12 pb-0.5 text-right font-normal">EV</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {STAT_ORDER.map((index) => {
+                const key = STAT_KEYS[index];
+                const tone = key === mon.nature_raises ? "stat-up" : key === mon.nature_lowers ? "stat-down" : "";
+                const iv = mon.ivs![key];
+                const ev = mon.evs![key];
+                return (
+                  <tr key={key} className="border-t border-line leading-6">
+                    <th scope="row" className={`whitespace-nowrap text-left font-normal ${tone}`}>{STAT_NAMES[index]}{tone && <span aria-hidden>{tone === "stat-up" ? "▲" : "▼"}</span>}</th>
+                    {settings.showIvs && (
+                      <td>
+                        <span className="flex items-center gap-1.5 pr-2">
+                          <span aria-hidden className="h-2 min-w-0 flex-1 overflow-hidden rounded-sm bg-line">
+                            <span className={`block h-full ${iv === 31 ? "bg-[#f0a81c]" : "bg-[#3f93d2]"}`} style={{ width: `${(100 * iv) / 31}%` }} />
+                          </span>
+                          <span className="w-6 text-right tabular-nums">{iv}</span>
+                        </span>
+                      </td>
+                    )}
+                    {settings.showEvs && <td className={`text-right tabular-nums ${ev ? "" : "text-muted"}`}>{ev}</td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {mon.moves.length > 0 && (
+        <div className="space-y-1 border-t-2 border-line px-3 py-2">
+          <MoveHead lead={false} />
+          <ul className="space-y-1">
+            {mon.moves.map((name) => byName.has(squash(name))
+              ? <MoveRow onOpen={onOpenMove} key={name} dex={dex} move={byName.get(squash(name))!} />
+              : <li key={name} className="rounded-lg border-2 border-line bg-white px-2 py-0.5">{name}</li>)}
+          </ul>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-soul bg-soul-soft px-3 py-1.5">
+        <p className="flex min-w-0 items-center gap-2">
+          {partner && <PetSprite mon={partner} className="size-9" itemClass="size-4" />}
+          <span className="min-w-0 truncate">{partner ? <><span className="text-soul">{bond!.fallen ? "Fell with " : "Linked with "}</span>{partner.nickname}</> : <span className="text-muted">Not linked yet</span>}</span>
+        </p>
+        {bond
+          ? <Button className="py-0!" onClick={() => onPair(bond.id)}><Icon name="link" />Open its pair</Button>
+          : <Button variant="primary" className="py-0!" onClick={() => onLink(mon.key)}><Icon name="link" />Link it…</Button>}
+      </div>
+    </div>
+  );
+}
+
 export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose: () => void }) {
   const { state, motion, openArea, openItem, openSpecies, openBond, openLinker, openMoves, openItems } = usePreview();
   const { map } = useMapPack(state.game);
@@ -557,7 +698,6 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const one: DexSpecies | undefined = dex?.species[String(focus.species)];
   const places = useMemo(() => (pack ? wherePokemon(pack, focus.species) : []), [pack, focus.species]);
   const root = useMemo(() => (dex ? rootOf(dex, focus.species) : focus.species), [dex, focus.species]);
-  const byName = useMemo(() => new Map(Object.entries(dex?.moves ?? {}).map(([number, move]) => [move[0], Number(number)])), [dex]);
   const [chosen, setTab] = useState<"level" | "tms" | "hms" | "egg">("level");
   // Three places to start with; the rest open on request. A new Pokémon starts closed again.
   const [allPlaces, setAllPlaces] = useState(false);
@@ -575,13 +715,15 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const [view, setView] = useState<"details" | "updates">("details");
   const shown = updates > 0 ? view : "details";
   const mon = focus.mon;
-  const bond = mon ? bondFor(state, mon.key) : undefined;
   // Legendary and Mythical pages are dressed up (a coloured panel, a glow, sparkles); a pseudo-legendary one only has the edge and the label.
   const flair = one?.rarity && one.rarity !== "pseudo" ? one.rarity : undefined;
   // An ability's link to a group of moves closes this page and shows them on the Moves tab.
   const goToMoves = (title: string, moves: number[]) => { onClose(); openMoves(title, moves); };
   // Clicking a move of this Pokémon shows it on the Moves tab, with its page open.
   const showMove = (move: number) => { onClose(); openMoves(dex?.moves[String(move)]?.[0] ?? "this move", [move], move); };
+  // An item's name and picture, and a click on one shows it on the Items tab.
+  const look = (item: number) => pack ? itemLook(pack, item) : { name: `Item ${item}`, picture: "" };
+  const showItem = (item: number) => { onClose(); openItems(look(item).name, [item]); };
   // Whether to show what abilities do outside battle (remembered), and whether any of this Pokémon's abilities does anything there.
   const [field, setField] = useRemembered("ability-field", "off", ["off", "on"] as const);
   const hasField = !!dex?.abilityField && [...(one?.abilities ?? []), ...(one?.hidden ?? [])].some((ability) => dex.abilityField![String(ability)]);
@@ -671,31 +813,9 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
         )}
 
         {shown === "details" && mon && (
-          <Section title="Yours">
-            <div className="space-y-2 rounded-xl border-2 border-soul bg-soul-soft p-2">
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <b className="text-lg">{mon.nickname}</b><span>Lv {mon.level}</span><span>{mon.nature}</span><span>{mon.ability}</span>
-                {mon.held_item && <span className="flex items-center gap-1"><ItemIcon name={mon.held_item} className="size-5" held />{mon.held_item}</span>}
-              </p>
-              <ul className="grid grid-cols-3 gap-1 sm:grid-cols-6">
-                {STAT_ORDER.map((index) => {
-                  const key = (["hp", "attack", "defense", "speed", "sp_attack", "sp_defense"] as const)[index];
-                  return (
-                    <li key={key} className="rounded-lg bg-white px-1.5 py-0.5 text-center">
-                      <span className="block text-sm text-muted">{STAT_NAMES[index]}</span>
-                      <span className="block leading-tight" title="IV / EV">{mon.ivs?.[key] ?? "?"} / {mon.evs?.[key] ?? "?"}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-              <ul className="space-y-1">{mon.moves.map((name) => byName.has(name)
-                ? <MoveRow onOpen={showMove} key={name} dex={dex} move={byName.get(name)!} /> : <li key={name} className="rounded-lg border-2 border-line bg-white px-2 py-0.5">{name}</li>)}</ul>
-              <p className="flex flex-wrap gap-2">
-                {bond
-                  ? <Button className="py-0!" onClick={() => { onClose(); openBond(bond.id); }}><Icon name="link" />Open its pair</Button>
-                  : <Button variant="primary" className="py-0!" onClick={() => { onClose(); openLinker(mon.key); }}><Icon name="link" />Link it…</Button>}
-              </p>
-            </div>
+          <Section title={ownerOf(mon.key) === "mine" ? "Yours" : `${PARTNER}'s`}>
+            <YourMon dex={dex} mon={mon} look={look} onOpenMove={showMove} onOpenItem={showItem}
+              onPair={(id) => { onClose(); openBond(id); }} onLink={(key) => { onClose(); openLinker(key); }} />
           </Section>
         )}
 
@@ -731,9 +851,9 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           </button>
         )}>
           <ul className="grid gap-2 sm:grid-cols-2">
-            {abilities.map((ability) => <AbilityCard key={ability} dex={dex} ability={ability} label="Ability" level={mon?.level ?? focus.set?.level} field={field === "on"} onOpenMoves={goToMoves} />)}
+            {abilities.map((ability) => <AbilityCard key={ability} dex={dex} ability={ability} label="Ability" level={mon?.level ?? focus.set?.level} field={field === "on"} onOpenMoves={goToMoves} look={look} onOpenItem={showItem} />)}
             {/* Only games with hidden abilities have any. */}
-            {(one.hidden ?? []).map((ability) => <AbilityCard key={`h-${ability}`} dex={dex} ability={ability} label="Hidden ability" level={mon?.level ?? focus.set?.level} field={field === "on"} onOpenMoves={goToMoves} />)}
+            {(one.hidden ?? []).map((ability) => <AbilityCard key={`h-${ability}`} dex={dex} ability={ability} label="Hidden ability" level={mon?.level ?? focus.set?.level} field={field === "on"} onOpenMoves={goToMoves} look={look} onOpenItem={showItem} />)}
           </ul>
         </Section>
 
@@ -785,7 +905,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
                 className={`rounded-md px-2.5 py-0.5 ${tab === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>{text}</button>
             ))}
           </div>
-          {MOVE_HEAD}
+          <MoveHead />
           <ul className="space-y-1">
             {tab === "egg" && eggMoves.map((move) => <MoveRow onOpen={showMove} key={move} dex={dex} move={move} lead="Egg" />)}
             {tab === "level" && one.learns.map(([level, move], index) => <MoveRow onOpen={showMove} key={`${level}-${move}-${index}`} dex={dex} move={move} lead={level} />)}

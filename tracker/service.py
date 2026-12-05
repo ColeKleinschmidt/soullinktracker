@@ -161,9 +161,11 @@ class TrackerService:
         return self._game_status, self._game_message
 
     def knows(self, pokemon_key: str) -> bool:
-        """Whether this Pokémon has been seen on the current save."""
+        """Whether this Pokémon is in the current save's party or boxes. One the game no longer has (a catch undone by loading an
+        older save) is remembered but "missing", and can't be linked."""
         with self._lock:
-            return pokemon_key in (self._document or {}).get("pokemon", {})
+            entry = (self._document or {}).get("pokemon", {}).get(pokemon_key)
+            return entry is not None and entry["location"] != "missing"
 
     def status(self) -> tuple[str, str]:
         """Whether the game is connected, and a message about it, without the Pokémon."""

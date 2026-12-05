@@ -1,6 +1,6 @@
 // A Pokémon with its held item, and the summary shown when you point at one.
 import {
-  useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode,
+  useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { ItemIcon } from "../components/PokemonVisuals";
@@ -235,7 +235,9 @@ function Floating({ anchor, bounds, align, width, children }: {
     setPointer({ side, at: Math.max(CORNER, Math.min(aim, (sideways ? height : width) - CORNER)) });
   }, [anchor, bounds, align, width]);
   return createPortal(
-    <div ref={ref} role="tooltip" className="pointer-events-none fixed z-50 origin-top-left" style={{ width, ...style }}>
+    // The pop-up can be pointed at (its moves open on the Moves tab), and its clicks stay inside it.
+    <div ref={ref} role="group" aria-label="Pokémon summary" data-peek-popup className="fixed z-50 origin-top-left" style={{ width, ...style }}
+      onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
       <div className="rise relative">
         {children}
         {pointer && (
@@ -248,7 +250,12 @@ function Floating({ anchor, bounds, align, width, children }: {
   );
 }
 
-/** Shows a Pokémon's summary while the mouse or keyboard is on its children. */
+/** How long the pop-up waits after the mouse leaves before it closes, so the mouse can cross to it (and onto its moves). */
+const LEAVE_MS = 220;
+/** Closes the pop-up that is open, so a new one never shows beside it. */
+let closeOpenPeek: (() => void) | null = null;
+
+/** Shows a Pokémon's summary while the mouse or keyboard is on its children, or on the summary itself. */
 export function Peek({ mon, align = "start", className = "", small, off = false, outside = false, children }: {
   mon: Pokemon;
   /** Forces the small pop-up. Otherwise the player's setting decides. */
@@ -267,12 +274,22 @@ export function Peek({ mon, align = "start", className = "", small, off = false,
   const [holding, setHolding] = useState<DOMRect | null>(null);
   const ringTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const frame = useRef<DOMRect | null>(null);
-  const hide = () => {
+  // Only refs and state setters, so it is the same function every time (the open pop-up is remembered by it).
+  const hide: () => void = useCallback(() => {
     clearTimeout(timer.current);
     clearTimeout(ringTimer.current);
+    clearTimeout(leaveTimer.current);
     setHolding(null);
     setAnchor(null);
+    if (closeOpenPeek === hide) closeOpenPeek = null;
+  }, []);
+  // Leaving a Pokémon whose pop-up is open waits a moment (the mouse may be on its way to the pop-up); otherwise it goes at once.
+  const leave = () => {
+    if (!anchor) return hide();
+    clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(hide, LEAVE_MS);
   };
   const show = (element: Element) => {
     clearTimeout(timer.current);
@@ -284,10 +301,15 @@ export function Peek({ mon, align = "start", className = "", small, off = false,
     timer.current = setTimeout(() => {
       setHolding(null);
       frame.current = element.closest("[data-popup-bounds]")?.getBoundingClientRect() ?? null;
+      closeOpenPeek?.();
+      closeOpenPeek = hide;
       setAnchor(element.getBoundingClientRect());
     }, settings.popupMs);
   };
-  useEffect(() => () => { clearTimeout(timer.current); clearTimeout(ringTimer.current); }, []);
+  useEffect(() => () => {
+    clearTimeout(timer.current); clearTimeout(ringTimer.current); clearTimeout(leaveTimer.current);
+    if (closeOpenPeek === hide) closeOpenPeek = null;
+  }, [hide]);
   useEffect(() => {
     if (!anchor) return;
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && setAnchor(null);
@@ -302,11 +324,15 @@ export function Peek({ mon, align = "start", className = "", small, off = false,
   return (
     <span className={`block min-w-0 ${className}`}
       // Touch screens have no hover; tapping opens the full details instead.
-      onPointerEnter={(event) => event.pointerType === "mouse" && show(event.currentTarget)}
-      onPointerLeave={hide}
+      // The pop-up is inside this one as far as the events go, so the mouse moving onto it counts as still being here.
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "mouse") return;
+        if (anchor) clearTimeout(leaveTimer.current); else show(event.currentTarget);
+      }}
+      onPointerLeave={leave}
       onPointerDown={hide}
-      onFocus={(event) => event.target.matches(":focus-visible") && show(event.currentTarget)}
-      onBlur={hide}>
+      onFocus={(event) => !anchor && event.target.matches(":focus-visible") && show(event.currentTarget)}
+      onBlur={(event) => !(event.relatedTarget as Element | null)?.closest?.("[data-peek-popup]") && hide()}>
       {children}
       {holding && !off && !anchor && createPortal(
         <svg aria-hidden viewBox="-1 -1 11 11" shapeRendering="crispEdges" className="hold-ring pointer-events-none fixed z-50"

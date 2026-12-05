@@ -1,9 +1,8 @@
 // Home: the two parties and three summary cards.
 import type { ReactNode } from "react";
-import { itemUrl, spriteUrl } from "../lib/sprites";
+import { itemUrl } from "../lib/sprites";
 import { AreaPlate } from "./AreaPlate";
 import pokemonCenter from "./assets/pokemon-center.png";
-import { wildPicture } from "./wildMon";
 import { threats, type Defence } from "./battle";
 import { PARTNER, ownerOf } from "./data";
 import { gameProfile } from "./games";
@@ -55,7 +54,7 @@ function Line({ icon, picture, bare = false, tall = false, children }: {
 }
 
 export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => void }) {
-  const { state, settings, openArea } = usePreview();
+  const { state, openArea } = usePreview();
   const next = useNextTrainer();
   const reveal = state.rules.showKeyTrainers;
   const { map } = useMapPack(state.game);
@@ -82,14 +81,16 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
           icon={<img src={itemUrl("Vs Recorder")} alt="" className="sprite size-7" />}>
           {next ? (
             <>
-              {/* The name and the place are the same width, with a column of the same width after each. */}
+              {/* The name (with the level cap) and the place are the same width. The team isn't shown here: the Trainers tab has it. */}
               <Line picture={!reveal ? <span aria-hidden className="grid size-6 shrink-0 place-items-center text-xl leading-none">?</span>
                 : next.classId !== undefined && map?.pack
                 ? <img src={pictureUrl(map.pack, `trainers/${next.classId}-icon.png`)} alt="" className="sprite size-6 shrink-0" />
                 : <NavIcon name="info" className="size-5 shrink-0" />}>
                 <button type="button" title={reveal ? `Show ${next.className} ${next.name}'s card` : KEY_HINT} onClick={() => { showTrainer(next.number); goTo("trainers"); }}
-                  className="h-7 min-w-0 flex-1 truncate rounded-md border-2 border-line bg-white px-1.5 text-left leading-6 hover:border-ink">{reveal ? `${next.className} ${next.name}` : "?"}</button>
-                <span className="w-24 shrink-0 text-right text-muted">Lv {reveal ? next.level : "?"}</span>
+                  className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md border-2 border-line bg-white px-1.5 text-left leading-6 hover:border-ink">
+                  <span className="min-w-0 flex-1 truncate">{reveal ? `${next.className} ${next.name}` : "?"}</span>
+                  <span className="shrink-0 text-muted">Lv {reveal ? next.level : "?"}</span>
+                </button>
               </Line>
               <Line picture={<img src={itemUrl("Town Map")} alt="" className="sprite size-6 shrink-0" />}>
                 {(() => {
@@ -98,14 +99,6 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
                     ? <AreaPlate name={next.place} small slim fill onOpen={marker ? () => openArea(marker) : undefined} />
                     : <AreaPlate name="?" label="? ? ?" small slim fill />}</span>;
                 })()}
-                <span className="flex w-24 shrink-0 justify-end -space-x-1.5">
-                  {!reveal && <span className="whitespace-nowrap text-muted">? ? ?</span>}
-                  {reveal && !settings.showTrainerTeams && <span className="whitespace-nowrap text-muted">{next.mons.length} Pokémon</span>}
-                  {reveal && settings.showTrainerTeams && next.mons.map((mon, index) => (
-                    <img key={index} src={spriteUrl(wildPicture(mon[0]))} alt="" title={`${map?.pack.species[String(mon[0])]?.[0] ?? ""} Lv ${mon[1]}`}
-                      className="sprite -my-1 size-5" />
-                  ))}
-                </span>
               </Line>
             </>
           ) : (

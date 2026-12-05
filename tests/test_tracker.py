@@ -256,6 +256,17 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.only_entry()["location"], "missing")
         self.assertNotIn("absent_since", self.only_entry())
 
+    def test_a_missing_pokemon_is_remembered_but_cannot_be_linked(self):
+        self.upload([sample(party=(5, 20, 20))])
+        (key,) = [entry["key"] for entry in self.service.state()["pokemon"]]
+        self.assertTrue(self.service.knows(key))
+        self.upload()
+        self.now += MISSING_AFTER_SECONDS
+        self.service.heartbeat(self.last_id, 1.0)
+        self.assertEqual(self.only_entry()["location"], "missing")
+        self.assertFalse(self.service.knows(key))
+        self.assertFalse(self.service.knows("never-seen"))
+
     def test_reappearing_cancels_the_delay(self):
         self.upload([sample(party=(5, 20, 20))])
         self.upload()

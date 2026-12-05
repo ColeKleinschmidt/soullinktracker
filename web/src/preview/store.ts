@@ -131,6 +131,8 @@ export const livingBonds = (state: State) => state.bonds.filter((bond) => !bond.
 export const bondFor = (state: State, key: string) =>
   state.bonds.find((bond) => bond.mine === key || bond.theirs === key);
 
+/** Pokémon that can be linked: not linked yet, and still in the party or the PC (one the game no longer has, such as a catch undone by
+    loading an older save, stays in the tracker's memory but is "missing"). */
 export const unlinkedFor = (state: State, owner: Owner) =>
   Object.values(state.mons)
-    .filter((mon) => ownerOf(mon.key) === owner && !bondFor(state, mon.key));
+    .filter((mon) => ownerOf(mon.key) === owner && mon.location !== "missing" && !bondFor(state, mon.key));
