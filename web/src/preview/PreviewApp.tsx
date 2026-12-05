@@ -194,7 +194,7 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
         <Icon name="right" className="size-4 shrink-0 rotate-90 transition-transform group-hover/run:translate-y-0.5 group-aria-expanded/run:-rotate-90" />
       </button>
       {open && (
-        <div className="panel absolute left-0 top-full z-40 mt-2 w-80 p-2 text-ink max-sm:fixed max-sm:inset-x-2 max-sm:top-24 max-sm:w-auto">
+        <div className="panel absolute left-0 top-full z-40 mt-2 w-[22rem] p-2 text-ink max-sm:fixed max-sm:inset-x-2 max-sm:top-24 max-sm:w-auto">
           <p className="eyebrow px-2 pb-1">Your runs</p>
           {/* Three runs show at once; the rest scroll. */}
           <ul className="no-scrollbar max-h-[11rem] space-y-1 overflow-y-auto">
@@ -239,9 +239,9 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
                 </p>
               ) : (
                 <button type="button" onClick={() => { setOpen(false); onNewRun(); }}
-                  className="flex w-full items-center gap-2 rounded-lg border-2 border-dashed border-line bg-white px-2 py-1.5 text-left hover:border-ink">
-                  <Icon name="plus" className="size-5" />Start or join a run
-                  {maxRuns !== undefined && <span className="ml-auto text-muted">{state.runs.length} of {maxRuns}</span>}
+                  className="flex w-full items-center gap-2 whitespace-nowrap rounded-lg border-2 border-dashed border-line bg-white px-2 py-1.5 text-left hover:border-ink">
+                  <Icon name="plus" className="size-5 shrink-0" /><span className="min-w-0 flex-1">Start or join a run</span>
+                  {maxRuns !== undefined && <span className="shrink-0 text-muted">{state.runs.length} of {maxRuns}</span>}
                 </button>
               )}
             </>
