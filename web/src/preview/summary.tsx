@@ -1,8 +1,10 @@
 // The parts of a Pokémon's summary, laid out like the games' summary screen.
 // Used when pointing at a Pokémon and when comparing a linked pair.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { STATS } from "../lib/pokemon";
+import { squash } from "./mapItems";
+import { useMapPack, type Dex } from "./mapPack";
 import { usePreview } from "./parts";
 import { typeFill } from "./typeColors";
 import type { Pokemon } from "../types";
@@ -21,7 +23,28 @@ export function Type({ type, className = "h-6 w-[72px]" }: { type: string; class
   const number = TYPE_NUMBERS[type];
   return number
     ? <img src={`${TYPE_ART}${number}.png`} alt={type} title={type} className={`sprite inline-block shrink-0 ${className}`} />
-    : <span className={`on-color inline-flex shrink-0 items-center justify-center rounded bg-muted text-xs leading-none ${className}`}>{type}</span>;
+    // The "???" type (Curse) has no picture. Its text is 10px, the one small size the pixel font draws crisply.
+    : <span className={`on-color inline-flex shrink-0 items-center justify-center rounded bg-muted text-[10px] leading-none ${className}`}>{type}</span>;
+}
+
+const moveIds = new WeakMap<Dex["moves"], Map<string, number>>();
+
+/** Opens a move the way a Pokémon knows it (by name) on the Moves tab, with its page open. Nothing until the game's data is loaded,
+    and nothing for a name the game's data doesn't have. */
+export function useMoveOpener(): ((name: string) => void) | undefined {
+  const { state, openMoves } = usePreview();
+  const { map } = useMapPack(state.game);
+  const moves = map?.pack.dex?.moves;
+  const ids = useMemo(() => {
+    if (!moves) return undefined;
+    let found = moveIds.get(moves);
+    if (!found) { found = new Map(Object.entries(moves).map(([number, move]) => [squash(move[0]), Number(number)])); moveIds.set(moves, found); }
+    return found;
+  }, [moves]);
+  return ids && moves ? (name) => {
+    const id = ids.get(squash(name));
+    if (id !== undefined) openMoves(moves[String(id)][0], [id], id);
+  } : undefined;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -198,17 +221,32 @@ export function Squeeze({ children, start = false }: { children: string; /** Kee
   );
 }
 
-/** Each move in its type's color, name only. */
+/** A move's name, narrowed to fit. Once the game's data is loaded it is a button that opens the move on the Moves tab; whatever it
+    sits in (a card that opens the Pokémon, a pop-up) is left alone by the click. */
+function MoveName({ name, open }: { name: string; open?: (name: string) => void }) {
+  if (!open) return <span className="flex min-w-0 flex-1 px-1"><Squeeze>{name}</Squeeze></span>;
+  return (
+    <button type="button" title={`${name}: open it on the Moves tab`}
+      onClick={(event) => { event.stopPropagation(); open(name); }}
+      onKeyDown={(event) => event.stopPropagation()}
+      className="flex min-w-0 flex-1 px-1 hover:brightness-110">
+      <Squeeze>{name}</Squeeze>
+    </button>
+  );
+}
+
+/** Each move in its type's color, name only. Each opens on the Moves tab. */
 export function Moves({ mon }: { mon: Pokemon }) {
+  const open = useMoveOpener();
   return (
     <ul aria-label="Moves" className="grid grid-cols-2 gap-1.5">
       {Array.from({ length: 4 }, (_, i) => {
         const name = mon.moves[i];
         if (!name) return <li key={i} aria-hidden className="rounded-md border-2 border-dashed border-line text-center leading-8 text-muted">—</li>;
         return (
-          <li key={name} className="move-card on-color flex min-w-0 rounded-md border-2 border-ink/70 px-1 leading-8 shadow-[inset_0_2px_0_#ffffff55]"
+          <li key={name} className="move-card on-color flex min-w-0 overflow-hidden rounded-md border-2 border-ink/70 leading-8 shadow-[inset_0_2px_0_#ffffff55]"
             style={{ background: typeFill(mon.move_details?.[i]?.type) }}>
-            <Squeeze>{name}</Squeeze>
+            <MoveName name={name} open={open} />
           </li>
         );
       })}
@@ -218,6 +256,7 @@ export function Moves({ mon }: { mon: Pokemon }) {
 
 /** The moves with all their numbers, for looking closely at a pair. */
 export function MoveTable({ mon }: { mon: Pokemon }) {
+  const open = useMoveOpener();
   const number = (value: number | null | undefined) => value ?? "—";
   return (
     <table className="w-full table-fixed border-separate border-spacing-y-1">
@@ -248,9 +287,9 @@ export function MoveTable({ mon }: { mon: Pokemon }) {
           return (
             <tr key={name} className="bg-white text-center">
               <th scope="row" className="rounded-l-md">
-                <span className="on-color flex rounded-md border-2 border-ink/70 px-1 leading-7 shadow-[inset_0_2px_0_#ffffff55]"
+                <span className="on-color flex overflow-hidden rounded-md border-2 border-ink/70 leading-7 shadow-[inset_0_2px_0_#ffffff55]"
                   style={{ background: typeFill(move?.type) }}>
-                  <Squeeze>{name}</Squeeze>
+                  <MoveName name={name} open={open} />
                 </span>
               </th>
               <td className="tabular-nums">{number(move?.power)}</td>

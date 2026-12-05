@@ -21,7 +21,7 @@ export function Odds({ chance, what = "of encounters", inline = false }: { chanc
       <span className="flex shrink-0 items-center gap-2 whitespace-nowrap" title={`${chance}% ${what}`}>
         <span className="w-9 text-right tabular-nums">{chance}%</span>
         {blocks}
-        <span className="w-[4.5rem] text-sm leading-tight" style={{ color }}>{word}</span>
+        <span className="w-[6.5rem] text-sm leading-tight" style={{ color }}>{word}</span>
       </span>
     );
   }

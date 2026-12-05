@@ -506,6 +506,10 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const openMoves = useCallback((title: string, moves: number[], show?: number) => {
     setMovesFocus({ title, moves, show, at: Date.now() });
     setMapFocus(null);
+    // Whatever was open over the old screen (a pair's sheet, a Pokémon's page, the linker) is closed, since a move can be asked for from any of them.
+    setOpen(null);
+    setLinker(null);
+    setSpecies(null);
     history.replaceState(null, "", "#moves");
     setTab("moves");
     scrollToTop();

@@ -34,16 +34,80 @@ function learners(dex: Dex, move: number) {
   return { level, machine, egg, machines };
 }
 
-function Learner({ id, dex, note, onPick }: { id: number; dex: Dex; note?: string; onPick: (id: number) => void }) {
+type LearnKey = "number" | "name" | "level" | "machine" | "egg";
+
+/** Every Pokémon that learns a move, one row each: its level, whether a TM or HM teaches it, whether it is an egg move. A heading
+    orders the rows by its column (up, then down, then back to the first order: by level, then TM or HM, then egg only). */
+function LearnerTable({ dex, found, type, onPick }: { dex: Dex; found: ReturnType<typeof learners>; type: string; onPick: (id: number) => void }) {
+  const [sort, setSort] = useState<{ key: LearnKey; direction: 1 | -1 } | null>(null);
+  const rows = useMemo(() => {
+    const by = new Map<number, { id: number; name: string; level: number | null; machine: boolean; egg: boolean }>();
+    const row = (id: number) => {
+      let one = by.get(id);
+      if (!one) { one = { id, name: dex.species[String(id)]?.name ?? `#${id}`, level: null, machine: false, egg: false }; by.set(id, one); }
+      return one;
+    };
+    for (const [id, level] of found.level) row(id).level = level;
+    for (const id of found.machine) row(id).machine = true;
+    for (const id of found.egg) row(id).egg = true;
+    return [...by.values()];
+  }, [dex, found]);
+  const shown = useMemo(() => {
+    const first = (one: (typeof rows)[number]) => one.level !== null ? 0 : one.machine ? 1 : 2;
+    if (!sort) return [...rows].sort((a, b) => first(a) - first(b) || (a.level ?? 0) - (b.level ?? 0) || a.id - b.id);
+    const value = (one: (typeof rows)[number]): string | number | null =>
+      sort.key === "number" ? one.id : sort.key === "name" ? one.name : sort.key === "level" ? one.level : sort.key === "machine" ? (one.machine ? 0 : null) : one.egg ? 0 : null;
+    // Pokémon with nothing in the column go last, whichever way it is ordered.
+    return [...rows].sort((a, b) => {
+      const [x, y] = [value(a), value(b)];
+      if (x === null || y === null) return x === y ? a.id - b.id : x === null ? 1 : -1;
+      return (x < y ? -1 : x > y ? 1 : a.id - b.id) * (x === y ? 1 : sort.direction);
+    });
+  }, [rows, sort]);
+  const cycle = (key: LearnKey) => setSort(sort?.key !== key ? { key, direction: 1 } : sort.direction === 1 ? { key, direction: -1 } : null);
+  const disc = `${found.machines.some((machine) => machine > 92) ? "hm" : "tm"}-${type.toLowerCase()}`;
+  const machines = found.machines.map(machineLabel).join(", ");
+  const columns = [["name", "Pokémon", "text-left"], ["level", "Level up", "text-right"], ["machine", "TM or HM", "text-left"], ["egg", "Egg move", "text-left"]] as const;
   return (
-    <li>
-      <button type="button" onClick={() => onPick(id)}
-        className="flex items-center gap-1 rounded-lg border-2 border-line bg-white py-0.5 pl-0.5 pr-2 hover:border-ink">
-        <img src={spriteUrl(wildPicture(id))} alt="" loading="lazy" className="sprite size-8" />
-        <span>{dex.species[String(id)]?.name}</span>
-        {note && <span className="text-sm text-muted">{note}</span>}
-      </button>
-    </li>
+    <section className="space-y-1.5">
+      <h3 className="section-bar">Learned by <span className="text-muted">{rows.length}</span></h3>
+      <div className="overflow-hidden rounded-xl border-2 border-line bg-white">
+        <table className="w-full table-fixed border-collapse">
+          <thead>
+            <tr className="bg-ink text-sm text-white">
+              {columns.map(([key, label, align]) => (
+                <th key={key} scope="col" aria-sort={sort?.key === key ? (sort.direction === 1 ? "ascending" : "descending") : "none"}
+                  className={`${key === "name" ? "w-[45%]" : key === "level" ? "w-[18%]" : "w-[20%]"} ${align} px-0 py-0.5 font-normal`}>
+                  <button type="button" onClick={() => cycle(key)} title={`Order by ${label.toLowerCase()}`}
+                    className={`flex w-full items-center gap-1 px-2 hover:bg-white/15 ${align === "text-right" ? "justify-end" : "justify-start"} ${sort?.key === key ? "bg-white/20" : ""}`}>
+                    <span className="truncate">{label}</span>
+                    {sort?.key === key && <span aria-hidden className="text-[0.6rem] leading-none text-[#ffd23f]">{sort.direction === 1 ? "▲" : "▼"}</span>}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((one) => (
+              <tr key={one.id} onClick={() => onPick(one.id)} className="cursor-pointer border-t border-line odd:bg-white even:bg-raised/60 hover:bg-[#fff4cc]">
+                <td className="py-0.5 pl-1 pr-2">
+                  <button type="button" onClick={(event) => { event.stopPropagation(); onPick(one.id); }} title={`${one.name}: open its page`} className="flex w-full min-w-0 items-center gap-1 text-left">
+                    <img src={spriteUrl(wildPicture(one.id))} alt="" loading="lazy" className="sprite size-8 shrink-0" />
+                    <span className="min-w-0 truncate">{one.name}</span>
+                  </button>
+                </td>
+                <td className="px-2 text-right tabular-nums">{one.level !== null ? `Lv ${one.level}` : <span className="text-muted">—</span>}</td>
+                <td className="px-2">{one.machine
+                  ? <span className="flex items-center gap-1"><ItemIcon name={disc} className="size-5 shrink-0" /><span className="truncate">{machines}</span></span>
+                  : <span className="text-muted">—</span>}</td>
+                <td className="px-2">{one.egg ? "Egg move" : <span className="text-muted">—</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {found.egg.length > 0 && <p className="text-sm text-muted">Egg moves are listed for the first Pokémon of a family; the ones it evolves into get them too.</p>}
+    </section>
   );
 }
 
@@ -55,12 +119,6 @@ function MoveSheet({ move, dex, onClose }: { move: number; dex: Dex; onClose: ()
   if (!one) return null;
   const [name, type, category, power, accuracy, pp] = one;
   const open = (id: number) => { onClose(); openSpecies({ species: id }); };
-  const group = (title: string, list: ReturnType<typeof learners>["level"], note?: (value: number) => string) => list.length > 0 && (
-    <section className="space-y-1.5">
-      <h3 className="section-bar">{title} <span className="text-muted">{list.length}</span></h3>
-      <ul className="flex flex-wrap gap-1">{list.map(([id, value]) => <Learner key={id} id={id} dex={dex} note={note?.(value)} onPick={open} />)}</ul>
-    </section>
-  );
   const facts: [string, string][] = [
     ["Power", power === null ? "—" : String(power)], ["Accuracy", accuracy === null ? "—" : String(accuracy)], ["PP", String(pp)],
     ["Priority", info && info[1] ? (info[1] > 0 ? `+${info[1]}` : String(info[1])) : "0"],
@@ -100,10 +158,9 @@ function MoveSheet({ move, dex, onClose }: { move: number; dex: Dex; onClose: ()
               <span className="text-muted">teaches it</span>
             </p>
           )}
-          {group("Learned by level up", found.level.sort((a, b) => a[1] - b[1] || a[0] - b[0]), (lv) => `Lv ${lv}`)}
-          {group("Learned from the TM or HM", found.machine.map((id) => [id, 0] as [number, number]))}
-          {group("Egg move", found.egg.map((id) => [id, 0] as [number, number]))}
-          {!found.level.length && !found.machine.length && !found.egg.length && <p className="text-muted">No Pokémon learns this move in this game.</p>}
+          {found.level.length || found.machine.length || found.egg.length
+            ? <LearnerTable dex={dex} found={found} type={type} onPick={open} />
+            : <p className="text-muted">No Pokémon learns this move in this game.</p>}
         </div>
       </div>
     </Dialog>
@@ -111,7 +168,7 @@ function MoveSheet({ move, dex, onClose }: { move: number; dex: Dex; onClose: ()
 }
 
 /** The widths of the columns, shared by the heading bar and the rows so they line up. */
-const COLUMNS = { name: "w-40 shrink-0 max-sm:w-32", type: "w-14 shrink-0", category: "w-14 shrink-0", power: "w-[4.5rem] shrink-0", accuracy: "w-[6.5rem] shrink-0", pp: "w-10 shrink-0" };
+const COLUMNS = { name: "w-40 shrink-0 max-sm:w-32", type: "w-[4.5rem] shrink-0", category: "w-[4.5rem] shrink-0", power: "w-[4.5rem] shrink-0", accuracy: "w-[6.5rem] shrink-0", pp: "w-10 shrink-0" };
 type SortKey = "name" | "type" | "category" | "power" | "accuracy" | "pp" | "description";
 
 function MoveRow({ number, move, text, onOpen }: { number: string; move: Dex["moves"][string]; text: string; onOpen: (move: number) => void }) {

@@ -30,6 +30,15 @@ export function kindOfItem(id: number): ItemKind {
   return "item";
 }
 
+/** An item as the pages show it: its name (a TM or HM with the move it teaches, "TM44 - Rest") and the picture to draw for it. */
+export function itemLook(pack: MapPack, id: number): { name: string; picture: string } {
+  const base = itemWords(pack.dex?.items[String(id)] ?? pack.itemNames?.[String(id)] ?? `Item ${id}`);
+  const machine = pack.machines?.[String(id)];
+  return machine
+    ? { name: `${base} - ${machine[0]}`, picture: `${base.startsWith("HM") ? "hm" : "tm"}-${machine[1].toLowerCase()}` }
+    : { name: base, picture: base };
+}
+
 /** How it can be had. */
 export type ItemSource = "ground" | "hidden" | "given";
 const SOURCES: ItemSource[] = ["ground", "hidden", "given"];
