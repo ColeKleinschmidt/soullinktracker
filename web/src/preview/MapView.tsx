@@ -25,7 +25,7 @@ function PixelGlyph({ path }: { path: string }) {
 
 interface View { zoom: number; x: number; y: number }
 
-export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], onSelect }: {
+export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], onSelect }: {
   map: LoadedMap;
   selected: number | null;
   /** False while filtering, so the chosen area doesn't compete with the results. */
@@ -39,6 +39,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   catches: Map<number, Pokemon[]>;
   /** Items to draw where they lie, once the map is close enough. */
   items?: GroundItem[];
+  /** The items lying in the area that is chosen: drawn at any zoom, so choosing a place shows what is in it. */
+  focusItems?: GroundItem[];
   onSelect: (id: number) => void;
 }) {
   const { pack } = map;
@@ -305,13 +307,14 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
           </div>
         );
       })}
-      {view && zoom >= 3 && items.map((one, index) => {
+      {/* The chosen area's items show at any zoom; every other item waits until the map is close. */}
+      {view && [...focusItems.filter((one) => one.at), ...(zoom >= 3 ? items.filter((one) => !focusItems.includes(one)) : [])].map((one, index) => {
         const x = view.x + (one.at![0] + 0.5) * view.zoom;
         const y = view.y + (one.at![1] + 0.5) * view.zoom;
         if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
         return (
           <img key={index} src={itemUrl(one.picture)} alt="" title={`${one.name}${one.count > 1 ? ` x${one.count}` : ""}`}
-            className={`sprite absolute z-[5] size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-[#ff9d2e]/45 p-px ${one.source === "hidden" ? "border-dashed border-white/90" : "border-white/55"}`}
+            className={`sprite absolute z-[5] ${zoom >= 3 ? "size-7" : "size-5"} -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-[#ff9d2e]/45 p-px ${one.source === "hidden" ? "border-dashed border-white/90" : "border-white/55"}`}
             style={{ left: x, top: y }} />
         );
       })}
