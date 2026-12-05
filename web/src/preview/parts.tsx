@@ -29,7 +29,7 @@ export interface Preview {
   /** Opens a Pokémon's page: its stats, moves, evolutions and where it is found, in this game. */
   openSpecies: (focus: SpeciesFocus) => void;
   /** Opens the Moves tab showing only these moves (the one-hit KO moves, the draining moves), under a title that says why. */
-  openMoves: (title: string, moves: number[]) => void;
+  openMoves: (title: string, moves: number[], show?: number) => void;
   /** Opens the Items tab showing only these items (the one a Pokémon holds), under a title that says why. */
   openItems: (title: string, items: number[]) => void;
   /** Opens free linking, optionally with one Pokémon already chosen. */
@@ -82,7 +82,7 @@ export function Button({ variant = "soft", className = "", ...props }:
 }
 
 /** A row of choices where exactly one is on. */
-export function Choices<Id extends string>({ label, value, options, onChange, icons, hints, full = false, tight = false, disabled = [] }: {
+export function Choices<Id extends string>({ label, value, options, onChange, icons, hints, full = false, tight = false, compact = false, disabled = [] }: {
   label: string;
   value: Id;
   options: readonly (readonly [Id, string])[];
@@ -97,6 +97,8 @@ export function Choices<Id extends string>({ label, value, options, onChange, ic
   disabled?: readonly Id[];
   /** Snugger buttons, for a crowded bar. */
   tight?: boolean;
+  /** Snugger still, for a long row of short choices. */
+  compact?: boolean;
 }) {
   // Left and right move to the next choice, the way a row of radio buttons does.
   function step(event: KeyboardEvent<HTMLDivElement>) {
@@ -116,7 +118,7 @@ export function Choices<Id extends string>({ label, value, options, onChange, ic
         const off = disabled.includes(id);
         return (
           <button key={id} type="button" aria-pressed={value === id} disabled={off} onClick={() => onChange(id)} title={hints?.[id]}
-            className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md ${tight ? "px-1.5" : "px-2.5"} py-0.5 ${full ? "flex-1" : ""} ${
+            className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md ${compact ? "px-0.5" : tight ? "px-1.5" : "px-2.5"} py-0.5 ${full ? "flex-1" : ""} ${
               off ? "cursor-not-allowed opacity-40" : value === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>
             {icons?.[id]}
             {text}

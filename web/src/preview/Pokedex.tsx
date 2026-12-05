@@ -13,6 +13,7 @@ import { NavIcon } from "./NavIcon";
 import { groundItems, squash } from "./mapItems";
 import { type AreaTable, type Dex, type DexSpecies, type LoadedMap, type MapPack, useMapPack } from "./mapPack";
 import { Odds } from "./Odds";
+import { useRemembered } from "./remember";
 import { Button, Chip, Choices, Pokeball, type SpeciesFocus, usePreview } from "./parts";
 import { CategoryIcon, Type } from "./summary";
 import { TYPE_COLORS } from "./typeColors";
@@ -187,21 +188,24 @@ function SpeciesArt({ id, types, className, animate = false, rarity }: { id: num
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, aside, children }: { title: string; /** Something at the right end of the heading bar. */ aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="space-y-1.5">
-      <h3 className="section-bar">{title}</h3>
+      <h3 className="section-bar flex items-center justify-between gap-2">{title}{aside}</h3>
       {children}
     </section>
   );
 }
 
-function MoveRow({ dex, move, lead }: { dex: Dex; move: number; lead?: ReactNode }) {
+function MoveRow({ dex, move, lead, onOpen }: { dex: Dex; move: number; lead?: ReactNode; /** Clicking the row shows this move on the Moves tab. */ onOpen?: (move: number) => void }) {
   const one = dex.moves[String(move)];
   if (!one) return null;
   const [name, type, category, power, accuracy, pp] = one;
   return (
-    <li className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-0.5">
+    <li role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined} title={onOpen ? `${name}: show it on the Moves tab` : undefined}
+      onClick={onOpen && (() => onOpen(move))}
+      onKeyDown={onOpen && ((event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(move); } })}
+      className={`flex items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-0.5 ${onOpen ? "cursor-pointer hover:border-ink" : ""}`}>
       {lead !== undefined && <span className="w-12 shrink-0 text-center text-muted">{lead}</span>}
       <span className="min-w-0 flex-1 truncate">{name}</span>
       <Type type={type} className="h-4 w-12 shrink-0" />
@@ -376,41 +380,41 @@ function PickupDialog({ dex, level, onClose }: { dex: Dex; level?: number; onClo
   const rare = pickup.rare.slice(at, at + 2).map((item, index) => [item, pickup.chances[9 + index]] as const);
   // Each item with the same odds bar as the map's encounter lists.
   const row = ([item, chance]: readonly [number, number]) => (
-    <li key={`${item}-${chance}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-2">
-      <ItemIcon name={dex.items[String(item)] ?? ""} className="size-8" />
+    <li key={`${item}-${chance}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-px">
+      <ItemIcon name={dex.items[String(item)] ?? ""} className="size-6" />
       <span className="min-w-0 flex-1 truncate">{dex.items[String(item)] ?? `Item ${item}`}</span>
-      <Odds chance={chance} what="of the time it finds something" />
+      <Odds inline chance={chance} what="of the time it finds something" />
     </li>
   );
   return (
     <Dialog label="Pickup" onClose={onClose}
-      className="m-auto max-h-none w-[min(36rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
-      <div className="no-scrollbar max-h-[calc(100dvh-2.5rem)] space-y-3 overflow-y-auto px-4 py-[15px]">
+      className="m-auto max-h-none w-[min(40rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
+      <div className="no-scrollbar max-h-[calc(100dvh-2rem)] space-y-2 overflow-y-auto px-4 py-3">
         <div className="flex items-start gap-2 pr-1">
           <div className="min-w-0 flex-1">
             <h2 className="text-3xl">Pickup</h2>
-            <p className="leading-snug text-muted">After a battle, a Pokémon with Pickup that holds nothing has a <b className="text-[#238a4b]">10%</b> chance to find one item. Which items depends on its level.</p>
+            <p className="leading-snug text-muted">After a battle, a Pokémon with Pickup that holds nothing has a <b className="text-[#238a4b]">10%</b> chance to find one item. The items depend on its level.</p>
           </div>
           <Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button>
         </div>
-        <div>
-          <p className="mb-1 text-muted">The Pokémon's level (left and right arrow keys step through them)</p>
-          <Choices label="Level of the Pokémon" value={bracket} onChange={setBracket} options={LEVELS} full tight />
+        <div className="text-[0.8rem]">
+          <p className="mb-1 text-base text-muted">The Pokémon's level (left and right arrow keys step through them)</p>
+          <Choices label="Level of the Pokémon" value={bracket} onChange={setBracket} options={LEVELS} full tight compact />
         </div>
-        <section className="space-y-1.5">
+        <section className="space-y-1">
           <h3 className="section-bar">Common</h3>
-          <ul className="space-y-1">{common.map(row)}</ul>
+          <ul className="space-y-0.5">{common.map(row)}</ul>
         </section>
-        <section className="space-y-1.5">
+        <section className="space-y-1">
           <h3 className="section-bar">Rare</h3>
-          <ul className="space-y-1">{rare.map(row)}</ul>
+          <ul className="space-y-0.5">{rare.map(row)}</ul>
         </section>
       </div>
     </Dialog>
   );
 }
 
-function AbilityCard({ dex, ability, label, level, onOpenMoves }: { dex: Dex; ability: number; label: string; level?: number; onOpenMoves: (title: string, moves: number[]) => void }) {
+function AbilityCard({ dex, ability, label, level, field, onOpenMoves }: { dex: Dex; ability: number; label: string; level?: number; /** Show what it does outside battle too. */ field: boolean; onOpenMoves: (title: string, moves: number[]) => void }) {
   const effect = dex.abilityEffect?.[String(ability)];
   // The game's words come only with an ability a hack reworded (or one with no numbers); the pack leaves out the vanilla ones.
   const text = dex.abilityText?.[String(ability)] ?? "";
@@ -427,6 +431,9 @@ function AbilityCard({ dex, ability, label, level, onOpenMoves }: { dex: Dex; ab
     <li className="rounded-xl border-2 border-line bg-white p-2">
       <p className="flex items-center justify-between gap-2"><b className="text-[#2a4fa3]">{dex.abilities[String(ability)] ?? `Ability ${ability}`}</b><span className="shrink-0 rounded-md bg-raised px-1.5 text-sm leading-5 text-muted">{label}</span></p>
       {effect && <p className="leading-snug"><Effect text={effect} links={links} /></p>}
+      {field && dex.abilityField?.[String(ability)] && (
+        <p className="mt-1 rounded-lg bg-[#e9f6ee] px-2 py-0.5 text-sm leading-snug"><b className="text-[#17603a]">Outside battle: </b><Effect text={dex.abilityField[String(ability)]} /></p>
+      )}
       {/* The game's own words, which a hack may have rewritten; the numbers above are the vanilla ability's. */}
       {!repeated && <p className="text-sm leading-snug text-muted">{text}</p>}
       {pickup && dex.pickup && <PickupDialog dex={dex} level={level} onClose={() => setPickup(false)} />}
@@ -573,6 +580,11 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const flair = one?.rarity && one.rarity !== "pseudo" ? one.rarity : undefined;
   // An ability's link to a group of moves closes this page and shows them on the Moves tab.
   const goToMoves = (title: string, moves: number[]) => { onClose(); openMoves(title, moves); };
+  // Clicking a move of this Pokémon shows it on the Moves tab, with its page open.
+  const showMove = (move: number) => { onClose(); openMoves(dex?.moves[String(move)]?.[0] ?? "this move", [move], move); };
+  // Whether to show what abilities do outside battle (remembered), and whether any of this Pokémon's abilities does anything there.
+  const [field, setField] = useRemembered("ability-field", "off", ["off", "on"] as const);
+  const hasField = !!dex?.abilityField && [...(one?.abilities ?? []), ...(one?.hidden ?? [])].some((ability) => dex.abilityField![String(ability)]);
   // The neighbours in the game's own order, going round at the ends.
   const count = dex ? Object.keys(dex.species).length : 0;
   const before = count ? (focus.species + count - 2) % count + 1 : focus.species;
@@ -626,7 +638,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
                 {one.items.filter(Boolean).length
                   ? [...new Set(one.items.filter(Boolean))].map((item) => (
                     <button key={item} type="button" title={`Find ${dex.items[String(item)]} on the Items tab`} onClick={() => { onClose(); openItems(dex.items[String(item)] ?? "Item", [item]); }}
-                      className="flex items-center gap-1 rounded-md px-1 text-[#2a4fa3] hover:bg-[#2a4fa3]/10 hover:underline"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-5" held />{dex.items[String(item)]}</button>))
+                      className="flex items-center gap-1 rounded-md px-1 text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4 hover:bg-[#2a4fa3]/10"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-5" held />{dex.items[String(item)]}</button>))
                   : "—"}
               </dd>
             </dl>
@@ -653,7 +665,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
               {natureInfo(focus.set.nature) ? ` · ${natureInfo(focus.set.nature)!.text} nature` : ""}
             </p>
             {focus.set.moves.filter(Boolean).length > 0 && (
-              <ul className="space-y-1">{focus.set.moves.filter(Boolean).map((move) => <MoveRow key={move} dex={dex} move={move} />)}</ul>
+              <ul className="space-y-1">{focus.set.moves.filter(Boolean).map((move) => <MoveRow onOpen={showMove} key={move} dex={dex} move={move} />)}</ul>
             )}
           </Section>
         )}
@@ -677,7 +689,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
                 })}
               </ul>
               <ul className="space-y-1">{mon.moves.map((name) => byName.has(name)
-                ? <MoveRow key={name} dex={dex} move={byName.get(name)!} /> : <li key={name} className="rounded-lg border-2 border-line bg-white px-2 py-0.5">{name}</li>)}</ul>
+                ? <MoveRow onOpen={showMove} key={name} dex={dex} move={byName.get(name)!} /> : <li key={name} className="rounded-lg border-2 border-line bg-white px-2 py-0.5">{name}</li>)}</ul>
               <p className="flex flex-wrap gap-2">
                 {bond
                   ? <Button className="py-0!" onClick={() => { onClose(); openBond(bond.id); }}><Icon name="link" />Open its pair</Button>
@@ -712,11 +724,16 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           </ul>
         </Section>
 
-        <Section title="Abilities">
+        <Section title="Abilities" aside={hasField && (
+          <button type="button" aria-pressed={field === "on"} onClick={() => setField(field === "on" ? "off" : "on")}
+            className="rounded-md border-2 border-ink bg-white px-2 text-sm normal-case leading-5 tracking-normal hover:bg-raised aria-pressed:bg-ink aria-pressed:text-white">
+            {field === "on" ? "Hide" : "Show"} non-combat effects
+          </button>
+        )}>
           <ul className="grid gap-2 sm:grid-cols-2">
-            {abilities.map((ability) => <AbilityCard key={ability} dex={dex} ability={ability} label="Ability" level={mon?.level ?? focus.set?.level} onOpenMoves={goToMoves} />)}
+            {abilities.map((ability) => <AbilityCard key={ability} dex={dex} ability={ability} label="Ability" level={mon?.level ?? focus.set?.level} field={field === "on"} onOpenMoves={goToMoves} />)}
             {/* Only games with hidden abilities have any. */}
-            {(one.hidden ?? []).map((ability) => <AbilityCard key={`h-${ability}`} dex={dex} ability={ability} label="Hidden ability" level={mon?.level ?? focus.set?.level} onOpenMoves={goToMoves} />)}
+            {(one.hidden ?? []).map((ability) => <AbilityCard key={`h-${ability}`} dex={dex} ability={ability} label="Hidden ability" level={mon?.level ?? focus.set?.level} field={field === "on"} onOpenMoves={goToMoves} />)}
           </ul>
         </Section>
 
@@ -770,12 +787,12 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           </div>
           {MOVE_HEAD}
           <ul className="space-y-1">
-            {tab === "egg" && eggMoves.map((move) => <MoveRow key={move} dex={dex} move={move} lead="Egg" />)}
-            {tab === "level" && one.learns.map(([level, move], index) => <MoveRow key={`${level}-${move}-${index}`} dex={dex} move={move} lead={level} />)}
+            {tab === "egg" && eggMoves.map((move) => <MoveRow onOpen={showMove} key={move} dex={dex} move={move} lead="Egg" />)}
+            {tab === "level" && one.learns.map(([level, move], index) => <MoveRow onOpen={showMove} key={`${level}-${move}-${index}`} dex={dex} move={move} lead={level} />)}
             {tab === "tms" && one.machines.filter((machine) => machine <= 92).map((machine) => (
-              <MoveRow key={machine} dex={dex} move={dex.machines[machine - 1]} lead={`TM${String(machine).padStart(2, "0")}`} />))}
+              <MoveRow onOpen={showMove} key={machine} dex={dex} move={dex.machines[machine - 1]} lead={`TM${String(machine).padStart(2, "0")}`} />))}
             {tab === "hms" && one.machines.filter((machine) => machine > 92).map((machine) => (
-              <MoveRow key={machine} dex={dex} move={dex.machines[machine - 1]} lead={`HM${String(machine - 92).padStart(2, "0")}`} />))}
+              <MoveRow onOpen={showMove} key={machine} dex={dex} move={dex.machines[machine - 1]} lead={`HM${String(machine - 92).padStart(2, "0")}`} />))}
             {(tab === "tms" || tab === "hms") && !one.machines.some((machine) => (tab === "tms") === (machine <= 92)) && <li className="text-muted">{tab === "tms" ? "Learns no TMs." : "Learns no HMs."}</li>}
           </ul>
         </Section>

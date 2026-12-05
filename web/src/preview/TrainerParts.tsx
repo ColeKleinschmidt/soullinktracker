@@ -23,8 +23,8 @@ function wash(types: string[]) {
 function Field({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
     <>
-      <dt title={title} className="whitespace-nowrap rounded bg-raised px-1 text-center text-[0.6rem] leading-4 text-muted">{label}</dt>
-      <dd title={title} className="flex h-5 min-w-0 items-center gap-1 text-[0.8rem]">{children}</dd>
+      <dt title={title} className="whitespace-nowrap rounded bg-raised px-1 text-center text-[0.68rem] leading-4 text-muted">{label}</dt>
+      <dd title={title} className="flex h-5 min-w-0 items-center gap-1 text-[0.92rem]">{children}</dd>
     </>
   );
 }

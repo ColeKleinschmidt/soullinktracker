@@ -38,10 +38,11 @@ function ItemCard({ card }: { card: Card }) {
         </span>
         <span className="block flex-1 text-sm leading-snug">{card.text || <span className="text-muted">No description.</span>}</span>
         {(card.places > 0 || card.holders.length > 0) && (
-          <span className="flex flex-wrap gap-1 text-sm">
+          <span className="flex min-w-0 flex-wrap gap-1 text-sm">
             {card.places > 0 && <Chip className="bg-soul-soft text-soul">{card.places === 1 ? "1 place on the map" : `${card.places} places on the map`}</Chip>}
+            {/* However long the names, the chip stays inside the card: the names are cut short, and all of them are in the tooltip. */}
             {card.holders.length > 0 && (
-              <Chip className="bg-warn-soft text-ink"><span title={`Held by ${card.holders.join(", ")}`}>Held by {card.holders.slice(0, 2).join(", ")}{card.holders.length > 2 ? ` +${card.holders.length - 2}` : ""}</span></Chip>
+              <Chip className="min-w-0 max-w-full bg-warn-soft text-ink"><span className="truncate" title={`Held by ${card.holders.join(", ")}`}>Held by {card.holders.slice(0, 2).join(", ")}{card.holders.length > 2 ? ` +${card.holders.length - 2}` : ""}</span></Chip>
             )}
           </span>
         )}
@@ -92,7 +93,7 @@ export function ItemsTab({ map, only: asked }: { map: LoadedMap; /** Show just t
       <div className="panel space-y-1.5 px-2 py-1.5">
         <div className="flex items-center gap-2">
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search items"
-            placeholder="Name, kind, what it does, who holds it or the move a TM teaches" className="min-w-0 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
+            placeholder="Name, kind, description, who holds it or the move a TM teaches" className="min-w-0 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
           <span className="w-32 shrink-0 whitespace-nowrap text-right tabular-nums text-muted">{shown.length} of {cards.length}</span>
         </div>
         <div role="group" aria-label="Kind of item" className="flex flex-wrap gap-1">

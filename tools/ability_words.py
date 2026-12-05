@@ -30,7 +30,7 @@ WORDS: dict[int, str] = {
     11: "Immune to Water moves; they heal it {+1/4 max HP} instead.",
     12: "Can't be infatuated or hit by Captivate.",
     13: "Cancels the effects of weather while it is in battle.",
-    14: "Its moves are {+1.3×} as accurate. Leading your party, it makes wild Pokémon hold items more often ({+60%} for the common one, {+20%} for the rare, instead of 50% and 5%).",
+    14: "Its moves are {+1.3×} as accurate.",
     15: "Can't fall asleep.",
     16: "Becomes the type of the move that hit it.",
     17: "Can't be poisoned.",
@@ -51,7 +51,7 @@ WORDS: dict[int, str] = {
     32: "{+Doubles} the chance of its moves' extra effects.",
     33: "{+Doubles} Speed in rain.",
     34: "{+Doubles} Speed in sun.",
-    35: "{+Doubles} the wild encounter rate.",
+    35: "Has no effect in battle.",
     36: "Copies a random opponent's ability when it enters battle.",
     37: "{+Doubles} Attack.",
     38: "{+30%} chance to poison an attacker that makes contact.",
@@ -140,6 +140,32 @@ WORDS: dict[int, str] = {
     121: "Arceus changes type and form to match its held Plate.",
     122: "Itself and its allies get {+1.5×} Attack and Sp. Def in sun.",
     123: "Sleeping opponents lose {+1/8} of their max HP each turn.",
+}
+
+# What an ability does outside battle in Platinum, which the Pokémon page shows only when "Show non-combat effects" is on. Every one is
+# read from the game's own code (pret/pokeplatinum: src/overlay006/wild_encounters.c, src/pokemon.c, src/overlay005/daycare.c); a hack
+# that changes one is not noticed here. "Leading your party" is the Pokémon in the first slot (an Egg does not count).
+NONCOMBAT: dict[int, str] = {
+    1: "Leading your party, {+halves} the wild encounter rate.",
+    8: "Leading your party, {+halves} the wild encounter rate in a sandstorm.",
+    9: "Leading your party, {+50%} of wild encounters are Electric-type (when the place has any).",
+    22: "Leading your party, {+half} of the wild Pokémon 5 or more levels below it stay away (once it is over Lv 5).",
+    28: "Leading your party, a wild Pokémon has its nature in {+50%} of encounters.",
+    35: "Leading your party, {+doubles} the wild encounter rate.",
+    40: "Anywhere in your party, Eggs hatch {+twice as fast}.",
+    14: "Leading your party, wild Pokémon hold items more often: {+60%} the common one and {+20%} the rare one, instead of 50% and 5%.",
+    42: "Leading your party, {+50%} of wild encounters are Steel-type (when the place has any).",
+    46: "Leading your party, {+50%} of wild Pokémon are at the highest level they come at in that place.",
+    49: "Anywhere in your party, Eggs hatch {+twice as fast}.",
+    51: "Leading your party, {+half} of the wild Pokémon 5 or more levels below it stay away (once it is over Lv 5).",
+    55: "Leading your party, {+50%} of wild Pokémon are at the highest level they come at in that place.",
+    56: "Leading your party, wild Pokémon of the other gender appear {+2/3} of the time (when they have a gender).",
+    71: "Leading your party, {+doubles} the wild encounter rate.",
+    72: "Leading your party, {+50%} of wild Pokémon are at the highest level they come at in that place.",
+    73: "Leading your party, {+halves} the wild encounter rate.",
+    81: "Leading your party, {+halves} the wild encounter rate in snow.",
+    95: "Leading your party, {+halves} the wild encounter rate.",
+    99: "Leading your party, {+doubles} the wild encounter rate.",
 }
 
 # The wording PokeAPI uses for a Pokémon that has no entry above (a hack's new ability) is tidied the same way.

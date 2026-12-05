@@ -1,6 +1,7 @@
 // The question asked before deleting a run. The run menu's trash can opens it.
 import { useEffect, useState } from "react";
 import { PARTNER } from "./data";
+import { useBackdropClose } from "../components/ui";
 import { Button } from "./parts";
 
 export function DeleteRunDialog({ runName, alone, onDelete, onClose }: {
@@ -16,6 +17,7 @@ export function DeleteRunDialog({ runName, alone, onDelete, onClose }: {
   const [error, setError] = useState<string | null>(null);
 
   const close = onClose;
+  const backdrop = useBackdropClose(close);
   useEffect(() => {
     if (!open) return;
     // The delete button only appears after a pause, so it can't be hit by accident.
@@ -38,7 +40,7 @@ export function DeleteRunDialog({ runName, alone, onDelete, onClose }: {
   return (
     <>
       {open && (
-        <div className="fixed inset-y-0 left-0 right-[var(--emu-right,0px)] z-50 grid place-items-center bg-black/55 p-4" onClick={close}>
+        <div className="fixed inset-y-0 left-0 right-[var(--emu-right,0px)] z-50 grid place-items-center bg-black/55 p-4" {...backdrop}>
           <div role="dialog" aria-modal="true" aria-label="Delete this run" onClick={(event) => event.stopPropagation()}
             className="panel w-full max-w-md space-y-3 p-4 text-ink">
             <h2 className="text-2xl">Delete {runName}?</h2>

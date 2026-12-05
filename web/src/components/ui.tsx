@@ -1,7 +1,7 @@
 // Small building blocks shared by every screen.
 import {
   useEffect, useRef,
-  type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode,
+  type AnchorHTMLAttributes, type ButtonHTMLAttributes, type MouseEvent, type ReactNode,
 } from "react";
 import type { User } from "../types";
 
@@ -57,6 +57,20 @@ export function Avatar({ user, className = "size-8" }: { user: User; className?:
 }
 
 /** A native dialog: it traps focus and closes on Escape. */
+/** Clicking the dim area round a window closes it, but only when the press began there too: selecting text in the window and letting go
+    outside it must not close it (a click fires on whatever contains both ends of the drag). Spread the result on the backdrop element. */
+export function useBackdropClose(onClose: () => void) {
+  const pressed = useRef(false);
+  return {
+    onMouseDown: (event: MouseEvent<HTMLElement>) => { pressed.current = event.target === event.currentTarget; },
+    onClick: (event: MouseEvent<HTMLElement>) => {
+      const closing = pressed.current && event.target === event.currentTarget;
+      pressed.current = false;
+      if (closing) onClose();
+    },
+  };
+}
+
 export function Dialog({ onClose, label, className, children }: {
   onClose: () => void;
   label: string;
@@ -64,6 +78,7 @@ export function Dialog({ onClose, label, className, children }: {
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const backdrop = useBackdropClose(onClose);
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -75,8 +90,8 @@ export function Dialog({ onClose, label, className, children }: {
       aria-label={label}
       className={`border border-line bg-surface p-0 text-ink ${className}`}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      // A click on the dialog itself, not its contents, is on the backdrop.
-      onClick={(event) => event.target === event.currentTarget && onClose()}
+      // A click on the dialog itself, not its contents, is on the backdrop (and only if the press began there too).
+      {...backdrop}
     >
       {children}
     </dialog>
