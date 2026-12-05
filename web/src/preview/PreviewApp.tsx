@@ -447,6 +447,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     setRulesLater(false);
     setSaving({});
     setMapFocus(null);
+    setMovesFocus(null);
   }, [data.runId]);
   const reducedMotion = useReducedMotion();
   const motion = settings.motion && !reducedMotion;
@@ -471,6 +472,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
   const goTo = (next: Tab) => {
     setMapFocus(null);
+    setMovesFocus(null);
     history.replaceState(null, "", `#${next}`);
     setTab(next);
     scrollToTop();
@@ -497,6 +499,15 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     setTab("map");
     scrollToTop();
   }, []);
+  // The moves an ability named, which the Moves tab shows alone.
+  const [movesFocus, setMovesFocus] = useState<{ title: string; moves: number[]; at: number } | null>(null);
+  const openMoves = useCallback((title: string, moves: number[]) => {
+    setMovesFocus({ title, moves, at: Date.now() });
+    setMapFocus(null);
+    history.replaceState(null, "", "#moves");
+    setTab("moves");
+    scrollToTop();
+  }, []);
   const openTrainer = useCallback((number: number) => {
     showTrainer(number);
     setMapFocus(null);
@@ -509,8 +520,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const [species, setSpecies] = useState<SpeciesFocus | null>(null);
   const openSpecies = useCallback((focus: SpeciesFocus) => setSpecies(focus), []);
   const preview = useMemo(
-    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies }),
-    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies]);
+    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves }),
+    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves]);
 
   return (
     <PreviewContext.Provider value={preview}>
@@ -521,7 +532,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
       <header ref={header} className="top-bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
-        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 min-[1500px]:grid min-[1500px]:grid-cols-[1fr_auto_1fr]">
+        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 min-[1760px]:grid min-[1760px]:grid-cols-[1fr_auto_1fr]">
           {/* The two sides are equally wide, so the menu stays in the middle. The
               run's name sits halfway between the logo and the menu. */}
           <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-none">
@@ -531,11 +542,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
             </div>
           </div>
 
-          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-9 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1500px]:order-none min-[1500px]:flex min-[1500px]:w-auto">
+          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-9 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1760px]:order-none min-[1760px]:flex min-[1760px]:w-auto">
             {TABS.map(([id, item, color, label, short]) => (
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={tab === id ? "page" : undefined}
                 aria-label={label} style={{ "--tile": color } as CSSProperties}
-                className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-2 pt-1 min-[1500px]:min-w-24 min-[1500px]:px-3">
+                className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-2 pt-1 min-[1760px]:min-w-24 min-[1760px]:px-3">
                 {/* A bag sprite has an empty margin, so the drawn icons are smaller to match. */}
                 <span className="grid size-9 place-items-center">
                   {item === "pc" || item === "versus"
@@ -551,7 +562,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
             ))}
           </nav>
 
-          <div className="flex items-stretch gap-3 max-sm:gap-1.5 min-[1500px]:justify-self-end">
+          <div className="flex items-stretch gap-3 max-sm:gap-1.5 min-[1760px]:justify-self-end">
           <div className="menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onHome={onHome} onAdmin={onAdmin} />
             {([
@@ -597,7 +608,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         {tab === "boxes" && <Boxes />}
         {tab === "pokemon" && <Pokemon />}
         {tab === "items" && <Items />}
-        {tab === "moves" && <Moves />}
+        {tab === "moves" && <Moves key={movesFocus?.at ?? 0} focus={movesFocus} />}
         {tab === "map" && <Encounters key={mapFocus?.at ?? 0} focus={mapFocus} />}
         {tab === "journal" && <Journal />}
         </ErrorBoundary>

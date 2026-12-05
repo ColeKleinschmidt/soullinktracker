@@ -68,7 +68,7 @@
   "game": "Enables moves to hit Ghost-type foes."
  },
  "114": {
-  "effect": "In double battles, draws single-target Water moves to itself.",
+  "effect": "In double battles, draws single-target Water moves to itself. It is not immune to them.",
   "game": "The Pokémon draws in all Water-type moves."
  },
  "115": {
@@ -192,7 +192,7 @@
   "game": "All status problems are healed upon switching out."
  },
  "31": {
-  "effect": "In double battles, draws single-target Electric moves to itself.",
+  "effect": "In double battles, draws single-target Electric moves to itself. It is not immune to them.",
   "game": "The Pokémon draws in all Electric-type moves."
  },
  "32": {
@@ -420,7 +420,7 @@
   "game": "Encourages the early use of a held Berry."
  },
  "83": {
-  "effect": "A critical hit raises its Attack to the {+maximum}.",
+  "effect": "A critical hit raises its Attack by {+6} stages.",
   "game": "Raises Attack upon taking a critical hit."
  },
  "84": {
@@ -436,7 +436,7 @@
   "game": "The Pokémon is prone to wild stat changes."
  },
  "87": {
-  "effect": "Water moves heal it {+1/4 max HP}, but Fire moves do {-1.25×}. Loses {-1/8 max HP} each turn in sun, heals {+1/8 max HP} in rain.",
+  "effect": "Immune to Water moves, which heal it {+1/4 max HP}; Fire moves do {-1.25×}. Loses {-1/8 max HP} each turn in sun, heals {+1/8 max HP} in rain.",
   "game": "Reduces HP if it is hot. Water restores HP."
  },
  "88": {

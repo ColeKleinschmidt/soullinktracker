@@ -18,13 +18,14 @@ function wash(types: string[]) {
   return `linear-gradient(160deg, color-mix(in srgb, ${first} 55%, white), color-mix(in srgb, ${second} 40%, white))`;
 }
 
-/** One labelled line of a card: a small grey label, then the value on one line. */
+/** One labelled line of a card: a small grey label, then the value on one line. The lines sit in one grid, so the label column is
+    as wide as the longest label (Ability), never a fixed width the text spills out of, and the values all start at the same place. */
 function Field({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
-    <div className="flex h-6 items-center gap-1.5" title={title}>
-      <dt className="w-12 shrink-0 rounded-md bg-raised text-center text-xs leading-5 text-muted">{label}</dt>
-      <dd className="flex min-w-0 flex-1 items-center gap-1">{children}</dd>
-    </div>
+    <>
+      <dt title={title} className="whitespace-nowrap rounded-md bg-raised px-1.5 text-center text-xs leading-5 text-muted">{label}</dt>
+      <dd title={title} className="flex h-6 min-w-0 items-center gap-1">{children}</dd>
+    </>
   );
 }
 
@@ -66,20 +67,22 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
             style={{ textShadow: "2px 0 #1c2947, -2px 0 #1c2947, 0 2px #1c2947, 0 -2px #1c2947, 2px 2px #1c2947, -2px -2px #1c2947, 2px -2px #1c2947, -2px 2px #1c2947" }}>ACE</span>
         )}
         <span aria-hidden className={`absolute bottom-2 rounded-full bg-white/45 ${large ? "size-20" : "size-16"}`} />
-        <Sprite mon={wildPicture(species)} animate={animate} className={`drop-shadow-[0_3px_0_rgba(16,24,44,0.25)] ${large ? "size-24" : "size-20"}`} />
+        {/* A flat shadow under its feet. A drop-shadow filter on the picture left trails of the animation behind it. */}
+        <span aria-hidden className={`absolute bottom-1.5 h-2 rounded-[50%] bg-[#10182c]/25 ${large ? "w-16" : "w-12"}`} />
+        <Sprite mon={wildPicture(species)} animate={animate} className={large ? "size-24" : "size-20"} />
       </div>
       <div className="space-y-1 border-y-2 border-ink bg-white px-2 py-1 text-center">
         <p className={`truncate ${large ? "text-xl" : "text-lg"} leading-tight`}>{name}</p>
         <p className="flex h-4 justify-center gap-1">{types.map((type) => <Type key={type} type={type} className="h-4 w-12" />)}</p>
       </div>
       {/* Item, then a divider, then ability and nature: each a small grey label and one line that is narrowed to fit, so every card is the same height. */}
-      <dl className="border-b-2 border-line px-1.5 py-1">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 gap-y-0.5 border-b-2 border-line px-1.5 py-1">
         <Field label="Item">
           {itemName
             ? <><img src={itemUrl(itemName)} alt="" loading="lazy" className="sprite size-5 shrink-0" /><Squeeze start>{itemName}</Squeeze></>
             : <span className="text-muted">None</span>}
         </Field>
-        <div aria-hidden className="mx-0.5 my-0.5 border-t-2 border-dashed border-line" />
+        <div aria-hidden className="col-span-2 mx-0.5 border-t-2 border-dashed border-line" />
         <Field label="Ability" title={abilityText}>
           {abilityName ? <span className="flex min-w-0 flex-1 text-[#2a4fa3]"><Squeeze start>{abilityName}</Squeeze></span> : <span className="text-muted">—</span>}
         </Field>

@@ -28,6 +28,8 @@ export interface Preview {
   openItem: (name: string) => void;
   /** Opens a Pokémon's page: its stats, moves, evolutions and where it is found, in this game. */
   openSpecies: (focus: SpeciesFocus) => void;
+  /** Opens the Moves tab showing only these moves (the one-hit KO moves, the draining moves), under a title that says why. */
+  openMoves: (title: string, moves: number[]) => void;
   /** Opens free linking, optionally with one Pokémon already chosen. */
   openLinker: (key?: string) => void;
 }
