@@ -170,7 +170,7 @@ function Sparkles({ kind }: { kind: RarityKind }) {
 
 /** A Pokémon in a circle of its types' colours, glowing behind it: fitted and centered, so none is too big or off to one side.
     With `animate` it moves (where the game's art has a moving version). */
-function SpeciesArt({ id, types, className, animate = false, rarity }: { id: number; types: string[]; className: string; animate?: boolean; rarity?: RarityKind }) {
+function SpeciesArt({ id, types, className, animate = false, rarity, plain = false }: { id: number; types: string[]; className: string; animate?: boolean; rarity?: RarityKind; /** No soft glow behind it, for a card that is one solid colour. */ plain?: boolean }) {
   // Its first type only, so a whole evolution line glows the same colour.
   const first = colorOf(types[0]);
   const mon = wildPicture(id);
@@ -182,7 +182,7 @@ function SpeciesArt({ id, types, className, animate = false, rarity }: { id: num
   return (
     <span className={`relative grid shrink-0 place-items-center ${className}`}>
       {rarity && <span aria-hidden className="absolute -inset-[8%] rounded-full" style={{ background: `radial-gradient(circle, transparent 52%, color-mix(in srgb, ${RARITY[rarity].glow} 55%, transparent) 62%, transparent 74%)` }} />}
-      <span aria-hidden className="absolute inset-[4%] rounded-full blur-[3px]" style={glow} />
+      {!plain && <span aria-hidden className="absolute inset-[4%] rounded-full blur-[3px]" style={glow} />}
       {rarity && <Sparkles kind={rarity} />}
       <span className="relative block size-full">
         <FittedArt key={moving ?? still} urls={moving ? [moving, still] : [still]} reach={0.44} />
@@ -259,7 +259,7 @@ function EvolutionArrow({ dex, method, param, links }: { dex: Dex; method: numbe
     : <span className={shell}>{shape}</span>;
 }
 
-/** One Pokémon in an evolution line, with a soft slanted fade of its type's colour on the right. Its whole name always
+/** One Pokémon in an evolution line, on one solid colour (its first type's, lightened; never a fade or see-through). Its whole name always
     shows; every card of a line is at least as wide as the longest name in it, so the cards line up. */
 function EvolutionCard({ dex, id, current, chars, onPick }: { dex: Dex; id: number; current: boolean; chars: number; onPick: (id: number) => void }) {
   const one = dex.species[String(id)];
@@ -267,9 +267,9 @@ function EvolutionCard({ dex, id, current, chars, onPick }: { dex: Dex; id: numb
   const first = colorOf(one.types[0]);
   return (
     <button type="button" onClick={() => !current && onPick(id)} aria-current={current} title={`${one.name}${current ? " (this one)" : ""}`}
-      className={`flex shrink-0 items-center gap-2 overflow-hidden rounded-2xl border-2 py-1.5 pl-1.5 pr-4 text-left shadow-[0_2px_0_#10182c1f] ${current ? "border-[#ff9f1c] ring-2 ring-[#ff9f1c]/50" : "border-line hover:border-ink"}`}
-      style={{ minWidth: `calc(${chars}ch + 5.75rem)`, background: `linear-gradient(105deg, #fff 0%, #fff 52%, color-mix(in srgb, ${first} 34%, white) 100%)` }}>
-      <SpeciesArt id={id} types={one.types} className="size-14" />
+      className={`flex shrink-0 items-center gap-2 overflow-hidden rounded-2xl border-2 py-1.5 pl-1.5 pr-4 text-left shadow-[0_2px_0_#10182c1f] ${current ? "border-[#ff9f1c] ring-2 ring-[#ffd6a0]" : "border-line hover:border-ink"}`}
+      style={{ minWidth: `calc(${chars}ch + 5.75rem)`, background: `color-mix(in srgb, ${first} 42%, white)` }}>
+      <SpeciesArt id={id} types={one.types} className="size-14" plain />
       <span className="min-w-0">
         <span className="block whitespace-nowrap leading-tight">{one.name}</span>
         <span className="block text-sm text-muted">#{String(id).padStart(3, "0")}</span>

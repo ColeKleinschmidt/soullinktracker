@@ -1,6 +1,6 @@
 # To do
 
-Only what is still open. Finished work is not kept here (git history has it).
+Open items are `[ ]`. Finished ones are ticked `[x]` and stay until the owner clears them (git history has the rest).
 
 **Adding a game or a ROM hack is not tracked here.** The process, its gates and the list of Platinum-only places in the code are in the skills: [add-game](.claude/skills/add-game/SKILL.md) (with a reference file for each phase), [find-rom-data](.claude/skills/find-rom-data/SKILL.md) and [add-rom-hack](.claude/skills/add-rom-hack/SKILL.md). Each game's own open gaps are in `docs/games/<id>.md` (Platinum: [docs/games/platinum.md](docs/games/platinum.md)).
 
@@ -9,18 +9,20 @@ Only what is still open. Finished work is not kept here (git history has it).
 The owner wants to click any Pokémon and see everything about it **in this game or ROM hack**, so nobody opens a wiki. Hacks change base stats, types (Renegade Platinum's Luxray is Electric/Dark), abilities, learnsets, evolutions, TMs and moves, so every value must come from the game's own data, not from the vanilla baseline (`tracker/data/gen4.json`, built from PokeAPI) and not from fixed type lists.
 
 **What a Pokémon page shows (one per species, per game):**
-- Name, picture, types (the game's, with any change from vanilla marked), abilities (and hidden ability in Gen 5), base stats as bars with the total, catch rate, growth rate, egg groups, base experience, held items it may carry.
-- Level-up moves with the level each is learned, TMs it can learn, HMs it can learn, egg moves, and move details on hover (type, category, power, accuracy, PP).
-- Its evolution line with the method of each step.
-- Where to catch it: every area, method, time, level range and odds (from the map pack), plus gifts, statics and trades. Click an area to open it on the map.
-- For a ROM hack: **changes from vanilla**, highlighted (stat and type differences, new or changed moves, new evolution methods, new locations).
-- If you own one: your own Pokémon's facts under it (level, nature, ability, IVs, EVs, moves), so the individual and the species sit together.
+- [x] Name, picture, types (the game's, with any change from vanilla marked), abilities (and hidden ability in Gen 5), base stats as bars with the total, catch rate, growth rate, egg groups, base experience, held items it may carry.
+- [x] Level-up moves with the level each is learned, TMs it can learn, HMs it can learn, egg moves, and each move's type, category, power, accuracy and PP (a move opens its page on the Moves tab).
+- [x] Its evolution line with the method of each step.
+- [x] Where to catch it: every area, method, time, level range and odds (from the map pack), plus gifts, statics and trades. Click an area to open it on the map.
+- [x] For a ROM hack: **changes from vanilla**, highlighted (built; not yet proven on a real hack, see below).
+- [x] If you own one (the "Yours" card): your own Pokémon's facts under it (level, nature, ability, IVs, EVs, moves), so the individual and the species sit together.
 
 **Where it opens from:**
-1. Clicking any single Pokémon in the party, the PC, the Journal or the Team Builder shows that Pokémon's page. Clicking a *linked pair* keeps its current pair breakdown, and each side of the pair has a button to open its species page.
-2. In the Trainers tab, clicking one of a trainer's Pokémon opens its page with that trainer's set (moves, item, ability) at the top.
-3. In the encounter map's area lists, clicking a wild Pokémon opens its page.
-4. A new **Pokémon tab after the PC**: search by name, type, ability, move, or the place it is found, filter by type, and open any species' page. This is the replacement for a Pokédex site.
+1. [x] Clicking any single Pokémon in the party or the PC shows that Pokémon's page. Clicking a *linked pair* keeps its current pair breakdown, and each side of the pair has a button to open its species page.
+   - [ ] The same from the Journal and the Team Builder.
+2. [x] In the Trainers tab, clicking one of a trainer's Pokémon opens its page with that trainer's set (moves, item, ability) at the top.
+3. [x] In the encounter map's area lists, clicking a wild Pokémon opens its page.
+4. [x] A new **Pokémon tab after the PC**: search by name, type, ability, move, or the place it is found, filter by type, and open any species' page. This is the replacement for a Pokédex site.
+5. [x] **Items and Moves tabs** beside it (same search and filters; a move's page lists every Pokémon that learns it as a table).
 
 **Done so far (iteration 1):**
 - `tools/build_dex.py` reads every Pokémon's base stats, types, abilities, catch rate, growth, egg groups, held items, EV yield, level-up moves, TM and HM compatibility and evolutions, and every move's type, category, power, accuracy and PP, out of the ROM (Platinum). Checked against the vanilla baseline: all 493 species' names, types and base HP match; move differences are the baseline's own mistakes (listed in `docs/games/platinum.md`).
@@ -29,11 +31,15 @@ The owner wants to click any Pokémon and see everything about it **in this game
 - It opens from: a trainer's Pokémon card (with that trainer's moves, item and ability), an encounter list row, a pair's sheet (each side), and the tab.
 
 **Still to do, in order:**
-1. **Open it from the Journal and the Team Builder too** (the party and the PC are done: an unlinked Pokémon opens its page, a linked pair keeps its sheet).
-2. **Hack changes (built, not yet tried on a real hack)**: building a hack's pack with `--vanilla <vanilla ROM>` (`build_map_pack.py` and `update_trainers.py`) stores `dex.changes` (`diff_dex` in `build_dex.py`), and a Pokémon the hack changed gets an **Updates** tab beside Details (types, base stats, abilities, catch rate, exp, EVs, held items, gender, growth, egg groups, friendship, evolution, moves added and removed by level, TM and egg, and changed moves it learns). Tested with an edited copy of the vanilla dex; needs a real hack ROM (Renegade Platinum) to prove it. Idea: a "changed in this hack" filter on the Pokémon tab.
-3. **Make the rest of the app use the ROM data** instead of `tracker/data/gen4.json`: the tracker's own Pokémon descriptions (`tracker/game_data.py`), type chips and washes, the Team Builder's weaknesses (types per species from the game), and `pack.species` (name, family, types only for species in the pack).
-4. **Polish**: abilities' descriptions, move descriptions and effects (the game's text banks), egg moves, forms (Deoxys, Rotom, Wormadam, Giratina, Shaymin), per-species sprites for hack-only Pokémon, and the same pages for HeartGold/SoulSilver and Black/White when those games are added (their data layouts differ).
-5. **Do Renegade Platinum** as the proof that hack support works.
+1. [ ] **Open it from the Journal and the Team Builder too** (the party and the PC are done: an unlinked Pokémon opens its page, a linked pair keeps its sheet).
+2. [ ] **Hack changes (built, not yet tried on a real hack)**: building a hack's pack with `--vanilla <vanilla ROM>` (`build_map_pack.py` and `update_trainers.py`) stores `dex.changes` (`diff_dex` in `build_dex.py`), and a Pokémon the hack changed gets an **Updates** tab beside Details (types, base stats, abilities, catch rate, exp, EVs, held items, gender, growth, egg groups, friendship, evolution, moves added and removed by level, TM and egg, and changed moves it learns). Tested with an edited copy of the vanilla dex; needs a real hack ROM (Renegade Platinum) to prove it. Idea: a "changed in this hack" filter on the Pokémon tab.
+3. [ ] **Make the rest of the app use the ROM data** instead of `tracker/data/gen4.json`: the tracker's own Pokémon descriptions (`tracker/game_data.py`), type chips and washes, the Team Builder's weaknesses (types per species from the game), and `pack.species` (name, family, types only for species in the pack).
+4. **Polish**:
+   - [x] Abilities' descriptions (the game's numbers, short wording, outside-battle effects from the game's code), move descriptions and effects (the game's text banks), egg moves.
+   - [x] Pickup, Honey Gather and one-hit KO lists from the game; pseudo-legendary cards; item and move pages as tabs.
+   - [ ] Forms (Deoxys, Rotom, Wormadam, Giratina, Shaymin), per-species sprites for hack-only Pokémon, and the same pages for HeartGold/SoulSilver and Black/White when those games are added (their data layouts differ).
+   - [ ] An item's page (who holds it, where it is found, what evolves with it) and shop lists in the Items tab.
+5. [ ] **Do Renegade Platinum** as the proof that hack support works.
 
 Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (one-line filters, None then All, game pictures, no floating panels that push things).
 
@@ -55,7 +61,7 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
   - Cave entrances have a strange black border: redraw them to blend with the ground.
   - Solaceon and the Valor Lakefront still show as underwater: the water rule is catching land there.
   - Several markers for one area, such as Mt. Coronet with its many entrances: let an area hold more than one marker, in the map editor and in the "show on the map" buttons.
-- [ ] **PC: look at a Pokémon's stats without linking.** Selecting a Pokémon in the PC starts linking it, so its stats can't be read. Give it a way to open the stats, and keep linking as a separate action.
+- [x] **PC: look at a Pokémon's stats without linking.** Done: the middle panel's Pokémon opens its page (with a "Yours" card and a separate "Link it…" button), and the pop-up on any Pokémon shows its stats and moves.
 - [ ] **Map editor follow-ups** (see [docs/MAP_EDITOR.md](docs/MAP_EDITOR.md)). It has not been tried much in a browser.
   - Edit areas and markers (their places, names) as well as pictures.
   - Add squares where the pack has none, and edit a game's own tile sheet source.
@@ -114,6 +120,7 @@ Found by reading the code, not yet built:
 - [ ] Storage limits for each account.
 
 **Added since (Items and Moves tabs, Pokédex extras):**
-- `ItemsTab.tsx` and `MovesTab.tsx` (menu icons: a Potion and a TM disc) are searchable like the Pokémon tab; a move opens a page that lists every Pokémon learning it. Still to do: open a move's page from a Pokémon's move rows, an item's page (who holds it, where it is found, what evolves with it), shop lists in the Items tab, and the same two tabs for other games.
+- [x] `ItemsTab.tsx` and `MovesTab.tsx` (menu icons: a Potion and a TM disc) are searchable like the Pokémon tab; a move opens a page that lists every Pokémon learning it; a Pokémon's moves (page, hover pop-up, PC middle panel) open that move. Still to do: the same two tabs for other games.
+- [x] Choosing a place on the map draws that place's items on it at once.
 - Browser-checked by script this round (a Chrome driven over the DevTools protocol; see `screenshot-layout-checks` in memory): the Pickup dialog (fits, rows link to the Items tab, TM named with its move), the Moves tab sort headings and the learner table, the hover pop-up (stays open when the mouse moves onto it; a move click opens the Moves tab), the "Yours" card, the home card without a team preview.
-- Ability words are in `tools/ability_words.py`; Pickup's and Honey Gather's tables, the one-hit KO list and pseudo-legendaries are read from the game (see `04-game-data.md`). Not yet verified in a browser: the clickable ability links and the Pickup dialog, the new trainer-card lines and the type-specific Evolution panel.
+- [x] Ability words are in `tools/ability_words.py`; Pickup's and Honey Gather's tables, the one-hit KO list and pseudo-legendaries are read from the game (see `04-game-data.md`). Seen in a browser: the Pickup dialog, the Evolution panel, the trainer cards. Not yet seen: the non-combat ability toggle's text on a Pokémon that has one, and the other abilities' links (one-hit KO, drain).
