@@ -29,10 +29,10 @@ export function Type({ type, className = "h-6 w-[72px]" }: { type: string; class
 
 const moveIds = new WeakMap<Dex["moves"], Map<string, number>>();
 
-/** Opens a move the way a Pokémon knows it (by name) on the Moves tab, with its page open. Nothing until the game's data is loaded,
+/** Opens a move the way a Pokémon knows it (by name) as a window over the current screen. Nothing until the game's data is loaded,
     and nothing for a name the game's data doesn't have. */
 export function useMoveOpener(): ((name: string) => void) | undefined {
-  const { state, openMoves } = usePreview();
+  const { state, openMove } = usePreview();
   const { map } = useMapPack(state.game);
   const moves = map?.pack.dex?.moves;
   const ids = useMemo(() => {
@@ -43,7 +43,7 @@ export function useMoveOpener(): ((name: string) => void) | undefined {
   }, [moves]);
   return ids && moves ? (name) => {
     const id = ids.get(squash(name));
-    if (id !== undefined) openMoves(moves[String(id)][0], [id], id);
+    if (id !== undefined) openMove(id);
   } : undefined;
 }
 

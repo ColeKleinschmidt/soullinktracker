@@ -398,8 +398,12 @@ TEST_MENU_GIVES = 15  # a script that gives this many items is a test menu (the 
 
 
 def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set[int], left: int, top: int,
-               width: int, height: int) -> tuple[list[list], dict[str, str]]:
+               width: int, height: int, square_area: dict[tuple[int, int], int] | None = None) -> tuple[list[list], dict[str, str]]:
     """The items lying in the world: [area, x, y, item, count], with x and y null inside a cave or building.
+
+    `square_area` says which area owns each square of the overworld ({(column, line): area number}): an item that several
+    zones list at one spot (Jubilife City and Route 202 both list the hidden Stardust; nine items in all) belongs to the area
+    that owns the square under it, and only that area keeps it.
 
     An item on the ground is a person-shaped object whose script is 7000 plus a number. That number picks
     one of the short scripts in one script file, each of which gives an item and how many.
@@ -513,6 +517,19 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
 
     # The game's unused item numbers are named "???" (Eterna City has a script that mentions one). Not a real item.
     found = [e for e in found if not (0 < e[3] < len(item_names) and set(item_names[e[3]]) <= {"?"})]
+    # One spot listed by more than one zone: the area that owns the square there keeps it.
+    if square_area:
+        spots: dict[tuple, list[list]] = {}
+        for e in found:
+            if e[1] is not None:
+                spots.setdefault((e[1], e[2], e[3], e[5]), []).append(e)
+        drop: set[int] = set()
+        for (x, y, _, _), entries in spots.items():
+            if len({e[0] for e in entries}) > 1:
+                owner = square_area.get((x // SQUARE, y // SQUARE))
+                keep = next((e for e in entries if e[0] == owner), entries[0])
+                drop |= {id(e) for e in entries if e is not keep}
+        found = [e for e in found if id(e) not in drop]
     names = {str(n): item_names[n] for n in sorted({e[3] for e in found}) if n and n < len(item_names)}
     return found, names
 
@@ -1006,7 +1023,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
 
     # --- trainers: who they are, where they stand and what they carry ---------------------
     trainers = read_trainers(rom, headers, events, place, name_id)
-    items, found_items = read_items(rom, headers, events, outside, left, top, cols * SQUARE, lines * SQUARE)
+    items, found_items = read_items(rom, headers, events, outside, left, top, cols * SQUARE, lines * SQUARE,
+                                    {(gx - left, gy - top): headers[one][10] for (gx, gy), one in owner.items()})
     # What each TM and HM teaches, and that move's type, so a TM is named and coloured by its move.
     machines: dict[str, list[str]] = {}
     gd = GameData()._data

@@ -9,7 +9,7 @@ import { gameProfile } from "./games";
 import { Icon } from "./icons";
 import { NavIcon } from "./NavIcon";
 import { Button, Choices, Gender, Heading, PetName, Pokeball, usePreview } from "./parts";
-import { Peek, PetSprite } from "./pokemon";
+import { PetLink, Peek, PetSprite } from "./pokemon";
 import { fuzzyIncludes } from "./fuzzy";
 import { livingBonds, moodOf, partyBonds, type State } from "./store";
 import { Type } from "./summary";
@@ -32,11 +32,11 @@ function Member({ mon }: { mon: Pokemon }) {
   return (
     <div className="space-y-1">
       <Peek mon={mon}>
-        <span className="slot flex flex-col items-center px-1 pb-1 pt-2">
+        <PetLink mon={mon} className="slot flex w-full flex-col items-center px-1 pb-1 pt-2">
           <PetSprite mon={mon} className="size-[4.5rem]" animate={motion} />
           <span className="flex w-full items-center justify-center gap-1"><PetName mon={mon} /><Gender mon={mon} /></span>
           <span className="text-[#b4c2dc]">Lv{mon.level}</span>
-        </span>
+        </PetLink>
       </Peek>
       <p className="flex justify-center gap-1">{mon.types.map((type) => <Type key={type} type={type} />)}</p>
     </div>
@@ -128,17 +128,19 @@ function Picker({ bench, incoming, onPick }: {
       <ul className="grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
         {shown.map((duo) => (
           <li key={duo.id}>
-            <button type="button" onClick={() => onPick(duo)} aria-pressed={incoming === duo.id}
-              className={`w-full space-y-1 rounded-xl border-2 p-2 text-left ${incoming === duo.id ? "border-ink bg-warn-soft ring-4 ring-[#ff9f1c]" : "border-line bg-white hover:border-ink"}`}>
+            {/* The whole card adds the pair; each picture opens that Pokémon's page. */}
+            <div role="button" tabIndex={0} onClick={() => onPick(duo)} aria-pressed={incoming === duo.id}
+              onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onPick(duo); } }}
+              className={`w-full cursor-pointer space-y-1 rounded-xl border-2 p-2 text-left ${incoming === duo.id ? "border-ink bg-warn-soft ring-4 ring-[#ff9f1c]" : "border-line bg-white hover:border-ink"}`}>
               {[duo.mine, duo.theirs].map((mon) => (
                 <span key={mon.key} className="flex items-center gap-2">
-                  <Peek mon={mon} className="shrink-0"><PetSprite mon={mon} className="size-12" itemClass="size-5" /></Peek>
+                  <Peek mon={mon} className="shrink-0"><PetLink mon={mon} className="block"><PetSprite mon={mon} className="size-12" itemClass="size-5" /></PetLink></Peek>
                   <span className="min-w-0 flex-1 truncate">{mon.nickname} <span className="text-muted">Lv{mon.level}</span></span>
                   <span className="flex gap-1">{mon.types.map((t) => <Type key={t} type={t} />)}</span>
                 </span>
               ))}
               <span className="block text-center text-soul">+ Add to team</span>
-            </button>
+            </div>
           </li>
         ))}
         {!shown.length && <li className="text-muted">{bench.length ? "No pair matches." : "Every living pair is on the team."}</li>}
@@ -174,10 +176,10 @@ function Matrix({ title, hint, types, team, cell, totals }: {
               <tr key={mon.key}>
                 <th className="rounded bg-raised text-left">
                   <Peek mon={mon}>
-                    <span className="flex items-center gap-1">
+                    <PetLink mon={mon} className="flex w-full items-center gap-1 text-left">
                       <PetSprite mon={mon} className="size-9" itemClass="size-4" />
                       <span className="truncate">{mon.nickname}</span>
-                    </span>
+                    </PetLink>
                   </Peek>
                 </th>
                 {types.map((type) => <td key={type} className="h-9 rounded bg-white">{cell(mon, type)}</td>)}
@@ -273,7 +275,7 @@ function TeamWindow({ team, side }: { team: Pokemon[]; side: Owner }) {
       <ul className="party-screen m-2 grid grid-cols-6 gap-1 p-2">
         {Array.from({ length: TEAM_SIZE }, (_, i) => (
           <li key={team[i]?.key ?? i} className="grid aspect-square place-items-center rounded-lg bg-white/15">
-            {team[i] && <Peek mon={team[i]} className="w-full"><PetSprite mon={team[i]} className="aspect-square w-full" itemClass="size-[35%]" animate={motion} /></Peek>}
+            {team[i] && <Peek mon={team[i]} className="w-full"><PetLink mon={team[i]} className="block w-full"><PetSprite mon={team[i]} className="aspect-square w-full" itemClass="size-[35%]" animate={motion} /></PetLink></Peek>}
           </li>
         ))}
       </ul>
@@ -292,7 +294,7 @@ function TeamWindow({ team, side }: { team: Pokemon[]; side: Owner }) {
                   <td>
                     <span className="flex flex-wrap items-center">
                       {row.weak.map((mon) => (
-                        <Peek key={mon.key} mon={mon}><PetSprite mon={mon} className="size-10" itemClass="size-4" /></Peek>
+                        <Peek key={mon.key} mon={mon}><PetLink mon={mon} className="block"><PetSprite mon={mon} className="size-10" itemClass="size-4" /></PetLink></Peek>
                       ))}
                       {row.weak.some((mon) => damageTaken(row.type, mon, chart) >= 4) && <span className="ml-1 text-bad">4×</span>}
                     </span>

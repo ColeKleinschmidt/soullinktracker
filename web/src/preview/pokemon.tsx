@@ -51,6 +51,20 @@ export function PetSprite({ mon, className, animate, itemClass = "size-6", bare 
   );
 }
 
+/** A Pokémon the tracker knows, as a button that opens its page (with the player's own facts about it). Whatever it sits in (a card
+    that does something else when clicked) is left alone. */
+export function PetLink({ mon, className = "", children }: { mon: Pokemon; className?: string; children: ReactNode }) {
+  const { openSpecies } = usePreview();
+  return (
+    <button type="button" title={`${mon.nickname}: open ${mon.species}'s page`} aria-label={`${mon.nickname}, open ${mon.species}'s page`}
+      onClick={(event) => { event.stopPropagation(); openSpecies({ species: mon.species_id, mon }); }}
+      onKeyDown={(event) => event.stopPropagation()}
+      className={`min-w-0 hover:brightness-110 ${className}`}>
+      {children}
+    </button>
+  );
+}
+
 function Summary({ mon }: { mon: Pokemon }) {
   const { state, motion } = usePreview();
   const bond = bondFor(state, mon.key);

@@ -427,7 +427,7 @@ function Condition({ map, parts }: { map: LoadedMap; parts: Part[] }) {
 }
 
 function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
-  const { state, dispatch } = usePreview();
+  const { state, dispatch, openSpecies } = usePreview();
   const { held } = useContext(Searching);
   // After searching for an item some of them hold, only those are shown.
   const holders = specialHolds(area, held) ? held : null;
@@ -447,24 +447,30 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
     const taken = state.missed.mine.includes(taking);
     const notes = describe(one.conditions);
     return (
-      <li key={key} className={`flex items-center gap-2 rounded-lg border-2 px-1.5 py-1 ${have ? "border-soul bg-soul-soft" : "border-line bg-white"} ${taken ? "opacity-60" : ""}`}>
+      <li key={key} role="button" tabIndex={0} title={`${name}: open its page`} onClick={() => openSpecies({ species: one.species })}
+        onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openSpecies({ species: one.species }); } }}
+        className={`flex cursor-pointer items-center gap-2 rounded-lg border-2 px-1.5 py-1 hover:border-ink ${have ? "border-soul bg-soul-soft" : "border-line bg-white"} ${taken ? "opacity-60" : ""}`}>
         <img src={spriteUrl(wildPicture(one.species))} alt="" loading="lazy" className={`sprite size-12 shrink-0 self-center ${taken ? "grayscale" : ""}`} />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2">
             {name}
-            {have && <Icon name="check" className="size-4 text-soul" />}
             <span className="rounded bg-raised px-1 text-muted">{one.kind.replace("tree", "Tree")}</span>
           </span>
           <span className="block text-muted">Lv {one.low === one.high ? one.low : `${one.low}–${one.high}`}</span>
           <HeldLines pack={map.pack} species={one.species} />
           {notes.length > 0 && (
-            <ul className="text-left text-muted">
+            <ul className="text-left text-muted" onClick={(event) => event.stopPropagation()}>
               {notes.map((note, index) => <li key={index} className="flex gap-1.5"><span aria-hidden>·</span><span><Condition map={map} parts={note} /></span></li>)}
             </ul>
           )}
         </span>
-        {oneOff(one.kind) && !have && (
-          <input type="checkbox" checked={taken} title={taken ? "Taken. Click to undo." : "Mark as taken"}
+        {/* At the end of the card: a box to tick when someone else took it, and for one you have, the same box with a green check in it. */}
+        {have ? (
+          <span title="You have it" aria-label={`${name}: you have it`} className="grid size-5 shrink-0 place-items-center rounded-md border-2 border-soul bg-white">
+            <Icon name="check" className="size-4 text-soul" />
+          </span>
+        ) : oneOff(one.kind) && (
+          <input type="checkbox" checked={taken} title={taken ? "Taken. Click to undo." : "Mark as taken"} onClick={(event) => event.stopPropagation()}
             aria-label={`${name} taken`} onChange={() => dispatch({ type: "missed", area: taking, missed: !taken })} />
         )}
       </li>
@@ -558,6 +564,7 @@ type HereChoice = ItemChoice;
 
 /** The items lying in one area, everything in it whether or not its kind is on the map, with a row of kinds to narrow them. */
 function ItemsHere({ items }: { items: GroundItem[] }) {
+  const { openItems } = usePreview();
   const [choice, setChoice] = useState<HereChoice>("all");
   const { query, match } = useContext(Searching);
   const fits = (id: HereChoice, one: GroundItem) => fitsChoice(id, one);
@@ -578,10 +585,14 @@ function ItemsHere({ items }: { items: GroundItem[] }) {
       )}
       <ul className="space-y-1">
         {shown.map((one, index) => (
-          <li key={index} className={`flex items-center gap-2 rounded-lg border-2 px-1.5 py-1 ${query !== "" && match(one.name) ? "border-[#e0a800] bg-[#fff4cc]" : "border-line bg-white"}`}>
-            <img src={itemUrl(one.picture)} alt="" loading="lazy" className="sprite size-7 shrink-0" />
-            <span className="min-w-0 flex-1">{one.name}{one.count > 1 ? ` x${one.count}` : ""}</span>
-            <span className="rounded bg-raised px-1 text-muted">{one.source === "given" ? "Given" : one.source === "hidden" ? "Hidden" : ITEM_KIND_ONE[one.kind]}</span>
+          <li key={index}>
+            {/* Each item opens on the Items tab (a hidden item of an older pack, with no item number, has nothing to open). */}
+            <button type="button" disabled={!one.id} onClick={() => openItems(one.name, [one.id])} title={one.id ? `Find ${one.name} on the Items tab` : undefined}
+              className={`flex w-full items-center gap-2 rounded-lg border-2 px-1.5 py-1 text-left ${one.id ? "hover:border-ink" : "cursor-default"} ${query !== "" && match(one.name) ? "border-[#e0a800] bg-[#fff4cc]" : "border-line bg-white"}`}>
+              <img src={itemUrl(one.picture)} alt="" loading="lazy" className="sprite size-7 shrink-0" />
+              <span className="min-w-0 flex-1"><span className={one.id ? "underline decoration-dotted decoration-2 underline-offset-4" : ""}>{one.name}{one.count > 1 ? ` x${one.count}` : ""}</span></span>
+              <span className="rounded bg-raised px-1 text-muted">{one.source === "given" ? "Given" : one.source === "hidden" ? "Hidden" : ITEM_KIND_ONE[one.kind]}</span>
+            </button>
           </li>
         ))}
       </ul>

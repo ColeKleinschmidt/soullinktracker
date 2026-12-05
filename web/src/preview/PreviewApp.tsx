@@ -21,6 +21,7 @@ import { NavIcon } from "./NavIcon";
 import { PairSheet } from "./PairSheet";
 import { Pokemon, SpeciesSheet } from "./Pokedex";
 import { Items, Moves } from "./Pages";
+import { MoveModal } from "./MoveSheet";
 import type { SpeciesFocus } from "./parts";
 import { Button, PreviewContext } from "./parts";
 import { RuleSetup } from "./RuleSetup";
@@ -35,6 +36,11 @@ import { showTrainer } from "./trainerLinks";
 import { HeaderSky } from "./themes";
 
 // Each screen has an icon, mostly an item from the bag, and its own color.
+/** How wide the top bar must be for: everything on one row (wide), the menu's full words (full), its short words (short); narrower, pictures only. */
+const BAR_WIDE = 1800;
+const BAR_FULL = 1260;
+const BAR_SHORT = 920;
+
 const TABS = [
   ["party", "Poke Ball", "#e2483f", "Party", "Party"],
   ["boxes", "pc", "#3f86d8", "PC", "PC"],
@@ -173,10 +179,10 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete }: {
   return (
     <div ref={box} className="relative mx-auto flex min-w-0 max-w-full">
       <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex h-full min-w-0 max-w-64 max-sm:max-w-36 items-center gap-2 rounded-lg border-2 border-white/60 bg-[#0b1226]/75 px-3 py-1 hover:border-white">
+        className="group/run flex h-full min-w-0 max-w-64 max-sm:max-w-36 items-center gap-2 rounded-lg border-2 border-white/60 bg-[#0b1226]/75 px-3 py-1 transition hover:-translate-y-px hover:border-white hover:bg-[#2a3e74] hover:shadow-[0_3px_0_#0b1226] active:translate-y-0 active:shadow-none aria-expanded:border-white aria-expanded:bg-[#2a3e74]">
         <Icon name="map" />
         <span className="on-color truncate">{state.runName}</span>
-        <Icon name="right" className="size-4 rotate-90" />
+        <Icon name="right" className="size-4 shrink-0 rotate-90 transition-transform group-hover/run:translate-y-0.5 group-aria-expanded/run:-rotate-90" />
       </button>
       {open && (
         <div className="panel absolute left-0 top-full z-40 mt-2 w-80 p-2 text-ink max-sm:fixed max-sm:inset-x-2 max-sm:top-24 max-sm:w-auto">
@@ -449,6 +455,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     setMapFocus(null);
     setMovesFocus(null);
     setItemsFocus(null);
+    setMoveSheet(null);
   }, [data.runId]);
   const reducedMotion = useReducedMotion();
   const motion = settings.motion && !reducedMotion;
@@ -481,8 +488,13 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   };
   const header = useRef<HTMLElement>(null);
   useEffect(() => {
-    const watcher = new ResizeObserver(() => document.documentElement.style
-      .setProperty("--header-height", `${header.current!.offsetHeight}px`));
+    // The bar is laid out by its own width, not the window's: in DeSmuME mode the app has only the left of the window, so a window
+    // width says nothing about how much room it has. The tier goes on the bar (data-bar) for the classes below to read.
+    const watcher = new ResizeObserver(() => {
+      const bar = header.current!;
+      document.documentElement.style.setProperty("--header-height", `${bar.offsetHeight}px`);
+      bar.dataset.bar = window.innerWidth < 640 ? "phone" : bar.clientWidth >= BAR_WIDE ? "wide" : bar.clientWidth >= BAR_FULL ? "full" : bar.clientWidth >= BAR_SHORT ? "short" : "icons";
+    });
     watcher.observe(header.current!);
     return () => watcher.disconnect();
   }, []);
@@ -502,9 +514,9 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     scrollToTop();
   }, []);
   // The moves an ability named, which the Moves tab shows alone.
-  const [movesFocus, setMovesFocus] = useState<{ title: string; moves: number[]; show?: number; at: number } | null>(null);
-  const openMoves = useCallback((title: string, moves: number[], show?: number) => {
-    setMovesFocus({ title, moves, show, at: Date.now() });
+  const [movesFocus, setMovesFocus] = useState<{ title: string; moves: number[]; at: number } | null>(null);
+  const openMoves = useCallback((title: string, moves: number[]) => {
+    setMovesFocus({ title, moves, at: Date.now() });
     setMapFocus(null);
     // Whatever was open over the old screen (a pair's sheet, a Pokémon's page, the linker) is closed, since a move can be asked for from any of them.
     setOpen(null);
@@ -523,6 +535,9 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     setTab("items");
     scrollToTop();
   }, []);
+  // One move's page, a window over the current screen.
+  const [moveSheet, setMoveSheet] = useState<number | null>(null);
+  const openMove = useCallback((move: number) => setMoveSheet(move), []);
   const openTrainer = useCallback((number: number) => {
     showTrainer(number);
     setMapFocus(null);
@@ -535,8 +550,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const [species, setSpecies] = useState<SpeciesFocus | null>(null);
   const openSpecies = useCallback((focus: SpeciesFocus) => setSpecies(focus), []);
   const preview = useMemo(
-    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves, openItems }),
-    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves, openItems]);
+    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves, openMove, openItems }),
+    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves, openMove, openItems]);
 
   return (
     <PreviewContext.Provider value={preview}>
@@ -545,23 +560,24 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           adds nothing to the layout; in the mode it is the frame down the left of the window. */}
       <div className={emu ? "emu-frame" : "contents"}>
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
-      <header ref={header} className="top-bar sticky top-0 z-20 text-white max-sm:static">
+      <header ref={header} data-bar="wide" className="top-bar group/bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
-        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 min-[1800px]:grid min-[1800px]:grid-cols-[1fr_auto_1fr]">
+        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 group-data-[bar=wide]/bar:grid group-data-[bar=wide]/bar:grid-cols-[1fr_auto_1fr]">
           {/* The two sides are equally wide, so the menu stays in the middle. The
               run's name sits halfway between the logo and the menu. */}
-          <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-none">
+          {/* The logo and the run switcher never get narrower than this: when the bar is too narrow for the account menu beside them, it drops to the next line instead. */}
+          <div className="flex min-w-[17.5rem] flex-1 items-center gap-3 max-sm:min-w-0 max-sm:flex-none">
             <GameLogo game={state.game} />
             <div className="flex min-w-0 flex-1 items-stretch gap-2">
               <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} />
             </div>
           </div>
 
-          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-9 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1800px]:order-none min-[1800px]:flex min-[1800px]:w-auto">
+          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-9 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! group-data-[bar=wide]/bar:order-none group-data-[bar=wide]/bar:flex group-data-[bar=wide]/bar:w-auto">
             {TABS.map(([id, item, color, label, short]) => (
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={tab === id ? "page" : undefined}
-                aria-label={label} style={{ "--tile": color } as CSSProperties}
-                className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-0.5 min-[1800px]:px-2">
+                aria-label={label} title={label} style={{ "--tile": color } as CSSProperties}
+                className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-0.5 group-data-[bar=wide]/bar:px-2">
                 {/* A bag sprite has an empty margin, so the drawn icons are smaller to match. */}
                 <span className="grid size-8 place-items-center">
                   {item === "pc" || item === "versus"
@@ -571,13 +587,14 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
                       ? <img src={menuPokedex} alt="" className="sprite size-6" />
                       : <img src={itemUrl(item)} alt="" className="sprite size-8" />}
                 </span>
-                <span className="whitespace-nowrap text-sm sm:hidden">{short}</span>
-                <span className="hidden whitespace-nowrap text-sm sm:inline">{label}</span>
+                {/* Full words when there is room, short words when there is less, and none when there is hardly any. */}
+                <span className="hidden whitespace-nowrap text-sm group-data-[bar=phone]/bar:inline group-data-[bar=short]/bar:inline">{short}</span>
+                <span className="hidden whitespace-nowrap text-sm group-data-[bar=full]/bar:inline group-data-[bar=wide]/bar:inline">{label}</span>
               </button>
             ))}
           </nav>
 
-          <div className="flex items-stretch gap-3 max-sm:gap-1.5 min-[1800px]:justify-self-end">
+          <div className="flex items-stretch gap-3 max-sm:gap-1.5 group-data-[bar=wide]/bar:justify-self-end">
           <div className="menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onHome={onHome} onAdmin={onAdmin} />
             {([
@@ -589,7 +606,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
                 <span className="grid size-8 place-items-center">
                   {icon === "ds" ? <img src={menuDs} alt="" className="sprite size-6" /> : <Icon name={icon} className="size-6" />}
                 </span>
-                <span className="text-sm max-sm:sr-only">{label}</span>
+                <span className="text-sm max-sm:sr-only group-data-[bar=icons]/bar:sr-only">{label}</span>
               </button>
             ))}
           </div>
@@ -651,6 +668,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} emuSize={emuSize} onEmuSize={setEmuSize} />}
       {!state.rulesSet && !rulesLater && !menu && <RuleSetup onLater={() => setRulesLater(true)} />}
       {linker && <Linker start={linker.start} onClose={() => setLinker(null)} />}
+      {moveSheet !== null && <MoveModal move={moveSheet} onClose={() => setMoveSheet(null)} />}
       </div>
       </CapProvider>
     </PreviewContext.Provider>

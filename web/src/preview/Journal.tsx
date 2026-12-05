@@ -4,7 +4,7 @@ import type { Pokemon } from "../types";
 import { PARTNER, type Bond, type Owner } from "./data";
 import { Icon } from "./icons";
 import { Button, Choices, Gender, Heading, PetName, usePreview } from "./parts";
-import { Peek, PetSprite } from "./pokemon";
+import { PetLink, Peek, PetSprite } from "./pokemon";
 import { dateText, daysBetween } from "./store";
 import { Moves, StatStrip, Type } from "./summary";
 
@@ -42,7 +42,7 @@ function Fallen({ mon, owner, first }: { mon: Pokemon; owner: Owner; first: Owne
   return (
     <div className={`min-w-0 space-y-1.5 rounded-xl border-2 p-2 ${first === owner ? "border-bad bg-bad-soft/60" : "border-line bg-white"}`}>
       <div className="flex items-center gap-2">
-        <span className="grayscale"><PetSprite mon={mon} className="size-14" itemClass="size-5" /></span>
+        <PetLink mon={mon} className="block grayscale"><PetSprite mon={mon} className="size-14" itemClass="size-5" /></PetLink>
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5"><PetName mon={mon} /><Gender mon={mon} /></p>
           <p className="truncate text-muted">{whose(owner)} {mon.species} · Lv {mon.level}</p>
@@ -191,7 +191,7 @@ export function Journal() {
               <ul className="flex flex-wrap justify-center gap-2 p-3">
                 {shown.flatMap((bond) => [bond.fallen!.mons.mine, bond.fallen!.mons.theirs]).map((mon) => (
                   <li key={mon.key} className="grid w-24 justify-items-center rounded-t-[2rem] border-2 border-[#5d6580] bg-[linear-gradient(#e3e7f1,#b7bfd4)] px-1 pb-1 pt-2">
-                    <Peek mon={mon}><span className="block grayscale"><PetSprite mon={mon} className="size-11" itemClass="size-4" /></span></Peek>
+                    <Peek mon={mon}><PetLink mon={mon} className="block grayscale"><PetSprite mon={mon} className="size-11" itemClass="size-4" /></PetLink></Peek>
                     <span className="max-w-full truncate">{mon.nickname}</span>
                   </li>
                 ))}
