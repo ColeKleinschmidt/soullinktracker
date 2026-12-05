@@ -64,19 +64,26 @@ export function loadBounds(url: string): Promise<Bounds | null> {
 }
 
 /** Draws the first of `urls` that loads, fitted to a circle of `reach`, which is
-    a share of the box's width. The box must be square. */
+    a share of the box's width. The box must be square.
+    While the first is still loading (the moving picture), a later one that has already loaded (the still picture) stands in
+    for it, so the box is never empty for a moment when a Pokémon starts to move. */
 export function FittedArt({ urls, reach }: { urls: string[]; reach: number }) {
   const [failed, setFailed] = useState<string[]>([]);
-  const url = urls.find((one) => !failed.includes(one));
+  const wanted = urls.find((one) => !failed.includes(one));
+  const url = wanted && !known.has(wanted) ? urls.find((one) => !failed.includes(one) && known.has(one)) ?? wanted : wanted;
   const [, setMeasured] = useState(0);
+  const list = urls.join("|");
   useEffect(() => {
-    if (!url || known.has(url)) return;
     let current = true;
-    loadBounds(url).then(
-      () => current && setMeasured((count) => count + 1),
-      () => current && setFailed((list) => [...list, url]));
+    // Every picture not loaded yet starts loading, the best first, so a stand-in is there soon too.
+    for (const one of list.split("|")) {
+      if (known.has(one) || failed.includes(one)) continue;
+      loadBounds(one).then(
+        () => current && setMeasured((count) => count + 1),
+        () => current && setFailed((now) => now.includes(one) ? now : [...now, one]));
+    }
     return () => { current = false; };
-  }, [url]);
+  }, [list, failed]);
   if (!url) return null;
   const bounds = known.get(url);
   let style: CSSProperties = { opacity: 0 };
