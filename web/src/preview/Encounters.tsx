@@ -10,6 +10,7 @@ import { Icon } from "./icons";
 import { hasEncounters, isSpecialCatch, useMapPack, type AreaTable, type EncounterRow, type LoadedMap, type MapArea } from "./mapPack";
 import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
+import { Odds } from "./Odds";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { itemUrl } from "../lib/sprites";
 import { trainerNamed } from "./trainerLinks";
@@ -156,28 +157,6 @@ function mergeParts(lists: EncounterRow[][]): { rows: EncounterRow[]; seen: Map<
     }
   }
   return { rows: [...byMon.values()].sort((a, b) => b[3] - a[3] || a[0] - b[0]), seen };
-}
-
-/** How likely an encounter is: the percent, a row of ten blocks (one for each 10%) and a word for it. */
-function Odds({ chance }: { chance: number }) {
-  const [word, color] = chance >= 30 ? ["Common", "#2fb36e"] : chance >= 15 ? ["Frequent", "#7bbf3a"]
-    : chance >= 5 ? ["Uncommon", "#e8a317"] : chance >= 2 ? ["Rare", "#e2662f"] : ["Very rare", "#cf4a42"];
-  return (
-    <span className="w-28 shrink-0 whitespace-nowrap py-1.5 text-right" title={`${chance}% of encounters`}>
-      <span className="block leading-none tabular-nums">{chance}%</span>
-      <span aria-hidden className="mt-1 flex justify-end gap-px">
-        {Array.from({ length: 10 }, (_, i) => {
-          const fill = Math.max(0, Math.min(1, chance / 10 - i));
-          return (
-            <span key={i} className="block h-2 w-2.5 bg-line" style={{ outline: "1px solid #7a8bb033" }}>
-              <span className="block h-full" style={{ width: `${Math.max(fill > 0 ? 25 : 0, fill * 100)}%`, background: color }} />
-            </span>
-          );
-        })}
-      </span>
-      <span className="block text-sm leading-tight" style={{ color }}>{word}</span>
-    </span>
-  );
 }
 
 function EncounterList({ map, rows, area, seen, parts }: {

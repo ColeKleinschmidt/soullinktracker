@@ -10,9 +10,9 @@ import { fuzzyIncludes } from "./fuzzy";
 import { Icon } from "./icons";
 import { natureInfo } from "./natures";
 import { NavIcon } from "./NavIcon";
-import { typeBackdrop } from "./typeBackdrops";
 import { groundItems, squash } from "./mapItems";
 import { type AreaTable, type Dex, type DexSpecies, type LoadedMap, type MapPack, useMapPack } from "./mapPack";
+import { Odds } from "./Odds";
 import { Button, Chip, Choices, Pokeball, type SpeciesFocus, usePreview } from "./parts";
 import { CategoryIcon, Type } from "./summary";
 import { TYPE_COLORS } from "./typeColors";
@@ -361,21 +361,30 @@ function PickupDialog({ dex, level, onClose }: { dex: Dex; level?: number; onClo
   const pickup = dex.pickup!;
   const [bracket, setBracket] = useState(String(Math.min(9, Math.max(0, Math.floor(((level ?? 1) - 1) / 10)))));
   const at = Number(bracket);
+  // The left and right arrow keys step through the levels (and keep the Pokémon's page behind from turning to the next Pokémon).
+  useEffect(() => {
+    const step = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setBracket((now) => String(Math.max(0, Math.min(9, Number(now) + (event.key === "ArrowRight" ? 1 : -1)))));
+    };
+    window.addEventListener("keydown", step, true);
+    return () => window.removeEventListener("keydown", step, true);
+  }, []);
   const common = pickup.common.slice(at, at + 9).map((item, index) => [item, pickup.chances[index]] as const);
   const rare = pickup.rare.slice(at, at + 2).map((item, index) => [item, pickup.chances[9 + index]] as const);
-  const row = ([item, chance]: readonly [number, number], tint: string) => (
-    <li key={`${item}-${chance}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-1">
+  // Each item with the same odds bar as the map's encounter lists.
+  const row = ([item, chance]: readonly [number, number]) => (
+    <li key={`${item}-${chance}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-2">
       <ItemIcon name={dex.items[String(item)] ?? ""} className="size-8" />
-      <span className="w-36 shrink-0 truncate max-sm:w-28">{dex.items[String(item)] ?? `Item ${item}`}</span>
-      <span className="relative h-3.5 min-w-0 flex-1 overflow-hidden rounded-full bg-line">
-        <span className="block h-full rounded-full shadow-[inset_0_-3px_0_#00000026]" style={{ width: `${Math.max(4, (chance / 30) * 100)}%`, background: tint }} />
-      </span>
-      <span className="w-10 shrink-0 text-right tabular-nums">{chance}%</span>
+      <span className="min-w-0 flex-1 truncate">{dex.items[String(item)] ?? `Item ${item}`}</span>
+      <Odds chance={chance} what="of the time it finds something" />
     </li>
   );
   return (
     <Dialog label="Pickup" onClose={onClose}
-      className="m-auto max-h-none w-[min(34rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
+      className="m-auto max-h-none w-[min(36rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
       <div className="no-scrollbar max-h-[calc(100dvh-2.5rem)] space-y-3 overflow-y-auto px-4 py-[15px]">
         <div className="flex items-start gap-2 pr-1">
           <div className="min-w-0 flex-1">
@@ -385,16 +394,16 @@ function PickupDialog({ dex, level, onClose }: { dex: Dex; level?: number; onClo
           <Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button>
         </div>
         <div>
-          <p className="mb-1 text-muted">The Pokémon's level</p>
+          <p className="mb-1 text-muted">The Pokémon's level (left and right arrow keys step through them)</p>
           <Choices label="Level of the Pokémon" value={bracket} onChange={setBracket} options={LEVELS} full tight />
         </div>
         <section className="space-y-1.5">
           <h3 className="section-bar">Common</h3>
-          <ul className="space-y-1">{common.map((one) => row(one, "linear-gradient(90deg, #ffe58a, #f2b01d)"))}</ul>
+          <ul className="space-y-1">{common.map(row)}</ul>
         </section>
         <section className="space-y-1.5">
           <h3 className="section-bar">Rare</h3>
-          <ul className="space-y-1">{rare.map((one) => row(one, "linear-gradient(90deg, #d8c2ff, #8b5cf6)"))}</ul>
+          <ul className="space-y-1">{rare.map(row)}</ul>
         </section>
       </div>
     </Dialog>
@@ -534,7 +543,7 @@ function Updates({ dex, id, one, eggMoves }: { dex: Dex; id: number; one: DexSpe
 }
 
 export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose: () => void }) {
-  const { state, motion, openArea, openItem, openSpecies, openBond, openLinker, openMoves } = usePreview();
+  const { state, motion, openArea, openItem, openSpecies, openBond, openLinker, openMoves, openItems } = usePreview();
   const { map } = useMapPack(state.game);
   const pack = map?.pack;
   const dex = pack?.dex;
@@ -616,7 +625,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
               <dd className="flex flex-wrap items-center gap-2">
                 {one.items.filter(Boolean).length
                   ? [...new Set(one.items.filter(Boolean))].map((item) => (
-                    <span key={item} className="flex items-center gap-1"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-5" held />{dex.items[String(item)]}</span>))
+                    <button key={item} type="button" title={`Find ${dex.items[String(item)]} on the Items tab`} onClick={() => { onClose(); openItems(dex.items[String(item)] ?? "Item", [item]); }}
+                      className="flex items-center gap-1 rounded-md px-1 text-[#2a4fa3] hover:bg-[#2a4fa3]/10 hover:underline"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-5" held />{dex.items[String(item)]}</button>))
                   : "—"}
               </dd>
             </dl>
@@ -711,9 +721,9 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
         </Section>
 
         <Section title="Evolution">
-          {/* The panel is dressed for the line's first type (flames, waves, leaves, bolts...), with a big pale Poké Ball in the corner. */}
+          {/* A gradient of the line's first type colour, with a big pale Poké Ball in the corner. */}
           <div className="relative overflow-hidden rounded-xl border-2 p-3"
-            style={{ background: typeBackdrop(dex.species[String(root)]?.types[0], colorOf(dex.species[String(root)]?.types[0])),
+            style={{ background: `radial-gradient(ellipse at 8% 0%, color-mix(in srgb, ${colorOf(dex.species[String(root)]?.types[0])} 38%, white), transparent 65%), linear-gradient(135deg, color-mix(in srgb, ${colorOf(dex.species[String(root)]?.types[0])} 10%, #f7faff), color-mix(in srgb, ${colorOf(dex.species[String(root)]?.types[0])} 30%, #e4ecfa))`,
               borderColor: `color-mix(in srgb, ${colorOf(dex.species[String(root)]?.types[0])} 45%, white)` }}>
             <Pokeball className="pointer-events-none absolute -bottom-12 -right-10 size-48 opacity-[0.08]" />
             <FitWidth>

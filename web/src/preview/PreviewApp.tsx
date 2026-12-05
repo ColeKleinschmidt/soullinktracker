@@ -171,9 +171,9 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete }: {
     };
   }, [open]);
   return (
-    <div ref={box} className="relative flex">
+    <div ref={box} className="relative mx-auto flex min-w-0 max-w-full">
       <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex h-full max-w-64 max-sm:max-w-36 items-center gap-2 rounded-lg border-2 border-white/60 bg-[#0b1226]/75 px-3 py-1 hover:border-white">
+        className="flex h-full min-w-0 max-w-64 max-sm:max-w-36 items-center gap-2 rounded-lg border-2 border-white/60 bg-[#0b1226]/75 px-3 py-1 hover:border-white">
         <Icon name="map" />
         <span className="on-color truncate">{state.runName}</span>
         <Icon name="right" className="size-4 rotate-90" />
@@ -246,11 +246,11 @@ function DiscordIcon({ url, fallback }: { url: string | null; fallback: number }
 function PartnerTag({ state }: { state: State }) {
   const status = state.partnerOnline ? "is playing" : "is away";
   return (
-    <div className="menu-tile partner-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1" title={`${PARTNER} ${status}`}>
-      <span className="grid size-9 place-items-center">
-        <NavIcon name={state.partnerOnline ? "signal" : "nosignal"} className="size-7" />
+    <div className="menu-tile partner-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5" title={`${PARTNER} ${status}`}>
+      <span className="grid size-8 place-items-center">
+        <NavIcon name={state.partnerOnline ? "signal" : "nosignal"} className="size-6" />
       </span>
-      <span className="max-w-28 truncate">{PARTNER}<span className="sr-only"> {status}</span></span>
+      <span className="max-w-24 truncate text-sm">{PARTNER}<span className="sr-only"> {status}</span></span>
     </div>
   );
 }
@@ -283,9 +283,9 @@ function AccountMenu({ state, mode, onLogOut, onHome, onAdmin }: {
   // The local design preview has no accounts: it just shows who the made-up player is.
   if (!onLogOut && mode === "preview") {
     return (
-      <div className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1" aria-label={`Preview as ${name}`}>
-        <span className="grid size-9 place-items-center"><DiscordIcon url={avatar_url} fallback={0} /></span>
-        <span className="max-w-32 truncate">{name}</span>
+      <div className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5" aria-label={`Preview as ${name}`}>
+        <span className="grid size-8 place-items-center"><DiscordIcon url={avatar_url} fallback={0} /></span>
+        <span className="max-w-28 truncate text-sm">{name}</span>
       </div>
     );
   }
@@ -294,14 +294,14 @@ function AccountMenu({ state, mode, onLogOut, onHome, onAdmin }: {
     return (
       <>
         {onHome && (
-          <button type="button" onClick={onHome} className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
-            <span className="grid size-9 place-items-center"><Icon name="left" className="size-7" /></span>
-            <span className="whitespace-nowrap">Back</span>
+          <button type="button" onClick={onHome} className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
+            <span className="grid size-8 place-items-center"><Icon name="left" className="size-6" /></span>
+            <span className="whitespace-nowrap text-sm">Back</span>
           </button>
         )}
-        <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1">
-          <span className="grid size-9 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
-          <span className="whitespace-nowrap">Sign in</span>
+        <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
+          <span className="grid size-8 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
+          <span className="whitespace-nowrap text-sm">Sign in</span>
         </a>
       </>
     );
@@ -310,9 +310,9 @@ function AccountMenu({ state, mode, onLogOut, onHome, onAdmin }: {
     <div ref={box} className="menu-tile-wrap relative flex">
       <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={`Your account, ${name}`}
         onClick={() => setOpen(!open)}
-        className={`menu-tile flex flex-col items-center gap-0.5 px-2.5 pb-2 pt-1 ${open ? "bg-white/20!" : ""}`}>
-        <span className="grid size-9 place-items-center"><DiscordIcon url={avatar_url} fallback={0} /></span>
-        <span className="max-w-32 truncate">{name}</span>
+        className={`menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5 ${open ? "bg-white/20!" : ""}`}>
+        <span className="grid size-8 place-items-center"><DiscordIcon url={avatar_url} fallback={0} /></span>
+        <span className="max-w-28 truncate text-sm">{name}</span>
       </button>
       {open && (
         <div className="panel absolute left-0 top-full z-40 mt-3 w-64 overflow-hidden text-ink max-sm:left-auto max-sm:right-0">
@@ -448,6 +448,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     setSaving({});
     setMapFocus(null);
     setMovesFocus(null);
+    setItemsFocus(null);
   }, [data.runId]);
   const reducedMotion = useReducedMotion();
   const motion = settings.motion && !reducedMotion;
@@ -473,6 +474,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const goTo = (next: Tab) => {
     setMapFocus(null);
     setMovesFocus(null);
+    setItemsFocus(null);
     history.replaceState(null, "", `#${next}`);
     setTab(next);
     scrollToTop();
@@ -508,6 +510,15 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     setTab("moves");
     scrollToTop();
   }, []);
+  // The items a page named (the one a Pokémon holds), which the Items tab shows alone.
+  const [itemsFocus, setItemsFocus] = useState<{ title: string; items: number[]; at: number } | null>(null);
+  const openItems = useCallback((title: string, items: number[]) => {
+    setItemsFocus({ title, items, at: Date.now() });
+    setMapFocus(null);
+    history.replaceState(null, "", "#items");
+    setTab("items");
+    scrollToTop();
+  }, []);
   const openTrainer = useCallback((number: number) => {
     showTrainer(number);
     setMapFocus(null);
@@ -520,8 +531,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const [species, setSpecies] = useState<SpeciesFocus | null>(null);
   const openSpecies = useCallback((focus: SpeciesFocus) => setSpecies(focus), []);
   const preview = useMemo(
-    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves }),
-    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves]);
+    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves, openItems }),
+    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves, openItems]);
 
   return (
     <PreviewContext.Provider value={preview}>
@@ -532,37 +543,37 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
       <header ref={header} className="top-bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
-        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 min-[1760px]:grid min-[1760px]:grid-cols-[1fr_auto_1fr]">
+        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 min-[1800px]:grid min-[1800px]:grid-cols-[1fr_auto_1fr]">
           {/* The two sides are equally wide, so the menu stays in the middle. The
               run's name sits halfway between the logo and the menu. */}
           <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-none">
             <GameLogo game={state.game} />
-            <div className="flex min-w-0 flex-1 items-stretch justify-center gap-2">
+            <div className="flex min-w-0 flex-1 items-stretch gap-2">
               <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} />
             </div>
           </div>
 
-          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-9 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1760px]:order-none min-[1760px]:flex min-[1760px]:w-auto">
+          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-9 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1800px]:order-none min-[1800px]:flex min-[1800px]:w-auto">
             {TABS.map(([id, item, color, label, short]) => (
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={tab === id ? "page" : undefined}
                 aria-label={label} style={{ "--tile": color } as CSSProperties}
-                className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-2 pt-1 min-[1760px]:min-w-24 min-[1760px]:px-3">
+                className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-0.5 min-[1800px]:px-2">
                 {/* A bag sprite has an empty margin, so the drawn icons are smaller to match. */}
-                <span className="grid size-9 place-items-center">
+                <span className="grid size-8 place-items-center">
                   {item === "pc" || item === "versus"
-                    ? <NavIcon name={item} className="size-[26px]" />
+                    ? <NavIcon name={item} className="size-[22px]" />
                     : item === "pokedex"
                       // The Pokédex of the game's own Start menu (from the game's graphics), which the bag has no item for.
-                      ? <img src={menuPokedex} alt="" className="sprite size-7" />
-                      : <img src={itemUrl(item)} alt="" className="sprite size-9" />}
+                      ? <img src={menuPokedex} alt="" className="sprite size-6" />
+                      : <img src={itemUrl(item)} alt="" className="sprite size-8" />}
                 </span>
-                <span className="whitespace-nowrap sm:hidden">{short}</span>
-                <span className="hidden whitespace-nowrap sm:inline">{label}</span>
+                <span className="whitespace-nowrap text-sm sm:hidden">{short}</span>
+                <span className="hidden whitespace-nowrap text-sm sm:inline">{label}</span>
               </button>
             ))}
           </nav>
 
-          <div className="flex items-stretch gap-3 max-sm:gap-1.5 min-[1760px]:justify-self-end">
+          <div className="flex items-stretch gap-3 max-sm:gap-1.5 min-[1800px]:justify-self-end">
           <div className="menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onHome={onHome} onAdmin={onAdmin} />
             {([
@@ -570,11 +581,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
               ["gear", "Settings", "Settings", false, () => setMenu("bar")],
             ] as const).map(([icon, label, title, pressed, onClick]) => (
               <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
-                className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2.5 pb-2 pt-1 ${pressed ? "bg-white/20!" : ""}`}>
-                <span className="grid size-9 place-items-center">
-                  {icon === "ds" ? <img src={menuDs} alt="" className="sprite size-7" /> : <Icon name={icon} className="size-7" />}
+                className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2 pb-1.5 pt-0.5 ${pressed ? "bg-white/20!" : ""}`}>
+                <span className="grid size-8 place-items-center">
+                  {icon === "ds" ? <img src={menuDs} alt="" className="sprite size-6" /> : <Icon name={icon} className="size-6" />}
                 </span>
-                <span className="max-sm:sr-only">{label}</span>
+                <span className="text-sm max-sm:sr-only">{label}</span>
               </button>
             ))}
           </div>
@@ -607,7 +618,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         {tab === "team" && <TeamBuilder />}
         {tab === "boxes" && <Boxes />}
         {tab === "pokemon" && <Pokemon />}
-        {tab === "items" && <Items />}
+        {tab === "items" && <Items key={itemsFocus?.at ?? 0} focus={itemsFocus} />}
         {tab === "moves" && <Moves key={movesFocus?.at ?? 0} focus={movesFocus} />}
         {tab === "map" && <Encounters key={mapFocus?.at ?? 0} focus={mapFocus} />}
         {tab === "journal" && <Journal />}

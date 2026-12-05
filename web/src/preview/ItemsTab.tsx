@@ -5,7 +5,7 @@ import { ItemIcon } from "../components/PokemonVisuals";
 import { fuzzyIncludes } from "./fuzzy";
 import { ITEM_KINDS, ITEM_KIND_ONE, itemWords, kindOfItem, type ItemKind } from "./mapItems";
 import { type LoadedMap } from "./mapPack";
-import { Chip, usePreview } from "./parts";
+import { Button, Chip, usePreview } from "./parts";
 
 interface Card {
   id: number;
@@ -50,9 +50,10 @@ function ItemCard({ card }: { card: Card }) {
   );
 }
 
-export function ItemsTab({ map }: { map: LoadedMap }) {
+export function ItemsTab({ map, only: asked }: { map: LoadedMap; /** Show just these items, for the reason in the title (a Pokémon's page named them). */ only: { title: string; items: number[] } | null }) {
   const pack = map.pack;
   const dex = pack.dex;
+  const [only, setOnly] = useState(asked);
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<ItemKind | null>(null);
 
@@ -81,7 +82,7 @@ export function ItemsTab({ map }: { map: LoadedMap }) {
   if (!dex?.itemInfo) return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">This game's data doesn't have the item pages yet. Rebuild its map pack.</p>;
   const query = search.trim().toLowerCase();
   // What was typed, exactly; if nothing has it, allowing for a typing slip.
-  const pick = (loose: boolean) => cards.filter((card) => (!kind || card.kind === kind)
+  const pick = (loose: boolean) => cards.filter((card) => (!only || only.items.includes(card.id)) && (!kind || card.kind === kind)
     && (!query || (loose ? fuzzyIncludes(card.words, query) : card.words.includes(query))));
   const exact = pick(false);
   const shown = query && !exact.length ? pick(true) : exact;
@@ -103,6 +104,12 @@ export function ItemsTab({ map }: { map: LoadedMap }) {
           ))}
         </div>
       </div>
+      {only && (
+        <p className="flex items-center gap-2 rounded-lg border-2 border-[#e0a800] bg-[#fff4cc] px-2 py-1 text-[#6b4d00]">
+          <span className="min-w-0 flex-1 truncate">Showing only {only.title}</span>
+          <Button className="py-0!" onClick={() => setOnly(null)}>Show all items</Button>
+        </p>
+      )}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2">
         {shown.map((card) => <ItemCard key={card.id} card={card} />)}
         {!shown.length && <li className="col-span-full text-muted">Nothing matches.</li>}

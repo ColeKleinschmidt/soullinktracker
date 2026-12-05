@@ -10,9 +10,9 @@ function useLoaded(what: string) {
   return { map, notice: <p role="status" className="panel mx-auto max-w-xl p-6 text-center">{problem ?? `Loading the ${what}…`}</p> };
 }
 
-export function Items() {
+export function Items({ focus }: { focus: { title: string; items: number[] } | null }) {
   const { map, notice } = useLoaded("items");
-  return map ? <ItemsTab map={map} /> : notice;
+  return map ? <ItemsTab map={map} only={focus} /> : notice;
 }
 
 export function Moves({ focus }: { focus: { title: string; moves: number[] } | null }) {

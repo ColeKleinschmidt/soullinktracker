@@ -30,7 +30,7 @@ WORDS: dict[int, str] = {
     11: "Immune to Water moves; they heal it {+1/4 max HP} instead.",
     12: "Can't be infatuated or hit by Captivate.",
     13: "Cancels the effects of weather while it is in battle.",
-    14: "Its moves are {+1.3×} as accurate.",
+    14: "Its moves are {+1.3×} as accurate. Leading your party, it makes wild Pokémon hold items more often ({+60%} for the common one, {+20%} for the rare, instead of 50% and 5%).",
     15: "Can't fall asleep.",
     16: "Becomes the type of the move that hit it.",
     17: "Can't be poisoned.",
