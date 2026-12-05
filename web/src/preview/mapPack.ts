@@ -32,8 +32,8 @@ export interface DexSpecies {
   machines: number[];
   /** Moves it can pass on by breeding (for an evolved Pokémon, its first stage's list holds them). */
   egg?: number[];
-  /** Set for a Legendary or Mythical Pokémon. */
-  rarity?: "legendary" | "mythical";
+  /** Set for a Legendary, Mythical or pseudo-legendary Pokémon. */
+  rarity?: "legendary" | "mythical" | "pseudo";
   /** [method, parameter, the species it becomes] */
   evolves: [method: number, param: number, target: number][];
 }
@@ -70,6 +70,14 @@ export interface Dex {
   /** What each vanilla ability does, with the numbers (1.5× Attack...). Absent for abilities a hack added. */
   abilityEffect?: Record<string, string>;
   items: Record<string, string>;
+  /** The moves that knock out in one hit, as move numbers (the game's own move table says which). */
+  ohko?: number[];
+  /** Each item's own words and its price: item number to [what it says, price]. */
+  itemInfo?: Record<string, [text: string, price: number]>;
+  /** Each move's own words, priority, chance of its extra effect (percent) and whether it makes contact (1): move number to [text, priority, chance, contact]. */
+  moveInfo?: Record<string, [text: string, priority: number, chance: number, contact: number]>;
+  /** What Pickup finds, and Honey Gather's chance: the common list (18 items, nine of them by level), the rare list (11, two by level), the percentages of the nine common then the two rare ones, and Honey Gather's chance for each ten levels. */
+  pickup?: { common: number[]; rare: number[]; chances: number[]; honey: number[] };
 }
 
 /** [species, lowest level, highest level, chance in percent] */

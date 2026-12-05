@@ -108,7 +108,7 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
           style={{ background: "linear-gradient(90deg, transparent, rgba(255,240,179,0.45), rgba(255,255,255,0.6), rgba(255,240,179,0.45), transparent)" }} />}
         <span aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-64 -translate-y-1/2 rounded-full bg-white/10" />
         {/* A fixed width, so a wide picture can't push the writing along. */}
-        <div className="relative flex w-44 items-end justify-center self-end max-sm:mx-auto">
+        <div className="relative flex h-44 w-44 items-end justify-center self-end max-sm:mx-auto">
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
           {secret
             ? <span title={KEY_HINT} className="relative grid h-44 w-32 place-items-center text-9xl text-white/70 drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]">?</span>

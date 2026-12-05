@@ -731,10 +731,10 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
         <div className="nav-title flex items-start gap-2 px-3 py-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-ink [text-shadow:none]">
             <Choices tight label="Kind of encounter" value={kind} onChange={(id) => setKind(id === kind ? "none" : id)} options={KINDS} icons={KIND_ICONS} />
-            <span aria-hidden className="h-7 w-0.5 shrink-0 rounded-full bg-white/40" />
+            <span aria-hidden className="hairline h-7 shrink-0" />
             <Choices tight label="Show areas" value={filter} onChange={(id) => setFilter(id === filter ? "none" : id)} options={FILTERS} icons={STATUS_ICONS} />
           </div>
-          <span aria-hidden className="h-8 w-0.5 shrink-0 rounded-full bg-white/40" />
+          <span aria-hidden className="hairline h-8 shrink-0" />
           {/* As tall as one filter bar beside it, and stretching to the end of the row. */}
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
             placeholder="Search…" aria-label="Search the map"
@@ -763,7 +763,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
           {/* What the search found, on the right, with a little divider before it and a pale yellow wash so it is easy to see. */}
           {(heldBy.length > 0 || itemsWanted.length > 0) && (
             <li className="ml-auto flex min-w-0 items-center justify-end gap-x-3">
-              <span aria-hidden className="h-6 w-0.5 shrink-0 rounded-full bg-muted/40" />
+              <span aria-hidden className="hairline h-6 shrink-0" />
               {heldBy.length > 0 && (
                 <span className="flex min-w-0 items-center gap-1.5 rounded-md border-2 border-[#e0a800] bg-[#fff4cc] px-2 text-[#6b4d00]"
                   title={`Held by ${heldBy.map((id) => pack.species[String(id)]?.[0] ?? `#${id}`).join(", ")}: Thief it from them.`}>

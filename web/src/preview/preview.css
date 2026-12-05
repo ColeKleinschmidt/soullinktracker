@@ -216,6 +216,8 @@ html { scrollbar-gutter: stable; }
   transition: background-color 120ms, transform 120ms;
 }
 .menu-tile:hover { background: #ffffff1a; }
+/* The hairline the top bar and the map's bar both use between neighbors: the same width and colour. */
+.hairline { width: 1px; background: #8c9ccb3d; }
 /* A hairline between neighbors, centered and stopping short of both ends. */
 .menu-tile { position: relative; }
 .menu-tile + .menu-tile::before,

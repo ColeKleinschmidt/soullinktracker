@@ -388,6 +388,12 @@ FIRST_ITEM_SCRIPT = 7000
 FIRST_LOCAL_SCRIPT = 10000  # a zone's own scripts are numbered from here
 HIDDEN_ITEM_EVENT = 2  # the kind of the event that marks a hidden item
 FIRST_HIDDEN_SCRIPT = 8000
+# Hand-overs the game's scripts still hold but nobody can get in Platinum (found by reading the scripts' own text against the
+# walkthroughs): {(place name number, item): why}. Eterna City is place 9.
+NEVER_GIVEN = {
+    (9, 252): "Up-Grade: Professor Oak's visit, left over from Diamond and Pearl (his house in Eterna City is not in Platinum)",
+    (9, 331): "TM04: a copy of the Condominiums woman whose speech still says Recycle (Eterna City has no TM04)",
+}
 TEST_MENU_GIVES = 15  # a script that gives this many items is a test menu (the busiest real one, Hearthome's shard trader, gives 11)
 
 
@@ -494,7 +500,7 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
         first_give: dict[int, int] = {}
         for found_at in gift.finditer(blob):
             item, count = struct.unpack("<HH", found_at.group(1) + found_at.group(2))
-            if not (1 <= item <= 467 and 1 <= count <= 99) or (row[10], item) in done:
+            if not (1 <= item <= 467 and 1 <= count <= 99) or (row[10], item) in done or (row[10], item) in NEVER_GIVEN:
                 continue
             owner = max((s for s in starts if s <= found_at.start()), default=None)
             if owner in crowded and first_give.setdefault(owner, found_at.start()) != found_at.start():

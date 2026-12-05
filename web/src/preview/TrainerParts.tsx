@@ -1,5 +1,5 @@
 // The pieces of the Trainers screen: a trainer's Pokémon laid out as a team sheet.
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { usePreview } from "./parts";
 import { Sprite } from "../components/PokemonVisuals";
 import { itemUrl } from "../lib/sprites";
@@ -16,6 +16,16 @@ function wash(types: string[]) {
   const first = TYPE_COLORS[types[0]] ?? "#8da2c8";
   const second = TYPE_COLORS[types[1] ?? types[0]] ?? first;
   return `linear-gradient(160deg, color-mix(in srgb, ${first} 55%, white), color-mix(in srgb, ${second} 40%, white))`;
+}
+
+/** One labelled line of a card: a small grey label, then the value on one line. */
+function Field({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
+  return (
+    <div className="flex h-6 items-center gap-1.5" title={title}>
+      <dt className="w-12 shrink-0 rounded-md bg-raised text-center text-xs leading-5 text-muted">{label}</dt>
+      <dd className="flex min-w-0 flex-1 items-center gap-1">{children}</dd>
+    </div>
+  );
 }
 
 /** One of a trainer's Pokémon: picture, name, types and level, what it holds, and what it knows. */
@@ -40,6 +50,8 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
   const itemName = item ? names?.items[String(item)] : undefined;
   const abilityName = ability ? names?.abilities[String(ability)] : undefined;
   const natureOf = natureInfo(nature);
+  // What the ability does, to read when the pointer rests on it (the numbers' marks left out).
+  const abilityText = ability ? pack.dex?.abilityEffect?.[String(ability)]?.replace(/\{[+-]([^}]*)\}/g, "$1") : undefined;
   const known = moves.filter(Boolean).slice(0, 4);
   return (
     <div role="button" tabIndex={0} title={`${name}: open its page`} onClick={() => openSpecies({ species, set: { level, moves, item, ability, nature } })}
@@ -60,24 +72,27 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
         <p className={`truncate ${large ? "text-xl" : "text-lg"} leading-tight`}>{name}</p>
         <p className="flex h-4 justify-center gap-1">{types.map((type) => <Type key={type} type={type} className="h-4 w-12" />)}</p>
       </div>
-      <dl className="space-y-0.5 border-b-2 border-line px-2 py-1">
-        <div className="flex h-5 items-center gap-1.5">
-          <dt className="sr-only">Holds</dt>
-          <dd className="flex min-w-0 flex-1 items-center gap-1">
-            {itemName
-              ? <><img src={itemUrl(itemName)} alt="" loading="lazy" className="sprite size-5 shrink-0" /><span className="truncate">{itemName}</span></>
-              : <span aria-label="No item" className="block w-full rounded-md border-2 border-dashed border-line text-center leading-4 text-muted">—</span>}
-          </dd>
-        </div>
-        {/* Always there, a dash when it is not known, so every card is the same height. */}
-        <div className="flex items-center gap-1.5">
-          <dt className="shrink-0 text-muted">Ability</dt>
-          <dd className="truncate">{abilityName ?? "—"}</dd>
-        </div>
-        <div className="flex items-center gap-1.5" title={natureOf?.text}>
-          <dt className="shrink-0 text-muted">Nature</dt>
-          <dd className="truncate">{natureOf?.name ?? "—"}</dd>
-        </div>
+      {/* Item, then a divider, then ability and nature: each a small grey label and one line that is narrowed to fit, so every card is the same height. */}
+      <dl className="border-b-2 border-line px-1.5 py-1">
+        <Field label="Item">
+          {itemName
+            ? <><img src={itemUrl(itemName)} alt="" loading="lazy" className="sprite size-5 shrink-0" /><Squeeze start>{itemName}</Squeeze></>
+            : <span className="text-muted">None</span>}
+        </Field>
+        <div aria-hidden className="mx-0.5 my-0.5 border-t-2 border-dashed border-line" />
+        <Field label="Ability" title={abilityText}>
+          {abilityName ? <span className="flex min-w-0 flex-1 text-[#2a4fa3]"><Squeeze start>{abilityName}</Squeeze></span> : <span className="text-muted">—</span>}
+        </Field>
+        <Field label="Nature" title={natureOf?.text}>
+          {natureOf ? <>
+            <Squeeze start>{natureOf.name}</Squeeze>
+            {natureOf.plus && (
+              <span aria-hidden className="flex shrink-0 gap-px text-[0.6rem] leading-none">
+                <span className="text-[#238a4b]">▲</span><span className="text-[#e4766e]">▼</span>
+              </span>
+            )}
+          </> : <span className="text-muted">—</span>}
+        </Field>
       </dl>
       <ul aria-label="Moves" className="mt-auto space-y-1 p-1.5">
         {[0, 1, 2, 3].map((index) => {

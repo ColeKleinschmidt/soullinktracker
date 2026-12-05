@@ -20,6 +20,7 @@ import { useRemembered } from "./remember";
 import { NavIcon } from "./NavIcon";
 import { PairSheet } from "./PairSheet";
 import { Pokemon, SpeciesSheet } from "./Pokedex";
+import { Items, Moves } from "./Pages";
 import type { SpeciesFocus } from "./parts";
 import { Button, PreviewContext } from "./parts";
 import { RuleSetup } from "./RuleSetup";
@@ -38,6 +39,8 @@ const TABS = [
   ["party", "Poke Ball", "#e2483f", "Party", "Party"],
   ["boxes", "pc", "#3f86d8", "PC", "PC"],
   ["pokemon", "pokedex", "#2f9e8a", "Pokémon", "Pokémon"],
+  ["items", "Potion", "#4aa3c9", "Items", "Items"],
+  ["moves", "TM01", "#cf4f86", "Moves", "Moves"],
   ["map", "Town Map", "#41a85f", "Map", "Map"],
   ["trainers", "Vs Recorder", "#d4a017", "Trainers", "Trainers"],
   ["team", "versus", "#f08c2e", "Team Builder", "Team"],
@@ -528,7 +531,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
             </div>
           </div>
 
-          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-7 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1500px]:order-none min-[1500px]:flex min-[1500px]:w-auto">
+          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-9 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! min-[1500px]:order-none min-[1500px]:flex min-[1500px]:w-auto">
             {TABS.map(([id, item, color, label, short]) => (
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={tab === id ? "page" : undefined}
                 aria-label={label} style={{ "--tile": color } as CSSProperties}
@@ -593,6 +596,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         {tab === "team" && <TeamBuilder />}
         {tab === "boxes" && <Boxes />}
         {tab === "pokemon" && <Pokemon />}
+        {tab === "items" && <Items />}
+        {tab === "moves" && <Moves />}
         {tab === "map" && <Encounters key={mapFocus?.at ?? 0} focus={mapFocus} />}
         {tab === "journal" && <Journal />}
         </ErrorBoundary>
