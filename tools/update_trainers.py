@@ -35,7 +35,7 @@ def main() -> None:
         raise SystemExit("Set MONGODB_URI in .env.")
     for name in args.database:
         try:
-            store = MongoStore(uri, name, one_run_per_player=False)
+            store = MongoStore(uri, name)
         except StorageError as error:
             raise SystemExit(str(error))
         packs = store.client[name]["map_packs"]

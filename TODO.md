@@ -92,7 +92,8 @@ Found by reading the code, not yet built:
 - [ ] **Discord sign-in after logging out.** The 30-day session cookie already keeps people signed in. After a log out Discord shows its approval screen again. Ask Discord to skip it for people who already approved (`prompt=none`), falling back to the normal screen.
   - Keep people signed in longer, and extend the session while they use the site.
   - Say what logging out does, and offer "log out of this device" separately from switching account.
-- [ ] **Inviting a partner.** Replace the typed invite code with a link to send (and a code as a fallback), and show who has joined and whether their game is connected.
+- [x] **Inviting a partner with a link.** Done: a run's invite is a link (`/?join=CODE`, copied from Settings, Run); opening it asks you to sign in with Discord if needed, then shows which run it is for and asks before joining (`JoinInvite.tsx`, `POST /api/runs/peek`). The code stays as a fallback, and the join box on the set-up page takes a pasted link or a code.
+  - [ ] Show who has joined and whether their game is connected, on the Run page.
 - [ ] **Run setup as one guided path.** Create or join, then the rules, then connect the game, then a "you're ready" screen, with each step showing what is done and what is left.
 
 ## How collaboration works
@@ -109,13 +110,20 @@ Found by reading the code, not yet built:
 
 ## Making the design real
 
-- [ ] Run switching: the live site allows one run per player.
+- [x] Run switching: a player may be in up to 3 runs at once (`MAX_RUNS` in `tracker/accounts.py`, enforced on the server, never only in the page). The run list in the top bar switches between them; at three it says so instead of offering another. Before deploying this, run `tools/drop_run_index.py --database soullink` once (see the database recipe below), or the database still refuses a second run.
 - [ ] Decide whether to ship the official game logo on the public site (it's Nintendo's trademark).
 
 ## Earlier open items
 
 - [ ] Measure what causes lag while another game is running.
-- [ ] Limit the database login to what the site needs.
+- [ ] Limit the database login to what the site needs. Use **two Atlas users**, never `atlasAdmin` or "read and write to any database":
+  - **The website's user** (the `MONGODB_URI` on Render), limited to the `soullink` database and to the one cluster ("Restrict Access to Specific Clusters"). Best is a custom role (Database Access, Custom Roles) with these privileges:
+    - On `saves`, `users`, `sessions`, `runs`, `links`, `run_extras`, `map_overrides`, `map_markers`: Find, Insert, Update, Remove, CreateIndex (the server creates its indexes each time it starts). Add ListIndexes on `runs` so it can see whether the old one-run-per-player index is still there (without it the site still works once `tools/drop_run_index.py` has been run).
+    - On `map_packs` and `map_pictures`: Find only. The site never writes them, so a leaked Render secret cannot change the map data; only your tools do.
+    - Nothing else: no DropCollection, DropIndex, DropDatabase, RenameCollection, user or cluster actions, and no other database (not `soullink_mock`).
+    - If the Atlas tier will not let you make a custom role, use the built-in `readWrite` on `soullink` only. It is simpler and allows more (dropping collections).
+  - **The tools user** (only in your local `.env`, never on Render): `readWrite` on `soullink` and `soullink_mock`. It is used by `update_trainers.py`, `build_map_pack.py`, `publish_map.py`, `publish_example.py`, `seed_mock_run.py`, `preview_server.py` and `drop_run_index.py`, which write the map packs.
+  - Also: restrict network access to Render's outbound addresses if the plan lists fixed ones (otherwise Atlas needs `0.0.0.0/0` and the password does all the work), and rotate both passwords if either was ever pasted anywhere.
 - [ ] Confirm the old database password that was in the code is disabled.
 - [ ] Storage limits for each account.
 

@@ -17,7 +17,7 @@ class StorageError(RuntimeError):
 
 
 class AlreadyInRun(Exception):
-    """A player can only be in one run at a time."""
+    """A value that has to be unique was used twice (an invite, or a Pokémon already in a link)."""
 
 
 class AlreadyLinked(Exception):
@@ -36,10 +36,12 @@ class Store(Protocol):
     def session_user(self, token_hash: str, now: datetime) -> str | None: ...
     def delete_session(self, token_hash: str) -> None: ...
 
-    def run_for(self, user_id: str) -> dict | None: ...
+    def runs_for(self, user_id: str) -> list[dict]: ...
+    def run_by_id(self, run_id: str) -> dict | None: ...
+    def run_by_invite(self, invite: str) -> dict | None: ...
     def create_run(self, run: dict) -> None: ...
     def join_run(self, invite: str, user_id: str, max_players: int) -> bool: ...
-    def leave_run(self, user_id: str, new_invite: str) -> None: ...
+    def leave_run(self, user_id: str, run_id: str, new_invite: str | None) -> None: ...
     def delete_run(self, run_id: str) -> None: ...
     def rename_run(self, run_id: str, name: str) -> None: ...
 
@@ -88,35 +90,41 @@ class MemoryStore:
     def delete_session(self, token_hash: str) -> None:
         self.sessions.pop(token_hash, None)
 
-    def _find_run(self, user_id: str) -> dict | None:
-        return next((r for r in self.runs.values() if user_id in r["members"]), None)
-
-    def run_for(self, user_id: str) -> dict | None:
+    def runs_for(self, user_id: str) -> list[dict]:
+        """The runs a player is in, the newest first."""
         with self._runs_lock:
-            return copy.deepcopy(self._find_run(user_id))
+            mine = [r for r in self.runs.values() if user_id in r["members"]]
+            return copy.deepcopy(sorted(mine, key=lambda r: r["created_at"], reverse=True))
+
+    def run_by_id(self, run_id: str) -> dict | None:
+        with self._runs_lock:
+            return copy.deepcopy(self.runs.get(run_id))
+
+    def run_by_invite(self, invite: str) -> dict | None:
+        with self._runs_lock:
+            return copy.deepcopy(next((r for r in self.runs.values() if r["invite"] == invite), None))
 
     def create_run(self, run: dict) -> None:
         with self._runs_lock:
-            if any(self._find_run(member) for member in run["members"]):
+            if any(other["invite"] == run["invite"] for other in self.runs.values()):
                 raise AlreadyInRun
             self.runs[run["_id"]] = copy.deepcopy(run)
 
     def join_run(self, invite: str, user_id: str, max_players: int) -> bool:
         with self._runs_lock:
-            if self._find_run(user_id):
-                raise AlreadyInRun
             for run in self.runs.values():
-                if run["invite"] == invite and len(run["members"]) < max_players:
+                if run["invite"] == invite and user_id not in run["members"] and len(run["members"]) < max_players:
                     run["members"].append(user_id)
                     return True
             return False
 
-    def leave_run(self, user_id: str, new_invite: str) -> None:
+    def leave_run(self, user_id: str, run_id: str, new_invite: str | None) -> None:
         with self._runs_lock:
-            run = self._find_run(user_id)
-            if run:
+            run = self.runs.get(run_id)
+            if run and user_id in run["members"]:
                 run["members"].remove(user_id)
-                run["invite"] = new_invite
+                if new_invite:
+                    run["invite"] = new_invite
                 if not run["members"]:
                     del self.runs[run["_id"]]
                     with self._links_lock:
@@ -156,8 +164,7 @@ class MemoryStore:
 
 
 class MongoStore:
-    def __init__(self, uri: str, database: str, timeout_ms: int = 8000,
-                 one_run_per_player: bool = True) -> None:
+    def __init__(self, uri: str, database: str, timeout_ms: int = 8000) -> None:
         from pymongo import MongoClient
 
         try:
@@ -171,10 +178,7 @@ class MongoStore:
             self._links = db["links"]
             # Rules, fallen pairs and missed areas, which no game holds (see runview.py).
             self.extras = db["run_extras"]
-            # The database itself enforces one run per player. Only the design
-            # preview's mock data turns this off.
-            if one_run_per_player:
-                self._runs.create_index("members", unique=True)
+            self._free_members_index()
             self._runs.create_index("invite", unique=True)
             self._sessions.create_index("expires_at", expireAfterSeconds=0)
             # Unique over every entry in the list: one link per Pokémon.
@@ -183,6 +187,21 @@ class MongoStore:
         except Exception as error:
             # The driver's message can contain the host or login, so drop it.
             raise StorageError(f"Could not connect to MongoDB ({type(error).__name__}).") from None
+
+    def _free_members_index(self) -> None:
+        """A player may be in several runs now. The database used to refuse that with a unique index on `members`; this removes it
+        if it is still there (it needs the right to drop indexes on `runs`: if the login lacks it, tools/drop_run_index.py does it)
+        and puts an ordinary one in its place for finding a player's runs."""
+        try:
+            if self._runs.index_information().get("members_1", {}).get("unique"):
+                self._runs.drop_index("members_1")
+        except Exception:
+            pass
+        try:
+            self._runs.create_index("members")
+        except Exception:
+            print("WARNING: the runs collection still has its old one-run-per-player index. "
+                  "Run tools/drop_run_index.py once with a login that may drop indexes.", flush=True)
 
     def _run(self, action, *args, **kwargs):
         from pymongo.errors import DuplicateKeyError
@@ -223,34 +242,38 @@ class MongoStore:
     def delete_session(self, token_hash: str) -> None:
         self._run(self._sessions.delete_one, {"_id": token_hash})
 
-    def run_for(self, user_id: str) -> dict | None:
-        return self._run(self._runs.find_one, {"members": user_id})
+    def runs_for(self, user_id: str) -> list[dict]:
+        """The runs a player is in, the newest first."""
+        return self._run(lambda: list(self._runs.find({"members": user_id}).sort("created_at", -1)))
 
     def run_by_id(self, run_id: str) -> dict | None:
         return self._run(self._runs.find_one, {"_id": run_id})
+
+    def run_by_invite(self, invite: str) -> dict | None:
+        return self._run(self._runs.find_one, {"invite": invite})
 
     def create_run(self, run: dict) -> None:
         self._run(self._runs.insert_one, dict(run))
 
     def join_run(self, invite: str, user_id: str, max_players: int) -> bool:
-        if self.run_for(user_id):
-            raise AlreadyInRun
-        # One atomic update, so two people cannot both take the last place.
+        # One atomic update, so two people cannot both take the last place, and nobody joins a run they are in already.
         result = self._run(
             self._runs.update_one,
-            {"invite": invite, f"members.{max_players - 1}": {"$exists": False}},
+            {"invite": invite, "members": {"$ne": user_id}, f"members.{max_players - 1}": {"$exists": False}},
             {"$push": {"members": user_id}},
         )
         return result.modified_count == 1
 
-    def leave_run(self, user_id: str, new_invite: str) -> None:
+    def leave_run(self, user_id: str, run_id: str, new_invite: str | None) -> None:
         # Delete the run if this is its only player, otherwise remove them.
-        deleted = self._run(self._runs.find_one_and_delete, {"members": [user_id]})
+        deleted = self._run(self._runs.find_one_and_delete, {"_id": run_id, "members": [user_id]})
         if deleted:
-            self._run(self._links.delete_many, {"run_id": deleted["_id"]})
+            self.delete_run(run_id)
         else:
-            self._run(self._runs.update_one, {"members": user_id},
-                      {"$pull": {"members": user_id}, "$set": {"invite": new_invite}})
+            change: dict = {"$pull": {"members": user_id}}
+            if new_invite:
+                change["$set"] = {"invite": new_invite}
+            self._run(self._runs.update_one, {"_id": run_id, "members": user_id}, change)
 
     def rename_run(self, run_id: str, name: str) -> None:
         self._run(self._runs.update_one, {"_id": run_id}, {"$set": {"name": name}})

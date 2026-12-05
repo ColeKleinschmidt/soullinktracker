@@ -6,6 +6,7 @@ export interface User {
 }
 
 export interface Run {
+  id: string;
   name: string;
   invite: string | null;
   players: (User & { you: boolean })[];
@@ -13,7 +14,22 @@ export interface Run {
 
 export type Me =
   | { user: null }
-  | { user: User; run: Run | null; player: string | null; admin?: boolean };
+  | {
+    user: User; run: Run | null; player: string | null; admin?: boolean;
+    /** Every run the player is in, the newest first, and the most they may be in. */
+    runs: { id: string; name: string }[]; max_runs: number;
+  };
+
+/** What an invite link is for, before the player joins it. */
+export interface InvitePeek {
+  name: string;
+  /** Who is in it already. */
+  players: string[];
+  joined: boolean;
+  full: boolean;
+  /** The player is in as many runs as they may be. */
+  limit: boolean;
+}
 
 export type StatKey = "hp" | "attack" | "defense" | "speed" | "sp_attack" | "sp_defense";
 

@@ -1445,7 +1445,7 @@ def main() -> None:
         from tracker.config import setting
         from tracker.storage import MongoStore
 
-        store = MongoStore(setting("MONGODB_URI"), MOCK_DATABASE, one_run_per_player=False)
+        store = MongoStore(setting("MONGODB_URI"), MOCK_DATABASE)
         database = store.client[MOCK_DATABASE]
         key = f"{pack['game']}:{pack['fingerprint']}"
         # The pack that was newest until now, whose editor edits may carry over.

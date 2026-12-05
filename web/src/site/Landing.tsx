@@ -17,11 +17,11 @@ const FEATURES = [
 
 const STEPS = [
   ["Sign in with Discord", "We only see your name and picture."],
-  ["Start a run together", "One of you creates it and shares the invite code. The other joins."],
+  ["Start a run together", "One of you creates it and sends the invite link. The other opens it to join."],
   ["Connect your game", "Each of you links your own game once. The site walks you through it."],
 ] as const;
 
-export function Landing({ onExample }: { onExample: () => void }) {
+export function Landing({ onExample, invited = false }: { onExample: () => void; /** Arrived by an invite link, so signing in comes first. */ invited?: boolean }) {
   useEffect(() => paintBackdrop(DEFAULTS.backdrop), []);
   // This browser signed in before and the session has run out: go through Discord again by
   // itself, once, rather than waiting for a click.
@@ -44,6 +44,11 @@ export function Landing({ onExample }: { onExample: () => void }) {
           It reads both players' games as you play and keeps everything in one place, so you
           don't have to look things up or swap between windows.
         </p>
+        {invited && (
+          <p role="status" className="mx-auto mt-4 max-w-xl rounded-lg bg-warn-soft p-2">
+            You've been invited to a run. Sign in with Discord and you'll be asked to join it.
+          </p>
+        )}
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <a href="/auth/discord/login" className={`${BIG} bg-accent text-white`}>Sign in with Discord</a>
           <button type="button" onClick={onExample} className={`${BIG} bg-white`}>View an example run</button>

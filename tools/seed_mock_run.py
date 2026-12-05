@@ -171,7 +171,7 @@ def main() -> None:
     if setting("MONGODB_DB", DEFAULT_DATABASE) == MOCK_DATABASE:
         raise SystemExit(f"The site is set to use '{MOCK_DATABASE}'. Not overwriting it.")
     try:
-        store = MongoStore(uri, MOCK_DATABASE, one_run_per_player=False)
+        store = MongoStore(uri, MOCK_DATABASE)
     except StorageError as error:
         raise SystemExit(str(error))
     database = store.client[MOCK_DATABASE]

@@ -1,7 +1,7 @@
 // The website: a start page before you sign in (with the example run a click away),
 // then your own run.
 import { useEffect, useRef, useState } from "react";
-import { errorText, post } from "../api";
+import { chooseRun, errorText, post } from "../api";
 import { Spinner } from "../components/ui";
 import { useAccount } from "../hooks/useAccount";
 import { useFolderSync } from "../hooks/useFolderSync";
@@ -11,6 +11,7 @@ import { PreviewApp } from "../preview/PreviewApp";
 import type { Me, Run, User } from "../types";
 import { AdminDashboard } from "../admin/AdminDashboard";
 import { MapEditor } from "../admin/MapEditor";
+import { JoinInvite } from "./JoinInvite";
 import { Landing } from "./Landing";
 import { NewRun } from "./NewRun";
 import { RunPanel } from "./RunPanel";
@@ -25,6 +26,8 @@ const EXAMPLE = "#example";
 // Set while signed in. Someone coming back to the start page with it set is sent straight
 // through Discord, which (having approved the site before) sends them back at once.
 export const RETURNING = "soul-link-returning";
+// The code of an invite link the player opened, kept until they have signed in and answered it (they may be sent through Discord first).
+const JOINING = "soul-link-join";
 
 export function SiteApp() {
   const { me, error, refresh } = useAccount();
@@ -36,6 +39,16 @@ export function SiteApp() {
     return text ? [text] : [];
   });
   const tell = (text: string) => setMessages((now) => (now.includes(text) ? now : [...now, text]));
+  const [joining, setJoining] = useState<string | null>(() => {
+    const opened = new URLSearchParams(location.search).get("join")?.slice(0, 300);
+    try {
+      if (opened) localStorage.setItem(JOINING, opened);
+      return opened ?? localStorage.getItem(JOINING);
+    } catch {
+      return opened ?? null;
+    }
+  });
+  const stopJoining = () => { try { localStorage.removeItem(JOINING); } catch { /* nothing kept */ } setJoining(null); };
   useEffect(() => {
     if (location.search) history.replaceState(null, "", location.pathname + location.hash);
   }, []);
@@ -85,7 +98,7 @@ export function SiteApp() {
           </p>
         ))}
       </div>
-      <Screen me={me} refresh={refresh} onSignOut={signOut} />
+      <Screen me={me} refresh={refresh} onSignOut={signOut} joining={joining} onJoinDone={stopJoining} />
     </>
   );
 }
@@ -98,10 +111,13 @@ function AdminPages({ page }: { page: string }) {
     : <AdminDashboard onEditor={() => { location.hash = "#editor"; }} onExit={() => { location.hash = ""; }} />;
 }
 
-function Screen({ me, refresh, onSignOut }: {
+function Screen({ me, refresh, onSignOut, joining, onJoinDone }: {
   me: Me;
   refresh: () => Promise<void>;
   onSignOut: () => void;
+  /** The code of an invite link that was opened and not yet answered. */
+  joining: string | null;
+  onJoinDone: () => void;
 }) {
   const [page, setPage] = useState(location.hash);
   useEffect(() => {
@@ -109,32 +125,35 @@ function Screen({ me, refresh, onSignOut }: {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  if (!me.user) return <SignedOut />;
+  if (!me.user) return <SignedOut invited={!!joining} />;
   if (me.admin && (page === "#admin" || page === "#editor")) return <AdminPages page={page} />;
+  if (joining) return <JoinInvite code={joining} user={me.user} onDone={onJoinDone} onChanged={refresh} onSignOut={onSignOut} />;
   if (!me.run || !me.player) return <NewRun user={me.user} onChanged={refresh} onSignOut={onSignOut} />;
-  // The key restarts everything when the account or run changes.
-  return <Live key={me.player} player={me.player} user={me.user} run={me.run} refresh={refresh}
+  // Switching between the player's runs keeps this screen: the run it shows, and the game folder's upload, follow `run` and `player`.
+  return <Live key="live" player={me.player} user={me.user} run={me.run} maxRuns={me.max_runs} refresh={refresh}
     onSignOut={onSignOut} onAdmin={me.admin ? () => { location.hash = "#admin"; } : undefined} />;
 }
 
 /** The start page, or the example run if that was asked for. The address says which, so Back works. */
-function SignedOut() {
+function SignedOut({ invited }: { invited: boolean }) {
   const [example, setExample] = useState(location.hash === EXAMPLE);
   useEffect(() => {
     const change = () => setExample(location.hash === EXAMPLE);
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  if (!example) return <Landing onExample={() => { location.hash = EXAMPLE; }} />;
+  if (!example) return <Landing invited={invited} onExample={() => { location.hash = EXAMPLE; }} />;
   configureApi({ base: "/api", kind: "example" });
   return <PreviewApp mode="example" onHome={() => { history.pushState(null, "", location.pathname); setExample(false); }} />;
 }
 
-function Live({ player, user, run, refresh, onSignOut, onAdmin }: {
+function Live({ player, user, run, maxRuns, refresh, onSignOut, onAdmin }: {
   onAdmin?: () => void;
   player: string;
   user: User;
   run: Run;
+  /** The most runs the player may be in. */
+  maxRuns: number;
   refresh: () => Promise<void>;
   onSignOut: () => void;
 }) {
@@ -149,7 +168,8 @@ function Live({ player, user, run, refresh, onSignOut, onAdmin }: {
       onChanged={async () => { await refresh(); setAdding(false); }} />;
   }
   return (
-    <PreviewApp mode="live" onLogOut={onSignOut} onAdmin={onAdmin} onNewRun={() => setAdding(true)}
+    <PreviewApp mode="live" onLogOut={onSignOut} onAdmin={onAdmin} onNewRun={() => setAdding(true)} maxRuns={maxRuns}
+      onRunShown={(id) => { chooseRun(id); refresh(); }}
       onRenameRun={async (name) => { await post("/api/runs/rename", { name }); await refresh(); }}
       onDeleteRun={async () => { await post("/api/runs/delete"); await refresh(); }}
       setupNeeded={sync.folderState !== "loading" && !connected}

@@ -57,7 +57,7 @@ desktop **Chrome or Edge**.
 
 ## Playing
 
-1. Sign in, then create a run, or join your partner's with their invite code.
+1. Sign in, then create a run and send your partner its invite link, or open the link your partner sent you.
 2. Click **Download tracker folder** and extract the zip. It holds the Lua script
    and instructions; players do not need this repository.
 3. Drag the extracted folder onto the page, or click **Choose folder**.
@@ -137,9 +137,16 @@ next visit is slow.
 
 - Only the Discord ID, name and picture are read. Discord's access token is not
   stored. Sign-ins last 30 days. Only a hash of each session token is saved.
-- A run holds two players, and each player is in one run at a time.
-- The invite code is shown until the run is full. When someone leaves, the code
+- A run holds two players, and each player can be in up to three runs at once
+  (`MAX_RUNS` in `tracker/accounts.py`). Every request says which run it is about
+  (`?run=`, or the key an upload sends), and the server only honours a run the
+  player is in; changing or removing a run must name it.
+- A run's invite is a link (`/?join=CODE`) that asks the player before joining; the
+  code works too. It is shown until the run is full. When someone leaves, the code
   changes. If you are the only player, leaving deletes the run.
+- The database used to refuse a second run with a unique index on `runs.members`.
+  The site drops it when it starts if its login may; otherwise run
+  `tools/drop_run_index.py` once with the tools login.
 - Each player can only upload their own game. Partners in a run can see each
   other's trainer name and ID and everything shown about their Pokémon, including
   IVs and EVs. Access ends as soon as either leaves. The server works out whose
