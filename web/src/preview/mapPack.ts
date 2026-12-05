@@ -70,8 +70,8 @@ export interface Dex {
   /** What each vanilla ability does, with the numbers (1.5× Attack...). Absent for abilities a hack added. */
   abilityEffect?: Record<string, string>;
   items: Record<string, string>;
-  /** The moves that knock out in one hit, as move numbers (the game's own move table says which). */
-  ohko?: number[];
+  /** Groups of moves an ability names, as move numbers: "ohko" (one-hit KO moves) and "drain" (moves that heal by damage dealt). */
+  groups?: Record<string, number[]>;
   /** Each item's own words and its price: item number to [what it says, price]. */
   itemInfo?: Record<string, [text: string, price: number]>;
   /** Each move's own words, priority, chance of its extra effect (percent) and whether it makes contact (1): move number to [text, priority, chance, contact]. */

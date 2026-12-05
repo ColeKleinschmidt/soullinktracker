@@ -115,4 +115,4 @@ Found by reading the code, not yet built:
 
 **Added since (Items and Moves tabs, Pokédex extras):**
 - `ItemsTab.tsx` and `MovesTab.tsx` (menu icons: a Potion and a TM disc) are searchable like the Pokémon tab; a move opens a page that lists every Pokémon learning it. Still to do: open a move's page from a Pokémon's move rows, an item's page (who holds it, where it is found, what evolves with it), shop lists in the Items tab, and the same two tabs for other games.
-- Ability words are in `tools/ability_words.py`; Pickup's and Honey Gather's tables, the one-hit KO list and pseudo-legendaries are read from the game (see `04-game-data.md`). Not yet verified in a browser: the hover cards (`Tip.tsx`), the new trainer-card lines and the cosy Evolution panel.
+- Ability words are in `tools/ability_words.py`; Pickup's and Honey Gather's tables, the one-hit KO list and pseudo-legendaries are read from the game (see `04-game-data.md`). Not yet verified in a browser: the clickable ability links and the Pickup dialog, the new trainer-card lines and the type-specific Evolution panel.

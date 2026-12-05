@@ -38,9 +38,10 @@ LEGENDARY = {144, 145, 146, 150, 243, 244, 245, 249, 250, 377, 378, 379, 380, 38
 MYTHICAL = {151, 251, 385, 386, 489, 490, 491, 492, 493}
 # The pseudo-legendary Pokémon of Generation 4: the fully evolved Pokémon of the three-stage lines whose stats total 600.
 PSEUDO = {149, 248, 373, 376, 445}
-# The battle effect number that makes a move a one-hit KO (Guillotine, Horn Drill, Fissure, Sheer Cold): the game's own move
-# table says which moves have it, so a hack's new one-hit KO moves are listed too.
-OHKO_EFFECT = 38
+# Groups of moves an ability names (Sturdy: one-hit KO moves; Liquid Ooze: draining moves). Each group is the moves whose battle effect
+# is the same as one of these moves' (by vanilla move number: Guillotine; Absorb, Dream Eater, Leech Seed), so the game's own move table
+# says which they are and a hack's new moves with the same effect are listed too.
+MOVE_GROUPS = {"ohko": [12], "drain": [71, 138, 73]}
 # Pickup's chances, as the running totals of its nine common items (30, 10, 10...); they sit in the battle overlay.
 PICKUP_TOTALS = bytes([30, 40, 50, 60, 70, 80, 90, 94, 98])
 # The friendship a Pokémon needs to evolve by it. The game keeps this number in its program, not in a table, so a hack
@@ -184,7 +185,9 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
         if number and str(number) in moves:
             priority = blob[10] - 256 if blob[10] > 127 else blob[10]
             move_info[str(number)] = [say(move_text[number]) if len(move_text) == len(names["moves"]) else "", priority, blob[7], blob[11] & 1]
-    ohko = [number for number, blob in enumerate(moves_data) if number and str(number) in moves and struct.unpack_from("<H", blob, 0)[0] == OHKO_EFFECT]
+    effect_of_move = {number: struct.unpack_from("<H", blob, 0)[0] for number, blob in enumerate(moves_data) if number and str(number) in moves}
+    groups = {name: [number for number, effect in effect_of_move.items() if effect in {effect_of_move.get(ref) for ref in refs}]
+              for name, refs in MOVE_GROUPS.items()}
     pickup = pickup_tables(rom, len(names["items"]))
     species = {}
     used_abilities: set[int] = set()
@@ -232,8 +235,8 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
         "species": species, "moves": moves, "machines": machines, "evolveFriendship": FRIENDSHIP_TO_EVOLVE,
         "abilities": {str(a): names["abilities"][a] for a in sorted(used_abilities) if a < len(names["abilities"])},
         "abilityEffect": effect_of,
-        # The moves that knock out in one hit (Sturdy and Anticipation show them), and what Pickup finds (it shows them).
-        "ohko": ohko, **({"pickup": pickup} if pickup else {}),
+        # Groups of moves an ability names (one-hit KO, draining: the ability's text links to them), and what Pickup finds.
+        "groups": groups, **({"pickup": pickup} if pickup else {}),
         # The game's own words, only where they add something: an ability a hack reworded, or one with no numbers here.
         "abilityText": {str(a): text for a in sorted(used_abilities) if a < len(described)
                         for text in [" ".join(described[a].replace("�", " ").split())]

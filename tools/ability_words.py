@@ -7,7 +7,8 @@ help the Pokémon that has the ability and {-...} when they hurt it; the page sh
 
 Rules the owner set (also in .claude/skills/add-game/reference/11-ui-conventions.md):
   - weather is "sun", "rain", "hail" and "a sandstorm", never "strong sunlight";
-  - "one-hit KO" is hyphenated, and the page shows which moves they are when the pointer rests on it (Sturdy, Anticipation);
+  - "one-hit KO" is hyphenated, and the page links it to the Moves tab showing just those moves (Sturdy, Anticipation; Liquid Ooze links "drain" the same way);
+  - an ability says when it makes the Pokémon immune (Lightning Rod and Storm Drain only redirect in this generation, and say so);
   - an ability with a chance says it (Honey Gather and Pickup: the page adds the numbers from the game itself);
   - Simple says what it does, not the cap on stat stages.
 Abilities this module doesn't name keep PokeAPI's wording (a hack can add abilities; they have no text here).
@@ -46,7 +47,7 @@ WORDS: dict[int, str] = {
     28: "Passes burn, paralysis or poison on to whoever caused it.",
     29: "Other Pokémon can't lower its stats.",
     30: "Cures any status condition when it switches out.",
-    31: "In double battles, draws single-target Electric moves to itself.",
+    31: "In double battles, draws single-target Electric moves to itself. It is not immune to them.",
     32: "{+Doubles} the chance of its moves' extra effects.",
     33: "{+Doubles} Speed in rain.",
     34: "{+Doubles} Speed in sun.",
@@ -98,11 +99,11 @@ WORDS: dict[int, str] = {
     80: "Raises Speed {+one stage} when it flinches.",
     81: "Evasion {+1.25×} in hail, and takes no hail damage.",
     82: "Eats its low-HP Berry at 1/2 HP instead of 1/4.",
-    83: "A critical hit raises its Attack to the {+maximum}.",
+    83: "A critical hit raises its Attack by {+6} stages.",
     84: "{+Doubles} Speed once its held item is used or lost.",
     85: "Takes {+half} damage from Fire moves and burns.",
     86: "{+Doubles} its stat changes.",
-    87: "Water moves heal it {+1/4 max HP}, but Fire moves do {-1.25×}. Loses {-1/8 max HP} each turn in sun, heals {+1/8 max HP} in rain.",
+    87: "Immune to Water moves, which heal it {+1/4 max HP}; Fire moves do {-1.25×}. Loses {-1/8 max HP} each turn in sun, heals {+1/8 max HP} in rain.",
     88: "Raises Attack or Sp. Atk {+one stage} when it enters battle, whichever the opponents defend worse.",
     89: "Punching moves do {+1.2×} damage.",
     90: "Heals {+1/8 max HP} each turn when poisoned, instead of taking damage.",
@@ -129,7 +130,7 @@ WORDS: dict[int, str] = {
     111: "Takes {+1/4} less damage from super-effective moves.",
     112: "Attack and Speed are {-halved} for five turns after it enters battle.",
     113: "Normal and Fighting moves can hit Ghost-types.",
-    114: "In double battles, draws single-target Water moves to itself.",
+    114: "In double battles, draws single-target Water moves to itself. It is not immune to them.",
     115: "Heals {+1/16 max HP} each turn in hail, and takes no hail damage.",
     116: "Takes {+1/4} less damage from super-effective moves.",
     117: "Brings hail when it enters battle, until another weather replaces it.",

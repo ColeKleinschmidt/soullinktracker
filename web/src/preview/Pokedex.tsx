@@ -10,10 +10,10 @@ import { fuzzyIncludes } from "./fuzzy";
 import { Icon } from "./icons";
 import { natureInfo } from "./natures";
 import { NavIcon } from "./NavIcon";
+import { typeBackdrop } from "./typeBackdrops";
 import { groundItems, squash } from "./mapItems";
 import { type AreaTable, type Dex, type DexSpecies, type LoadedMap, type MapPack, useMapPack } from "./mapPack";
-import { Button, Chip, Pokeball, type SpeciesFocus, usePreview } from "./parts";
-import { Tip } from "./Tip";
+import { Button, Chip, Choices, Pokeball, type SpeciesFocus, usePreview } from "./parts";
 import { CategoryIcon, Type } from "./summary";
 import { TYPE_COLORS } from "./typeColors";
 import { wildPicture } from "./wildMon";
@@ -129,11 +129,9 @@ const RARITY = {
   },
   pseudo: {
     text: "Pseudo-legendary", hint: "A pseudo-legendary Pokémon: a three-stage line of 600 base stats in all", bg: "linear-gradient(135deg, #9fe8ff, #4a8bd8)",
-    // A diamond, the shape of the three-stage line's gem.
-    star: "M12 1l9 11-9 11L3 12z",
+    star: "",
     ink: "#6fe0ff", edge: "#2f8fd8", glow: "#5ccfff", cardEdge: "border-[#2f8fd8]! [--panel-edge:#bfeaff] [--panel-drop:#2f8fd866]",
-    head: "border-[#7cc3f0] bg-[linear-gradient(135deg,#eaf8ff,#d3ecff_45%,#ffffff)]",
-    name: "from-[#1d5fa8] via-[#3fb8e8] to-[#1d5fa8]", dialog: "border-[#2f8fd8]! shadow-[0_0_0_3px_#bfeaff88,0_0_30px_#5ccfff66]",
+    head: "", name: "", dialog: "border-[#2f8fd8]!",
   },
 } as const;
 
@@ -151,7 +149,7 @@ function Rarity({ kind }: { kind: RarityKind }) {
   );
 }
 
-/** Little stars that twinkle round a Legendary or Mythical Pokémon's picture (diamonds round a pseudo-legendary one). */
+/** Little stars that twinkle round a Legendary or Mythical Pokémon's picture. */
 function Sparkles({ kind }: { kind: RarityKind }) {
   const one = RARITY[kind];
   const spots = [["8%", "12%", 14, 0], ["88%", "18%", 10, 0.6], ["4%", "62%", 9, 1.2], ["92%", "70%", 13, 1.8], ["50%", "0%", 8, 0.9]] as const;
@@ -238,10 +236,10 @@ function EvolutionArrow({ dex, method, param, links }: { dex: Dex; method: numbe
   const label = <>{heart && <NavIcon name="heart" className="size-5 shrink-0" />}{text}{item && <ItemIcon name={item} className="-my-1 size-6" />}</>;
   const shape = (
     <>
-      <span className="flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-l-full border-y-2 border-l-2 border-[#cdb27a] bg-[#fffdf6] pl-4 pr-0.5 text-sm leading-tight group-hover:bg-[#ffeeb4]">{label}</span>
+      <span className="flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-l-full border-y-2 border-l-2 border-[#9aa8c4] bg-white pl-4 pr-0.5 text-sm leading-tight group-hover:bg-[#fff3c4]">{label}</span>
       <svg aria-hidden viewBox="0 0 20 36" className="-ml-px h-9 w-5 shrink-0 overflow-visible">
-        <path d="M0 1 L16.5 18 L0 35 Z" className="fill-[#fffdf6] group-hover:fill-[#ffeeb4]" />
-        <path d="M0 1 L16.5 18 L0 35" fill="none" stroke="#cdb27a" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        <path d="M0 1 L16.5 18 L0 35 Z" className="fill-white group-hover:fill-[#fff3c4]" />
+        <path d="M0 1 L16.5 18 L0 35" fill="none" stroke="#9aa8c4" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
     </>
   );
@@ -338,94 +336,91 @@ export function rootOf(dex: Dex, id: number): number {
 const escapeWord = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** An ability's effect, with the numbers that help the Pokémon green and the ones that hurt it light red (the data marks them {+..} and {-..}).
-    `tips` maps a phrase of the text to the card that opens when the pointer rests on it. */
-function Effect({ text, tips = {} }: { text: string; tips?: Record<string, ReactNode> }) {
-  const pattern = new RegExp(`(\\{[+-][^}]*\\}${Object.keys(tips).map((word) => `|${escapeWord(word)}`).join("")})`);
+    `links` maps a phrase of the text to what clicking it does: it is drawn as a link. */
+function Effect({ text, links = {} }: { text: string; links?: Record<string, () => void> }) {
+  const pattern = new RegExp(`(\\{[+-][^}]*\\}${Object.keys(links).map((word) => `|${escapeWord(word)}`).join("")})`);
   return (
     <>
       {text.split(pattern).map((part, index) => {
         const marked = /^\{([+-])([^}]*)\}$/.exec(part);
         if (marked) return <b key={index} className={marked[1] === "+" ? "text-[#238a4b]" : "text-[#e4766e]"}>{marked[2]}</b>;
-        return tips[part] ? <Tip key={index} tip={tips[part]}>{part}</Tip> : <span key={index}>{part}</span>;
+        return links[part]
+          ? <button key={index} type="button" onClick={links[part]} title="Click to see more"
+              className="rounded-sm font-bold text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-2 hover:bg-[#2a4fa3]/10">{part}</button>
+          : <span key={index}>{part}</span>;
       })}
     </>
   );
 }
 
-/** The moves of this game that knock out in one hit: the game's own move table says which they are. */
-function OhkoMoves({ dex }: { dex: Dex }) {
-  return (
-    <span className="block space-y-1">
-      <span className="block text-sm text-muted">One-hit KO moves in this game</span>
-      {(dex.ohko ?? []).map((move) => {
-        const one = dex.moves[String(move)];
-        return one && (
-          <span key={move} className="flex items-center gap-2">
-            <span className="min-w-28 flex-1">{one[0]}</span>
-            <Type type={one[1]} className="h-4 w-12" />
-          </span>
-        );
-      })}
-    </span>
-  );
-}
+const LEVELS = Array.from({ length: 10 }, (_, index) => [String(index), `${index * 10 + 1}–${index * 10 + 10}`] as const);
 
-const LEVELS = Array.from({ length: 10 }, (_, index) => `${index * 10 + 1}–${index * 10 + 10}`);
-/** A cell's shade by how likely it is: the likelier, the deeper the yellow. */
-const shade = (chance: number) => chance >= 30 ? "#ffd23f" : chance >= 10 ? "#ffe58a" : chance >= 4 ? "#fff0b8" : "#fff8dc";
-
-/** What Pickup finds, from the game: each item with its chance at each ten levels of the Pokémon that has it. A Pokémon's level
-    picks which nine of the eighteen common items it can find (and which two of the eleven rare ones), the first the likeliest. */
-function PickupTable({ dex }: { dex: Dex }) {
+/** What Pickup finds, from the game: choose the level of the Pokémon that has it, and see which items it can find and how likely each is.
+    A level picks which nine of the eighteen common items are open to it (the first likeliest) and which two of the eleven rare ones. */
+function PickupDialog({ dex, level, onClose }: { dex: Dex; level?: number; onClose: () => void }) {
   const pickup = dex.pickup!;
-  const rows = (title: string, items: number[], chance: (index: number, bracket: number) => number) => (
-    <>
-      <tr><th colSpan={11} className="pb-0.5 pt-1.5 text-left text-sm font-normal text-muted">{title}</th></tr>
-      {items.map((item, index) => (
-        <tr key={`${title}-${index}`}>
-          <td className="whitespace-nowrap pr-2"><span className="flex items-center gap-1"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-4" />{dex.items[String(item)] ?? `Item ${item}`}</span></td>
-          {LEVELS.map((_, bracket) => {
-            const value = chance(index, bracket);
-            return <td key={bracket} className="h-[1.15rem] w-9 border border-white text-center text-xs tabular-nums" style={value ? { background: shade(value) } : undefined}>{value ? `${value}%` : ""}</td>;
-          })}
-        </tr>
-      ))}
-    </>
+  const [bracket, setBracket] = useState(String(Math.min(9, Math.max(0, Math.floor(((level ?? 1) - 1) / 10)))));
+  const at = Number(bracket);
+  const common = pickup.common.slice(at, at + 9).map((item, index) => [item, pickup.chances[index]] as const);
+  const rare = pickup.rare.slice(at, at + 2).map((item, index) => [item, pickup.chances[9 + index]] as const);
+  const row = ([item, chance]: readonly [number, number], tint: string) => (
+    <li key={`${item}-${chance}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-1">
+      <ItemIcon name={dex.items[String(item)] ?? ""} className="size-8" />
+      <span className="w-36 shrink-0 truncate max-sm:w-28">{dex.items[String(item)] ?? `Item ${item}`}</span>
+      <span className="relative h-3.5 min-w-0 flex-1 overflow-hidden rounded-full bg-line">
+        <span className="block h-full rounded-full shadow-[inset_0_-3px_0_#00000026]" style={{ width: `${Math.max(4, (chance / 30) * 100)}%`, background: tint }} />
+      </span>
+      <span className="w-10 shrink-0 text-right tabular-nums">{chance}%</span>
+    </li>
   );
   return (
-    <span className="block">
-      <span className="block text-sm text-muted">What Pickup finds, by the level of the Pokémon that has it</span>
-      <table className="mt-0.5 border-separate border-spacing-0 text-sm leading-none">
-        <thead>
-          <tr>
-            <th />
-            {LEVELS.map((level) => <th key={level} className="pb-0.5 text-center text-[0.65rem] font-normal text-muted">{level}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {rows("Common", pickup.common, (index, bracket) => index - bracket >= 0 && index - bracket < 9 ? pickup.chances[index - bracket] : 0)}
-          {rows("Rare", pickup.rare, (index, bracket) => index - bracket === 0 || index - bracket === 1 ? pickup.chances[9 + index - bracket] : 0)}
-        </tbody>
-      </table>
-    </span>
+    <Dialog label="Pickup" onClose={onClose}
+      className="m-auto max-h-none w-[min(34rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
+      <div className="no-scrollbar max-h-[calc(100dvh-2.5rem)] space-y-3 overflow-y-auto px-4 py-[15px]">
+        <div className="flex items-start gap-2 pr-1">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-3xl">Pickup</h2>
+            <p className="leading-snug text-muted">After a battle, a Pokémon with Pickup that holds nothing has a <b className="text-[#238a4b]">10%</b> chance to find one item. Which items depends on its level.</p>
+          </div>
+          <Button variant="quiet" aria-label="Close" onClick={onClose}><Icon name="close" /></Button>
+        </div>
+        <div>
+          <p className="mb-1 text-muted">The Pokémon's level</p>
+          <Choices label="Level of the Pokémon" value={bracket} onChange={setBracket} options={LEVELS} full tight />
+        </div>
+        <section className="space-y-1.5">
+          <h3 className="section-bar">Common</h3>
+          <ul className="space-y-1">{common.map((one) => row(one, "linear-gradient(90deg, #ffe58a, #f2b01d)"))}</ul>
+        </section>
+        <section className="space-y-1.5">
+          <h3 className="section-bar">Rare</h3>
+          <ul className="space-y-1">{rare.map((one) => row(one, "linear-gradient(90deg, #d8c2ff, #8b5cf6)"))}</ul>
+        </section>
+      </div>
+    </Dialog>
   );
 }
 
-function AbilityCard({ dex, ability, label }: { dex: Dex; ability: number; label: string }) {
+function AbilityCard({ dex, ability, label, level, onOpenMoves }: { dex: Dex; ability: number; label: string; level?: number; onOpenMoves: (title: string, moves: number[]) => void }) {
   const effect = dex.abilityEffect?.[String(ability)];
   // The game's words come only with an ability a hack reworded (or one with no numbers); the pack leaves out the vanilla ones.
   const text = dex.abilityText?.[String(ability)] ?? "";
   const repeated = !!effect && !!text && squash(effect).includes(squash(text));
-  // Phrases that say more when the pointer rests on them: which moves are one-hit KOs, what Pickup finds.
-  const tips: Record<string, ReactNode> = {};
-  if (dex.ohko?.length) tips["one-hit KO"] = <OhkoMoves dex={dex} />;
-  if (dex.pickup && ability === 53) tips["pick up an item"] = <PickupTable dex={dex} />;
+  const [pickup, setPickup] = useState(false);
+  // Phrases that open something when clicked: the moves an ability names (on the Moves tab, alone) and what Pickup finds.
+  const links: Record<string, () => void> = {};
+  const ohko = dex.groups?.ohko ?? [];
+  const drain = dex.groups?.drain ?? [];
+  if (ohko.length) links["one-hit KO"] = () => onOpenMoves("one-hit KO moves", ohko);
+  if (ability === 64 && drain.length) links["drain"] = () => onOpenMoves("draining moves", drain);
+  if (dex.pickup && ability === 53) links["pick up an item"] = () => setPickup(true);
   return (
     <li className="rounded-xl border-2 border-line bg-white p-2">
       <p className="flex items-center justify-between gap-2"><b className="text-[#2a4fa3]">{dex.abilities[String(ability)] ?? `Ability ${ability}`}</b><span className="shrink-0 rounded-md bg-raised px-1.5 text-sm leading-5 text-muted">{label}</span></p>
-      {effect && <p className="leading-snug"><Effect text={effect} tips={tips} /></p>}
+      {effect && <p className="leading-snug"><Effect text={effect} links={links} /></p>}
       {/* The game's own words, which a hack may have rewritten; the numbers above are the vanilla ability's. */}
       {!repeated && <p className="text-sm leading-snug text-muted">{text}</p>}
+      {pickup && dex.pickup && <PickupDialog dex={dex} level={level} onClose={() => setPickup(false)} />}
     </li>
   );
 }
@@ -539,7 +534,7 @@ function Updates({ dex, id, one, eggMoves }: { dex: Dex; id: number; one: DexSpe
 }
 
 export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose: () => void }) {
-  const { state, motion, openArea, openItem, openSpecies, openBond, openLinker } = usePreview();
+  const { state, motion, openArea, openItem, openSpecies, openBond, openLinker, openMoves } = usePreview();
   const { map } = useMapPack(state.game);
   const pack = map?.pack;
   const dex = pack?.dex;
@@ -565,6 +560,10 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const shown = updates > 0 ? view : "details";
   const mon = focus.mon;
   const bond = mon ? bondFor(state, mon.key) : undefined;
+  // Legendary and Mythical pages are dressed up (a coloured panel, a glow, sparkles); a pseudo-legendary one only has the edge and the label.
+  const flair = one?.rarity && one.rarity !== "pseudo" ? one.rarity : undefined;
+  // An ability's link to a group of moves closes this page and shows them on the Moves tab.
+  const goToMoves = (title: string, moves: number[]) => { onClose(); openMoves(title, moves); };
   // The neighbours in the game's own order, going round at the ends.
   const count = dex ? Object.keys(dex.species).length : 0;
   const before = count ? (focus.species + count - 2) % count + 1 : focus.species;
@@ -585,10 +584,10 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
     : !dex || !one ? <p className="p-6 text-center">This game's data doesn't have the Pokémon pages yet. Rebuild its map pack.</p>
     : (
       <div className="space-y-4 px-4 py-[15px]">
-        <div className={`flex items-center gap-5 pr-8 max-sm:flex-col max-sm:pr-0 ${one.rarity ? `rounded-2xl border-2 p-3 ${RARITY[one.rarity].head}` : ""}`}>
+        <div className={`flex items-center gap-5 pr-8 max-sm:flex-col max-sm:pr-0 ${flair ? `rounded-2xl border-2 p-3 ${RARITY[flair].head}` : ""}`}>
           <div className="flex shrink-0 flex-col items-center gap-1">
             {/* It moves as soon as the page opens. */}
-            <SpeciesArt id={focus.species} types={one.types} className="size-44" animate={motion} rarity={one.rarity} />
+            <SpeciesArt id={focus.species} types={one.types} className="size-44" animate={motion} rarity={flair} />
             <p className="flex items-center gap-2 text-muted">
               {[before, after].map((target, index) => (
                 <button key={target} type="button" onClick={() => openSpecies({ species: target })} style={{ order: index ? 2 : 0 }}
@@ -600,7 +599,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           </div>
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2 max-sm:justify-center">
-              <h2 className={`text-4xl ${one.rarity ? `bg-gradient-to-r bg-clip-text text-transparent [text-shadow:none] ${RARITY[one.rarity].name}` : ""}`}>{one.name}</h2>
+              <h2 className={`text-4xl ${flair ? `bg-gradient-to-r bg-clip-text text-transparent [text-shadow:none] ${RARITY[flair].name}` : ""}`}>{one.name}</h2>
               <span className="flex gap-1">{one.types.map((type) => <Type key={type} type={type} />)}</span>
               {one.rarity && <Rarity kind={one.rarity} />}
             </div>
@@ -705,16 +704,17 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
 
         <Section title="Abilities">
           <ul className="grid gap-2 sm:grid-cols-2">
-            {abilities.map((ability) => <AbilityCard key={ability} dex={dex} ability={ability} label="Ability" />)}
+            {abilities.map((ability) => <AbilityCard key={ability} dex={dex} ability={ability} label="Ability" level={mon?.level ?? focus.set?.level} onOpenMoves={goToMoves} />)}
             {/* Only games with hidden abilities have any. */}
-            {(one.hidden ?? []).map((ability) => <AbilityCard key={`h-${ability}`} dex={dex} ability={ability} label="Hidden ability" />)}
+            {(one.hidden ?? []).map((ability) => <AbilityCard key={`h-${ability}`} dex={dex} ability={ability} label="Hidden ability" level={mon?.level ?? focus.set?.level} onOpenMoves={goToMoves} />)}
           </ul>
         </Section>
 
         <Section title="Evolution">
-          {/* A cosy panel: warm paper with a faint dotted pattern, a glow of the line's first type colour, and a big pale Poké Ball in the corner. */}
-          <div className="relative overflow-hidden rounded-xl border-2 border-[#e2cd9e] p-3 shadow-[inset_0_2px_10px_#c9a96a30]"
-            style={{ background: `radial-gradient(ellipse at 12% 15%, color-mix(in srgb, ${colorOf(dex.species[String(root)]?.types[0])} 24%, transparent), transparent 62%), radial-gradient(circle, #d6b97f55 1.3px, transparent 1.8px) 0 0 / 15px 15px, linear-gradient(135deg, #fffaf1, #fbeed6)` }}>
+          {/* The panel is dressed for the line's first type (flames, waves, leaves, bolts...), with a big pale Poké Ball in the corner. */}
+          <div className="relative overflow-hidden rounded-xl border-2 p-3"
+            style={{ background: typeBackdrop(dex.species[String(root)]?.types[0], colorOf(dex.species[String(root)]?.types[0])),
+              borderColor: `color-mix(in srgb, ${colorOf(dex.species[String(root)]?.types[0])} 45%, white)` }}>
             <Pokeball className="pointer-events-none absolute -bottom-12 -right-10 size-48 opacity-[0.08]" />
             <FitWidth>
               <EvolutionTree dex={dex} id={root} current={focus.species} chars={longestName(dex, root)} onPick={(id) => openSpecies({ species: id })}
@@ -791,7 +791,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   );
 }
 
-/** One Pokémon of the tab. It moves while the pointer (or the keyboard) is on it; a Legendary one has a gold edge, a Mythical one a purple edge, a pseudo-legendary one a steel-blue edge. */
+/** One Pokémon of the tab. It moves while the pointer (or the keyboard) is on it; a Legendary one has a gold edge, a Mythical one a purple edge, a pseudo-legendary one a steel-blue edge (and nothing else). */
 function TabCard({ number, one }: { number: string; one: DexSpecies }) {
   const { motion, openSpecies } = usePreview();
   const [near, setNear] = useState(false);

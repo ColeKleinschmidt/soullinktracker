@@ -15,7 +15,7 @@ export function Items() {
   return map ? <ItemsTab map={map} /> : notice;
 }
 
-export function Moves() {
+export function Moves({ focus }: { focus: { title: string; moves: number[] } | null }) {
   const { map, notice } = useLoaded("moves");
-  return map ? <MovesTab map={map} /> : notice;
+  return map ? <MovesTab map={map} only={focus} /> : notice;
 }

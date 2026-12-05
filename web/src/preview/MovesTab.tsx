@@ -128,8 +128,9 @@ function MoveRow({ number, move, text, onOpen }: { number: string; move: Dex["mo
   );
 }
 
-export function MovesTab({ map }: { map: LoadedMap }) {
+export function MovesTab({ map, only: asked }: { map: LoadedMap; /** Show just these moves, for the reason in the title (an ability named them). */ only: { title: string; moves: number[] } | null }) {
   const dex = map.pack.dex;
+  const [only, setOnly] = useState(asked);
   const [search, setSearch] = useState("");
   const [type, setType] = useState<string | null>(null);
   const [category, setCategory] = useState<string | null>(null);
@@ -147,7 +148,7 @@ export function MovesTab({ map }: { map: LoadedMap }) {
 
   if (!dex?.moveInfo) return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">This game's data doesn't have the move pages yet. Rebuild its map pack.</p>;
   const query = search.trim().toLowerCase();
-  const pick = (loose: boolean) => Object.entries(dex.moves).filter(([number, move]) => (!type || move[1] === type) && (!category || move[2] === category)
+  const pick = (loose: boolean) => Object.entries(dex.moves).filter(([number, move]) => (!only || only.moves.includes(Number(number))) && (!type || move[1] === type) && (!category || move[2] === category)
     && (!query || (loose ? fuzzyIncludes(words.get(number)!, query) : words.get(number)!.includes(query))));
   const exact = pick(false);
   const shown = query && !exact.length ? pick(true) : exact;
@@ -182,6 +183,12 @@ export function MovesTab({ map }: { map: LoadedMap }) {
           </div>
         </div>
       </div>
+      {only && (
+        <p className="flex items-center gap-2 rounded-lg border-2 border-[#e0a800] bg-[#fff4cc] px-2 py-1 text-[#6b4d00]">
+          <span className="min-w-0 flex-1 truncate">Showing only {only.title}</span>
+          <Button className="py-0!" onClick={() => setOnly(null)}>Show all moves</Button>
+        </p>
+      )}
       <p className="flex items-center gap-2 px-2 text-muted max-sm:hidden">
         <span className="w-40 shrink-0">Move</span><span className="w-12 shrink-0 text-center">Type</span><span className="w-6 shrink-0" />
         <span className="w-10 text-right">Pow</span><span className="w-10 text-right">Acc</span><span className="w-8 text-right">PP</span>
