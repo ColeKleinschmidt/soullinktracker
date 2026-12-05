@@ -116,7 +116,7 @@
   "game": "Eliminates the effects of weather."
  },
  "14": {
-  "effect": "Its moves are {+1.3×} as accurate.",
+  "effect": "Its moves are {+1.3×} as accurate. Leading your party, it makes wild Pokémon hold items more often ({+60%} for the common one, {+20%} for the rare, instead of 50% and 5%).",
   "game": "The Pokémon’s accuracy is boosted."
  },
  "15": {

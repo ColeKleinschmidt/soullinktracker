@@ -23,8 +23,8 @@ function wash(types: string[]) {
 function Field({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
     <>
-      <dt title={title} className="whitespace-nowrap rounded-md bg-raised px-1.5 text-center text-xs leading-5 text-muted">{label}</dt>
-      <dd title={title} className="flex h-6 min-w-0 items-center gap-1">{children}</dd>
+      <dt title={title} className="whitespace-nowrap rounded bg-raised px-1 text-center text-[0.6rem] leading-4 text-muted">{label}</dt>
+      <dd title={title} className="flex h-5 min-w-0 items-center gap-1 text-[0.8rem]">{children}</dd>
     </>
   );
 }
@@ -67,19 +67,17 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
             style={{ textShadow: "2px 0 #1c2947, -2px 0 #1c2947, 0 2px #1c2947, 0 -2px #1c2947, 2px 2px #1c2947, -2px -2px #1c2947, 2px -2px #1c2947, -2px 2px #1c2947" }}>ACE</span>
         )}
         <span aria-hidden className={`absolute bottom-2 rounded-full bg-white/45 ${large ? "size-20" : "size-16"}`} />
-        {/* A flat shadow under its feet. A drop-shadow filter on the picture left trails of the animation behind it. */}
-        <span aria-hidden className={`absolute bottom-1.5 h-2 rounded-[50%] bg-[#10182c]/25 ${large ? "w-16" : "w-12"}`} />
-        <Sprite mon={wildPicture(species)} animate={animate} className={large ? "size-24" : "size-20"} />
+        <Sprite mon={wildPicture(species)} animate={animate} className={`drop-shadow-[0_3px_0_rgba(16,24,44,0.25)] ${large ? "size-24" : "size-20"}`} />
       </div>
       <div className="space-y-1 border-y-2 border-ink bg-white px-2 py-1 text-center">
         <p className={`truncate ${large ? "text-xl" : "text-lg"} leading-tight`}>{name}</p>
         <p className="flex h-4 justify-center gap-1">{types.map((type) => <Type key={type} type={type} className="h-4 w-12" />)}</p>
       </div>
       {/* Item, then a divider, then ability and nature: each a small grey label and one line that is narrowed to fit, so every card is the same height. */}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 gap-y-0.5 border-b-2 border-line px-1.5 py-1">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 gap-y-0.5 border-b-2 border-line px-1.5 py-1">
         <Field label="Item">
           {itemName
-            ? <><img src={itemUrl(itemName)} alt="" loading="lazy" className="sprite size-5 shrink-0" /><Squeeze start>{itemName}</Squeeze></>
+            ? <><img src={itemUrl(itemName)} alt="" loading="lazy" className="sprite size-4 shrink-0" /><Squeeze start>{itemName}</Squeeze></>
             : <span className="text-muted">None</span>}
         </Field>
         <div aria-hidden className="col-span-2 mx-0.5 border-t-2 border-dashed border-line" />
@@ -89,11 +87,6 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
         <Field label="Nature" title={natureOf?.text}>
           {natureOf ? <>
             <Squeeze start>{natureOf.name}</Squeeze>
-            {natureOf.plus && (
-              <span aria-hidden className="flex shrink-0 gap-px text-[0.6rem] leading-none">
-                <span className="text-[#238a4b]">▲</span><span className="text-[#e4766e]">▼</span>
-              </span>
-            )}
           </> : <span className="text-muted">—</span>}
         </Field>
       </dl>

@@ -115,7 +115,8 @@ function MoveRow({ number, move, text, onOpen }: { number: string; move: Dex["mo
   return (
     <li style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2.5rem" }}>
       <button type="button" onClick={() => onOpen(Number(number))} title={`${name}: open its page`}
-        className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-1 text-left hover:border-ink">
+        style={{ background: `linear-gradient(90deg, color-mix(in srgb, ${TYPE_COLORS[type] ?? "#8da2c8"} 42%, white) 0%, color-mix(in srgb, ${TYPE_COLORS[type] ?? "#8da2c8"} 14%, white) 38%, white 78%)` }}
+        className="flex w-full items-center gap-2 rounded-lg border-2 border-line px-2 py-1 text-left hover:border-ink">
         <span className="w-40 shrink-0 truncate text-lg leading-tight max-sm:w-32">{name}</span>
         <Type type={type} className="h-4 w-12 shrink-0" />
         <CategoryIcon category={category} className="h-4 w-6 shrink-0" />
@@ -162,18 +163,19 @@ export function MovesTab({ map, only: asked }: { map: LoadedMap; /** Show just t
             placeholder="Name, type, kind, what it does, or a TM or HM number" className="min-w-0 flex-1 rounded-md border-2 border-ink bg-white px-2 py-0.5 text-ink" />
           <span className="w-32 shrink-0 whitespace-nowrap text-right tabular-nums text-muted">{shown.length} of {Object.keys(dex.moves).length}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <div role="group" aria-label="Type" className="flex flex-wrap gap-1">
+        {/* One line, always: the type badges share the room left after the three kinds, and shrink with it. */}
+        <div className="flex items-center gap-2">
+          <div role="group" aria-label="Type" className="flex min-w-0 flex-1 gap-0.5">
             {types.map((one) => (
               <button key={one} type="button" aria-pressed={type === one} onClick={() => setType(type === one ? null : one)}
                 title={type === one ? `${one}: showing only this type. Click to show all.` : one}
-                className={`flex rounded-md border-2 p-px transition ${type === one ? "scale-110 border-ink bg-white shadow-[0_0_0_3px_#ffd23f,0_3px_0_#10182c66]" : type ? "border-transparent opacity-40 hover:opacity-100" : "border-transparent hover:border-line"}`}>
-                <Type type={one} className="h-5 w-12" />
+                className={`flex min-w-0 max-w-14 flex-1 rounded-md border-2 p-px transition ${type === one ? "scale-110 border-ink bg-white shadow-[0_0_0_3px_#ffd23f,0_3px_0_#10182c66]" : type ? "border-transparent opacity-40 hover:opacity-100" : "border-transparent hover:border-line"}`}>
+                <Type type={one} className="h-5 w-full min-w-0 object-contain" />
               </button>
             ))}
           </div>
-          <span aria-hidden className="hidden h-6 w-0.5 shrink-0 rounded-full bg-muted/40 sm:block" />
-          <div role="group" aria-label="Kind of move" className="flex gap-1">
+          <span aria-hidden className="h-6 w-0.5 shrink-0 rounded-full bg-muted/40" />
+          <div role="group" aria-label="Kind of move" className="flex shrink-0 gap-1">
             {CATEGORIES.map(([id, label]) => (
               <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(category === id ? null : id)} title={label}
                 className={`flex rounded-md border-2 p-px px-1 transition ${category === id ? "border-ink bg-white shadow-[0_0_0_3px_#ffd23f,0_3px_0_#10182c66]" : category ? "border-transparent opacity-40 hover:opacity-100" : "border-transparent hover:border-line"}`}>
@@ -189,9 +191,10 @@ export function MovesTab({ map, only: asked }: { map: LoadedMap; /** Show just t
           <Button className="py-0!" onClick={() => setOnly(null)}>Show all moves</Button>
         </p>
       )}
-      <p className="flex items-center gap-2 px-2 text-muted max-sm:hidden">
+      <p className="flex items-center gap-2 rounded-lg bg-ink px-[calc(0.5rem+2px)] py-0.5 text-sm text-white max-sm:hidden">
         <span className="w-40 shrink-0">Move</span><span className="w-12 shrink-0 text-center">Type</span><span className="w-6 shrink-0" />
         <span className="w-10 text-right">Pow</span><span className="w-10 text-right">Acc</span><span className="w-8 text-right">PP</span>
+        <span className="min-w-0 flex-1 pl-2 max-md:hidden">What it does</span>
       </p>
       <ul className="space-y-1">
         {shown.map(([number, move]) => <MoveRow key={number} number={number} move={move} text={dex.moveInfo?.[number]?.[0] ?? ""} onOpen={setOpen} />)}

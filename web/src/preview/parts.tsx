@@ -30,6 +30,8 @@ export interface Preview {
   openSpecies: (focus: SpeciesFocus) => void;
   /** Opens the Moves tab showing only these moves (the one-hit KO moves, the draining moves), under a title that says why. */
   openMoves: (title: string, moves: number[]) => void;
+  /** Opens the Items tab showing only these items (the one a Pokémon holds), under a title that says why. */
+  openItems: (title: string, items: number[]) => void;
   /** Opens free linking, optionally with one Pokémon already chosen. */
   openLinker: (key?: string) => void;
 }
@@ -114,7 +116,7 @@ export function Choices<Id extends string>({ label, value, options, onChange, ic
         const off = disabled.includes(id);
         return (
           <button key={id} type="button" aria-pressed={value === id} disabled={off} onClick={() => onChange(id)} title={hints?.[id]}
-            className={`flex items-center justify-center gap-1.5 rounded-md ${tight ? "px-1.5" : "px-2.5"} py-0.5 ${full ? "flex-1" : ""} ${
+            className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md ${tight ? "px-1.5" : "px-2.5"} py-0.5 ${full ? "flex-1" : ""} ${
               off ? "cursor-not-allowed opacity-40" : value === id ? "bg-ink text-white" : "text-muted hover:bg-raised"}`}>
             {icons?.[id]}
             {text}
