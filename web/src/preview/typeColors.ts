@@ -18,25 +18,58 @@ export const TYPE_COLORS: Record<string, string> = {
   Ground: BANDS.Ground[1], // its top band is the same yellow as Electric
 };
 
-/** How much of the type's colour each band of a move's wash has, from the left, and how wide a band is (a share of the row). */
-const WASH = [46, 36, 27, 19, 12, 6];
-const WASH_BAND = 9;
+/** Each pixel of a move's wash is this many screen pixels, and the picture is this many pixels across and high. */
+const WASH_PIXEL = 4;
+const WASH_WIDTH = 72;
+const WASH_HEIGHT = 12;
+/** An ordered-dither threshold for each pixel, in a 4 by 4 block. */
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const washPictures = new Map<string, string>();
 
-/** The wash a move's row has (the Moves tab and a Pokémon's move lists): the type's colour fading out to white from the left in
- *  hard bands, each seam dithered with a checkerboard of the two colours either side, so it fades like pixel art, not like a blur. */
+/** One type's wash as a small picture, drawn pixel by pixel: its colour fading to nothing from the left in six steps, slanted (each row
+ *  down shifts the fade a little), with a checkerboard-like dither between the steps. Drawn once per colour. */
+function washPicture(colour: string): string {
+  let url = washPictures.get(colour);
+  if (url === undefined) {
+    const canvas = document.createElement("canvas");
+    canvas.width = WASH_WIDTH;
+    canvas.height = WASH_HEIGHT;
+    const context = canvas.getContext("2d")!;
+    const [red, green, blue] = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
+    // Five clear bands of the colour, the strongest at the left, each ending in a dithered seam where it gives way to the next, and the
+    // whole fade slanted: every row down moves it a pixel and a half to the left.
+    const steps = 5;
+    const edge = 0.34;
+    for (let y = 0; y < WASH_HEIGHT; y++) {
+      for (let x = 0; x < WASH_WIDTH; x++) {
+        const along = Math.max(0, (x + y * 1.5) / 62) * steps;
+        const band = Math.floor(along);
+        if (band >= steps) continue;
+        const into = along - band;
+        let level = steps - band;
+        // Near the end of its band, some pixels already belong to the next one (a pixel is kept if its dither threshold is under how far in it is).
+        if (into > 1 - edge && (BAYER[y % 4][x % 4] + 0.5) / 16 < (into - (1 - edge)) / edge) level -= 1;
+        if (level <= 0) continue;
+        context.fillStyle = `rgba(${red}, ${green}, ${blue}, ${(level / steps) * 0.72})`;
+        context.fillRect(x, y, 1, 1);
+      }
+    }
+    url = canvas.toDataURL();
+    washPictures.set(colour, url);
+  }
+  return url;
+}
+
+/** The wash a move's row has (the Moves tab and a Pokémon's move lists): the type's colour fading out from the left in clear, slanted
+ *  pixels, dithered like a game's gradient, not a blur. */
 export function moveWash(type: string | null | undefined): CSSProperties {
   const colour = TYPE_COLORS[type ?? ""] ?? "#8da2c8";
-  const mix = (share: number) => share ? `color-mix(in srgb, ${colour} ${share}%, white)` : "white";
-  const bands = WASH.map((share, i) => `${mix(share)} ${i * WASH_BAND}% ${(i + 1) * WASH_BAND}%`).join(", ");
-  const seams = WASH.map((share, i) => ({ share, next: WASH[i + 1] ?? 0, at: (i + 1) * WASH_BAND }));
   return {
-    backgroundImage: [
-      ...seams.map(({ share, next }) => `repeating-conic-gradient(${mix(share)} 0 25%, ${mix(next)} 0 50%)`),
-      `linear-gradient(90deg, ${bands}, white ${WASH.length * WASH_BAND}%)`,
-    ].join(", "),
-    backgroundSize: [...seams.map(() => "8px 8px"), "100% 100%"].join(", "),
-    backgroundPosition: [...seams.map(({ at }) => `${at}% 0`), "0 0"].join(", "),
-    backgroundRepeat: [...seams.map(() => "repeat-y"), "no-repeat"].join(", "),
+    backgroundColor: "#fff",
+    backgroundImage: `url(${washPicture(colour)})`,
+    backgroundSize: `${WASH_WIDTH * WASH_PIXEL}px ${WASH_HEIGHT * WASH_PIXEL}px`,
+    backgroundRepeat: "no-repeat",
+    imageRendering: "pixelated",
   };
 }
 

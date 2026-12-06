@@ -1,57 +1,25 @@
 // An item's page, as a window over whatever screen asked for it: what it does and costs, where it is sold, where it lies in the world,
 // which Pokémon hold it and which evolve with it. All from the game's own data (the pack), so a ROM hack's shops, prices and words show.
 // It opens from the Items tab and, with a single item named, the Items tab opens it by itself.
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { spriteUrl } from "../lib/sprites";
-import { AreaPlate } from "./AreaPlate";
 import { Icon } from "./icons";
-import { ITEM_KIND_ONE, groundItems, itemLook, itemWords, kindOfItem, type GroundItem } from "./mapItems";
+import { ITEM_KIND_ONE, itemLook, kindOfItem } from "./mapItems";
 import { type MapPack, useMapPack } from "./mapPack";
 import { Button, usePreview } from "./parts";
-import { ItemNote } from "./ItemNote";
-import { useTaken } from "./taken";
+import { Block, WhereBlocks, useWhere } from "./ItemWhere";
 import { evolutionPill } from "./Pokedex";
 import { machineLabel } from "./MoveSheet";
 import { wildPicture } from "./wildMon";
 
-const HOW = ["On the ground", "Hidden", "Given to you"] as const;
-
-/** What the badges you have decide in a shop: the common stock grows, and an item is sold once you have this many. */
-const needs = (badges: number) => badges === 0 ? "from the start" : `with ${badges} badge${badges === 1 ? "" : "s"}`;
-
-function Block({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="section-bar">{title}{count !== undefined && <> <span className="text-muted">{count}</span></>}</h3>
-      {children}
-    </section>
-  );
-}
-
 export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack; onClose: () => void }) {
-  const { openSpecies, openArea, openItem, openMove } = usePreview();
+  const { openSpecies, openMove } = usePreview();
   const dex = pack.dex!;
   const { name, picture } = itemLook(pack, item);
   const info = dex.itemInfo?.[String(item)];
   const kind = kindOfItem(item);
-  const taken = useTaken();
-
-  // Each area it lies in, with how, what the wiki says about it, and whether you already have all of them there.
-  const lying = useMemo(() => {
-    const by = new Map<number, { area: string; count: number; how: Set<number>; notes: string[]; things: GroundItem[] }>();
-    for (const thing of groundItems(pack)) {
-      if (thing.id !== item) continue;
-      const one = by.get(thing.area) ?? { area: pack.areas.find((a) => a.id === thing.area)?.name ?? `Area ${thing.area}`, count: 0, how: new Set<number>(), notes: [], things: [] };
-      one.count += thing.count;
-      one.how.add(thing.source === "hidden" ? 1 : thing.source === "given" ? 2 : 0);
-      if (thing.note && !one.notes.includes(thing.note)) one.notes.push(thing.note);
-      one.things.push(thing);
-      by.set(thing.area, one);
-    }
-    return [...by.values()];
-  }, [pack, item]);
 
   const holders = useMemo(() => Object.entries(dex.species).flatMap(([number, one]) => {
     const [first, second] = one.items;
@@ -65,36 +33,13 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
     return pill.item && param === item ? [{ from: Number(number), to: target, how: pill.text }] : [];
   })), [dex, item]);
 
-  // Where it is sold: the common stock (with the badges each shop needs) and the shops with a stock of their own.
-  const shops = useMemo(() => {
-    const found: { place: string; label: string; note: string }[] = [];
-    const sold = dex.shops?.common.find(([id]) => id === item);
-    if (sold && dex.shops) {
-      const badges = dex.shops.stepBadges[sold[1] - 1] ?? 0;
-      for (const place of dex.shops.commonPlaces) found.push({ place, label: "Poké Mart", note: needs(badges) });
-    }
-    for (const shop of dex.shops?.special ?? []) {
-      if (shop.items.includes(item)) found.push({ place: shop.place, label: shop.label || "Poké Mart", note: "always" });
-    }
-    return found;
-  }, [dex, item]);
-
   // A TM or HM teaches a move: its name, and how many Pokémon can learn it.
   const machine = item >= 328 && item <= 419 ? item - 327 : item >= 420 && item <= 427 ? item - 420 + 93 : 0;
   const taught = machine ? dex.machines[machine - 1] : 0;
   const learners = useMemo(() => machine ? Object.values(dex.species).filter((one) => one.machines.includes(machine)).length : 0, [dex, machine]);
 
-  // The shops grouped by how they sell it (the kind of shop and what it takes), each with its places.
-  const soldBy = useMemo(() => {
-    const by = new Map<string, { key: string; label: string; note: string; places: string[] }>();
-    for (const one of shops) {
-      const key = `${one.label}|${one.note}`;
-      const group = by.get(key) ?? { key, label: one.label, note: one.note, places: [] };
-      if (!group.places.includes(one.place)) group.places.push(one.place);
-      by.set(key, group);
-    }
-    return [...by.values()];
-  }, [shops]);
+  const where = useWhere(pack, item);
+  const { shops, lying } = where;
   return (
     <Dialog label={name} onClose={onClose}
       className="m-auto max-h-none w-[min(44rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
@@ -121,56 +66,7 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
             </p>
           )}
 
-          {shops.length > 0 && (
-            <Block title="Where to buy" count={shops.length}>
-              {/* Shops that sell it the same way share one card (every Poké Mart that has it from the start), their places side by side. */}
-              <div className="space-y-1.5">
-                {soldBy.map((group) => (
-                  <div key={group.key} className="rounded-lg border-2 border-line bg-white p-1.5">
-                    <p className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className="rounded bg-raised px-1">{group.label}</span>
-                      <span className="text-muted">{group.note}</span>
-                      <span className="ml-auto text-muted">{group.places.length} {group.places.length === 1 ? "place" : "places"}</span>
-                    </p>
-                    <ul className="grid gap-1 sm:grid-cols-2">
-                      {group.places.map((place) => (
-                        <li key={place} className="flex"><AreaPlate name={place} small slim fill onOpen={() => { onClose(); openArea(place); }} /></li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </Block>
-          )}
-
-          {lying.length > 0 && (
-            <Block title="Where to find it" count={lying.reduce((sum, one) => sum + one.count, 0)}>
-              <ul className="space-y-1.5">
-                {lying.map((one) => {
-                  const got = one.things.every((thing) => taken.has(thing));
-                  return (
-                    <li key={one.area} className={`rounded-lg border-2 border-line bg-white p-1.5 ${got ? "opacity-55 grayscale" : ""}`}>
-                      <div className="flex items-center gap-2">
-                        <span className="flex w-48 shrink-0 max-sm:w-40"><AreaPlate name={one.area} small slim fill onOpen={() => { onClose(); openArea(one.area); }} /></span>
-                        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-                          {[...one.how].sort().map((how) => <span key={how} className="rounded bg-raised px-1 text-muted">{HOW[how] ?? HOW[0]}</span>)}
-                          {one.count > 1 && <span className="tabular-nums">×{one.count}</span>}
-                        </span>
-                        {got && <span title="You have this" className="shrink-0 text-good"><Icon name="check" className="size-4" /></span>}
-                      </div>
-                      {/* What to do there, set apart under the place so a long description reads as its own part. */}
-                      {one.notes.length > 0 && (
-                        <div className="mt-1.5 space-y-1.5 border-l-[3px] border-[#9cc3e6] pl-2">
-                          {one.notes.map((note) => <ItemNote key={note} note={note} />)}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              <Button className="py-0!" onClick={() => { onClose(); openItem(itemWords(dex.items[String(item)] ?? name)); }}><Icon name="map" />Show on the map</Button>
-            </Block>
-          )}
+          <WhereBlocks search={dex.items[String(item)] ?? name} where={where} onClose={onClose} />
 
           {holders.length > 0 && (
             <Block title="Held by wild Pokémon" count={holders.length}>

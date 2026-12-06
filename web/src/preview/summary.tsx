@@ -222,7 +222,7 @@ export function Squeeze({ children, start = false }: { children: string; /** Kee
 }
 
 /** A move's card when the pointer is on its button: it brightens, lifts and gets a dark rim, so it reads as the thing that will open. */
-const LIFT = "transition has-[button:hover]:-translate-y-px has-[button:hover]:border-ink has-[button:hover]:brightness-110 has-[button:hover]:shadow-[inset_0_2px_0_#ffffff55,0_2px_0_#10182c]";
+const LIFT = "transition has-[button:hover]:border-white/80 has-[button:hover]:brightness-105";
 
 /** A move's name, narrowed to fit. Once the game's data is loaded it is a button that opens the move on the Moves tab; whatever it
     sits in (a card that opens the Pokémon, a pop-up) is left alone by the click. */

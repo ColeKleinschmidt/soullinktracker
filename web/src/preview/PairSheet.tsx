@@ -33,7 +33,7 @@ function Side({ mon, owner }: { mon: Pokemon; owner: string }) {
       <StatTable mon={mon} />
       <MoveTable mon={mon} />
       <p className="text-center text-muted">Met at {mon.met_location}, Lv {mon.met_level}</p>
-      <Button className="w-full py-0!" title={`Open ${mon.species}'s page`} onClick={() => openSpecies({ species: mon.species_id, mon })}>{mon.species}<Icon name="right" className="size-4" /></Button>
+      <Button className="w-full py-0!" title={`Open ${mon.species}'s page`} onClick={() => openSpecies({ species: mon.species_id, mon })}><PetSprite mon={mon} className="size-7" bare />{mon.species}<Icon name="right" className="size-4" /></Button>
     </div>
   );
 }
