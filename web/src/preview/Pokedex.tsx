@@ -778,7 +778,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
             </div>
             {formsOf && (
               <Choices label="Form" value={String(formAt)} onChange={(id) => setFormAt(Number(id))} tight
-                options={[["0", formsOf.base], ...formsOf.forms.map((one, index) => [String(index + 1), one.name] as const)]} />
+                options={[["0", formsOf.base], ...formsOf.forms.map((one, index) => [String(index + 1), one.name.replace(/ Rotom$/, "")] as const)]} />
             )}
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
               <dt className="text-muted">Gender</dt><dd>{genderText(one.gender)}</dd>

@@ -15,6 +15,7 @@ import { ItemIcon } from "../components/PokemonVisuals";
 import { itemUrl } from "../lib/sprites";
 import { trainerNamed } from "./trainerLinks";
 import { fuzzyIncludes } from "./fuzzy";
+import { shopName } from "./ShopSheet";
 import { groundItems, heldOf, ITEM_KIND_ONE, ITEM_KINDS, itemWords, squash, type GroundItem, type ItemKind } from "./mapItems";
 import { NavIcon, type NavArt } from "./NavIcon";
 import { Peek, PetSprite } from "./pokemon";
@@ -601,7 +602,7 @@ function ItemsHere({ items }: { items: GroundItem[] }) {
 }
 
 function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
-  const { state } = usePreview();
+  const { state, openShop } = usePreview();
   const { pack } = map;
   const byName = (name: string) => pack.areas.find((area) => area.name === name)?.id;
   const mons = Object.values(state.mons);
@@ -701,6 +702,8 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const narrowed = heldMode || itemMode;
   const areaItems = area ? everyItem.filter((one) => one.area === area.id && (!itemsOnly || fitsChoice(itemKind, one))
     && (!narrowed || saidItem(one.name))) : [];
+  // The shops in this area, each opening its stock.
+  const shopsHere = area && pack.dex?.shops ? (pack.shops ?? []).filter((shop) => shop.area === area.id) : [];
   const counts = pack.areas.reduce((all, one) => {
     const kind = status(one.id);
     return { ...all, [kind]: (all[kind] ?? 0) + 1 };
@@ -732,7 +735,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
         </div>
         <div className="relative min-h-0 flex-1">
           {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList places={matching} selected={selected} onSelect={setSelected} /></div>}
-          <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems} onSelect={setSelected} />
+          <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems} shops={pack.dex?.shops ? pack.shops : undefined} onShop={openShop} onSelect={setSelected} />
         </div>
         {everyItem.length > 0 && (
           <div className="nav-title flex shrink-0 flex-wrap items-center gap-2 border-t-[3px] border-ink px-3 py-2">
@@ -788,6 +791,21 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               {!pokemonOnly && areaItems.length > 0 && (
                 <Fold key={area.id} defaultOpen title="Items here" count={areaItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
                   <ItemsHere items={areaItems} />
+                </Fold>
+              )}
+              {!pokemonOnly && !narrowed && shopsHere.length > 0 && (
+                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ItemIcon name="Poké Ball" className="size-5" />}>
+                  <ul className="space-y-1">
+                    {shopsHere.map((shop) => (
+                      <li key={shop.id}>
+                        <button type="button" onClick={() => openShop(shop.id)} title="See what it sells"
+                          className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1 text-left hover:border-ink">
+                          <ItemIcon name="Poké Ball" className="size-7 shrink-0" />
+                          <span className="min-w-0 flex-1 truncate text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{shopName(pack, shop)}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 </Fold>
               )}
               {itemsOnly && !areaItems.length && <p className="text-muted">None of the chosen kind of item are here.</p>}

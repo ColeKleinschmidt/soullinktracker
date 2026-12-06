@@ -51,9 +51,19 @@ def main() -> None:
             if label not in have and anchor in have and have[anchor]["at"]:
                 added.append({"id": number, "name": label, "squares": [], "inside": True, "tables": [],
                               "at": [have[anchor]["at"][0] + dx, have[anchor]["at"][1] + dy]})
-        change = {"pack.trainers": pack["trainers"], "pack.species": pack["species"], "pack.items": pack["items"], "pack.itemNames": pack["itemNames"], "pack.machines": pack["machines"], "pack.dex": pack["dex"]}
-        if added:
+        change = {"pack.trainers": pack["trainers"], "pack.species": pack["species"], "pack.items": pack["items"], "pack.itemNames": pack["itemNames"], "pack.machines": pack["machines"], "pack.dex": pack["dex"], "pack.shops": pack["shops"]}
+        # Where the markers of bent routes go was changed (build_map_pack.middle_of_path): the same areas, built again.
+        built = {a["id"]: a for a in pack["areas"]}
+        moved = 0
+        for one in areas:
+            now = built.get(one["id"])
+            if now and now["at"] and build_map_pack.is_bent_route(one["name"], one["squares"]) and now["at"] != one["at"]:
+                one["at"] = now["at"]
+                moved += 1
+        if added or moved:
             change["pack.areas"] = sorted(areas + added, key=lambda a: a["id"])
+            if moved:
+                print(f"'{name}': {moved} route markers moved.")
         packs.update_one({"_id": newest["_id"]}, {"$set": change})
         print(f"'{name}': trainers updated on {newest['_id'].split(':')[1][:8]} ({len(pack['trainers']['list'])} trainers).")
         store.close()

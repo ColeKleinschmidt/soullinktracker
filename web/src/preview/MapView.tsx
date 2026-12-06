@@ -4,7 +4,7 @@ import {
   useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent,
 } from "react";
 import { Button } from "./parts";
-import type { LoadedMap, MapArea } from "./mapPack";
+import type { LoadedMap, MapArea, ShopMarker } from "./mapPack";
 import { hasEncounters, pictureUrl } from "./mapPack";
 import { PetSprite } from "./pokemon";
 import type { Pokemon } from "../types";
@@ -25,7 +25,7 @@ function PixelGlyph({ path }: { path: string }) {
 
 interface View { zoom: number; x: number; y: number }
 
-export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], onSelect }: {
+export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], onShop, onSelect }: {
   map: LoadedMap;
   selected: number | null;
   /** False while filtering, so the chosen area doesn't compete with the results. */
@@ -41,6 +41,9 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   items?: GroundItem[];
   /** The items lying in the area that is chosen: drawn at any zoom, so choosing a place shows what is in it. */
   focusItems?: GroundItem[];
+  /** The shops, drawn on their doors once the map is close, or at any zoom for the chosen area; clicking one opens its stock. */
+  shops?: ShopMarker[];
+  onShop?: (id: number) => void;
   onSelect: (id: number) => void;
 }) {
   const { pack } = map;
@@ -316,6 +319,19 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
           <img key={index} src={itemUrl(one.picture)} alt="" title={`${one.name}${one.count > 1 ? ` x${one.count}` : ""}`}
             className={`sprite absolute z-[5] ${zoom >= 3 ? "size-7" : "size-5"} -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-[#ff9d2e]/45 p-px ${one.source === "hidden" ? "border-dashed border-white/90" : "border-white/55"}`}
             style={{ left: x, top: y }} />
+        );
+      })}
+      {view && onShop && shops.map((shop) => {
+        if (zoom < 3 && !(showSelected && shop.area === selected)) return null;
+        const x = view.x + (shop.at[0] + 0.5) * view.zoom;
+        const y = view.y + (shop.at[1] + 0.5) * view.zoom;
+        if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
+        return (
+          <button key={shop.id} type="button" onClick={() => onShop(shop.id)} title="Shop: click for what it sells" aria-label="Shop, see what it sells"
+            className={`absolute z-[6] grid ${zoom >= 3 ? "size-8" : "size-6"} -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-[#1f5fd0] bg-white shadow-[0_2px_0_#10182c80] hover:scale-110 hover:border-ink`}
+            style={{ left: x, top: y }}>
+            <img src={itemUrl("Poké Ball")} alt="" className="sprite size-5" />
+          </button>
         );
       })}
       <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">

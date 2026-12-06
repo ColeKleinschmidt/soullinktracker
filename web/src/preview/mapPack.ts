@@ -94,6 +94,16 @@ export interface Dex {
   ownSprites?: Record<string, string>;
 }
 
+/** A shop on the map: a marker on its building's door, the area it is in, whether it sells the common stock, and which special stocks
+    (numbers into dex.shops.special) it sells. */
+export interface ShopMarker {
+  id: number;
+  at: [number, number];
+  area: number;
+  common: boolean;
+  special: number[];
+}
+
 /** What a form changes about its species: its own stats, types, abilities and moves. The rest it shares. */
 export interface DexForm {
   name: string;
@@ -209,6 +219,8 @@ export interface MapPack {
   items?: [area: number, x: number | null, y: number | null, item: number, count: number, how?: number][];
   /** The names of those items, by item number. */
   itemNames?: Record<string, string>;
+  /** The shops on the map (their stock is in dex.shops). */
+  shops?: ShopMarker[];
   /** Every Pokémon's and move's facts from the game itself. Absent in packs built before the Pokémon pages. */
   dex?: Dex;
   /** By item number, for the TMs and HMs: [the move it teaches, that move's type]. */
