@@ -56,7 +56,7 @@ can be placed any number of times or repeated across a rectangle.
 Marker positions are saved apart from the pictures, in `map_markers`, and are applied when the map is read. They are
 saved with the same Save button, and **Revert all** clears them too.
 
-**Shop markers move too.** With the Markers tool, drag a shop's blue Poké Dollar disc like an area's marker. It is saved in
+**Shop markers move too.** With the Markers tool, drag a shop's Poké Mart sprite like an area's marker. It is saved in
 the same `map_markers` document under the key `shop-<id>` (an area's key is its number) and applied to `pack.shops[].at`
 when the map is read. A rebuild keeps shop positions the same way it keeps area markers (`carry_edits`). With the Markers
 tool chosen, every marker is drawn at any zoom (other tools show them only from zoom 1.2).

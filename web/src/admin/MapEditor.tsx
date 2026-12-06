@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMapPack, pictureUrl, type MapArea } from "../preview/mapPack";
 import { apiBase } from "../preview/api";
 import { Button } from "../preview/parts";
+import { POKE_MART_URL } from "../preview/ShopIcon";
 import { shopName } from "../preview/ShopSheet";
 import { listPacks, revertAll, revertPicture, saveMarkers, savePicture, type PackInfo } from "./editorApi";
 import { MapDocument, single, type Stamp } from "./editorCore";
@@ -37,6 +38,9 @@ type Pack = NonNullable<ReturnType<typeof useMapPack>["map"]>["pack"];
 
 const plain = (target: EventTarget | null) => !(target instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
 const ordered = (box: Box) => ({ x0: Math.min(box.x0, box.x1), y0: Math.min(box.y0, box.y1), x1: Math.max(box.x0, box.x1), y1: Math.max(box.y0, box.y1) });
+
+const martImage = new Image();
+martImage.src = POKE_MART_URL;
 
 export function MapEditor({ game = "platinum", onExit }: { game?: string; onExit: () => void }) {
   const [chosen, setChosen] = useState(game);
@@ -249,27 +253,18 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
           context.fillText(label, sx + 1, sy + radius + 4);
         }
       }
-      // The shops' markers: blue with a Poké Dollar, so they tell apart from the areas'.
+      // The shops' markers: the Poké Mart sprite, so they tell apart from the areas' discs.
       for (const [id, [mx, my]] of Object.entries(shopAt.current)) {
         const sx = x + (mx + 0.5) * zoom, sy = y + (my + 0.5) * zoom;
         if (sx < -40 || sy < -20 || sx > width + 40 || sy > height + 20) continue;
-        const radius = tool === "markers" ? 8 : 5;
-        context.beginPath();
-        context.arc(sx, sy, radius, 0, Math.PI * 2);
-        context.fillStyle = drag.current?.shop && drag.current.id === Number(id) ? "#ff7a7a" : "#2a6fdb";
-        context.fill();
-        context.strokeStyle = "#ffffff";
-        context.lineWidth = 2;
-        context.stroke();
-        context.lineWidth = 1;
-        if (radius >= 8) {
-          context.fillStyle = "#fff";
-          context.textBaseline = "middle";
-          context.textAlign = "center";
-          context.fillText("₽", sx, sy + 1);
-          context.textAlign = "start";
-          context.textBaseline = "top";
+        const radius = tool === "markers" ? 14 : 10;
+        if (drag.current?.shop && drag.current.id === Number(id)) {
+          context.beginPath();
+          context.arc(sx, sy, radius + 3, 0, Math.PI * 2);
+          context.fillStyle = "#ff7a7a";
+          context.fill();
         }
+        if (martImage.complete && martImage.naturalWidth) context.drawImage(martImage, sx - radius, sy - radius, radius * 2, radius * 2);
         if (zoom >= 5 || (tool === "markers" && zoom >= 2.5)) {
           const label = shopNames.get(Number(id)) ?? "Shop";
           context.fillStyle = "rgba(16,24,44,0.85)";

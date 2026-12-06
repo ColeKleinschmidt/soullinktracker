@@ -60,8 +60,19 @@ def main() -> None:
             if now and now["at"] and build_map_pack.is_bent_route(one["name"], one["squares"]) and now["at"] != one["at"]:
                 one["at"] = now["at"]
                 moved += 1
-        if added or moved:
+        # What a trade's Pokémon holds is fixed by the game (build_map_pack: trade_items).
+        trades = 0
+        for one in areas:
+            now = built.get(one["id"])
+            for special in one.get("special", []):
+                match = special["kind"] == "Trade" and now and next((s for s in now.get("special", []) if s["kind"] == "Trade" and s["species"] == special["species"]), None)
+                if match and match.get("held") != special.get("held"):
+                    special["held"] = match.get("held")
+                    trades += 1
+        if added or moved or trades:
             change["pack.areas"] = sorted(areas + added, key=lambda a: a["id"])
+            if trades:
+                print(f"'{name}': {trades} trade Pokémon given their held item.")
             if moved:
                 print(f"'{name}': {moved} route markers moved.")
         packs.update_one({"_id": newest["_id"]}, {"$set": change})

@@ -144,3 +144,5 @@ Found by reading the code, not yet built:
 - [x] Ability words are in `tools/ability_words.py`; Pickup's and Honey Gather's tables, the one-hit KO list and pseudo-legendaries are read from the game (see `04-game-data.md`). Seen in a browser: the Pickup dialog, the Evolution panel, the trainer cards. Not yet seen: the non-combat ability toggle's text on a Pokémon that has one, and the other abilities' links (one-hit KO, drain).
 
 - [x] **Items on the map: notes, picked up, shops on one screen.** Done: a note under items that need one ("Coupon 1: obtained from the Clown located between Poké Mart and Pokémon Center...", from Bulbapedia, 214 of 800 items, 46 of the 105 handed over); an item you have is greyed with a green check in the area list and the item page and is not drawn on the map; items on the ground tick themselves from the game's own flag, the rest by a tick box; every shop window fits one screen (columns, no scrolling at 1280 by 720).
+
+- [ ] **Gift Pokémon's held items.** A script gives a Pokémon with its own held item (`ScrCmd_GivePokemon`, third argument); the website shows none for gifts and eggs until the scripts are read.

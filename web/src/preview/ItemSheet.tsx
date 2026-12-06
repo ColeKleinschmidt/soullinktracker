@@ -10,6 +10,7 @@ import { Icon } from "./icons";
 import { ITEM_KIND_ONE, groundItems, itemLook, itemWords, kindOfItem, type GroundItem } from "./mapItems";
 import { type MapPack, useMapPack } from "./mapPack";
 import { Button, usePreview } from "./parts";
+import { ItemNote } from "./ItemNote";
 import { useTaken } from "./taken";
 import { evolutionPill } from "./Pokedex";
 import { machineLabel } from "./MoveSheet";
@@ -139,7 +140,7 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
                         <span className="shrink-0 tabular-nums">{one.count > 1 ? `×${one.count}` : ""}</span>
                         {got && <svg viewBox="0 0 7 7" shapeRendering="crispEdges" role="img" aria-label="You have this" className="size-5 shrink-0 text-[#2fae5b]"><path d="M0 3h1v1H0zM1 4h1v1H1zM2 5h1v1H2zM3 4h1v1H3zM4 3h1v1H4zM5 2h1v1H5zM6 1h1v1H6z" fill="currentColor" /></svg>}
                       </div>
-                      {one.notes.length > 0 && <p className="text-muted">{one.notes.join(" / ")}</p>}
+                      {one.notes.map((note) => <ItemNote key={note} note={note} />)}
                     </li>
                   );
                 })}

@@ -1122,6 +1122,14 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     # --- gifts, static Pokémon, trades and the like (tools/fetch_special_encounters.py) ---
     kinds = {"gift": "Gift", "gift-egg": "Egg", "static": "Static", "npc-trade": "Trade", "honey-tree": "Honey tree", "daily": "Daily"}
     special_file = Path(__file__).parent / "data" / "special_platinum.json"
+    # What an NPC's trade Pokémon holds is fixed by the game (fielddata/pokemon_trade/fld_trade.narc: 20 numbers each; the species is the
+    # first and the held item the sixteenth). Platinum: Abra holds an Oran Berry, not what a wild Abra may.
+    trade_items: dict[int, int] = {}
+    if "fielddata/pokemon_trade/fld_trade.narc" in rom.paths:
+        for blob in archive(rom.file("fielddata/pokemon_trade/fld_trade.narc")):
+            if len(blob) >= 80:
+                trade = struct.unpack_from("<20I", blob)
+                trade_items[trade[0]] = trade[15]
     roaming: list[list] = []
     by_name = {a["name"]: a for a in areas.values()}
     for place, found in (json.loads(special_file.read_text(encoding="utf-8")) if special_file.exists() else {}).items():
@@ -1137,6 +1145,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
                 continue
             row = {"kind": kinds[one["method"]], "species": one["id"], "low": one["min"], "high": one["max"],
                    "conditions": one["conditions"]}
+            if row["kind"] == "Trade" and one["id"] in trade_items:
+                row["held"] = trade_items[one["id"]]
             have = by_name[target].setdefault("special", [])
             same = next((r for r in have if r["kind"] == row["kind"] and r["species"] == row["species"]), None)
             if same:

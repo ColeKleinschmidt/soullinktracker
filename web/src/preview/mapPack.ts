@@ -151,6 +151,8 @@ export interface SpecialEncounter {
   high: number;
   /** What it takes, as the data names them (see Encounters.tsx for the wording). */
   conditions: string[];
+  /** The item it holds, when the game fixes it (a trade: item number, 0 for none). Absent: what a wild one of its kind may hold. */
+  held?: number;
 }
 
 export interface MapArea {
