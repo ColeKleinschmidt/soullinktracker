@@ -344,7 +344,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
           <button key={shop.id} type="button" onClick={() => onShop(shop.id)} title="Shop: click for what it sells" aria-label="Shop, see what it sells"
             className="absolute z-[6] -translate-x-1/2 -translate-y-1/2 rounded-full hover:scale-110"
             style={{ left: x, top: y }}>
-            <ShopIcon className={zoom >= 5 ? "size-9" : "size-6"} />
+            <ShopIcon className={zoom >= 5 ? "size-[30px]" : "size-5"} />
           </button>
         );
       })}

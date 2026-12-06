@@ -408,6 +408,12 @@ NEVER_GIVEN = {
 TEST_MENU_GIVES = 15  # a script that gives this many items is a test menu (the busiest real one, Hearthome's shard trader, gives 11)
 
 
+def gift_notes() -> dict[str, str]:
+    """tools/data/gift_notes.json: how to get each gift and egg Pokémon, by \"area:species\" (tools/fetch_gift_notes.py; empty if not made)."""
+    file = Path(__file__).parent / "data" / "gift_notes.json"
+    return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+
+
 def item_notes() -> dict[str, str]:
     """tools/data/item_notes.json: the notes for items, taken from Bulbapedia by tools/fetch_item_notes.py (empty if not made)."""
     file = Path(__file__).parent / "data" / "item_notes.json"
@@ -1147,6 +1153,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
                    "conditions": one["conditions"]}
             if row["kind"] == "Trade" and one["id"] in trade_items:
                 row["held"] = trade_items[one["id"]]
+            if row["kind"] in ("Gift", "Egg") and (note := gift_notes().get(f"{by_name[target]['id']}:{one['id']}")):
+                row["note"] = note
             have = by_name[target].setdefault("special", [])
             same = next((r for r in have if r["kind"] == row["kind"] and r["species"] == row["species"]), None)
             if same:

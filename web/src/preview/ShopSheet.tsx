@@ -85,10 +85,10 @@ export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: Map
     return (
       <li key={item}>
         <button type="button" onClick={() => openItemPage(item)} title={`${name}: open its page`}
-          className="flex h-6 w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-2 text-left hover:border-[#9db1d6]">
+          className="flex h-6 w-full items-center gap-2 overflow-hidden rounded-lg border-2 border-line bg-white pl-2 pr-0 text-left hover:border-[#9db1d6]">
           <ItemIcon name={picture} className="size-5 shrink-0" />
           <span className="min-w-0 flex-1"><span className="inline-block max-w-full truncate align-bottom text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{name}</span></span>
-          <span className="w-[4.75rem] shrink-0 rounded bg-[#fff1b8] px-1 text-right tabular-nums">{price(item) ? `₽${price(item).toLocaleString()}` : "—"}</span>
+          <span className="flex h-full w-[5.25rem] shrink-0 items-center justify-end bg-[#fff1b8] px-2 tabular-nums">{price(item) ? `₽${price(item).toLocaleString()}` : "—"}</span>
         </button>
       </li>
     );
@@ -105,7 +105,7 @@ export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: Map
           {/* The shop's sign over its door. */}
           <h2 className="flex w-fit max-w-full items-center gap-2 rounded-xl border-[3px] border-ink px-3 text-2xl leading-tight [text-shadow:2px_2px_0_#10203a]"
             style={{ background: look.sign, color: look.signText, boxShadow: `inset 0 0 0 2px ${look.signEdge}` }}>
-            {department ? <ShopIcon className="size-6" /> : <Pokeball className="size-6" />}<span className="min-w-0 truncate">{shopName(pack, shop)}</span>
+            {department ? <ShopIcon className="size-5" /> : <Pokeball className="size-6" />}<span className="min-w-0 truncate">{shopName(pack, shop)}</span>
           </h2>
           {/* The choices in one row, exactly as on the Pickup page. */}
           <Choices label={department ? "Floor" : "Badges"} value={open?.key ?? ""} onChange={setChosen} options={groups.map((group) => [group.key, group.name] as const)} full tight compact />
