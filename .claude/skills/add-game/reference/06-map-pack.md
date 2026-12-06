@@ -56,6 +56,11 @@ Header of four u32: permissions size (2048 = 32×32 u16), buildings size (48 byt
 
 ### What else goes into the pack
 
+### Where a player is: `pack.maps` and `pack.origin`
+
+`maps` has one entry per game map, by its number in the header table: `[area id, 1 if the map is in the overworld (matrix 0), else 0]`. `origin` is `[left * SQUARE, top * SQUARE]`: where the pack's picture starts in the overworld's tiles, since a player's x and z outdoors count from the overworld's corner. Together they let `whereIs` turn a snapshot's `location` into a spot (a tile outdoors, the area's marker inside). **Check:** a location from a real dump lands inside the area the game names (Platinum: map 344, x 240, z 750 is Route 203, pack tile (240, 590)). A published pack gets these with `tools/update_trainers.py` (it patches `pack.maps` and `pack.origin` in place), so an old pack needs no rebuild.
+
+
 Encounters (phase 5), trainers (phase 8), items and item names (phase 7), specials and roamers (phase 5), what wild Pokémon may hold (personal bytes 12 and 14: first item 50%, second 5%, both the same means 100%), and `species` (name, family, types) for every species used anywhere in the pack.
 
 Pack fields: `format` (`PACK_FORMAT`, bump when the shape changes), `look` (`LOOK`, bump when pictures are drawn differently so a new pack replaces the old), `game`, `gameCode`, `revision`, `width`/`height` (tiles), `square`, `detail`, `overview`, `have` (squares with pictures), `tileset`, `roaming`, `trainers`, `items`, `itemNames`, `held`, `areas`, `species`, `fingerprint` (first 20 hex of a SHA-256 of the pack: the same game always gives the same fingerprint).

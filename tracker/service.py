@@ -17,6 +17,8 @@ from .storage import Store
 GAME_STALE_AFTER_SECONDS = 15
 # The reading tab checks in every 5 seconds.
 CONTACT_STALE_AFTER_SECONDS = 20
+# The reader sends the player's position about twice a second while they move; older than this and it is not trusted.
+POSITION_STALE_AFTER_SECONDS = 10
 
 
 class TrackerService:
@@ -39,6 +41,24 @@ class TrackerService:
         self._game_message = ""
         self._contact_at: float | None = None
         self._game_seen_at: float | None = None
+        self._location: dict | None = None  # where the player is, from the snapshot: in memory only
+        self._position: dict | None = None  # the live position, from the reader's small file: in memory only
+        self._position_at = 0.0
+
+    def set_position(self, position: dict) -> None:
+        """The player's live position ({map, x, z, facing}), sent a couple of times a second. Never stored: it is gone in seconds."""
+        with self._lock:
+            self._position, self._position_at = position, self._clock()
+
+    def location(self) -> dict | None:
+        """Where the player is, while their game is being read; None otherwise, so a closed game leaves no marker behind.
+        The live position when the reader sends one, else the snapshot's (the map is current, the tile may lag)."""
+        with self._lock:
+            if self._status()[0] != "ok":
+                return None
+            if self._position and self._clock() - self._position_at < POSITION_STALE_AFTER_SECONDS:
+                return self._position
+            return self._location
 
     def restore(self) -> None:
         """Show the most recent save before the game is connected."""
@@ -127,6 +147,12 @@ class TrackerService:
             changed = True
         if state.rival is not None and document.get("rival") != state.rival:
             document["rival"] = state.rival
+            changed = True
+        # Where the player is now is only ever kept in memory: it changes often, means nothing once the game stops, and
+        # would otherwise rewrite the whole saved document each time. Nothing of it reaches the database.
+        self._location = state.location
+        if state.item_flags is not None and document.get("item_flags") != state.item_flags:
+            document["item_flags"] = state.item_flags
             changed = True
         if not state.unreadable:
             changed |= settle(document["pokemon"], now)

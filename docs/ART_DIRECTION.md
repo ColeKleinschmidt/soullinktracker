@@ -1,0 +1,75 @@
+# Art direction: "the DS menu, made for two players"
+
+The website looks like the Start menu of a Nintendo DS Pokémon game: a bright blue backdrop, cream windows with dark ink outlines and a blue inner edge, lettering drawn in pixels with a soft drop shadow, and the game's own pictures. It is a tool two people use beside a running game, so it feels like part of that game, not like a dashboard laid over it.
+
+This describes what the site already is (read from `web/src/preview/preview.css`, `themes.tsx` and the components) and what to hold to when adding to it. The owner's individual decisions are in `.claude/skills/add-game/reference/11-ui-conventions.md`; this page is the summary and the reasons.
+
+## What kind of surface this is
+
+Using the vocabulary of the Impeccable design skill, nearly all of the site is **Operate** (a person finishing a task: reading a party, linking a catch, checking a trainer): scanability, consistency and what the player already knows from the game outrank expression, and the personality lives in precise details. Only the landing and sign-in screens are **Persuade**, and even they use the same world, not a marketing look.
+
+## The look
+
+| Part | Rule |
+| --- | --- |
+| **Backdrop** | A vertical blue gradient (`#5aa6d8` to `#2f6c9c`), the colour of the DS menus. Never dark mode, never violet. |
+| **Windows** (`panel`) | Cream `#fbf9f1`, 3px ink `#1c2947` outline, 0.875rem corners, a 2px blue inner edge, a flat 5px drop underneath (no blur). Content sits in windows. |
+| **Top bar** | Ink `#1c2947` finished with the Poké Ball band: a cream line, then red `#d23b34`, then ink. The one place the brand red is a large shape. |
+| **Colour roles** | Ink for text, red for the accent and danger-adjacent calls to act, teal `#0a7d70` for "soul linked", green good, amber warn, red bad. Each Pokémon type keeps the game's colour (`typeColors.ts`). Nothing else gets a colour of its own. |
+| **Lettering** | One pixel font, **SoulLink Pixel**, drawn for this project; one weight (never faked bold). Sizes are **20px and 30px only**, so it stays crisp; the only 10px text is a few tiny tags (the KO chip, the HP tag, the "???" type). Text carries the game's soft 2px shadow (`data-shadow="off"` turns it off). |
+| **Pictures** | The game's own: item, Pokémon and menu pictures, and pixel icons drawn on a grid and shown at whole-number scales (`NavIcon`, `ShopIcon`). `image-rendering: pixelated`. No icon library, no emoji, no photographs, no stock art. |
+| **Gradients** | Soft and gentle, and always a gradient, never a hard seam: a Pokémon page's top line fades from its type colour; plates are soft drifting washes. Special things get special surfaces: gifts a gingham, statics a holographic sheen, the starter its own wash. |
+| **Banners** | A themed sky, ribbons, drifting particles and a skyline per game (`themes.tsx`), the one place the design is allowed to be scenery. |
+| **Depth** | Flat hard shadows (a 2-5px offset in a dark ink at low opacity), outlines and inner edges. No blur, no glass, no neon glows (a window's backdrop is a flat dim). |
+
+## Layout habits (the owner's rules, in short)
+
+- **Static.** Bars and boxes do not float or stick unless they must. Pop-ups appear over, not between, things.
+- **One line.** Controls fit on one row; a long list shows what fits and a "+N".
+- **Fixed sizes.** Cards, rows and plates keep one size whatever they hold (truncate, don't wrap).
+- **Pictures over words**, with the name beside the picture.
+- **Anything clickable looks clickable** (a dotted underline on a link in a sentence, a hover lift or glow on a tile). Anything not clickable doesn't.
+- **A tooltip describes what is under the pointer**, exactly.
+- The top bar lays itself out by its own width (`data-bar` tiers wide, full, short, icons, phone), not by screen size.
+
+## Motion
+
+The site is calm: motion confirms a touch or gives a place some life, and never gets in the way of the game being played beside it. The lag rule applies: nothing may cost frames (no polling, no per-frame work).
+
+Current practice:
+- Hover and press: **120ms** on transform and colour (`menu-tile`, `slot`), a lift of 2px or a scale of 1.02 to 1.08.
+- Things appearing: **180 to 240ms**, `ease-out`, a short rise or slide (`rise`, `slide-in`, `run-in`). Nothing appears from nothing: always a little offset or fade, never `scale(0)`.
+- Game-like steps: bars and pulses use `steps()` (the HP bar, the link cable) so they move like the game's, not like a web page.
+- Ambient loops (sky, particles, plates, the "found" ring) are scenery and signals, never on data you must read.
+- `prefers-reduced-motion` turns all of it off.
+
+To hold to when adding motion (from Emil Kowalski's design-engineering skill, as far as it fits this look):
+- Animate `transform` and `opacity`, not layout; name the properties (no `transition: all`).
+- `ease-out` (or `steps()`) for things entering; never `ease-in` on interface; keep interface motion under about 300ms.
+- A pressed button gives feedback (a small scale-down or a shifted shadow), and a hover that does not need the pointer moving again (hover-only motion is gated to devices that can hover).
+- Pop-ups grow from what opened them (the pointer arrows do this); modal windows stay centred.
+- Prefer transitions to keyframes for anything that can be interrupted (a hover, a toggle); use keyframes for one-way entrances and loops.
+
+## Voice
+
+Plain words, the game's own names (the in-game spelling of items, moves, places), sentence case, short. A button says what it does, not how ("Switch account", "Log out of this device"); a line says what is wrong and what to do ("DeSmuME isn't running"). No filler such as "seamless", "powerful" or "simply", no exclamation marks, no explaining the obvious. Errors and empty states are written like the game's own messages.
+
+## What this is not
+
+A dark SaaS dashboard; a violet gradient; frosted glass; cards with pastel blobs; gradient text; a bento grid; stock photography or hero illustrations; emoji or an icon pack; centred-everything marketing sections; a second typeface. If a design reads as generic, it has left the game's world: go back to a menu in Platinum and look at what it would do.
+
+## Checking a change
+
+1. Does it use the tokens above (no new colour, no new size, no second font)?
+2. Is every picture crisp at its scale, and does it come from the game or from the pixel icon set?
+3. Does it hold at the top bar's five widths and at a phone width, in one line where the rules say one line?
+4. Is every clickable thing recognisably clickable, and does each hover text say the truth?
+5. Does the motion stay inside the rules above and switch off with reduced motion?
+6. Screenshot it (see `tools/browser_check/drive.mjs`) before calling it done.
+
+## Known loose ends (found while writing this)
+
+- `web/src/styles.css`, `web/src/App.tsx` and parts of `web/src/components/` are an older dark violet interface that nothing imports any more. They contradict this page; remove them when convenient.
+- `web/index.html` still declares `color-scheme: dark`; the site is light.
+- The shared button has a pressed state; menu tiles, slots and map pins may not. The motion rules above ask for one on every button-like control.
+- Hover-only motion is not gated to devices that can hover (`@media (hover: hover)`).

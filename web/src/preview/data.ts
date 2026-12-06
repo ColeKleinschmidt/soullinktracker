@@ -96,6 +96,10 @@ export interface PlayerData {
   defeated?: number[];
   /** What this player named their rival in the game, when the reader sends it. */
   rival?: string | null;
+  /** Where this player is in the game: the map's number, and the tile (see whereIs in mapPack.ts). Absent if the reader doesn't send it. */
+  location?: { map: number; x: number; z: number; facing: number } | null;
+  /** The numbers of the game's flags for items picked up off the ground (a ball's own flag is in the pack's item row). */
+  item_flags?: number[] | null;
   /** For each trainer beaten while the tracker was watching, by the game's trainer number: the party that won. */
   beaten_with?: Record<string, WonWith[]> | null;
   pokemon: Pokemon[];

@@ -37,6 +37,8 @@ Mark every fact **expected** until checked, then **verified (how)**.
 
 Where the save is in RAM (pointer, offset), each block's offset and size, game code address, what differs per region, which regions were tested, lag check result.
 
+**Where the player is:** the offset of the saved Location (map, warp, x, z, facing), what proved it, and which of its parts are live (see `reference/02-live-reader.md`).
+
 ## Pokémon format
 
 Sizes, encryption, block order, field differences from the previous game; which hard cases were checked on summary screens.
@@ -77,6 +79,9 @@ What is unverified or not done, in plain words.
 
 - [ ] Notes complete
 - [ ] Reader works, region(s) tested, speed-up unaffected
+- [ ] Player location found and proved with a dump (or listed under Known gaps)
+- [ ] Item pickup flags (balls, hidden items) found and checked against a save; item notes fetched
+- [ ] Live position chain found and watched through doors (or listed under Known gaps)
 - [ ] Pokémon decode matches summary screens
 - [ ] Game data equals baseline on vanilla
 - [ ] Encounters match oracle (10+ areas)

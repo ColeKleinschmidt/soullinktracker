@@ -74,6 +74,10 @@ class RunViews:
                 "defeated": save.get("defeated"),
                 # What the player named their rival in the game, if the reader sends it.
                 "rival": save.get("rival"),
+                # The flags of the items picked up off the ground (see platinum.ITEM_FLAGS), to tick them off on the map.
+                "item_flags": save.get("item_flags"),
+                # Where the player is in the game, {map, x, z, facing}, while the game is being read (kept in memory, never stored).
+                "location": self.trackers.get(owner).location() if write and self.live_status and owner else None,
                 # For each trainer beaten while the tracker was watching: the party that won.
                 "beaten_with": save.get("beaten_with"),
                 "pokemon": [{k: v for k, v in entry.items() if k != ABSENT_SINCE}

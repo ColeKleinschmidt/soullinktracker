@@ -1,0 +1,23 @@
+# Soul Link Tracker
+
+A Nintendo DS Pokémon soul-link tracker: a Lua reader in DeSmuME, a FastAPI server (`tracker/`), and a React + Vite + Tailwind 4 site (`web/`). Hosted at thesoullinktracker.com (Render + MongoDB Atlas). Only Platinum (game code `CPUE`) works so far, but the app is one hub for all DS games and hacks: never write "Platinum only" into the interface, see `docs/ADDING_A_GAME.md`.
+
+## Before working on...
+
+- **The website's look:** read `docs/ART_DIRECTION.md` (the direction), then `.claude/skills/add-game/reference/11-ui-conventions.md` (the owner's individual decisions). Record new owner decisions in that file and in `TODO.md`.
+- **A new game or hack:** the `add-game` and `add-rom-hack` skills.
+- **Finding data in a ROM or its RAM:** the `find-rom-data` skill.
+- **Map and trainer data:** `docs/MAP_EDITOR.md`; the live site can show an older map than the preview (see "When the site's map looks different").
+
+## Rules
+
+- **Live database writes belong to the owner.** Claude works on the mock database (`soullink_mock`) and hands the owner the live command (`update_trainers.py ... --database soullink`, `publish_map.py --with-edits`, `drop_run_index.py`). A hook asks before any of them.
+- **Push only when the owner says so.** Commit, push the branch, merge to `main`, push `main`.
+- **The tracker must not cause lag in the game** it sits beside: nothing polls near every frame; the Lua reader only uses `emu.registerafter` and never drives the frame loop.
+- **No routine test or browser runs after a change** unless asked (a browser check of a reported problem is fine).
+
+## Running things (Windows)
+
+- Python: `.venv/Scripts/python -X utf8 ...` (the bare `python` is not the project's).
+- Web: `cd web && npx tsc --noEmit -p .` to type-check; `npx vite --port 5180` and `tools/preview_server.py` for the preview; Python tests: `.venv/Scripts/python -X utf8 -m unittest tests.test_tracker`.
+- Files use CRLF; keep each file's line endings when patching.

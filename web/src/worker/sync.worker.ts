@@ -21,6 +21,26 @@ let timer: number | undefined;
 let generation = 0;
 // The file as it was last read whole. Looking at it is cheap; reading 150 KB twice a second is not, so it is read only when it changes.
 let readModified = -1;
+// The player's position has its own tiny file (position.json, a few dozen bytes), forwarded the moment it changes.
+let positionModified = -1;
+let sendingPosition = false;
+
+async function sendPosition(text: string) {
+  if (sendingPosition) return;
+  sendingPosition = true;
+  try {
+    await fetch("/api/position", {
+      method: "POST",
+      headers: { "X-Soul-Link": "1", "X-Player": player, "Content-Type": "application/json" },
+      body: text,
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    // The next position replaces this one.
+  } finally {
+    sendingPosition = false;
+  }
+}
 
 async function hash(text: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -68,6 +88,16 @@ async function poll(run: number) {
     const name = (error as Error).name;
     if (name !== "NotFoundError" && name !== "NotReadableError") fileError = name;
   }
+  try {
+    // An older script has no position file, and it is briefly missing while the script replaces it.
+    const file = await (await folder.getFileHandle("position.json")).getFile();
+    if (file.lastModified !== positionModified) {
+      positionModified = file.lastModified;
+      void sendPosition(await file.text());
+    }
+  } catch {
+    // Nothing to forward this time.
+  }
   await current.tick(Date.now());
   if (run !== generation) return;
   postMessage({ ...current.status(Date.now()), fileError } satisfies WorkerReport);
@@ -78,6 +108,7 @@ onmessage = ({ data }: MessageEvent<StartMessage>) => {
   self.clearTimeout(timer);
   generation += 1;
   readModified = -1;
+  positionModified = -1;
   ({ folder, player } = data);
   sync = createSync({ send, hash });
   void poll(generation);

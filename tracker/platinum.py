@@ -18,6 +18,9 @@ BOX_SLOTS = 30
 TRAINER_BYTES = 0x20
 PARTY_HEADER_BYTES = 8
 RIVAL_BYTES = 16  # eight characters of two bytes
+ITEM_FLAGS = range(1000, 1360)  # the flags the game sets when an item lying on the ground is picked up (1014-1339 in Platinum)
+LOCATION_BYTES = 20  # the game's Location: map number, warp, x, z, facing (five 4-byte numbers)
+MAP_COUNT = 1024  # a larger map number means the bytes are not a location
 PARTY_BYTES = PARTY_SLOTS * pk4.PARTY_SIZE
 PC_BYTES = BOX_COUNT * BOX_SLOTS * pk4.BOX_SIZE
 
@@ -66,6 +69,20 @@ class GameState:
     defeated: list[int] | None = None
     # What the player named their rival, or None if this snapshot doesn't have it (an older reader).
     rival: str | None = None
+    # Where the player is, {map, x, z, facing}, or None if the snapshot has none (an older reader) or it makes no sense.
+    location: dict | None = None
+    # The numbers of the item flags that are set (items picked up off the ground), or None without the game's flags.
+    item_flags: list[int] | None = None
+
+
+def decode_location(raw: bytes) -> dict | None:
+    """The game's saved Location (pokeplatinum `Location`). `map` is the map's number in the game's list of maps and is
+    current; x and z are tiles (across the whole overworld when outdoors, inside the room when not) and are only written
+    when the game leaves the field, so they are where the player last stood for a battle or a menu."""
+    map_number, _warp, x, z, facing = struct.unpack("<5i", raw)
+    if not 0 <= map_number < MAP_COUNT or not 0 <= x < 4096 or not 0 <= z < 4096:
+        return None
+    return {"map": map_number, "x": x, "z": z, "facing": facing}
 
 
 def defeated_trainers(flags: bytes) -> list[int]:
@@ -117,9 +134,13 @@ def parse_snapshot(text: str) -> GameState:
 
     state = GameState(trainer=trainer)
     if "trainer_flags" in snapshot:
-        state.defeated = defeated_trainers(_field(snapshot, "trainer_flags", FLAG_BYTES))
+        flags = _field(snapshot, "trainer_flags", FLAG_BYTES)
+        state.defeated = defeated_trainers(flags)
+        state.item_flags = [n for n in ITEM_FLAGS if flags[n // 8] >> (n % 8) & 1]
     if "rival" in snapshot:
         state.rival = pk4.decode_string(_field(snapshot, "rival", RIVAL_BYTES)) or None
+    if "location" in snapshot:
+        state.location = decode_location(_field(snapshot, "location", LOCATION_BYTES))
     party = _field(snapshot, "party", PARTY_BYTES)
     for index in range(count):
         raw = party[index * pk4.PARTY_SIZE : (index + 1) * pk4.PARTY_SIZE]

@@ -338,6 +338,14 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
 
     # The partner's game, read only ---------------------------------------
 
+    @app.get("/api/partner/position")
+    def get_partner_position(request: Request):
+        """Where the partner is, a few dozen bytes, asked for about once a second while the map is open."""
+        player = current_player(request)
+        if not player.run or not player.partner_key:
+            return JSONResponse({"location": None}, headers={"Cache-Control": "no-store"})
+        return JSONResponse({"location": trackers.get(player.partner_key).location()}, headers={"Cache-Control": "no-store"})
+
     @app.get("/api/partner/state")
     def get_partner_state(request: Request, since: str | None = None):
         # The session alone decides who the partner is; nothing can be asked for.
@@ -414,6 +422,22 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         except (UnicodeDecodeError, ValueError, RecursionError):
             raise HTTPException(400, "Snapshot is not valid JSON.") from None
         return await run_in_threadpool(tracker.upload, text, content_id, age)
+
+    @app.post("/api/position")
+    async def post_position(request: Request):
+        """The reader's small position file, forwarded by the page: {map, x, z, facing}. Kept in memory only."""
+        body = await read_body(request, 256)
+        require_own_page(request)
+        tracker = own_tracker(request, request.headers.get("x-player", ""))
+        try:
+            data = json.loads(body)
+            position = {"map": int(data["map"]), "x": int(data["x"]), "z": int(data["z"]), "facing": int(data.get("facing", 0))}
+        except (ValueError, KeyError, TypeError, RecursionError):
+            raise HTTPException(400, "Not a position.") from None
+        if not (0 <= position["map"] < 1024 and 0 <= position["x"] < 4096 and 0 <= position["z"] < 4096):
+            raise HTTPException(400, "Not a position.")
+        tracker.set_position(position)
+        return {"ok": True}
 
     @app.post("/api/heartbeat")
     def post_heartbeat(request: Request):

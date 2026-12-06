@@ -29,6 +29,15 @@ local GAMES = {
         flags = {0xFEC, 286},
         -- The rival's name, as the player typed it (8 characters of 2 bytes). Found in PKHeX's SAV4Pt.
         rival = {0x27E8, 16},
+        -- Where the player is: the game's Location struct (map number, warp, x, z, facing: five 4-byte numbers). The map
+        -- number is kept up to date on every map change; x and z only when the game leaves the field (a battle, a menu).
+        -- From pokeplatinum (FieldOverworldState.player) and PKHeX SAV4Pt; checked against a real save's dumps.
+        location = {0x1280, 20},
+        -- Where the player is RIGHT NOW (every step), by following pointers from the same fixed address as the save:
+        -- save pointer -> +0x1C FieldSystem -> +0x3C PlayerAvatar -> +0x30 the player's MapObject (x at +0x64, z at +0x6C,
+        -- facing at +0x28); the map number is the first number of the Location the FieldSystem points to (+0x1C).
+        -- From pokeplatinum (SaveData, FieldSystem, PlayerAvatar, MapObject); watched stay valid through doors and maps.
+        position = {field_system = 0x1C, location = 0x1C, avatar = 0x3C, map_object = 0x30, x = 0x64, z = 0x6C, facing = 0x28},
     },
 }
 
@@ -36,6 +45,14 @@ local script_path = debug.getinfo(1, "S").source
 local script_dir = script_path:match("^@(.*[/\\])") or ""
 local OUTPUT_PATH = script_dir .. "snapshot.json"
 local TEMP_PATH = OUTPUT_PATH .. ".tmp"
+
+-- The player's position is sampled twice a second and written to its own tiny file, only when it changed (and every few
+-- seconds when it has not, so the website knows the game is still running). The big snapshot is never touched for it.
+local POSITION_PATH = script_dir .. "position.json"
+local POSITION_TEMP = POSITION_PATH .. ".tmp"
+local SECONDS_BETWEEN_POSITIONS = 0.5
+local SECONDS_BETWEEN_SAME_POSITIONS = 4
+local active_game -- the entry of GAMES for the game being read, once a snapshot has recognised it
 
 local HEX = {}
 for value = 0, 255 do
@@ -78,8 +95,10 @@ local function start_snapshot(sequence)
 
     local game = GAMES[game_code]
     if not game then
+        active_game = nil
         return nil, header .. ',"state":"wrong_game"}', "unsupported game " .. game_code
     end
+    active_game = game
     local pc_offset, pc_bytes = game.pc[1], game.pc[2]
 
     local pointer = memory.readdword(game.base_pointer)
@@ -100,6 +119,7 @@ local function start_snapshot(sequence)
         ',"trainer_flags":"', read_hex(save + game.flags[1], game.flags[2]), '"',
         ',"party":"', party, '"',
         game.rival and (',"rival":"' .. read_hex(save + game.rival[1], game.rival[2]) .. '"') or "",
+        game.location and (',"location":"' .. read_hex(save + game.location[1], game.location[2]) .. '"') or "",
         ',"pc":"',
     }
     -- Nothing in the party changed and the last full copy of the PC is recent: send that copy again.
@@ -171,9 +191,55 @@ end
 
 local steps, next_step
 
+local last_position_at, last_position_text
+local last_position_written_at = 0
+
+local function pointer_ok(value)
+    return value >= 0x02000000 and value < 0x02400000
+end
+
+-- The player's position as a line of JSON, or nil while it cannot be read (a title screen, no save loaded). A handful of
+-- memory reads: following the pointers from the save to the player's map object (see GAMES).
+local function read_position(game)
+    local spec = game.position
+    local save_pointer = memory.readdword(game.base_pointer)
+    if not pointer_ok(save_pointer) then return nil end
+    local field_system = memory.readdword(save_pointer + spec.field_system)
+    if not pointer_ok(field_system) then return nil end
+    local avatar = memory.readdword(field_system + spec.avatar)
+    if not pointer_ok(avatar) then return nil end
+    local map_object = memory.readdword(avatar + spec.map_object)
+    local location = memory.readdword(field_system + spec.location)
+    if not pointer_ok(map_object) or not pointer_ok(location) then return nil end
+    return string.format('{"map":%d,"x":%d,"z":%d,"facing":%d}', memory.readdword(location),
+        memory.readdword(map_object + spec.x), memory.readdword(map_object + spec.z), memory.readdword(map_object + spec.facing))
+end
+
+-- Runs from the frame callback like the snapshot, and costs the same kind of nothing: a clock comparison on almost every
+-- frame, and a few reads twice a second.
+local function sample_position()
+    local game = active_game
+    if not game or not game.position then return end
+    local now = os.clock()
+    if last_position_at and now - last_position_at < SECONDS_BETWEEN_POSITIONS then return end
+    last_position_at = now
+    local text = read_position(game)
+    if not text then return end
+    if text == last_position_text and now - last_position_written_at < SECONDS_BETWEEN_SAME_POSITIONS then return end
+    local file = io.open(POSITION_TEMP, "w")
+    if not file then return end
+    file:write(text)
+    file:close()
+    os.remove(POSITION_PATH)
+    if os.rename(POSITION_TEMP, POSITION_PATH) then
+        last_position_text, last_position_written_at = text, now
+    end
+end
+
 -- Runs after every emulated frame. DeSmuME calls it itself, so the emulator keeps control of
 -- its own frame loop (and its speed-up button). Almost every call only compares the clock.
 local function on_frame()
+    pcall(sample_position)
     if not steps then
         local now = os.clock()
         if last_snapshot_at and now - last_snapshot_at < SECONDS_BETWEEN_SNAPSHOTS then
