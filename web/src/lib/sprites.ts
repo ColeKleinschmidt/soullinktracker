@@ -20,8 +20,11 @@ export const spriteUrl = (mon: Pokemon) =>
   (!mon.is_egg && ownPicture(mon.species_id))
   || `${SPRITES}pokemon/${mon.is_egg ? "egg" : `${shiny(mon)}${mon.species_id}`}.png`;
 
+// A form's picture has a number of its own (PokeAPI numbers them from 10001), and it is animated too.
+const FIRST_FORM = 10000;
+
 export const animatedUrl = (mon: Pokemon): string | null =>
-  mon.is_egg || mon.species_id > LAST_ANIMATED || ownPicture(mon.species_id)
+  mon.is_egg || (mon.species_id > LAST_ANIMATED && mon.species_id < FIRST_FORM) || ownPicture(mon.species_id)
     ? null : `${SPRITES}${ANIMATED}${shiny(mon)}${mon.species_id}.gif`;
 
 // Still sprites are drawn on a square canvas this many pixels wide.

@@ -21,6 +21,8 @@ describe("Pokémon sprites", () => {
 
   test("species without an animation stay still", () => {
     expect(animatedUrl(mon({ species_id: 650 }))).toBeNull();
+    // A form (Deoxys's Attack Forme is 10001) moves like any other.
+    expect(animatedUrl(mon({ species_id: 10001 }))).toMatch(/animated\/10001\.gif$/);
   });
 
   test("a Pokémon a hack redrew is drawn from the game's own picture, and does not move", () => {

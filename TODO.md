@@ -40,6 +40,7 @@ The owner wants to click any Pokémon and see everything about it **in this game
    - [x] Forms (Deoxys, Wormadam, Giratina, Shaymin, Rotom): a chooser on the Pokémon's page switches its stats, types, abilities, moves and picture (`dex.forms`, from the form entries after the Egg and the Bad Egg in the personal data).
    - [x] Pictures of Pokémon a hack redrew: read from the game's own files (`pl_pokegra`) and compared with a hash of each vanilla picture; only the changed ones are stored in the pack (`dex.ownSprites`) and the site draws those instead of PokeAPI's. **Not tried on a real hack** (the vanilla game has none): needs Renegade Platinum.
    - [x] An item's page (what it does and costs, where it is sold and lies, who holds it, what evolves with it, the move a TM teaches) and the shop lists (`dex.shops`, from the program); the Items tab says how many shops sell each item and finds items by shop.
+   - [x] Shops on the map: a marker on each shop's door opens its stock, and each area lists its shops (`pack.shops`, `ShopSheet.tsx`).
    - [ ] The same pages for HeartGold/SoulSilver and Black/White when those games are added (their data layouts differ: forms, shops and pictures are read from Platinum's tables).
    - [ ] A tracked Pokémon's own form (Deoxys's, Rotom's, Giratina's...): the reader does not send it yet, so the party, PC and pop-ups show the first form's stats and picture.
 5. [ ] **Do Renegade Platinum** as the proof that hack support works.
@@ -62,7 +63,7 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
 - [ ] **Items, still to do.** (Shops are done: see the item page.) Mark an item as taken (by hand or from the bag). Give items inside buildings their own spot. The Old Rod and Good Rod gifts (their scripts use another pattern). What the berry patch count means.
 - [ ] **Map fixes asked for, not started.**
   - Cave entrances have a strange black border: redraw them to blend with the ground.
-  - Solaceon and the Valor Lakefront still show as underwater: the water rule is catching land there.
+  - Solaceon and the Valor Lakefront still show as underwater: the water rule is catching land there. **Not found when looked at again**: the stored pictures of Solaceon Town's two squares show land (the dirt path, the houses); what looks wrong is probably beside them (the pink rock squares east of the town, or the small blue hole in the middle of the Valor Lakefront's forest). Ask the owner which tiles, with a screenshot, before changing the water rules.
   - Several markers for one area, such as Mt. Coronet with its many entrances: let an area hold more than one marker, in the map editor and in the "show on the map" buttons.
 - [x] **PC: look at a Pokémon's stats without linking.** Done: the middle panel's Pokémon opens its page (with a "Yours" card and a separate "Link it…" button), and the pop-up on any Pokémon shows its stats and moves.
 - [ ] **Map editor follow-ups** (see [docs/MAP_EDITOR.md](docs/MAP_EDITOR.md)). It has not been tried much in a browser.

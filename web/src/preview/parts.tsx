@@ -34,6 +34,8 @@ export interface Preview {
   openMove: (move: number) => void;
   /** The same for an item's page: what it does and costs, where it is sold and found, who holds it, what evolves with it. */
   openItemPage: (item: number) => void;
+  /** A shop's stock (by its number in the pack's `shops`), as a window over the screen. */
+  openShop: (shop: number) => void;
   /** Opens the Items tab showing only these items (the one a Pokémon holds), under a title that says why. */
   openItems: (title: string, items: number[]) => void;
   /** Opens free linking, optionally with one Pokémon already chosen. */

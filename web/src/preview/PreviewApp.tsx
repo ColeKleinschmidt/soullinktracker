@@ -22,6 +22,7 @@ import { PairSheet } from "./PairSheet";
 import { Pokemon, SpeciesSheet } from "./Pokedex";
 import { Items, Moves } from "./Pages";
 import { ItemModal } from "./ItemSheet";
+import { ShopModal } from "./ShopSheet";
 import { MoveModal } from "./MoveSheet";
 import type { SpeciesFocus } from "./parts";
 import { Button, PreviewContext } from "./parts";
@@ -475,6 +476,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     setItemsFocus(null);
     setMoveSheet(null);
     setItemSheet(null);
+    setShopSheet(null);
   }, [data.runId]);
   const reducedMotion = useReducedMotion();
   const motion = settings.motion && !reducedMotion;
@@ -560,6 +562,9 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   // One item's page, a window over the current screen.
   const [itemSheet, setItemSheet] = useState<number | null>(null);
   const openItemPage = useCallback((item: number) => setItemSheet(item), []);
+  // One shop's stock, a window over the current screen.
+  const [shopSheet, setShopSheet] = useState<number | null>(null);
+  const openShop = useCallback((shop: number) => setShopSheet(shop), []);
   const openTrainer = useCallback((number: number) => {
     showTrainer(number);
     setMapFocus(null);
@@ -572,8 +577,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const [species, setSpecies] = useState<SpeciesFocus | null>(null);
   const openSpecies = useCallback((focus: SpeciesFocus) => setSpecies(focus), []);
   const preview = useMemo(
-    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves, openMove, openItemPage, openItems }),
-    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves, openMove, openItemPage, openItems]);
+    () => ({ state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves, openMove, openItemPage, openShop, openItems }),
+    [state, dispatch, motion, settings, openBond, openLinker, openArea, openItem, openTrainer, openSpecies, openMoves, openMove, openItemPage, openShop, openItems]);
 
   return (
     <PreviewContext.Provider value={preview}>
@@ -690,6 +695,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} emuSize={emuSize} onEmuSize={setEmuSize} />}
       {!state.rulesSet && !rulesLater && !menu && <RuleSetup onLater={() => setRulesLater(true)} />}
       {linker && <Linker start={linker.start} onClose={() => setLinker(null)} />}
+      {shopSheet !== null && <ShopModal shop={shopSheet} onClose={() => setShopSheet(null)} />}
       {itemSheet !== null && <ItemModal item={itemSheet} onClose={() => setItemSheet(null)} />}
       {moveSheet !== null && <MoveModal move={moveSheet} onClose={() => setMoveSheet(null)} />}
       </div>

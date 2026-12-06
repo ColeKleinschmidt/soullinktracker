@@ -369,6 +369,17 @@ RIVAL_CLASS = 63  # his trainer class number, which only he uses
 KEY_PLACE_IDS: set[int] = set(SCRIPTED_PLACES) | set(RIVAL_PLACES)
 # What the game calls a place, and the longer name the Trainers screen shows for it.
 PLACE_LABELS = {"T.G. Eterna Bldg": "Team Galactic Eterna Building"}
+# The maps that are shops, by their number in the game's list of maps (pokeplatinum: generated/map_headers.txt): the name the game gives the
+# place, whether it sells the common stock, and which special stocks it sells (numbers in the order of SPECIAL_SHOPS in build_dex.py).
+# The shop's marker goes on the door of the building it is in; a number whose place has another name in a hack is left out.
+SHOP_MAPS = {
+    4: ("Jubilife City", True, [0]), 46: ("Oreburgh City", True, [1]), 427: ("Floaroma Town", True, [2]), 66: ("Eterna City", True, [3]),
+    81: ("Eterna City", False, [4]), 87: ("Hearthome City", True, [5]), 434: ("Solaceon Town", True, [6]), 121: ("Pastoria City", True, [7]),
+    137: ("Veilstone Store", False, [8, 9]), 138: ("Veilstone Store", False, [10, 11]), 139: ("Veilstone Store", False, [12, 13]),
+    566: ("Veilstone Store", False, [19]), 446: ("Celestic Town", True, [14]), 166: ("Snowpoint City", True, [15]),
+    34: ("Canalave City", True, [16]), 153: ("Sunyshore City", True, [17]), 173: ("Pokémon League", True, [18]), 175: ("Pokémon League", True, [18]),
+    419: ("Sandgem Town", True, []), 191: ("Fight Area", True, []), 451: ("Survival Area", True, []),
+}
 # Places inside a building, a cave or another world have no marker of their own on the overworld:
 # each is marked beside the place that holds it (the name of that place, then a nudge in pixels).
 EXTRA_MARKERS = {"Oreburgh Gym": ("Oreburgh City", 14, -10), "Eterna Gym": ("Eterna City", 14, -10),
@@ -844,6 +855,67 @@ def main_piece(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return best
 
 
+def is_bent_route(name: str, squares: list) -> bool:
+    """A route whose squares bend (an L, a curve: three or more, fewer than the box round them)."""
+    if not re.match(r"^(Sea )?Route \d+$", name) or len(squares) < 3:
+        return False
+    xs, ys = [q[0] for q in squares], [q[1] for q in squares]
+    return len(squares) < (max(xs) - min(xs) + 1) * (max(ys) - min(ys) + 1)
+
+
+def middle_of_path(piece: list[tuple[int, int]]) -> tuple[int, int]:
+    """Where a bent route's marker goes: the middle of the way you walk through it, on open ground.
+
+    The middle of a curved piece of ground (its average point) can fall in the bend's corner, on water's edge or on a cliff.
+    Instead: how far it is to walk from each tile to the farthest tile is found (by walking, with gaps of a tile or two allowed
+    as in main_piece), the tiles with the shortest such walk are the middle of the route however it turns, and of those
+    the one with the most open ground around it (the most tiles you can step away from the edge) is chosen."""
+    tiles = set(piece)
+    xs, ys = [x for x, _ in piece], [y for _, y in piece]
+    x0, y0 = min(xs), min(ys)
+    # How many steps from the edge each tile is (up to 12), so the marker is not put on a rim.
+    width, height = max(xs) - x0 + 3, max(ys) - y0 + 3
+    inner = np.zeros((height, width), bool)
+    for x, y in piece:
+        inner[y - y0 + 1, x - x0 + 1] = True
+    room = np.zeros_like(inner, dtype=np.int16)
+    for step in range(1, 13):
+        smaller = inner.copy()
+        smaller[1:] &= inner[:-1]
+        smaller[:-1] &= inner[1:]
+        smaller[:, 1:] &= inner[:, :-1]
+        smaller[:, :-1] &= inner[:, 1:]
+        room[smaller] = step
+        inner = smaller
+        if not inner.any():
+            break
+    steps = [(dx, dy) for dy in range(-2, 3) for dx in range(-2, 3) if dx or dy]
+
+    def walk(start: tuple[int, int]) -> dict[tuple[int, int], int]:
+        far, queue = {start: 0}, deque([start])
+        while queue:
+            x, y = queue.popleft()
+            for dx, dy in steps:
+                near = (x + dx, y + dy)
+                if near in tiles and near not in far:
+                    far[near] = far[(x, y)] + 1
+                    queue.append(near)
+        return far
+
+    # The farthest tiles from one another are found by walking from the tile farthest from the last, a few times; the longest walk to
+    # any of them is each tile's longest walk to anywhere (near enough).
+    sources = [piece[0]]
+    longest: dict[tuple[int, int], int] = {}
+    for _ in range(8):
+        far = walk(sources[-1])
+        for tile, steps_taken in far.items():
+            longest[tile] = max(longest.get(tile, 0), steps_taken)
+        sources.append(max(far, key=far.get))
+    shortest = min(longest.values())
+    middle = [tile for tile, value in longest.items() if value <= shortest * 1.3 + 4]
+    return max(middle, key=lambda tile: (room[tile[1] - y0 + 1, tile[0] - x0 + 1], -longest[tile]))
+
+
 def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dict, dict[str, bytes]]:
     rom = Rom(path)
     layout_file = Path(__file__).parent / "data" / f"layout_{GAME}.json"
@@ -908,6 +980,9 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             piece = main_piece(points)
             cx, cy = sum(p[0] for p in piece) / len(piece), sum(p[1] for p in piece) / len(piece)
             entry["at"] = list(min(piece, key=lambda p: (p[0] - cx) ** 2 + (p[1] - cy) ** 2))
+            # A route whose squares bend (an L, a curve: fewer squares than the box round them) is marked in the middle of the way through it.
+            if is_bent_route(entry["name"], entry["squares"]):
+                entry["at"] = list(middle_of_path(piece))
         else:
             sx, sy = entry["squares"][0]
             entry["at"] = [sx * SQUARE + SQUARE // 2, sy * SQUARE + SQUARE // 2]
@@ -933,11 +1008,14 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
                 entrances.setdefault(headers[to][10], []).append(spot)
             queue.append((to, spot))
     visited = set(outside)
+    # Where on the overworld each inside map is entered from (a shop's marker goes there).
+    door_of: dict[int, tuple[int, int]] = {}
     while queue:
         index, spot = queue.popleft()
         if index in visited:
             continue
         visited.add(index)
+        door_of[index] = spot
         if place[index] != nowhere and headers[index][10] not in areas:
             entrances.setdefault(headers[index][10], [spot])
         for _, _, to in doors(index):
@@ -1070,6 +1148,25 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         areas[number] = {"id": number, "name": name, "squares": [], "inside": True, "tables": [],
                          "at": [holder["at"][0] + dx, holder["at"][1] + dy]}
         by_name[name] = areas[number]
+
+    # --- shops: a marker on each shop building's door ---------------------------------------
+    shop_markers: list[dict] = []
+    by_door: dict[tuple[int, int], dict] = {}
+    for index, (name, common, special) in SHOP_MAPS.items():
+        door = door_of.get(index)
+        if door is None or index >= len(headers) or names[headers[index][10]] != name:
+            continue
+        square = owner.get((door[0] // SQUARE + left, door[1] // SQUARE + top))
+        if square is None:
+            continue
+        marker = by_door.get(door)
+        if marker is None:
+            marker = by_door[door] = {"at": [door[0], door[1]], "area": headers[square][10], "common": False, "special": []}
+            shop_markers.append(marker)
+        marker["common"] = marker["common"] or common
+        marker["special"] = sorted(set(marker["special"]) | set(special))
+    for number, marker in enumerate(sorted(shop_markers, key=lambda m: (m["area"], m["at"]))):
+        marker["id"] = number
 
     from build_dex import read_dex
 
@@ -1344,6 +1441,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         "machines": machines,
         # Every Pokémon's stats, types, abilities, learnset, TMs and evolutions, and every move, from the game (tools/build_dex.py).
         "dex": dex,
+        # The shops: a marker on each shop building's door, with its area and what it sells (numbers into dex.shops).
+        "shops": shop_markers if dex.get("shops") else [],
         "held": held,
         "areas": sorted(kept, key=lambda a: a["id"]),
         # Names and evolution families of every wild species, for search and the duplicate rule.
