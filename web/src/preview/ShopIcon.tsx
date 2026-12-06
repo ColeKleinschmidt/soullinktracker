@@ -1,22 +1,26 @@
-// What marks a shop: a Poké Dollar on a small round blue ball, drawn in whole pixels like the rest of the game's menus (12 by 12, shown at
-// 24 px or 36 px so every pixel is a whole number of screen pixels). The Poké Dollar is a P whose stem is crossed by two bars, four pixels
+// What marks a shop: a Poké Dollar on a small round blue ball, drawn in whole pixels like the rest of the game's menus (10 by 10, shown at
+// 20 px or 30 px so every pixel is a whole number of screen pixels). The Poké Dollar is a P whose stem is crossed by two bars, four pixels
 // across and six high, and sits exactly in the middle of the ball. Every shop (a Poké Mart, the department store, the herb shop) uses it.
 
-const SIZE = 12;
+const SIZE = 10;
 const COLOURS: Record<string, string> = { k: "#10203a", l: "#8cc4ff", b: "#3b82e0", d: "#2456ad", w: "#ffffff" };
 const GLYPH = ["###.", "#..#", "####", "#...", "####", "#..."];
 
-/** The ball: an outline (k), the blue (b) with a light corner (l) at the top left and a shade (d) at the bottom right. */
+/** The ball: a true pixel circle (rows 6, 8, 10, 10, 10, 10, 10, 10, 8, 6 pixels wide) with an outline (k), the blue (b), a small light spot (l) and a shade (d). */
+const BALL = [
+  "..kkkkkk..",
+  ".kklbbbkk.",
+  "kklbbbbbkk",
+  "kbbbbbbbbk",
+  "kbbbbbbbbk",
+  "kbbbbbbbbk",
+  "kbbbbbbbdk",
+  "kkbbbbbdkk",
+  ".kkbbbbkk.",
+  "..kkkkkk..",
+];
 function ball(): string[][] {
-  const middle = (SIZE - 1) / 2;
-  return Array.from({ length: SIZE }, (_, y) => Array.from({ length: SIZE }, (_, x) => {
-    const distance = Math.hypot(x - middle, y - middle);
-    if (distance > SIZE / 2 + 0.05) return ".";
-    if (distance > SIZE / 2 - 1.1) return "k";
-    if (x + y <= SIZE * 0.62 - 1 && x < SIZE / 2 && y < SIZE / 2) return "l";
-    if (x + y >= SIZE * 1.45 && x > SIZE / 2) return "d";
-    return "b";
-  }));
+  return BALL.map((row) => [...row]);
 }
 
 /** Every pixel of the badge: its column, row and colour. */

@@ -5,6 +5,7 @@ import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { animatedUrl, spriteUrl } from "../lib/sprites";
 import { FittedArt } from "./art";
+import { ItemNote } from "./ItemNote";
 import { AreaPlate } from "./AreaPlate";
 import { fuzzyIncludes } from "./fuzzy";
 import { PARTNER, ownerOf } from "./data";
@@ -70,7 +71,7 @@ export function evolutionPill(dex: Dex, method: number, param: number): { text: 
   return words[method] ?? { text: `Method ${method}` };
 }
 
-interface Place { area: number; name: string; method: string; low: number; high: number; chance: number }
+interface Place { area: number; name: string; method: string; low: number; high: number; chance: number; /** How to get it (a gift or an egg). */ note?: string }
 
 /** Every place a species can be met in the wild, by area and way, from the map pack. */
 export function wherePokemon(pack: MapPack, species: number): Place[] {
@@ -102,7 +103,7 @@ export function wherePokemon(pack: MapPack, species: number): Place[] {
     }
     for (const one of area.special ?? []) {
       if (one.species === species) {
-        found.push({ area: area.id, name: area.name, method: one.kind, low: one.low, high: one.high, chance: 0 });
+        found.push({ area: area.id, name: area.name, method: one.kind, low: one.low, high: one.high, chance: 0, note: one.note });
       }
     }
   }
@@ -900,7 +901,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
           {places.length ? (
             <ul className="space-y-1">
               {(allPlaces ? places : places.slice(0, 3)).map((place, index) => (
-                <li key={`${place.area}-${place.method}-${index}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1">
+                <li key={`${place.area}-${place.method}-${index}`} className="rounded-lg border-2 border-line bg-white px-1.5 py-1">
+                  <div className="flex items-center gap-2">
                   {/* The plate of the place itself (its scenery and icon are the place's, whatever way the Pokémon is got there), always the same width. */}
                   <span className="w-64 shrink-0 max-sm:w-40">
                     <AreaPlate name={place.name} slim fill onOpen={() => { onClose(); openArea(place.name); }} />
@@ -908,6 +910,8 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
                   <Chip className="bg-raised text-muted">{place.method}</Chip>
                   <span className="ml-auto min-w-24 shrink-0 whitespace-nowrap text-right tabular-nums text-muted">Lv {place.low === place.high ? place.low : `${place.low}–${place.high}`}</span>
                   <span className="w-12 shrink-0 whitespace-nowrap text-right tabular-nums">{place.chance ? `${place.chance}%` : ""}</span>
+                  </div>
+                  {place.note && <div className="mt-1 border-l-[3px] border-[#9cc3e6] pl-2"><ItemNote note={place.note} /></div>}
                 </li>
               ))}
               {places.length > 3 && (

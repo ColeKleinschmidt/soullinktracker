@@ -476,6 +476,8 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
           </span>
           <span className="block text-muted">Lv {one.low === one.high ? one.low : `${one.low}–${one.high}`}</span>
           <HeldLines pack={map.pack} species={one.species} kind={one.kind} held={one.held} />
+          {/* How to get a gift or an egg: who gives it and when. */}
+          {one.note && <ItemNote note={one.note} />}
           {notes.length > 0 && (
             <ul className="text-left text-muted" onClick={(event) => event.stopPropagation()}>
               {notes.map((note, index) => <li key={index} className="flex gap-1.5"><span aria-hidden>·</span><span><Condition map={map} parts={note} /></span></li>)}
@@ -823,13 +825,13 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
                 </Fold>
               )}
               {!pokemonOnly && !narrowed && shopsHere.length > 0 && (
-                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-6" />}>
+                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-5" />}>
                   <ul className="space-y-1">
                     {shopsHere.map((shop) => (
                       <li key={shop.id}>
                         <button type="button" onClick={() => openShop(shop.id)} title="See what it sells"
                           className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1 text-left hover:border-ink">
-                          <ShopIcon className="size-6" />
+                          <ShopIcon className="size-5" />
                           <span className="min-w-0 flex-1 truncate text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{shopName(pack, shop)}</span>
                         </button>
                       </li>

@@ -60,19 +60,23 @@ def main() -> None:
             if now and now["at"] and build_map_pack.is_bent_route(one["name"], one["squares"]) and now["at"] != one["at"]:
                 one["at"] = now["at"]
                 moved += 1
-        # What a trade's Pokémon holds is fixed by the game (build_map_pack: trade_items).
+        # What a trade's Pokémon holds is fixed by the game (build_map_pack: trade_items), and a gift or egg has a note on how to get it.
         trades = 0
         for one in areas:
             now = built.get(one["id"])
             for special in one.get("special", []):
-                match = special["kind"] == "Trade" and now and next((s for s in now.get("special", []) if s["kind"] == "Trade" and s["species"] == special["species"]), None)
-                if match and match.get("held") != special.get("held"):
-                    special["held"] = match.get("held")
-                    trades += 1
+                match = now and next((s for s in now.get("special", []) if s["kind"] == special["kind"] and s["species"] == special["species"]), None)
+                for field in ("held", "note"):
+                    if match and match.get(field) != special.get(field):
+                        if match.get(field) is None:
+                            special.pop(field, None)
+                        else:
+                            special[field] = match[field]
+                        trades += 1
         if added or moved or trades:
             change["pack.areas"] = sorted(areas + added, key=lambda a: a["id"])
             if trades:
-                print(f"'{name}': {trades} trade Pokémon given their held item.")
+                print(f"'{name}': {trades} trade, gift and egg details (held items, how to get them) set.")
             if moved:
                 print(f"'{name}': {moved} route markers moved.")
         packs.update_one({"_id": newest["_id"]}, {"$set": change})

@@ -62,3 +62,7 @@ For a new game:
 ## What a trade Pokémon holds
 
 A trade's Pokémon holds a fixed item, not what its kind may hold in the wild. Platinum: `fielddata/pokemon_trade/fld_trade.narc`, one entry per trade, 20 little-endian 32-bit numbers: the species is the first, the held item the sixteenth, the species it asks for the twentieth (Abra holds an Oran Berry, Chatot a Leppa Berry, Haunter an Everstone, Magikarp a Lum Berry). The builder puts it on the trade's special row as `held`; `tools/update_trainers.py` patches it into a published pack. Gifts (`ScrCmd_GivePokemon` takes the held item as an argument in each script) are not extracted yet. For another game find its trade table (the decompilation's NPC trade structure) and prove an item by comparing with a wiki.
+
+## How to get a gift or an egg
+
+Each gift and egg row carries a `note` saying how to get it. `tools/fetch_gift_notes.py --database soullink_mock` takes it from Bulbapedia's page for the place (the Platinum row's tooltip in the table of Pokémon, then the Gift Pokémon sections, then any sentence on the page that says it is given), and `tools/data/gift_notes_manual.json` holds the few the wiki does not put in a sentence (the starters, Eevee, the fossils). The builder and `tools/update_trainers.py` put them in the pack. For another game, run the tool and read what it found before trusting it.

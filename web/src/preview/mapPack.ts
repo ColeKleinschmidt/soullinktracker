@@ -153,6 +153,8 @@ export interface SpecialEncounter {
   conditions: string[];
   /** The item it holds, when the game fixes it (a trade: item number, 0 for none). Absent: what a wild one of its kind may hold. */
   held?: number;
+  /** How to get it, for a gift or an egg (from Bulbapedia, tools/fetch_gift_notes.py). */
+  note?: string;
 }
 
 export interface MapArea {
