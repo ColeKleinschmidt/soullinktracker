@@ -18,7 +18,7 @@ import { useRemembered } from "./remember";
 import { Button, Chip, Choices, Gender, Health, PetName, Pokeball, type SpeciesFocus, placeText, usePreview } from "./parts";
 import { PetSprite } from "./pokemon";
 import { CategoryIcon, Type } from "./summary";
-import { TYPE_COLORS } from "./typeColors";
+import { TYPE_COLORS, moveGradient } from "./typeColors";
 import { wildPicture } from "./wildMon";
 import { bondFor } from "./store";
 import type { Pokemon } from "../types";
@@ -185,7 +185,7 @@ function SpeciesArt({ id, types, className, animate = false, rarity, plain = fal
       {!plain && <span aria-hidden className="absolute inset-[4%] rounded-full blur-[3px]" style={glow} />}
       {rarity && <Sparkles kind={rarity} />}
       <span className="relative block size-full">
-        <FittedArt key={moving ?? still} urls={moving ? [moving, still] : [still]} reach={0.44} />
+        <FittedArt urls={moving ? [moving, still] : [still]} reach={0.44} identity={String(id)} />
       </span>
     </span>
   );
@@ -208,7 +208,8 @@ function MoveRow({ dex, move, lead, onOpen }: { dex: Dex; move: number; lead?: R
     <li role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined} title={onOpen ? `${name}: show it on the Moves tab` : undefined}
       onClick={onOpen && (() => onOpen(move))}
       onKeyDown={onOpen && ((event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(move); } })}
-      className={`flex items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-0.5 ${onOpen ? "cursor-pointer hover:border-ink" : ""}`}>
+      style={{ background: moveGradient(type) }}
+      className={`flex items-center gap-2 rounded-lg border-2 border-line px-1.5 py-0.5 ${onOpen ? "cursor-pointer hover:border-ink" : ""}`}>
       {lead !== undefined && <span className="w-12 shrink-0 text-center text-muted">{lead}</span>}
       <span className="min-w-0 flex-1 truncate">{name}</span>
       <Type type={type} className="h-4 w-12 shrink-0" />
@@ -801,7 +802,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
                 {wildHolds(one.items).length
                   ? wildHolds(one.items).map(([item, chance]) => (
                     <button key={item} type="button" title={`${dex.items[String(item)]}: open its page`} onClick={() => showItem(item)}
-                      className="flex shrink-0 items-center gap-1 rounded-md px-1 text-[#2a4fa3] hover:bg-[#2a4fa3]/10"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-5" held /><span className="underline decoration-dotted decoration-2 underline-offset-4">{dex.items[String(item)]}</span><span className="text-muted">{chance}%</span></button>))
+                      className="flex shrink-0 items-center gap-1 rounded-md px-1 text-[#2a4fa3] hover:bg-[#2a4fa3]/10"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-5" held /><span className="underline decoration-dotted decoration-2 underline-offset-4">{dex.items[String(item)]}</span><span className="rounded bg-raised px-1 tabular-nums text-ink">{chance}%</span></button>))
                   : "—"}
               </dd>
             </dl>

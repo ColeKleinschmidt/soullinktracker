@@ -1,7 +1,7 @@
 // An item's page, as a window over whatever screen asked for it: what it does and costs, where it is sold, where it lies in the world,
 // which Pokémon hold it and which evolve with it. All from the game's own data (the pack), so a ROM hack's shops, prices and words show.
 // It opens from the Items tab and, with a single item named, the Items tab opens it by itself.
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { spriteUrl } from "../lib/sprites";
@@ -33,7 +33,6 @@ function Block({ title, count, children }: { title: string; count?: number; chil
 export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack; onClose: () => void }) {
   const { openSpecies, openArea, openItem, openMove } = usePreview();
   const dex = pack.dex!;
-  const [allShops, setAllShops] = useState(false);
   const { name, picture } = itemLook(pack, item);
   const info = dex.itemInfo?.[String(item)];
   const kind = kindOfItem(item);
@@ -85,7 +84,17 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
   const taught = machine ? dex.machines[machine - 1] : 0;
   const learners = useMemo(() => machine ? Object.values(dex.species).filter((one) => one.machines.includes(machine)).length : 0, [dex, machine]);
 
-  const shown = allShops ? shops : shops.slice(0, 6);
+  // The shops grouped by how they sell it (the kind of shop and what it takes), each with its places.
+  const soldBy = useMemo(() => {
+    const by = new Map<string, { key: string; label: string; note: string; places: string[] }>();
+    for (const one of shops) {
+      const key = `${one.label}|${one.note}`;
+      const group = by.get(key) ?? { key, label: one.label, note: one.note, places: [] };
+      if (!group.places.includes(one.place)) group.places.push(one.place);
+      by.set(key, group);
+    }
+    return [...by.values()];
+  }, [shops]);
   return (
     <Dialog label={name} onClose={onClose}
       className="m-auto max-h-none w-[min(44rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
@@ -114,33 +123,47 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
 
           {shops.length > 0 && (
             <Block title="Where to buy" count={shops.length}>
-              <ul className="space-y-1">
-                {shown.map((one, index) => (
-                  <li key={`${one.place}-${one.label}-${index}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-0.5">
-                    <span className="flex w-56 shrink-0"><AreaPlate name={one.place} small slim fill onOpen={() => { onClose(); openArea(one.place); }} /></span>
-                    <span className="min-w-0 flex-1 truncate">{one.label}</span>
-                    <span className="shrink-0 text-muted">{one.note}</span>
-                  </li>
+              {/* Shops that sell it the same way share one card (every Poké Mart that has it from the start), their places side by side. */}
+              <div className="space-y-1.5">
+                {soldBy.map((group) => (
+                  <div key={group.key} className="rounded-lg border-2 border-line bg-white p-1.5">
+                    <p className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="rounded bg-raised px-1">{group.label}</span>
+                      <span className="text-muted">{group.note}</span>
+                      <span className="ml-auto text-muted">{group.places.length} {group.places.length === 1 ? "place" : "places"}</span>
+                    </p>
+                    <ul className="grid gap-1 sm:grid-cols-2">
+                      {group.places.map((place) => (
+                        <li key={place} className="flex"><AreaPlate name={place} small slim fill onOpen={() => { onClose(); openArea(place); }} /></li>
+                      ))}
+                    </ul>
+                  </div>
                 ))}
-              </ul>
-              {shops.length > 6 && <Button className="py-0!" onClick={() => setAllShops(!allShops)}>{allShops ? "Show fewer shops" : `Show ${shops.length - 6} more shops`}</Button>}
+              </div>
             </Block>
           )}
 
           {lying.length > 0 && (
             <Block title="Where to find it" count={lying.reduce((sum, one) => sum + one.count, 0)}>
-              <ul className="space-y-1">
+              <ul className="space-y-1.5">
                 {lying.map((one) => {
                   const got = one.things.every((thing) => taken.has(thing));
                   return (
-                    <li key={one.area} className={`rounded-lg border-2 border-line bg-white px-2 py-0.5 ${got ? "opacity-55 grayscale" : ""}`}>
+                    <li key={one.area} className={`rounded-lg border-2 border-line bg-white p-1.5 ${got ? "opacity-55 grayscale" : ""}`}>
                       <div className="flex items-center gap-2">
-                        <span className="flex w-56 shrink-0"><AreaPlate name={one.area} small slim fill onOpen={() => { onClose(); openArea(one.area); }} /></span>
-                        <span className="min-w-0 flex-1 truncate text-muted">{[...one.how].sort().map((how) => HOW[how] ?? HOW[0]).join(", ")}</span>
-                        <span className="shrink-0 tabular-nums">{one.count > 1 ? `×${one.count}` : ""}</span>
-                        {got && <svg viewBox="0 0 7 7" shapeRendering="crispEdges" role="img" aria-label="You have this" className="size-5 shrink-0 text-[#2fae5b]"><path d="M0 3h1v1H0zM1 4h1v1H1zM2 5h1v1H2zM3 4h1v1H3zM4 3h1v1H4zM5 2h1v1H5zM6 1h1v1H6z" fill="currentColor" /></svg>}
+                        <span className="flex w-48 shrink-0 max-sm:w-40"><AreaPlate name={one.area} small slim fill onOpen={() => { onClose(); openArea(one.area); }} /></span>
+                        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+                          {[...one.how].sort().map((how) => <span key={how} className="rounded bg-raised px-1 text-muted">{HOW[how] ?? HOW[0]}</span>)}
+                          {one.count > 1 && <span className="tabular-nums">×{one.count}</span>}
+                        </span>
+                        {got && <svg viewBox="0 0 7 7" shapeRendering="crispEdges" role="img" aria-label="You have this" className="size-5 shrink-0 text-good"><path d="M0 3h1v1H0zM1 4h1v1H1zM2 5h1v1H2zM3 4h1v1H3zM4 3h1v1H4zM5 2h1v1H5zM6 1h1v1H6z" fill="currentColor" /></svg>}
                       </div>
-                      {one.notes.map((note) => <ItemNote key={note} note={note} />)}
+                      {/* What to do there, set apart under the place so a long description reads as its own part. */}
+                      {one.notes.length > 0 && (
+                        <div className="mt-1.5 space-y-1.5 border-l-[3px] border-[#9cc3e6] pl-2">
+                          {one.notes.map((note) => <ItemNote key={note} note={note} />)}
+                        </div>
+                      )}
                     </li>
                   );
                 })}

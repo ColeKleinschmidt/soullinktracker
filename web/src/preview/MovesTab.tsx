@@ -6,7 +6,7 @@ import { type Dex, type LoadedMap } from "./mapPack";
 import { machineLabel } from "./MoveSheet";
 import { Button, usePreview } from "./parts";
 import { CategoryIcon, Type } from "./summary";
-import { TYPE_COLORS } from "./typeColors";
+import { TYPE_COLORS, moveGradient } from "./typeColors";
 
 const CATEGORIES = [["physical", "Physical"], ["special", "Special"], ["status", "Status"]] as const;
 
@@ -19,7 +19,7 @@ function MoveRow({ number, move, text, onOpen }: { number: string; move: Dex["mo
   return (
     <li style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2.5rem" }}>
       <button type="button" onClick={() => onOpen(Number(number))} title={`${name}: open its page`}
-        style={{ background: `linear-gradient(90deg, color-mix(in srgb, ${TYPE_COLORS[type] ?? "#8da2c8"} 42%, white) 0%, color-mix(in srgb, ${TYPE_COLORS[type] ?? "#8da2c8"} 14%, white) 38%, white 78%)` }}
+        style={{ background: moveGradient(type) }}
         className="flex w-full items-center gap-2 rounded-lg border-2 border-line px-2 py-1 text-left hover:border-ink">
         <span className={`${COLUMNS.name} truncate text-lg leading-tight`}>{name}</span>
         <span className={`${COLUMNS.type} flex justify-center`}><Type type={type} className="h-4 w-12 shrink-0" /></span>

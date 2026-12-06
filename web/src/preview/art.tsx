@@ -65,13 +65,17 @@ export function loadBounds(url: string): Promise<Bounds | null> {
 
 /** Draws the first of `urls` that loads, fitted to a circle of `reach`, which is
     a share of the box's width. The box must be square.
-    While the first is still loading (the moving picture), a later one that has already loaded (the still picture) stands in
-    for it, so the box is never empty for a moment when a Pokémon starts to move. */
-export function FittedArt({ urls, reach }: { urls: string[]; reach: number }) {
+    The picture on screen is never taken away before the next one is ready: a Pokémon that starts or stops moving (or is switched
+    between still and animated) keeps the old picture until the new one has loaded and been decoded, and the two swap in one
+    frame, so there is no blank or flash in between. The next one is kept in the page, invisible, while it loads. */
+export function FittedArt({ urls, reach, identity: named }: { urls: string[]; reach: number; /** Which Pokémon this is, so a new style of picture for the same one can wait for the old one; a different one never does. */ identity?: string }) {
   const [failed, setFailed] = useState<string[]>([]);
   const wanted = urls.find((one) => !failed.includes(one));
   const url = wanted && !known.has(wanted) ? urls.find((one) => !failed.includes(one) && known.has(one)) ?? wanted : wanted;
   const [, setMeasured] = useState(0);
+  // A different Pokémon never inherits the old picture. Without a name for it, the plain picture (the last of `urls`) stands for it.
+  const identity = named ?? urls[urls.length - 1];
+  const [shown, setShown] = useState<{ url: string; identity: string } | undefined>(url ? { url, identity } : undefined);
   const list = urls.join("|");
   useEffect(() => {
     let current = true;
@@ -84,20 +88,29 @@ export function FittedArt({ urls, reach }: { urls: string[]; reach: number }) {
     }
     return () => { current = false; };
   }, [list, failed]);
-  if (!url) return null;
-  const bounds = known.get(url);
-  let style: CSSProperties = { opacity: 0 };
-  if (bounds === null) {
-    style = { inset: "10%", width: "80%", height: "80%", objectFit: "contain" };
-  } else if (bounds) {
+  // What is on screen: the picture shown so far, until the wanted one is ready.
+  const onScreen = shown && shown.identity === identity && !failed.includes(shown.url) ? shown.url : url;
+  const layers = [...new Set([onScreen, url].filter((one): one is string => !!one))];
+  if (!layers.length) return null;
+  const place = (one: string): CSSProperties => {
+    const bounds = known.get(one);
+    if (bounds === null) return { inset: "10%", width: "80%", height: "80%", objectFit: "contain" };
+    if (!bounds) return { opacity: 0 };
     // How much of the box one picture pixel takes, as a percentage.
     const pixel = 100 * Math.min(reach / bounds.radius, MOST_ENLARGED / CANVAS);
-    style = {
-      width: `${bounds.width * pixel}%`,
-      height: `${bounds.height * pixel}%`,
-      left: `${50 - bounds.x * pixel}%`,
-      top: `${50 - bounds.y * pixel}%`,
-    };
-  }
-  return <img src={url} alt="" className="sprite absolute max-w-none" style={style} />;
+    return { width: `${bounds.width * pixel}%`, height: `${bounds.height * pixel}%`, left: `${50 - bounds.x * pixel}%`, top: `${50 - bounds.y * pixel}%` };
+  };
+  const ready = (one: string, image: HTMLImageElement) => {
+    // Decoded before it is shown (an animated picture decodes lazily), then swapped in.
+    if (one === url && shown?.url !== one) (image.decode ? image.decode() : Promise.resolve()).catch(() => undefined).then(() => setShown({ url: one, identity }));
+  };
+  return (
+    <>
+      {layers.map((one) => (
+        <img key={one} src={one} alt="" className="sprite absolute max-w-none" aria-hidden={one !== onScreen}
+          style={{ ...place(one), ...(one === onScreen ? {} : { opacity: 0, pointerEvents: "none" }) }}
+          onLoad={(event) => ready(one, event.currentTarget)} />
+      ))}
+    </>
+  );
 }

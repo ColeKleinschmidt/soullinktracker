@@ -12,6 +12,7 @@ import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
 import { ItemNote } from "./ItemNote";
 import { gameProfile } from "./games";
+import { MissedIcon } from "./MissedIcon";
 import { Tick } from "./Tick";
 import { useTaken } from "./taken";
 import { Odds } from "./Odds";
@@ -47,7 +48,7 @@ function HeldLines({ pack, species, kind, held }: { pack: LoadedMap["pack"]; spe
     <span className="block truncate" title={list.map(([item, odds]) => `${item} ${odds}%`).join(", ")}>
       {list.map(([item, odds]) => (
         <span key={item} className={`mr-3 inline-flex items-center gap-1 whitespace-nowrap align-middle ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
-          <ItemIcon name={item} className="size-5" held />{item} <span className="text-sm">{odds}%</span>
+          <ItemIcon name={item} className="size-5" held />{item}<span className="rounded bg-raised px-1 tabular-nums text-ink">{odds}%</span>
         </span>
       ))}
     </span>
@@ -146,7 +147,7 @@ function RunHere({ area, focus }: { area: MapArea; focus: MapFocus | null }) {
         {!iHave && hasEncounters(area) && (
           <Button className={iMissed ? "bg-bad-soft!" : ""} aria-pressed={iMissed}
             onClick={() => dispatch({ type: "missed", area: area.id, missed: !iMissed })}>
-            <Icon name={iMissed ? "check" : "close"} />{iMissed ? "Marked missed — undo" : "Mark my encounter missed"}
+            <MissedIcon className="size-6" />{iMissed ? "Marked missed — undo" : "Mark my encounter missed"}
           </Button>
         )}
         <span className="text-muted">
@@ -526,7 +527,7 @@ const KIND_ICONS: Partial<Record<Kind, ReactNode>> = {
 const STATUS_ICONS: Partial<Record<Filter, ReactNode>> = {
   open: picture("Poké Ball"),
   caught: <NavIcon name="tick" className="size-4 shrink-0 text-soul" />,
-  missed: <Icon name="close" className="size-4 shrink-0" />,
+  missed: <MissedIcon className="size-4" />,
 };
 
 type ItemChoice = ItemKind | "hidden" | "all" | "none";
@@ -578,7 +579,7 @@ type HereChoice = ItemChoice;
 
 /** The items lying in one area, everything in it whether or not its kind is on the map, with a row of kinds to narrow them. */
 function ItemsHere({ items }: { items: GroundItem[] }) {
-  const { openItems } = usePreview();
+  const { openItemPage } = usePreview();
   const taken = useTaken();
   const [choice, setChoice] = useState<HereChoice>("all");
   const { query, match } = useContext(Searching);
@@ -601,12 +602,18 @@ function ItemsHere({ items }: { items: GroundItem[] }) {
       <ul className="space-y-1">
         {shown.map((one, index) => (
           <li key={index} className="flex items-center gap-1">
-            {/* Each item opens on the Items tab (a hidden item of an older pack, with no item number, has nothing to open). */}
-            <button type="button" disabled={!one.id} onClick={() => openItems(one.name, [one.id])} title={one.id ? `Find ${one.name} on the Items tab` : undefined}
+            {/* Each item opens its page as a window over the map (a hidden item of an older pack, with no item number, has nothing to open). */}
+            <button type="button" disabled={!one.id} onClick={() => openItemPage(one.id)} title={one.id ? `${one.name}: open its page` : undefined}
               className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg border-2 px-1.5 py-1 text-left ${one.id ? "hover:border-ink" : "cursor-default"} ${taken.has(one) ? "opacity-55 grayscale" : ""} ${query !== "" && match(one.name) ? "border-[#e0a800] bg-[#fff4cc]" : "border-line bg-white"}`}>
               <img src={itemUrl(one.picture)} alt="" loading="lazy" className="sprite size-7 shrink-0" />
-              <span className="min-w-0 flex-1"><span className={one.id ? "underline decoration-dotted decoration-2 underline-offset-4" : ""}>{one.name}{one.count > 1 ? ` x${one.count}` : ""}</span>{one.note && <ItemNote note={one.note} />}</span>
-              <span className="rounded bg-raised px-1 text-muted">{one.source === "given" ? "Given" : one.source === "hidden" ? "Hidden" : ITEM_KIND_ONE[one.kind]}</span>
+              {/* The name and what kind it is on one line, the note under them across the whole row, so a long description has room. */}
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-x-2">
+                  <span className={one.id ? "underline decoration-dotted decoration-2 underline-offset-4" : ""}>{one.name}{one.count > 1 ? ` x${one.count}` : ""}</span>
+                  <span className="rounded bg-raised px-1 text-muted">{one.source === "given" ? "Given" : one.source === "hidden" ? "Hidden" : ITEM_KIND_ONE[one.kind]}</span>
+                </span>
+                {one.note && <ItemNote note={one.note} />}
+              </span>
             </button>
             {/* A tick for an item you already have, at the end like every other list: the game's own flag does it for items lying on the ground, anything else by hand. */}
             <Tick state={taken.has(one) ? "have" : "empty"} onToggle={taken.byGame(one) ? undefined : () => taken.toggle(one)} label={`${one.name}: got it`}
@@ -619,7 +626,7 @@ function ItemsHere({ items }: { items: GroundItem[] }) {
 }
 
 function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
-  const { state, openShop } = usePreview();
+  const { state, openShop, openItemPage } = usePreview();
   const { pack } = map;
   // The partner, where their game says they are (needs the newest reader script and a pack built with `maps`).
   const partner = state.players.theirs;
@@ -758,7 +765,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
         </div>
         <div className="relative min-h-0 flex-1">
           {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList places={matching} selected={selected} onSelect={setSelected} /></div>}
-          <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} onShop={openShop} people={partnerOnMap ? [partnerOnMap] : undefined} onSelect={setSelected} />
+          <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} onShop={openShop} onItem={openItemPage} people={partnerOnMap ? [partnerOnMap] : undefined} onSelect={setSelected} />
         </div>
         {everyItem.length > 0 && (
           <div className="nav-title flex shrink-0 flex-wrap items-center gap-2 border-t-[3px] border-ink px-3 py-2">

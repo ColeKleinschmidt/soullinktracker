@@ -16,6 +16,12 @@ export const TYPE_COLORS: Record<string, string> = {
   Ground: BANDS.Ground[1], // its top band is the same yellow as Electric
 };
 
+/** The soft wash a move's row has: its type's colour fading to white from the left (the Moves tab and a Pokémon's move lists). */
+export const moveGradient = (type: string | null | undefined) => {
+  const colour = TYPE_COLORS[type ?? ""] ?? "#8da2c8";
+  return `linear-gradient(90deg, color-mix(in srgb, ${colour} 42%, white) 0%, color-mix(in srgb, ${colour} 14%, white) 38%, white 78%)`;
+};
+
 /** The label's own background, both bands. */
 export function typeFill(type: string | null | undefined): string {
   const [top, bottom] = BANDS[type ?? ""] ?? ["#5b6f93", "#5b6f93"];
