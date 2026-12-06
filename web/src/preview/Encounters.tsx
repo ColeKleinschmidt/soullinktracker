@@ -823,13 +823,13 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
                 </Fold>
               )}
               {!pokemonOnly && !narrowed && shopsHere.length > 0 && (
-                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-5" />}>
+                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-6" />}>
                   <ul className="space-y-1">
                     {shopsHere.map((shop) => (
                       <li key={shop.id}>
                         <button type="button" onClick={() => openShop(shop.id)} title="See what it sells"
                           className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1 text-left hover:border-ink">
-                          <ShopIcon className="size-5" />
+                          <ShopIcon className="size-6" />
                           <span className="min-w-0 flex-1 truncate text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{shopName(pack, shop)}</span>
                         </button>
                       </li>
