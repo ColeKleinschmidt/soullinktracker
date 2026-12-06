@@ -31,7 +31,9 @@ const counterName = (label: string) => {
 interface Group { key: string; name: string; items: number[] }
 
 /** One row is this tall (24 px and a 2 px gap): the window reserves room for its fullest list, so it does not jump between choices. */
-const ROW = 26;
+const ROW = 25;
+/** The list is at least this many rows tall, so a shop with only a few things still has a realistic window (the owner likes the spare room). */
+const MIN_ROWS = 12;
 
 /** The two ways a shop is dressed: a Poké Mart blue and white, the department store red and gold. */
 const LOOKS = {
@@ -79,7 +81,8 @@ export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: Map
     window.addEventListener("keydown", step, true);
     return () => window.removeEventListener("keydown", step, true);
   }, [groups]);
-  const tallest = Math.max(1, ...groups.map((group) => group.items.length));
+  // Never shorter than a shop's menu looks right at, however few things a shop sells.
+  const tallest = Math.max(MIN_ROWS, ...groups.map((group) => group.items.length));
   const row = (item: number) => {
     const { name, picture } = itemLook(pack, item);
     return (
@@ -109,7 +112,7 @@ export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: Map
           </h2>
           {/* The choices in one row, exactly as on the Pickup page. */}
           <Choices label={department ? "Floor" : "Badges"} value={open?.key ?? ""} onChange={setChosen} options={groups.map((group) => [group.key, group.name] as const)} full tight compact />
-          <ul className="space-y-0.5" style={{ minHeight: tallest * ROW }}>
+          <ul className="space-y-px" style={{ minHeight: tallest * ROW }}>
             {open?.items.map((item) => row(item))}
           </ul>
         </div>

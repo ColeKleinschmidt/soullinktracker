@@ -463,7 +463,8 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
     const other = !!line && picked && !have;
     const taking = takenKey(area.id, one.species);
     const taken = state.missed.mine.includes(taking) || other;
-    const notes = describe(one.conditions);
+    // A note on how to get it already says when, so the general conditions ("After defeating Jupiter") would only repeat it.
+    const notes = one.note ? [] : describe(one.conditions);
     return (
       <li key={key} role="button" tabIndex={0} title={`${name}: open its page`} onClick={() => openSpecies({ species: one.species })}
         onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openSpecies({ species: one.species }); } }}
