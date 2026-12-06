@@ -158,7 +158,7 @@ export function SettingsMenu({ settings, onChange, start = "bar", onClose, runPa
             {BACKDROPS.map(([name, color]) => (
               <button key={color} type="button" aria-pressed={settings.backdrop === color}
                 onClick={() => onChange({ backdrop: color })}
-                className={`overflow-hidden rounded-lg border-[3px] ${settings.backdrop === color ? "border-ink ring-4 ring-[#ff9f1c]" : "border-line hover:border-ink"}`}>
+                className={`overflow-hidden rounded-lg border-[3px] ${settings.backdrop === color ? "border-ink ring-2 ring-[#ff9f1c]/80" : "border-line hover:border-ink"}`}>
                 <span className="block h-12" style={{ background: `linear-gradient(color-mix(in srgb, ${color}, white 22%), ${color})` }} />
                 <span className="block truncate bg-white px-1 py-1">{name}</span>
               </button>

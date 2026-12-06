@@ -107,7 +107,7 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
             <ItemIcon name={picture} className="size-14 shrink-0" />
             <div className="min-w-0">
               <h2 className="text-3xl leading-tight">{name}</h2>
-              <p className="text-muted">{ITEM_KIND_ONE[kind]}{info?.[1] ? ` · costs ₽${info[1].toLocaleString()}, sells for ₽${Math.floor(info[1] / 2).toLocaleString()}` : ""}</p>
+              <p className="text-muted">{ITEM_KIND_ONE[kind]}{` · costs ${shops.length && info?.[1] ? `₽${info[1].toLocaleString()}` : "---"}`}{info?.[1] ? `, sells for ₽${Math.floor(info[1] / 2).toLocaleString()}` : ""}</p>
             </div>
           </div>
           {info?.[0] && <p className="text-lg leading-snug">{info[0]}</p>}
@@ -156,7 +156,7 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
                           {[...one.how].sort().map((how) => <span key={how} className="rounded bg-raised px-1 text-muted">{HOW[how] ?? HOW[0]}</span>)}
                           {one.count > 1 && <span className="tabular-nums">×{one.count}</span>}
                         </span>
-                        {got && <svg viewBox="0 0 7 7" shapeRendering="crispEdges" role="img" aria-label="You have this" className="size-5 shrink-0 text-good"><path d="M0 3h1v1H0zM1 4h1v1H1zM2 5h1v1H2zM3 4h1v1H3zM4 3h1v1H4zM5 2h1v1H5zM6 1h1v1H6z" fill="currentColor" /></svg>}
+                        {got && <span title="You have this" className="shrink-0 text-good"><Icon name="check" className="size-4" /></span>}
                       </div>
                       {/* What to do there, set apart under the place so a long description reads as its own part. */}
                       {one.notes.length > 0 && (

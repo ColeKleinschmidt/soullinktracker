@@ -12,7 +12,6 @@ import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
 import { ItemNote } from "./ItemNote";
 import { gameProfile } from "./games";
-import { MissedIcon } from "./MissedIcon";
 import { Tick } from "./Tick";
 import { useTaken } from "./taken";
 import { Odds } from "./Odds";
@@ -48,7 +47,7 @@ function HeldLines({ pack, species, kind, held }: { pack: LoadedMap["pack"]; spe
     <span className="block truncate" title={list.map(([item, odds]) => `${item} ${odds}%`).join(", ")}>
       {list.map(([item, odds]) => (
         <span key={item} className={`mr-3 inline-flex items-center gap-1 whitespace-nowrap align-middle ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
-          <ItemIcon name={item} className="size-5" held />{item}<span className="rounded bg-raised px-1 tabular-nums text-ink">{odds}%</span>
+          <ItemIcon name={item} className="size-5" held />{item} <span className="text-sm">{odds}%</span>
         </span>
       ))}
     </span>
@@ -111,7 +110,7 @@ function RunHere({ area, focus }: { area: MapArea; focus: MapFocus | null }) {
   return (
     <div className="space-y-2">
       {pairs.map((bond) => (
-        <div key={bond.id} className={`space-y-1 rounded-xl border-2 p-2 ${bond.id === focus?.bond ? "border-[#ff9f1c] bg-warn-soft/60 ring-4 ring-[#ff9f1c]" : "border-line"}`}>
+        <div key={bond.id} className={`space-y-1 rounded-xl border-2 p-2 ${bond.id === focus?.bond ? "border-[#ff9f1c] bg-warn-soft/60 ring-2 ring-[#ff9f1c]/80" : "border-line"}`}>
           <div className="grid grid-cols-2 gap-2">
             <Met mon={state.mons[bond.mine]} who="You" area={area.id} />
             <Met mon={state.mons[bond.theirs]} who={PARTNER} area={area.id} />
@@ -147,7 +146,7 @@ function RunHere({ area, focus }: { area: MapArea; focus: MapFocus | null }) {
         {!iHave && hasEncounters(area) && (
           <Button className={iMissed ? "bg-bad-soft!" : ""} aria-pressed={iMissed}
             onClick={() => dispatch({ type: "missed", area: area.id, missed: !iMissed })}>
-            <MissedIcon className="size-6" />{iMissed ? "Marked missed — undo" : "Mark my encounter missed"}
+            <Icon name={iMissed ? "check" : "close"} />{iMissed ? "Marked missed — undo" : "Mark my encounter missed"}
           </Button>
         )}
         <span className="text-muted">
@@ -198,7 +197,7 @@ function EncounterList({ map, rows, area, seen, parts }: {
             <span className="min-w-0 flex-1">
               <span className={`flex items-center gap-1.5 truncate ${dupe ? "text-muted" : ""}`}>
                 {name}
-                {here && <Icon name="check" className="size-4 text-soul" />}
+                {here && <Icon name="check" className="size-4 text-good" />}
                 {dupe && <span className="rounded bg-raised px-1 text-muted">Dupe</span>}
               </span>
               <span className={`block ${over ? "text-bad" : "text-muted"}`}>
@@ -526,8 +525,8 @@ const KIND_ICONS: Partial<Record<Kind, ReactNode>> = {
 };
 const STATUS_ICONS: Partial<Record<Filter, ReactNode>> = {
   open: picture("Poké Ball"),
-  caught: <NavIcon name="tick" className="size-4 shrink-0 text-soul" />,
-  missed: <MissedIcon className="size-4" />,
+  caught: <Icon name="check" className="size-4 text-good" />,
+  missed: <Icon name="close" className="size-4 shrink-0" />,
 };
 
 type ItemChoice = ItemKind | "hidden" | "all" | "none";
@@ -824,13 +823,13 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
                 </Fold>
               )}
               {!pokemonOnly && !narrowed && shopsHere.length > 0 && (
-                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-6" />}>
+                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-4" />}>
                   <ul className="space-y-1">
                     {shopsHere.map((shop) => (
                       <li key={shop.id}>
                         <button type="button" onClick={() => openShop(shop.id)} title="See what it sells"
                           className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1 text-left hover:border-ink">
-                          <ShopIcon className="size-8" />
+                          <ShopIcon className="size-5" />
                           <span className="min-w-0 flex-1 truncate text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{shopName(pack, shop)}</span>
                         </button>
                       </li>

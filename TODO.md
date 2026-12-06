@@ -101,7 +101,8 @@ Found by reading the code, not yet built:
   - [ ] Show who has joined and whether their game is connected, on the Run page.
 - [ ] **Easier setup: one helper instead of Lua + folder.** Researched in [docs/SETUP_FLOW.md](docs/SETUP_FLOW.md): a small Windows helper that reads DeSmuME from outside (proved by `tools/direct_read_test.py`) and sends to the site, paired with the account by a code or a named download. Open: code signing, pairing, the guided screen. Long term: DeSmuME in the browser.
 - [x] **Partner on the map, live** (built and checked against a running game; see docs/SETUP_FLOW.md). The reader follows a pointer chain to the player's map object and writes a 37-byte `position.json` twice a second, the page forwards it to the server's memory (never the database), and the partner's map glides the marker. **Owner steps to see it: the newest `soullink_reader.lua` for both players, and `tools/update_trainers.py <ROM> --database soullink` (adds `pack.maps` and `pack.origin`).**
-  - [ ] Hold the speed-up key with the new reader and compare; try it with two real players on the site.
+  - [x] The speed-up key with the new reader: the owner confirmed it works.
+  - [ ] Try it with two real players on the site.
   - [ ] Show where the partner is in the area panel ("Your partner is here"), and a button that centres the map on them.
   - [ ] The same position for other games (the method is in the add-game skill, phase 2).
 - [ ] **Run setup as one guided path.** Create or join, then the rules, then connect the game, then a "you're ready" screen, with each step showing what is done and what is left.

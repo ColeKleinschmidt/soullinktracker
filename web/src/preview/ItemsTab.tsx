@@ -34,7 +34,7 @@ function ItemCard({ card }: { card: Card }) {
           <ItemIcon name={card.picture} className="size-9" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-lg leading-tight">{card.name}</span>
-            <span className="block text-sm text-muted">{ITEM_KIND_ONE[card.kind]}{card.price ? ` · ₽${card.price.toLocaleString()}` : ""}</span>
+            <span className="block text-sm text-muted">{ITEM_KIND_ONE[card.kind]}{` · ${card.shops > 0 && card.price ? `₽${card.price.toLocaleString()}` : "---"}`}</span>
           </span>
         </span>
         <span className="block flex-1 text-sm leading-snug">{card.text || <span className="text-muted">No description.</span>}</span>

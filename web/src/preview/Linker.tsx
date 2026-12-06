@@ -55,7 +55,7 @@ export function Linker({ start, onClose }: {
               <li key={mon.key}>
                 <button type="button" aria-pressed={on} aria-disabled={!!blocked && !on}
                   onClick={() => (!blocked || on) && setChosen({ ...chosen, [side]: on ? undefined : mon.key })}
-                  className={`flex w-full items-center gap-2 rounded-xl border-2 p-1.5 text-left ${on ? "border-ink bg-warn-soft ring-4 ring-[#ff9f1c]" : blocked ? "cursor-default! border-line bg-line/60 opacity-60" : "border-line bg-white hover:border-ink"}`}>
+                  className={`flex w-full items-center gap-2 rounded-xl border-2 p-1.5 text-left ${on ? "border-ink bg-warn-soft ring-2 ring-[#ff9f1c]/80" : blocked ? "cursor-default! border-line bg-line/60 opacity-60" : "border-line bg-white hover:border-ink"}`}>
                   <PetSprite mon={mon} className="size-14" itemClass="size-5" animate={on} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5"><PetName mon={mon} /><Gender mon={mon} /></span>
