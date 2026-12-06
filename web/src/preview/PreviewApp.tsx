@@ -67,7 +67,7 @@ const REFRESH_MS = { preview: 5000, live: 2000, example: 60000 };
 export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, onRenameRun, runPage, setupNeeded = false, maxRuns, onRunShown }: {
+export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, onRenameRun, runPage, setupNeeded = false, maxRuns, onRunShown }: {
   /** The most runs a player may be in: the run list says how many they have, and offers no new one at the limit. */
   maxRuns?: number;
   /** Told which run is on show, when it first is and each time it changes (the website keeps the rest of the page in step). */
@@ -86,6 +86,8 @@ export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReco
   onNewRun?: () => void;
   /** Signs the player out, on the website. */
   onLogOut?: () => void;
+  /** Signs out and goes to Discord's own screen, where another account can be chosen. */
+  onSwitchAccount?: () => void;
   /** What the settings menu's Run page holds: the invite, connecting the game and leaving. */
   runPage?: ReactNode;
   /** The player's game isn't connected yet, so the screens point them to the steps. */
@@ -159,7 +161,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onAdmin, onHome, onReco
   }
   // The frame stays put when the run changes; only the screen inside starts afresh.
   return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun} onDeleteRun={onDeleteRun} onRenameRun={onRenameRun} maxRuns={maxRuns}
-    onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut}
+    onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount}
     onAdmin={onAdmin} onHome={onHome} onReconnect={onReconnect} />;
 }
 
@@ -280,11 +282,12 @@ function PartnerTag({ state }: { state: State }) {
 }
 
 /** You: your Discord picture, with a menu under it for logging out. */
-function AccountMenu({ state, mode, onLogOut, onHome, onAdmin }: {
+function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }: {
   state: State;
   mode: Mode;
   onAdmin?: () => void;
   onLogOut?: () => void;
+  onSwitchAccount?: () => void;
   onHome?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -354,6 +357,16 @@ function AccountMenu({ state, mode, onLogOut, onHome, onAdmin }: {
             <Button className="w-full justify-start!" onClick={() => { setOpen(false); onLogOut(); }}>
               <NavIcon name="exit" className="size-6" />Log out
             </Button>
+            {onSwitchAccount && (
+              <Button className="w-full justify-start!" onClick={() => { setOpen(false); onSwitchAccount(); }}>
+                <Icon name="swap" className="size-6" />Switch account
+              </Button>
+            )}
+            {/* What each does, so nobody logs out of everything by accident. */}
+            <p className="px-1 text-sm leading-snug text-muted">
+              Logging out only signs this browser out. Your runs and everything in them stay, and so does the sign-in on your other devices.
+              {onSwitchAccount ? " Switch account logs out and lets you pick another Discord account." : ""}
+            </p>
           </div>
         </div>
       )}
@@ -361,7 +374,7 @@ function AccountMenu({ state, mode, onLogOut, onHome, onAdmin }: {
   );
 }
 
-function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, maxRuns, switching, onLogOut, onAdmin, onHome, onReconnect, runPage, setupNeeded }: {
+function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, maxRuns, switching, onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, runPage, setupNeeded }: {
   maxRuns?: number;
   setupNeeded?: boolean;
   onAdmin?: () => void;
@@ -371,6 +384,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   onRenameRun?: (name: string) => Promise<void>;
   onNewRun?: () => void;
   onLogOut?: () => void;
+  onSwitchAccount?: () => void;
   switching: boolean;
   data: Omit<State, "toast">;
   mode: Mode;
@@ -623,7 +637,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
           <div className="flex items-stretch gap-3 max-sm:gap-1.5 group-data-[bar=wide]/bar:justify-self-end">
           <div className="menu-bar flex items-stretch gap-1">
-            <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onHome={onHome} onAdmin={onAdmin} />
+            <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
             {([
               ["ds", "DeSmuME", "DeSmuME mode: squeeze the app to the left so the emulator can sit on the right", emu, () => setEmuMode(emu ? "off" : "on")],
               ["gear", "Settings", "Settings", false, () => setMenu("bar")],
@@ -651,6 +665,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
             ? <Button variant="primary" onClick={onReconnect}>Reconnect</Button>
             : <Button variant="primary" onClick={() => setMenu("run")}>Set it up</Button>}
           {onReconnect && <Button onClick={() => setMenu("run")}>Setup help</Button>}
+          {/* The browser asks once; on its answer the page is remembered, so this is the last time. */}
+          {onReconnect && <span className="basis-full text-sm text-muted">When Chrome asks, choose <b className="text-ink">Allow on every visit</b> and you won't be asked again.</span>}
         </p>
       )}
 

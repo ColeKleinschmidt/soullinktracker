@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMapPack, pictureUrl, type MapArea } from "../preview/mapPack";
 import { apiBase } from "../preview/api";
 import { Button } from "../preview/parts";
+import { shopName } from "../preview/ShopSheet";
 import { listPacks, revertAll, revertPicture, saveMarkers, savePicture, type PackInfo } from "./editorApi";
 import { MapDocument, single, type Stamp } from "./editorCore";
 import { TilePalette } from "./TilePalette";
@@ -83,7 +84,7 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   const selection = useRef<Box | null>(null);
   const panning = useRef<{ x: number; y: number } | null>(null);
   const lastTile = useRef<{ gx: number; gy: number } | null>(null);
-  const drag = useRef<null | { kind: "paint" | "rect" | "marker"; lastX: number; lastY: number; gx?: number; gy?: number; id?: number }>(null);
+  const drag = useRef<null | { kind: "paint" | "rect" | "marker"; lastX: number; lastY: number; gx?: number; gy?: number; id?: number; shop?: boolean }>(null);
   const space = useRef(false);
   const queued = useRef(false);
   // A block just lifted off the map, waiting to be put down: where it came from, to move markers with it.
@@ -91,7 +92,11 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   // Where each area's marker is now, by area number.
   const markers = useRef<Record<number, [number, number]>>(
     Object.fromEntries(pack.areas.filter((area) => area.at).map((area) => [area.id, [area.at![0], area.at![1]] as [number, number]])));
+  // Where each shop's marker is now, by its number in the pack's shops (moved like an area's, and saved with them).
+  const shopAt = useRef<Record<number, [number, number]>>(
+    Object.fromEntries((pack.shops ?? []).map((shop) => [shop.id, [shop.at[0], shop.at[1]] as [number, number]])));
   const names = useMemo(() => new Map(pack.areas.map((area) => [area.id, area.name])), [pack]);
+  const shopNames = useMemo(() => new Map((pack.shops ?? []).map((shop) => [shop.id, shopName(pack, shop)])), [pack]);
   const sea = useRef<Stamp | null>(null);
 
   const [tool, setTool] = useState<Tool>("brush");
@@ -220,8 +225,8 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
       context.strokeRect(x + x0 * zoom, y + y0 * zoom, (x1 - x0 + 1) * zoom, (y1 - y0 + 1) * zoom);
       context.setLineDash([]);
     }
-    // The areas' markers.
-    if (zoom >= 1.2) {
+    // The areas' markers (always shown with the Markers tool, so they can be found and dragged zoomed out).
+    if (zoom >= 1.2 || tool === "markers") {
       context.font = "12px sans-serif";
       context.textBaseline = "top";
       for (const [id, [mx, my]] of Object.entries(markers.current)) {
@@ -244,8 +249,37 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
           context.fillText(label, sx + 1, sy + radius + 4);
         }
       }
+      // The shops' markers: blue with a Poké Dollar, so they tell apart from the areas'.
+      for (const [id, [mx, my]] of Object.entries(shopAt.current)) {
+        const sx = x + (mx + 0.5) * zoom, sy = y + (my + 0.5) * zoom;
+        if (sx < -40 || sy < -20 || sx > width + 40 || sy > height + 20) continue;
+        const radius = tool === "markers" ? 8 : 5;
+        context.beginPath();
+        context.arc(sx, sy, radius, 0, Math.PI * 2);
+        context.fillStyle = drag.current?.shop && drag.current.id === Number(id) ? "#ff7a7a" : "#2a6fdb";
+        context.fill();
+        context.strokeStyle = "#ffffff";
+        context.lineWidth = 2;
+        context.stroke();
+        context.lineWidth = 1;
+        if (radius >= 8) {
+          context.fillStyle = "#fff";
+          context.textBaseline = "middle";
+          context.textAlign = "center";
+          context.fillText("₽", sx, sy + 1);
+          context.textAlign = "start";
+          context.textBaseline = "top";
+        }
+        if (zoom >= 5 || (tool === "markers" && zoom >= 2.5)) {
+          const label = shopNames.get(Number(id)) ?? "Shop";
+          context.fillStyle = "rgba(16,24,44,0.85)";
+          context.fillRect(sx - 2, sy + radius + 2, context.measureText(label).width + 6, 16);
+          context.fillStyle = "#fff";
+          context.fillText(label, sx + 1, sy + radius + 4);
+        }
+      }
     }
-  }, [doc, pack, grid, tool, brush, size, names]);
+  }, [doc, pack, grid, tool, brush, size, names, shopNames]);
 
   const redraw = useCallback(() => {
     if (queued.current) return;
@@ -303,6 +337,9 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
     let moved = 0;
     for (const [id, [mx, my]] of Object.entries(markers.current)) {
       if (mx >= x0 && mx <= x1 && my >= y0 && my <= y1) { markers.current[Number(id)] = [mx + dx, my + dy]; moved++; }
+    }
+    for (const [id, [mx, my]] of Object.entries(shopAt.current)) {
+      if (mx >= x0 && mx <= x1 && my >= y0 && my <= y1) { shopAt.current[Number(id)] = [mx + dx, my + dy]; moved++; }
     }
     if (moved) setMarkersDirty(true);
     return moved;
@@ -362,12 +399,15 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
     }
     if (tool === "markers") {
       const { x, y, zoom } = view.current;
-      let nearest: [number, number] | null = null;
-      for (const [id, [mx, my]] of Object.entries(markers.current)) {
-        const distance = Math.hypot(x + (mx + 0.5) * zoom - at.sx, y + (my + 0.5) * zoom - at.sy);
-        if (distance <= 12 && (!nearest || distance < nearest[1])) nearest = [Number(id), distance];
+      // The nearest marker within reach, an area's or a shop's.
+      let nearest: [number, number, boolean] | null = null;
+      for (const [shop, spots] of [[false, markers.current], [true, shopAt.current]] as const) {
+        for (const [id, [mx, my]] of Object.entries(spots)) {
+          const distance = Math.hypot(x + (mx + 0.5) * zoom - at.sx, y + (my + 0.5) * zoom - at.sy);
+          if (distance <= 12 && (!nearest || distance < nearest[1])) nearest = [Number(id), distance, shop];
+        }
       }
-      if (nearest) drag.current = { kind: "marker", lastX: at.gx, lastY: at.gy, id: nearest[0] };
+      if (nearest) drag.current = { kind: "marker", lastX: at.gx, lastY: at.gy, id: nearest[0], shop: nearest[2] };
       redraw();
       return;
     }
@@ -427,7 +467,7 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
         action.lastX = at.gx; action.lastY = at.gy;
       }
     } else if (action?.kind === "marker") {
-      markers.current[action.id!] = [at.gx, at.gy];
+      (action.shop ? shopAt.current : markers.current)[action.id!] = [at.gx, at.gy];
     } else if (action?.kind === "rect") {
       selection.current = { x0: action.gx!, y0: action.gy!, x1: at.gx, y1: at.gy };
     }
@@ -502,8 +542,11 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
         pack.edits["overview.png"] = version;
       }
       if (markersDirty) {
-        await saveMarkers(pack.game, pack.fingerprint, markers.current);
+        await saveMarkers(pack.game, pack.fingerprint, {
+          ...markers.current, ...Object.fromEntries(Object.entries(shopAt.current).map(([id, spot]) => [`shop-${id}`, spot])),
+        });
         for (const area of pack.areas) if (markers.current[area.id]) area.at = markers.current[area.id];
+        for (const shop of pack.shops ?? []) if (shopAt.current[shop.id]) shop.at = shopAt.current[shop.id];
         setMarkersDirty(false);
       }
       // Ask the server what it has, so a save that didn't land is noticed now and not after a reload.

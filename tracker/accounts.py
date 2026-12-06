@@ -14,7 +14,9 @@ from typing import Callable
 from .discord import Identity
 from .storage import AlreadyInRun, Store
 
-SESSION_SECONDS = 30 * 24 * 60 * 60
+# How long a sign-in lasts without the player coming back. It starts over whenever it has less than half left and the player is
+# on the site, so someone who plays now and then never has to sign in again.
+SESSION_SECONDS = 90 * 24 * 60 * 60
 MAX_PLAYERS = 2
 # The most runs one player may be in at once. Enforced here, never only in the page.
 MAX_RUNS = 3
@@ -86,6 +88,8 @@ class Accounts:
         self._clock = clock
         self._lock = threading.Lock()
         self._cache: dict[str, tuple[float, dict, list[dict]]] = {}
+        # Sessions whose time was just made longer, so the page can give the browser's cookie the longer time too.
+        self._extended: set[str] = set()
         self._generation = 0
         self._join_attempts: dict[str, list[float]] = {}
 
@@ -115,6 +119,17 @@ class Accounts:
         self._forget_cached()
         return token
 
+    def take_extended(self, token: str | None) -> bool:
+        """Whether this session's time was made longer since the last time this was asked (once true, it is not true again)."""
+        if not token:
+            return False
+        with self._lock:
+            key = _digest(token)
+            if key in self._extended:
+                self._extended.discard(key)
+                return True
+            return False
+
     def sign_out(self, token: str) -> None:
         self._store.delete_session(_digest(token))
         self._forget_cached()
@@ -131,10 +146,15 @@ class Accounts:
         if cached and now - cached[0] < CACHE_SECONDS:
             user, runs = cached[1], cached[2]
         else:
-            user_id = self._store.session_user(key, self._time())
-            user = self._store.user(user_id) if user_id else None
-            if not user:
+            session = self._store.session(key, self._time())
+            user = self._store.user(session["user_id"]) if session else None
+            if not session or not user:
                 return None
+            user_id = user["_id"]
+            if session["expires_at"] - self._time() < timedelta(seconds=SESSION_SECONDS / 2):
+                self._store.extend_session(key, self._time() + timedelta(seconds=SESSION_SECONDS))
+                with self._lock:
+                    self._extended.add(key)
             runs = self._store.runs_for(user_id)
             with self._lock:
                 # Don't keep a result that a change made stale while we were reading.

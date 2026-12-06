@@ -33,5 +33,6 @@ export const revertAll = (game: string, fingerprint: string) =>
   ask(`map-edits?${query(game, fingerprint)}`, { method: "DELETE" });
 
 /** Where each area's marker sits, by area number, as [x, y] in tiles. Replaces what was saved. */
-export const saveMarkers = (game: string, fingerprint: string, positions: Record<number, [number, number]>) =>
+/** Where each area's marker goes (by area number) and each shop's ("shop-" and its number in the pack's shops). */
+export const saveMarkers = (game: string, fingerprint: string, positions: Record<string, [number, number]>) =>
   ask(`map-markers?${query(game, fingerprint)}`, { method: "PUT", body: JSON.stringify(positions), headers: { "Content-Type": "application/json" } });

@@ -69,6 +69,19 @@ export function SiteApp() {
     }
   }
 
+  // Signing in again goes straight through Discord for someone who approved the site, so it would put the same account back:
+  // to use another, log out here and go to Discord's own screen, which is where an account is chosen.
+  async function switchAccount() {
+    localStorage.removeItem(RETURNING);
+    try {
+      await post("/auth/logout");
+    } catch (failure) {
+      tell(errorText(failure));
+      return;
+    }
+    location.assign("/auth/discord/login?switch=1");
+  }
+
   useEffect(() => {
     if (me?.user) localStorage.setItem(RETURNING, "1");
   }, [me?.user]);
@@ -98,7 +111,7 @@ export function SiteApp() {
           </p>
         ))}
       </div>
-      <Screen me={me} refresh={refresh} onSignOut={signOut} joining={joining} onJoinDone={stopJoining} />
+      <Screen me={me} refresh={refresh} onSignOut={signOut} onSwitchAccount={switchAccount} joining={joining} onJoinDone={stopJoining} />
     </>
   );
 }
@@ -111,10 +124,11 @@ function AdminPages({ page }: { page: string }) {
     : <AdminDashboard onEditor={() => { location.hash = "#editor"; }} onExit={() => { location.hash = ""; }} />;
 }
 
-function Screen({ me, refresh, onSignOut, joining, onJoinDone }: {
+function Screen({ me, refresh, onSignOut, onSwitchAccount, joining, onJoinDone }: {
   me: Me;
   refresh: () => Promise<void>;
   onSignOut: () => void;
+  onSwitchAccount: () => void;
   /** The code of an invite link that was opened and not yet answered. */
   joining: string | null;
   onJoinDone: () => void;
@@ -131,7 +145,7 @@ function Screen({ me, refresh, onSignOut, joining, onJoinDone }: {
   if (!me.run || !me.player) return <NewRun user={me.user} onChanged={refresh} onSignOut={onSignOut} />;
   // Switching between the player's runs keeps this screen: the run it shows, and the game folder's upload, follow `run` and `player`.
   return <Live key="live" player={me.player} user={me.user} run={me.run} maxRuns={me.max_runs} refresh={refresh}
-    onSignOut={onSignOut} onAdmin={me.admin ? () => { location.hash = "#admin"; } : undefined} />;
+    onSignOut={onSignOut} onSwitchAccount={onSwitchAccount} onAdmin={me.admin ? () => { location.hash = "#admin"; } : undefined} />;
 }
 
 /** The start page, or the example run if that was asked for. The address says which, so Back works. */
@@ -147,7 +161,8 @@ function SignedOut({ invited }: { invited: boolean }) {
   return <PreviewApp mode="example" onHome={() => { history.pushState(null, "", location.pathname); setExample(false); }} />;
 }
 
-function Live({ player, user, run, maxRuns, refresh, onSignOut, onAdmin }: {
+function Live({ player, user, run, maxRuns, refresh, onSignOut, onSwitchAccount, onAdmin }: {
+  onSwitchAccount: () => void;
   onAdmin?: () => void;
   player: string;
   user: User;
@@ -168,7 +183,7 @@ function Live({ player, user, run, maxRuns, refresh, onSignOut, onAdmin }: {
       onChanged={async () => { await refresh(); setAdding(false); }} />;
   }
   return (
-    <PreviewApp mode="live" onLogOut={onSignOut} onAdmin={onAdmin} onNewRun={() => setAdding(true)} maxRuns={maxRuns}
+    <PreviewApp mode="live" onLogOut={onSignOut} onSwitchAccount={onSwitchAccount} onAdmin={onAdmin} onNewRun={() => setAdding(true)} maxRuns={maxRuns}
       onRunShown={(id) => { chooseRun(id); refresh(); }}
       onRenameRun={async (name) => { await post("/api/runs/rename", { name }); await refresh(); }}
       onDeleteRun={async () => { await post("/api/runs/delete"); await refresh(); }}

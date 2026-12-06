@@ -15,6 +15,7 @@ import { ItemIcon } from "../components/PokemonVisuals";
 import { itemUrl } from "../lib/sprites";
 import { trainerNamed } from "./trainerLinks";
 import { fuzzyIncludes } from "./fuzzy";
+import { ShopIcon } from "./ShopIcon";
 import { shopName } from "./ShopSheet";
 import { groundItems, heldOf, ITEM_KIND_ONE, ITEM_KINDS, itemWords, squash, type GroundItem, type ItemKind } from "./mapItems";
 import { NavIcon, type NavArt } from "./NavIcon";
@@ -794,13 +795,13 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
                 </Fold>
               )}
               {!pokemonOnly && !narrowed && shopsHere.length > 0 && (
-                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ItemIcon name="Poké Ball" className="size-5" />}>
+                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-5" />}>
                   <ul className="space-y-1">
                     {shopsHere.map((shop) => (
                       <li key={shop.id}>
                         <button type="button" onClick={() => openShop(shop.id)} title="See what it sells"
                           className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1 text-left hover:border-ink">
-                          <ItemIcon name="Poké Ball" className="size-7 shrink-0" />
+                          <ShopIcon className="size-7" />
                           <span className="min-w-0 flex-1 truncate text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{shopName(pack, shop)}</span>
                         </button>
                       </li>

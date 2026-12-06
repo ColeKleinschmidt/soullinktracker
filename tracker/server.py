@@ -35,6 +35,8 @@ EXAMPLE_SECONDS = 30
 # Tells browsers to keep using https for a year.
 HSTS = "max-age=31536000"
 STATE_COOKIE = "soul_link_oauth_state"
+# What Discord says when sign-in without its screen (prompt "none") needs the screen.
+NEEDS_SCREEN = ("consent_required", "interaction_required", "login_required")
 STATE_SECONDS = 10 * 60
 
 # A real snapshot is about 150 KB.
@@ -213,17 +215,22 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
 
     # Signing in ---------------------------------------------------------
 
-    @app.get("/auth/discord/login")
-    def login(request: Request):
-        # Cookies belong to one host name, so sign-in must start on the same one
-        # Discord sends the player back to.
-        if request.headers.get("host") != address.netloc:
-            return RedirectResponse(f"{origin}/auth/discord/login", 303)
+    def _to_discord(prompt: str) -> RedirectResponse:
         state = secrets.token_urlsafe(24)
-        response = RedirectResponse(sign_in.authorize_url(redirect_uri, state), 303)
+        response = RedirectResponse(sign_in.authorize_url(redirect_uri, state, prompt), 303)
         response.set_cookie(STATE_COOKIE, state, max_age=STATE_SECONDS, path="/auth",
                             httponly=True, secure=secure, samesite="lax")
         return response
+
+    @app.get("/auth/discord/login")
+    def login(request: Request, switch: str = ""):
+        # Cookies belong to one host name, so sign-in must start on the same one
+        # Discord sends the player back to.
+        if request.headers.get("host") != address.netloc:
+            return RedirectResponse(f"{origin}/auth/discord/login" + ("?switch=1" if switch else ""), 303)
+        # Someone who already approved this site goes straight through ("none"); "switch" always shows Discord's screen,
+        # which is where another account is chosen.
+        return _to_discord("consent" if switch else "none")
 
     @app.get(CALLBACK_PATH)
     def callback(request: Request, code: str = "", state: str = "", error: str = ""):
@@ -235,6 +242,9 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
             if accounts.player(request.cookies.get(session_cookie)):
                 return _back_to_start()
             return _back_to_start("expired")
+        # Someone who has never approved the site can't be let through without Discord's screen: show it, rather than an error.
+        if error in NEEDS_SCREEN:
+            return _to_discord("consent")
         if error or not code:
             return _back_to_start("cancelled")
         try:
@@ -269,8 +279,13 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     # Runs ---------------------------------------------------------------
 
     @app.get("/api/me")
-    def me(request: Request):
-        player = accounts.player(request.cookies.get(session_cookie), request.query_params.get("run"))
+    def me(request: Request, response: Response):
+        token = request.cookies.get(session_cookie)
+        player = accounts.player(token, request.query_params.get("run"))
+        # A sign-in that was just made longer is made longer in the browser too.
+        if player and accounts.take_extended(token):
+            response.set_cookie(session_cookie, token, max_age=SESSION_SECONDS, path="/",
+                                httponly=True, secure=secure, samesite="lax")
         return {**accounts.describe(player), "admin": player.user["_id"] in admins} if player else {"user": None}
 
     @app.post("/api/runs")

@@ -10,6 +10,7 @@ import { PetSprite } from "./pokemon";
 import type { Pokemon } from "../types";
 import { itemUrl } from "../lib/sprites";
 import type { GroundItem } from "./mapItems";
+import { ShopIcon } from "./ShopIcon";
 
 export type AreaStatus = "caught" | "open" | "missed" | "fallen" | "none";
 
@@ -328,9 +329,9 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
         return (
           <button key={shop.id} type="button" onClick={() => onShop(shop.id)} title="Shop: click for what it sells" aria-label="Shop, see what it sells"
-            className={`absolute z-[6] grid ${zoom >= 3 ? "size-8" : "size-6"} -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-[#1f5fd0] bg-white shadow-[0_2px_0_#10182c80] hover:scale-110 hover:border-ink`}
+            className="absolute z-[6] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white shadow-[0_2px_0_#10182c80] hover:scale-110 hover:border-[#ffd23f]"
             style={{ left: x, top: y }}>
-            <img src={itemUrl("Poké Ball")} alt="" className="sprite size-5" />
+            <ShopIcon className={zoom >= 3 ? "size-7" : "size-5"} />
           </button>
         );
       })}

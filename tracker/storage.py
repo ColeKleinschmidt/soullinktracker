@@ -34,6 +34,8 @@ class Store(Protocol):
 
     def create_session(self, token_hash: str, user_id: str, expires_at: datetime) -> None: ...
     def session_user(self, token_hash: str, now: datetime) -> str | None: ...
+    def session(self, token_hash: str, now: datetime) -> dict | None: ...
+    def extend_session(self, token_hash: str, expires_at: datetime) -> None: ...
     def delete_session(self, token_hash: str) -> None: ...
 
     def runs_for(self, user_id: str) -> list[dict]: ...
@@ -86,6 +88,14 @@ class MemoryStore:
     def session_user(self, token_hash: str, now: datetime) -> str | None:
         user_id, expires_at = self.sessions.get(token_hash, (None, now))
         return user_id if expires_at > now else None
+
+    def session(self, token_hash: str, now: datetime) -> dict | None:
+        user_id, expires_at = self.sessions.get(token_hash, (None, now))
+        return {"user_id": user_id, "expires_at": expires_at} if user_id and expires_at > now else None
+
+    def extend_session(self, token_hash: str, expires_at: datetime) -> None:
+        if token_hash in self.sessions:
+            self.sessions[token_hash] = (self.sessions[token_hash][0], expires_at)
 
     def delete_session(self, token_hash: str) -> None:
         self.sessions.pop(token_hash, None)
@@ -238,6 +248,12 @@ class MongoStore:
         session = self._run(self._sessions.find_one,
                             {"_id": token_hash, "expires_at": {"$gt": now}})
         return session["user_id"] if session else None
+
+    def session(self, token_hash: str, now: datetime) -> dict | None:
+        return self._run(self._sessions.find_one, {"_id": token_hash, "expires_at": {"$gt": now}})
+
+    def extend_session(self, token_hash: str, expires_at: datetime) -> None:
+        self._run(self._sessions.update_one, {"_id": token_hash}, {"$set": {"expires_at": expires_at}})
 
     def delete_session(self, token_hash: str) -> None:
         self._run(self._sessions.delete_one, {"_id": token_hash})

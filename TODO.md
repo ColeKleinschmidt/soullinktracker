@@ -49,7 +49,7 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
 
 ## Next tasks after that
 
-- [ ] **Confirm the Lua script no longer breaks DeSmuME's speed-up button.** `lua/soullink_reader.lua` now uses `emu.registerafter` and reads the PC one box per frame instead of driving the frame loop. It has not been tried in DeSmuME. Hold the speed-up key in a real game with the script running; if it still misbehaves, read the emulator's memory from outside DeSmuME with no Lua (see [docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md](docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md)).
+- [x] **Confirm the Lua script no longer breaks DeSmuME's speed-up button.** The owner confirmed it works: `lua/soullink_reader.lua` uses `emu.registerafter` and reads the PC one box per frame instead of driving the frame loop. If it ever misbehaves again, read the emulator's memory from outside DeSmuME with no Lua (see [docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md](docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md)).
 - [ ] **Any region must work.** Make the live reader find the save by its structure instead of a US memory address, and test it in DeSmuME (including for lag). Only `CPUE` works today.
 
 ## Requested features
@@ -90,12 +90,12 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
 Found by reading the code, not yet built:
 
 - [ ] **Reconnecting the game folder on every visit.** The folder is remembered, but Chrome drops its read permission when the page reloads, so a click is needed each time.
-  - Tell players to choose "Allow on every visit" in Chrome's prompt (Chrome 122+), and say so in the Reconnect prompt.
-  - Make the reconnect one obvious button, shown the moment the page opens, not buried in the Run page.
-  - Consider the app being installable (PWA), and a helper that doesn't need the browser to read the folder.
-- [ ] **Discord sign-in after logging out.** The 30-day session cookie already keeps people signed in. After a log out Discord shows its approval screen again. Ask Discord to skip it for people who already approved (`prompt=none`), falling back to the normal screen.
-  - Keep people signed in longer, and extend the session while they use the site.
-  - Say what logging out does, and offer "log out of this device" separately from switching account.
+  - [x] Tell players to choose "Allow on every visit" in Chrome's prompt (Chrome 122+): said on the Run page and in the Reconnect banner.
+  - [x] The reconnect is one obvious button in a banner shown the moment the page opens, not buried in the Run page.
+  - [ ] Consider the app being installable (PWA), and a helper that doesn't need the browser to read the folder.
+- [x] **Discord sign-in after logging out.** Done: sign-in asks Discord to skip its approval screen (`prompt=none`) and falls back to the normal screen when Discord says it needs one (`consent_required`, `interaction_required`, `login_required`); the account menu's "Switch account" asks for the full screen on purpose (`/api/login?switch=1`).
+  - [x] Sessions last 90 days and are extended while people use the site (`accounts.player`, the cookie is re-set by `/api/me`).
+  - [x] The account menu says what logging out does, with "Log out" (this device) separate from "Switch account".
 - [x] **Inviting a partner with a link.** Done: a run's invite is a link (`/?join=CODE`, copied from Settings, Run); opening it asks you to sign in with Discord if needed, then shows which run it is for and asks before joining (`JoinInvite.tsx`, `POST /api/runs/peek`). The code stays as a fallback, and the join box on the set-up page takes a pasted link or a code.
   - [ ] Show who has joined and whether their game is connected, on the Run page.
 - [ ] **Run setup as one guided path.** Create or join, then the rules, then connect the game, then a "you're ready" screen, with each step showing what is done and what is left.
