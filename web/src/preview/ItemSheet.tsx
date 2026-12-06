@@ -7,9 +7,10 @@ import { ItemIcon } from "../components/PokemonVisuals";
 import { spriteUrl } from "../lib/sprites";
 import { AreaPlate } from "./AreaPlate";
 import { Icon } from "./icons";
-import { ITEM_KIND_ONE, itemLook, itemWords, kindOfItem } from "./mapItems";
+import { ITEM_KIND_ONE, groundItems, itemLook, itemWords, kindOfItem, type GroundItem } from "./mapItems";
 import { type MapPack, useMapPack } from "./mapPack";
 import { Button, usePreview } from "./parts";
+import { useTaken } from "./taken";
 import { evolutionPill } from "./Pokedex";
 import { machineLabel } from "./MoveSheet";
 import { wildPicture } from "./wildMon";
@@ -35,15 +36,19 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
   const { name, picture } = itemLook(pack, item);
   const info = dex.itemInfo?.[String(item)];
   const kind = kindOfItem(item);
+  const taken = useTaken();
 
+  // Each area it lies in, with how, what the wiki says about it, and whether you already have all of them there.
   const lying = useMemo(() => {
-    const by = new Map<number, { area: string; count: number; how: Set<number> }>();
-    for (const [area, , , id, count, how] of pack.items ?? []) {
-      if (id !== item) continue;
-      const one = by.get(area) ?? { area: pack.areas.find((a) => a.id === area)?.name ?? `Area ${area}`, count: 0, how: new Set<number>() };
-      one.count += count;
-      one.how.add(how ?? 0);
-      by.set(area, one);
+    const by = new Map<number, { area: string; count: number; how: Set<number>; notes: string[]; things: GroundItem[] }>();
+    for (const thing of groundItems(pack)) {
+      if (thing.id !== item) continue;
+      const one = by.get(thing.area) ?? { area: pack.areas.find((a) => a.id === thing.area)?.name ?? `Area ${thing.area}`, count: 0, how: new Set<number>(), notes: [], things: [] };
+      one.count += thing.count;
+      one.how.add(thing.source === "hidden" ? 1 : thing.source === "given" ? 2 : 0);
+      if (thing.note && !one.notes.includes(thing.note)) one.notes.push(thing.note);
+      one.things.push(thing);
+      by.set(thing.area, one);
     }
     return [...by.values()];
   }, [pack, item]);
@@ -124,13 +129,20 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
           {lying.length > 0 && (
             <Block title="Where to find it" count={lying.reduce((sum, one) => sum + one.count, 0)}>
               <ul className="space-y-1">
-                {lying.map((one) => (
-                  <li key={one.area} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-0.5">
-                    <span className="flex w-56 shrink-0"><AreaPlate name={one.area} small slim fill onOpen={() => { onClose(); openArea(one.area); }} /></span>
-                    <span className="min-w-0 flex-1 truncate text-muted">{[...one.how].sort().map((how) => HOW[how] ?? HOW[0]).join(", ")}</span>
-                    <span className="shrink-0 tabular-nums">{one.count > 1 ? `×${one.count}` : ""}</span>
-                  </li>
-                ))}
+                {lying.map((one) => {
+                  const got = one.things.every((thing) => taken.has(thing));
+                  return (
+                    <li key={one.area} className={`rounded-lg border-2 border-line bg-white px-2 py-0.5 ${got ? "opacity-55 grayscale" : ""}`}>
+                      <div className="flex items-center gap-2">
+                        <span className="flex w-56 shrink-0"><AreaPlate name={one.area} small slim fill onOpen={() => { onClose(); openArea(one.area); }} /></span>
+                        <span className="min-w-0 flex-1 truncate text-muted">{[...one.how].sort().map((how) => HOW[how] ?? HOW[0]).join(", ")}</span>
+                        <span className="shrink-0 tabular-nums">{one.count > 1 ? `×${one.count}` : ""}</span>
+                        {got && <svg viewBox="0 0 7 7" shapeRendering="crispEdges" role="img" aria-label="You have this" className="size-5 shrink-0 text-[#2fae5b]"><path d="M0 3h1v1H0zM1 4h1v1H1zM2 5h1v1H2zM3 4h1v1H3zM4 3h1v1H4zM5 2h1v1H5zM6 1h1v1H6z" fill="currentColor" /></svg>}
+                      </div>
+                      {one.notes.length > 0 && <p className="text-muted">{one.notes.join(" / ")}</p>}
+                    </li>
+                  );
+                })}
               </ul>
               <Button className="py-0!" onClick={() => { onClose(); openItem(itemWords(dex.items[String(item)] ?? name)); }}><Icon name="map" />Show on the map</Button>
             </Block>

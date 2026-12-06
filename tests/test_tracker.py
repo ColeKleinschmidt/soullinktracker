@@ -767,6 +767,19 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.post("/api/runs/join", cookie, code=invite)[0], 200)
         return first, (cookie, self.me(cookie)["player"])
 
+    def test_a_partner_sees_where_you_are(self):
+        first, second = self.pair()
+        self.send(first)
+        sent = lambda text: self.request("/api/position", text.encode(), self.headers(*first))[0]
+        self.assertEqual(sent('{"map": 45, "x": 300, "z": 736, "facing": 1}'), 200)
+        status, body, _ = self.request("/api/partner/position", headers={"Cookie": second[0]})
+        self.assertEqual((status, json.loads(body)["location"]), (200, {"map": 45, "x": 300, "z": 736, "facing": 1}))
+        # Nonsense is refused and changes nothing; so is a position for someone else's game.
+        self.assertEqual(sent('{"map": 99999, "x": 1, "z": 1}'), 400)
+        self.assertEqual(sent("not json"), 400)
+        self.assertEqual(self.request("/api/position", b'{"map": 45, "x": 1, "z": 1}', self.headers(second[0], first[1]))[0], 409)
+        self.assertEqual(json.loads(self.request("/api/partner/position", headers={"Cookie": second[0]})[1])["location"]["x"], 300)
+
     def test_partners_see_each_others_game(self):
         first, second = self.pair()
         self.send(first)
@@ -1139,6 +1152,56 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(read_env_file(path),
                              {"MONGODB_URI": "mongodb://x/?a=b", "OTHER": "1"})
             self.assertEqual(read_env_file(Path(folder) / "none"), {})
+
+
+class LocationTests(unittest.TestCase):
+    """Where the player is: the game's Location struct, as a real save held it (map 344 is Route 203)."""
+
+    def test_a_real_saved_location(self):
+        raw = struct.pack("<5i", 344, -1, 240, 750, 3)
+        self.assertEqual(platinum.decode_location(raw), {"map": 344, "x": 240, "z": 750, "facing": 3})
+
+    def test_bytes_that_are_not_a_location_are_ignored(self):
+        self.assertIsNone(platinum.decode_location(bytes(20 * [0xFF])))
+        self.assertIsNone(platinum.decode_location(struct.pack("<5i", 5000, -1, 1, 1, 0)))
+
+    def test_the_location_is_kept_in_memory_and_never_stored(self):
+        store = MemoryStore()
+        now = [1000.0]
+        service = TrackerService(store, "local", clock=lambda: now[0])
+        snapshot = json.loads(make_snapshot([], {}))
+        snapshot["location"] = struct.pack("<5i", 344, -1, 240, 750, 3).hex()
+        service.upload(json.dumps(snapshot), "one", 1.0)
+        self.assertEqual(service.location()["map"], 344)
+        saved = store.latest("local")
+        self.assertTrue(saved is None or "location" not in saved)
+        # A closed game leaves no marker behind.
+        now[0] += 60
+        self.assertIsNone(service.location())
+
+    def test_a_live_position_wins_while_fresh_then_the_snapshot_again(self):
+        now = [1000.0]
+        service = TrackerService(MemoryStore(), "local", clock=lambda: now[0])
+        snapshot = json.loads(make_snapshot([], {}))
+        snapshot["location"] = struct.pack("<5i", 344, -1, 240, 750, 3).hex()
+        service.upload(json.dumps(snapshot), "one", 1.0)
+        service.set_position({"map": 45, "x": 300, "z": 736, "facing": 1})
+        self.assertEqual(service.location()["x"], 300)
+        now[0] += 11  # the game is still being read, but the live position has gone quiet
+        self.assertEqual(service.location()["x"], 240)
+
+    def test_picked_up_items_are_read_from_the_games_flags(self):
+        snapshot = json.loads(make_snapshot([], {}, defeated=(0,)))
+        flags = bytearray(bytes.fromhex(snapshot["trainer_flags"]))
+        for number in (1014, 1339, 1500, 5):  # two item balls, a trainer flag, and one before the range
+            flags[number // 8] |= 1 << number % 8
+        snapshot["trainer_flags"] = flags.hex()
+        self.assertEqual(platinum.parse_snapshot(json.dumps(snapshot)).item_flags, [1014, 1339])
+
+    def test_a_snapshot_with_a_location_carries_it(self):
+        snapshot = json.loads(make_snapshot([], {}))
+        snapshot["location"] = struct.pack("<5i", 344, -1, 240, 750, 3).hex()
+        self.assertEqual(platinum.parse_snapshot(json.dumps(snapshot)).location["map"], 344)
 
 
 if __name__ == "__main__":

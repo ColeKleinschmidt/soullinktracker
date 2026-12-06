@@ -51,7 +51,7 @@ def main() -> None:
             if label not in have and anchor in have and have[anchor]["at"]:
                 added.append({"id": number, "name": label, "squares": [], "inside": True, "tables": [],
                               "at": [have[anchor]["at"][0] + dx, have[anchor]["at"][1] + dy]})
-        change = {"pack.trainers": pack["trainers"], "pack.species": pack["species"], "pack.items": pack["items"], "pack.itemNames": pack["itemNames"], "pack.machines": pack["machines"], "pack.dex": pack["dex"], "pack.shops": pack["shops"]}
+        change = {"pack.trainers": pack["trainers"], "pack.species": pack["species"], "pack.items": pack["items"], "pack.itemNames": pack["itemNames"], "pack.machines": pack["machines"], "pack.dex": pack["dex"], "pack.shops": pack["shops"], "pack.maps": pack["maps"], "pack.origin": pack["origin"], "pack.itemNotes": pack["itemNotes"]}
         # Where the markers of bent routes go was changed (build_map_pack.middle_of_path): the same areas, built again.
         built = {a["id"]: a for a in pack["areas"]}
         moved = 0

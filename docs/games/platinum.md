@@ -110,3 +110,10 @@ Home screen uses the Pokémon Center sprite (`web/src/preview/assets/pokemon-cen
 - [x] Web profile
 - [x] Mock run seeded
 - [x] Published
+
+## Where the player is
+
+`Location` (pokeplatinum `FieldOverworldState.player`; PKHeX `SAV4Pt` reads map/x/z at the same place): save + 0x1280, five little-endian 32-bit numbers: map number (index of `generated/map_headers.txt` minus its line offset: line - 1), warp, x, z, facing. The field system's `location` points at it, so the map number follows every map change; x and z are only written when the game leaves the field (`FieldMap_Exit`: battle, menu), so they lag while walking. Outdoors (matrix 0) x and z are tiles of the whole overworld; elsewhere they are within the room. Checked with the dump `lua/dumps/before.bin` (map 344 = Route 203, x 240, z 750); not yet watched live in the emulator. Used by `platinum.decode_location`, `pack.maps`, `pack.origin` and the partner marker on the map.
+
+**The live position (every step)**: from the save pointer at `0x02101D2C`: `+0x1C` FieldSystem, `+0x3C` PlayerAvatar, `+0x30` the player's MapObject (local ID 0xFF; x `+0x64`, y `+0x68`, z `+0x6C`, facing `+0x28`: 0 up, 1 down, 2 left, 3 right); the map number is the first number of the Location at FieldSystem `+0x1C`. Found 2026-12-06 with `tools/find_player_position.py`; watched for 75 s (1,475 reads) through walking, running and doors with the objects at the same addresses throughout (FieldSystem `0x229F988`, avatar `0x22A6448`, map object `0x22A1A28` in that session). Interior maps (48, 58, 198 seen) give room-local x and z. The reader writes it to `position.json` twice a second, only when it changed.
+

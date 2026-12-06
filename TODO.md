@@ -60,7 +60,7 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
   - Views inside caves and buildings; better building shapes and terrain art.
   - Live "you are here" markers, and detecting missed encounters automatically.
   - Feebas spots.
-- [ ] **Items, still to do.** (Shops are done: see the item page.) Mark an item as taken (by hand or from the bag). Give items inside buildings their own spot. The Old Rod and Good Rod gifts (their scripts use another pattern). What the berry patch count means.
+- [ ] **Items, still to do.** (Shops are done: see the item page.) Hidden items' own pickup flag (the base of `HIDDEN_ITEM_FLAGS_START` is not found yet; they and handed-over items are ticked by hand), and the bag as another way to know. Notes for the 59 handed-over items Bulbapedia's lists do not settle (add by hand in `tools/data/item_notes.json`). Give items inside buildings their own spot. The Old Rod and Good Rod gifts (their scripts use another pattern). What the berry patch count means.
 - [ ] **Map fixes asked for, not started.**
   - Cave entrances have a strange black border: redraw them to blend with the ground.
   - [x] Solaceon showed as underwater on the live site. **Cause: the live site's map was an older drawing.** The current builder draws Solaceon right (byte for byte what it drew before this report), but the live pack (`c79e8154...`) had 134 squares drawn by an older version, Solaceon's among them. Fixed by rebuilding into the preview database with the site's edits kept; **the owner still has to copy it to the site: `tools/publish_map.py --with-edits`.** The Valor Lakefront's small blue hole in the forest was not looked at again.
@@ -70,6 +70,7 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
   - Edit areas and markers (their places, names) as well as pictures.
   - Add squares where the pack has none, and edit a game's own tile sheet source.
   - Add automated checks for the document logic (undo, fill, copy).
+- [ ] **Tidy the site's design to its art direction** ([docs/ART_DIRECTION.md](docs/ART_DIRECTION.md), "Known loose ends"): delete the unused older dark interface (`web/src/styles.css`, `App.tsx`, parts of `components/`), fix `color-scheme` in `web/index.html`, give menu tiles, slots and map pins a pressed state, and gate hover-only motion with `@media (hover: hover)`.
 - [ ] **Revisit the map and make it perfect** (Platinum first; the same bar for every new game).
   - Check every area's marker sits on its entrance or the middle of its ground (Oreburgh Gate's door is unconfirmed).
   - Leftover small water slivers beside the Coronet rock; the Great Marsh sits in the sea behind Pastoria's gate and borrows water from three named squares.
@@ -98,6 +99,11 @@ Found by reading the code, not yet built:
   - [x] The account menu says what logging out does, with "Log out" (this device) separate from "Switch account".
 - [x] **Inviting a partner with a link.** Done: a run's invite is a link (`/?join=CODE`, copied from Settings, Run); opening it asks you to sign in with Discord if needed, then shows which run it is for and asks before joining (`JoinInvite.tsx`, `POST /api/runs/peek`). The code stays as a fallback, and the join box on the set-up page takes a pasted link or a code.
   - [ ] Show who has joined and whether their game is connected, on the Run page.
+- [ ] **Easier setup: one helper instead of Lua + folder.** Researched in [docs/SETUP_FLOW.md](docs/SETUP_FLOW.md): a small Windows helper that reads DeSmuME from outside (proved by `tools/direct_read_test.py`) and sends to the site, paired with the account by a code or a named download. Open: code signing, pairing, the guided screen. Long term: DeSmuME in the browser.
+- [x] **Partner on the map, live** (built and checked against a running game; see docs/SETUP_FLOW.md). The reader follows a pointer chain to the player's map object and writes a 37-byte `position.json` twice a second, the page forwards it to the server's memory (never the database), and the partner's map glides the marker. **Owner steps to see it: the newest `soullink_reader.lua` for both players, and `tools/update_trainers.py <ROM> --database soullink` (adds `pack.maps` and `pack.origin`).**
+  - [ ] Hold the speed-up key with the new reader and compare; try it with two real players on the site.
+  - [ ] Show where the partner is in the area panel ("Your partner is here"), and a button that centres the map on them.
+  - [ ] The same position for other games (the method is in the add-game skill, phase 2).
 - [ ] **Run setup as one guided path.** Create or join, then the rules, then connect the game, then a "you're ready" screen, with each step showing what is done and what is left.
 
 ## How collaboration works
@@ -136,3 +142,5 @@ Found by reading the code, not yet built:
 - [x] Choosing a place on the map draws that place's items on it at once.
 - Browser-checked by script this round (a Chrome driven over the DevTools protocol; see `screenshot-layout-checks` in memory): the Pickup dialog (fits, rows link to the Items tab, TM named with its move), the Moves tab sort headings and the learner table, the hover pop-up (stays open when the mouse moves onto it; a move click opens the Moves tab), the "Yours" card, the home card without a team preview.
 - [x] Ability words are in `tools/ability_words.py`; Pickup's and Honey Gather's tables, the one-hit KO list and pseudo-legendaries are read from the game (see `04-game-data.md`). Seen in a browser: the Pickup dialog, the Evolution panel, the trainer cards. Not yet seen: the non-combat ability toggle's text on a Pokémon that has one, and the other abilities' links (one-hit KO, drain).
+
+- [x] **Items on the map: notes, picked up, shops on one screen.** Done: a note under items that need one ("Coupon 1: obtained from the Clown located between Poké Mart and Pokémon Center...", from Bulbapedia, 214 of 800 items, 46 of the 105 handed over); an item you have is greyed with a green check in the area list and the item page and is not drawn on the map; items on the ground tick themselves from the game's own flag, the rest by a tick box; every shop window fits one screen (columns, no scrolling at 1280 by 720).

@@ -408,6 +408,12 @@ NEVER_GIVEN = {
 TEST_MENU_GIVES = 15  # a script that gives this many items is a test menu (the busiest real one, Hearthome's shard trader, gives 11)
 
 
+def item_notes() -> dict[str, str]:
+    """tools/data/item_notes.json: the notes for items, taken from Bulbapedia by tools/fetch_item_notes.py (empty if not made)."""
+    file = Path(__file__).parent / "data" / "item_notes.json"
+    return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+
+
 def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set[int], left: int, top: int,
                width: int, height: int, square_area: dict[tuple[int, int], int] | None = None) -> tuple[list[list], dict[str, str]]:
     """The items lying in the world: [area, x, y, item, count], with x and y null inside a cave or building.
@@ -456,7 +462,8 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
                 continue
             x, y = person[12] - left * SQUARE, person[13] - top * SQUARE
             out = index in outside and 0 <= x < width and 0 <= y < height
-            entry = [row[10], x if out else None, y if out else None, given[0], given[1], 0]
+            # The seventh number is the item's own hide flag: the game sets it when the ball is picked up (event flags 1014-1339).
+            entry = [row[10], x if out else None, y if out else None, given[0], given[1], 0, person[4]]
             if (row[10], x, y, given[0]) not in seen:
                 seen.add((row[10], x, y, given[0]))
                 found.append(entry)
@@ -1436,6 +1443,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         "trainers": trainers,
         # Items lying in the world: [area, x, y, item, count] (x and y null inside a cave or building), and their names.
         "items": [row for row in items if row[0] in {a["id"] for a in kept}],
+        # A line of text for items that need one (who gives it, where it lies), by "area:item:x:y"; see tools/fetch_item_notes.py.
+        "itemNotes": item_notes(),
         "itemNames": found_items,
         # By item number: [the move a TM or HM teaches, its type].
         "machines": machines,
@@ -1443,6 +1452,11 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         "dex": dex,
         # The shops: a marker on each shop building's door, with its area and what it sells (numbers into dex.shops).
         "shops": shop_markers if dex.get("shops") else [],
+        # For each of the game's maps, by its number: [its area's number, 1 if it lies in the overworld]. A player's
+        # location names a map; outdoors its x and z are tiles of the whole overworld, and `origin` is where this pack's
+        # picture starts in them.
+        "maps": [[row[10], 1 if row[2] == 0 else 0] for row in headers],
+        "origin": [left * SQUARE, top * SQUARE],
         "held": held,
         "areas": sorted(kept, key=lambda a: a["id"]),
         # Names and evolution families of every wild species, for search and the duplicate rule.

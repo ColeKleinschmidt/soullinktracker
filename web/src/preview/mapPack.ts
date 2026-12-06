@@ -2,6 +2,7 @@
 // stored in the database and shared by everyone playing that game. The overworld
 // itself is pictures drawn from the game's own models, fetched as they're needed.
 import { useEffect, useState } from "react";
+import { get } from "../api";
 import { setOwnPictures } from "../lib/sprites";
 import { apiBase } from "./api";
 
@@ -216,11 +217,17 @@ export interface MapPack {
   /** Pictures the map editor has changed, by name, with a version that changes when they do. */
   edits?: Record<string, number>;
   /** Items lying in the world: [area, x, y, item number, how many]; x and y are null inside a cave or building. */
-  items?: [area: number, x: number | null, y: number | null, item: number, count: number, how?: number][];
+  items?: [area: number, x: number | null, y: number | null, item: number, count: number, how?: number, flag?: number][];
+  /** A line of text for items that need one (who gives it, where it lies), by "area:item:x:y". */
+  itemNotes?: Record<string, string>;
   /** The names of those items, by item number. */
   itemNames?: Record<string, string>;
   /** The shops on the map (their stock is in dex.shops). */
   shops?: ShopMarker[];
+  /** For each of the game's maps, by its number: [its area's number, 1 if it lies in the overworld]. Absent in older packs. */
+  maps?: [number, number][];
+  /** Where this pack's picture starts in the overworld's tiles (a player's x and z count from the overworld's corner). */
+  origin?: [number, number];
   /** Every Pokémon's and move's facts from the game itself. Absent in packs built before the Pokémon pages. */
   dex?: Dex;
   /** By item number, for the TMs and HMs: [the move it teaches, that move's type]. */
@@ -271,6 +278,43 @@ export function useMapPack(game: string) {
 
 /** Whether anything can be met here at all. */
 /** Whether a Pokémon was given, stood in the world or was traded for where it was met, so it isn't that area's encounter. */
+/** Where a player is on the map from their game's location: the tile outdoors (as last written by the game: when it left
+ * the field for a battle or a menu), the area's marker inside a building or a cave. Null if the pack can't say. */
+export function whereIs(pack: MapPack, location?: { map: number; x: number; z: number } | null): { area: MapArea; at: [number, number]; exact: boolean } | null {
+  const entry = location && pack.maps?.[location.map];
+  const area = entry && pack.areas.find((one) => one.id === entry[0]);
+  if (!location || !entry || !area) return null;
+  if (entry[1] === 1 && pack.origin) {
+    const at: [number, number] = [location.x - pack.origin[0], location.z - pack.origin[1]];
+    if (at[0] >= 0 && at[1] >= 0 && at[0] < pack.width && at[1] < pack.height) return { area, at, exact: true };
+  }
+  return area.at ? { area, at: area.at, exact: false } : null;
+}
+
+/** Where a player is in the game (see whereIs). */
+export interface GameLocation { map: number; x: number; z: number; facing: number }
+
+/** The partner's live position, asked for about once a second while this is on screen and the tab is visible: a few dozen
+ *  bytes each time. `fallback` (from the run's own refresh) shows until the first answer. */
+export function usePartnerPosition(enabled: boolean, fallback?: GameLocation | null): GameLocation | null | undefined {
+  const [live, setLive] = useState<GameLocation | null | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled) { setLive(undefined); return; }
+    let stopped = false;
+    const ask = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const answer = await get<{ location: GameLocation | null }>("/api/partner/position");
+        if (!stopped) setLive(answer.location);
+      } catch { /* the run's own refresh still carries a coarse position */ }
+    };
+    void ask();
+    const timer = setInterval(ask, 1000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [enabled]);
+  return live === undefined ? fallback : live;
+}
+
 export const isSpecialCatch = (pack: MapPack, mon: { met_location_id?: number; species_id: number }) =>
   !!pack.areas.find((area) => area.id === mon.met_location_id)?.special
     ?.some((one) => one.species === mon.species_id && ["Gift", "Static", "Trade", "Egg"].includes(one.kind));

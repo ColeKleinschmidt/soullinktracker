@@ -8,12 +8,14 @@ Copy into the notes file and tick each with a date and what was checked:
 
 - [ ] Notes file complete: every section verified or listed under "Known gaps"
 - [ ] Reader: snapshots from a real save, region(s) tested, speed-up unaffected (owner confirmed)
+- [ ] Player location: `location` decodes to the map you stood on; `pack.maps` and `pack.origin` published (`update_trainers.py`, mock then live)
+- [ ] Live position: the pointer chain found (`tools/find_player_position.py`) and watched for a minute through doors; `position.json` follows every step
 - [ ] Pokémon decode matches summary screens, including shiny, egg, form, traded, item holder
 - [ ] Game data: vanilla extraction equals the baseline; locations named right
 - [ ] Encounters: 10+ areas match the oracle for every method and time
 - [ ] Specials: every gift, static, trade, egg, roamer listed at its place; starters in `STARTERS`
 - [ ] Map: every area with encounters placed; overview checked edge to edge
-- [ ] Items: counts match; every item has a picture
+- [ ] Items: counts match; every item has a picture; ball flags checked against a save; notes fetched (`tools/fetch_item_notes.py`) and the coverage written in the notes file
 - [ ] Trainers: key teams match; milestones in story order; defeated flags verified in game; review list explained
 - [ ] Web: profile added; run creation offers the game; no screen assumes Platinum
 - [ ] Mock run seeded for the game and opens in the preview

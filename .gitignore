@@ -12,6 +12,9 @@ web/dist/
 # Game data written when the script is run from the repository
 lua/snapshot.json
 lua/snapshot.json.tmp
+lua/position.json
+lua/position.json.tmp
 # Dumps of a running game made by lua/save_dump.lua
 lua/dumps/
 lua/dump.txt
+tools/data/bulbapedia_cache/

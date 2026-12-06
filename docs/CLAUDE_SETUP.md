@@ -1,0 +1,23 @@
+# Claude tools evaluated for this project
+
+Eight plugins, skills and tools were looked at (December 2026). The rule: add one only if it clearly helps *this* project and costs little, because every extra skill, hook or tool adds context and room for conflicting advice. Two were adopted in a small form, one in the form of a document, and five were declined. Revisit a decision only if the reason below stops being true.
+
+| Tool | Verdict | Why |
+| --- | --- | --- |
+| **Claude Code Setup** (Anthropic's recommender) | **Used once, not installed** | Read-only. Its advice, applied to this project, is in the next section. Two things came of it: a live-database guard hook and a `CLAUDE.md`. |
+| **Emil Kowalski's design skill** (`emil-design-eng`) | **Adopted as principles** | Good, general advice on motion and press/hover feel. The skill itself is 28 KB, answers with a fixed "I'm ready" greeting and a fixed review format, and belongs to a family of about fifteen skills, so the useful rules were folded into the motion section of [ART_DIRECTION.md](ART_DIRECTION.md). To use the whole skill for a polish pass: `npx skills add emilkowalski/skills --skill emil-design-eng`. |
+| **Impeccable** (design vocabulary) | **Adopted as vocabulary and format** | It runs a downloaded program at the start of every session, can install an edit hook, and carries 23 commands and a long list of references. More than a tool with one look needs. What fits is its vocabulary (the *Operate* and *Persuade* modes, "the brief wins", a written design context), now in [ART_DIRECTION.md](ART_DIRECTION.md). Its `critique` and `audit` are worth running once if the site is ever redesigned. |
+| **Taste skill** | **Declined** | Built for company marketing sites: real photographs, a hero entrance, one section per screen, shader scenes, "no caption under an image", real full-colour logos. It also runs a checker in a browser when each turn ends (up to 10 minutes) and needs Node 22 and Chrome. Its rules contradict the DS-menu look and would fight every decision in `11-ui-conventions.md`. |
+| **Ponytail** (write less code) | **Declined** | An always-on prompt hook with self-reported benchmarks; its status band does not show in the VS Code panel. The project needs the opposite pressure as often as this one (data, ROM and map work is long on purpose), and "justify every line" would slow reviews of owner-requested features. The useful part (do not over-build) is already how work is done here. |
+| **unslop** | **Declined** | Several unrelated projects share the name, none canonical, and it is for polishing prose, not code. The site's text is short interface copy with its own rules ([ART_DIRECTION.md](ART_DIRECTION.md), Voice). |
+| **Elephant-Goldfish model** (Google) | **Declined** | Splits work into a long session plus fresh-context reviewers; every reviewer is a separate session, so it costs real tokens, and the owner has been working against usage limits. `/code-review` already gives a fresh pair of eyes when one is wanted. |
+| **Agent Reach** (internet access) | **Declined** | Web search and fetch already exist. It adds third-party command-line programs and, for several sites, borrows cookies from a logged-in browser. No part of this project needs social media. |
+
+## What Claude Code Setup's advice comes to, for this project
+
+- **Hook (done):** `.claude/hooks/guard-live-db.mjs`, wired in `.claude/settings.json`. Before any shell command that would write to the live database (`publish_map.py`, `drop_run_index.py`, or `--database soullink`), it asks the person instead of letting it run. The mock database (`soullink_mock`) is unaffected. Test it by running a command that names `--database soullink`.
+- **`CLAUDE.md` (done):** the project had none, so a new session knew nothing of the art direction, the live-database rule or the Windows quirks until it found them.
+- **Hooks declined:** a type-check after every web edit (slow, and the owner wants no routine test runs); a formatter (the code has no formatter configured).
+- **MCP servers declined:** Playwright (the project drives Chrome itself with `tools/browser_check/drive.mjs`); MongoDB (it would hand an agent the live data); Context7 for library docs (optional: React 19, Tailwind 4 and FastAPI are well known, and each server adds tool descriptions to every session).
+- **Skills:** the three existing project skills (`add-game`, `add-rom-hack`, `find-rom-data`) already cover the repeated big jobs. UI work is covered by `docs/ART_DIRECTION.md` and the conventions file rather than another skill.
+- **Subagents:** none needed beyond the built-in ones.

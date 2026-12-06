@@ -10,6 +10,7 @@ import { PetSprite } from "./pokemon";
 import type { Pokemon } from "../types";
 import { itemUrl } from "../lib/sprites";
 import type { GroundItem } from "./mapItems";
+import { PartnerMarker } from "./PartnerMarker";
 import { ShopIcon } from "./ShopIcon";
 
 export type AreaStatus = "caught" | "open" | "missed" | "fallen" | "none";
@@ -26,7 +27,7 @@ function PixelGlyph({ path }: { path: string }) {
 
 interface View { zoom: number; x: number; y: number }
 
-export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], onShop, onSelect }: {
+export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], onShop, people = [], onSelect }: {
   map: LoadedMap;
   selected: number | null;
   /** False while filtering, so the chosen area doesn't compete with the results. */
@@ -45,6 +46,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   /** The shops, drawn on their doors once the map is close, or at any zoom for the chosen area; clicking one opens its stock. */
   shops?: ShopMarker[];
   onShop?: (id: number) => void;
+  /** Players in the game right now, drawn where they are (a partner's marker). */
+  people?: { name: string; avatar: string | null; at: [number, number]; place: string }[];
   onSelect: (id: number) => void;
 }) {
   const { pack } = map;
@@ -317,7 +320,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         const y = view.y + (one.at![1] + 0.5) * view.zoom;
         if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
         return (
-          <img key={index} src={itemUrl(one.picture)} alt="" title={`${one.name}${one.count > 1 ? ` x${one.count}` : ""}`}
+          <img key={index} src={itemUrl(one.picture)} alt="" title={`${one.name}${one.count > 1 ? ` x${one.count}` : ""}${one.note ? `: ${one.note}` : ""}`}
             className={`sprite absolute z-[5] ${zoom >= 3 ? "size-7" : "size-5"} -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-[#ff9d2e]/45 p-px ${one.source === "hidden" ? "border-dashed border-white/90" : "border-white/55"}`}
             style={{ left: x, top: y }} />
         );
@@ -335,6 +338,9 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
           </button>
         );
       })}
+      {view && people.map((one) => (
+        <PartnerMarker key={one.name} name={one.name} avatar={one.avatar} place={one.place} target={one.at} view={view} size={size} />
+      ))}
       <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">
         <Button aria-label="Zoom in" className="size-10 p-0!" onClick={() => zoomAt(1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M3 0h1v7H3zM0 3h7v1H0z" /></Button>
         <Button aria-label="Zoom out" className="size-10 p-0!" onClick={() => zoomAt(1 / 1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M0 3h7v1H0z" /></Button>

@@ -68,6 +68,24 @@ For a new game:
 - Different shape (Gen 5's party is 220 bytes per Pokémon, its PC has 24 boxes): bump `SNAPSHOT_FORMAT` only if the JSON fields change; sizes alone can come from the game code.
 - Keep the error messages player-facing and plain; they are shown on the dashboard.
 
+## Where the player is (for the partner's marker)
+
+Every game's reader sends the player's saved **Location**: the game's own struct of five 4-byte numbers (map number, warp, x, z, facing), 20 bytes, as `location` in the snapshot. The website draws the partner on the map from it (`whereIs` in `mapPack.ts`; the design is in `docs/SETUP_FLOW.md`).
+
+- **Find the offset** from the decompilation's save structure (in Platinum: `FieldOverworldState.player`, the first member) and PKHeX's `SAV4*` map/X/Y offsets, then **prove it with a dump** (`lua/save_dump.lua`): decode the 20 bytes from a dump taken where you stood; the map number must be the map you were on (look it up in the map header list, `generated/map_headers.txt`: number is its line minus 1).
+- **Know what is live.** The map number follows every map change (the game's field system points at the saved struct). x and z are written only when the game leaves the field (a battle, a menu), so they lag while walking: Platinum's `FieldMap_Exit`. Read the decompilation for the new game before promising an exact tile; say so in the notes.
+- **Per game**: add `location = {offset, 20}` to its entry in the reader's table, decode with `platinum.decode_location` (or its per-game twin), and write the offset and the proof in `docs/games/<id>.md` ("Where the player is"). Later generations use different structs (Gen 5 keeps x/y/z in the same kind of place but with its own map numbering), so check, don't copy.
+- **Not found yet is fine**: the field is optional; the marker is simply absent.
+
+### The live position (every step), found with `tools/find_player_position.py`
+
+The saved Location lags (x and z only update on a battle or menu), so the reader also follows pointers to the player's map object and writes **its own tiny file**, `position.json`, twice a second (never inside the snapshot, which is 150 KB).
+
+- **Method (worked for Platinum, reuse it):** stand still in the overworld; the player's map object keeps its tile three times in a row (start, previous, now: x, y, z each as 32-bit numbers), so the tool finds the one object whose local ID is the player's (0xFF). Then it lists who points at that object: the player avatar, then the field system, and the field system is reachable from the save structure the reader already follows. Match the offsets to the game's decompilation (`MapObject`, `PlayerAvatar`, `FieldSystem`, `SaveData`).
+- **Per game**: add `position = {field_system, location, avatar, map_object, x, z, facing}` (offsets) to the game's entry in the reader's table. Platinum: `0x1C, 0x1C, 0x3C, 0x30, 0x64, 0x6C, 0x28`.
+- **Prove it** by watching the chain while walking, running and going through doors for a minute (`tools/find_player_position.py` plus a small read loop): the objects must not move, the tile must follow each step, interiors must give small room-local numbers. Record the read count and any break in the game's notes.
+- **Cost rules:** a handful of reads, at most twice a second, in the frame callback behind a clock check; the file is rewritten only when the position changed (or every 4 s so the site knows the game is still being played). It is never stored in the database (`TrackerService.set_position`: memory only, 10 s).
+
 ## The other way: reading from outside
 
 `tools/direct_read_test.py` reads DeSmuME's memory from a separate Windows process (`ReadProcessMemory`, read-only) and compares with the Lua snapshot. It is the fallback if a game's reader cannot be made light enough in Lua: DeSmuME never knows it exists, so it cannot touch the speed-up button. It is Windows-only and must find the RAM block again when DeSmuME restarts.
@@ -78,3 +96,4 @@ For a new game:
 - Loading a different save is noticed; loading another game gives "unsupported game".
 - Holding the speed-up key runs as fast with the script as without it (ask the owner to check).
 - A second region is tested, or listed in the notes as not tested.
+- The snapshot has a `location` that names the map you are standing on (or the notes say it is not found yet).
