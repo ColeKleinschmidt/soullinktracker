@@ -58,3 +58,7 @@ For a new game:
 - Ten or more sampled areas match the oracle for every method and time.
 - Every gift, static, trade, egg and roamer in the oracle's list appears in the pack, at the right place.
 - The game's starters are in `STARTERS`.
+
+## What a trade Pokémon holds
+
+A trade's Pokémon holds a fixed item, not what its kind may hold in the wild. Platinum: `fielddata/pokemon_trade/fld_trade.narc`, one entry per trade, 20 little-endian 32-bit numbers: the species is the first, the held item the sixteenth, the species it asks for the twentieth (Abra holds an Oran Berry, Chatot a Leppa Berry, Haunter an Everstone, Magikarp a Lum Berry). The builder puts it on the trade's special row as `held`; `tools/update_trainers.py` patches it into a published pack. Gifts (`ScrCmd_GivePokemon` takes the held item as an argument in each script) are not extracted yet. For another game find its trade table (the decompilation's NPC trade structure) and prove an item by comparing with a wiki.

@@ -584,6 +584,12 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 /** One of your (or your partner's) Pokémon of this species, as a card: who it is and how it is doing at the top, its nature,
     ability and item beside its stats, its moves below, and its link at the foot. */
+/** What a wild Pokémon of a species may hold, and how often: the same item twice is always held; otherwise the first half the time and the second a twentieth. */
+function wildHolds([first, second]: number[]): [number, number][] {
+  if (first && first === second) return [[first, 100]];
+  return ([[first, 50], [second, 5]] as [number, number][]).filter(([item]) => item);
+}
+
 function YourMon({ dex, mon, look, onOpenMove, onOpenItem, onPair, onLink }: {
   dex: Dex; mon: Pokemon; look: (item: number) => { name: string; picture: string };
   onOpenMove: (move: number) => void; onOpenItem: (item: number) => void; onPair: (bond: string) => void; onLink: (key: string) => void;
@@ -691,7 +697,7 @@ function YourMon({ dex, mon, look, onOpenMove, onOpenItem, onPair, onLink }: {
 }
 
 export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose: () => void }) {
-  const { state, motion, openArea, openItem, openSpecies, openBond, openLinker, openMoves, openMove, openItems } = usePreview();
+  const { state, motion, openArea, openItem, openSpecies, openBond, openLinker, openMoves, openMove, openItemPage } = usePreview();
   const { map } = useMapPack(state.game);
   const pack = map?.pack;
   const dex = pack?.dex;
@@ -729,9 +735,9 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const goToMoves = (title: string, moves: number[]) => { onClose(); openMoves(title, moves); };
   // Clicking a move of this Pokémon opens that move's page over this one, so several can be looked at in a row.
   const showMove = (move: number) => openMove(move);
-  // An item's name and picture, and a click on one shows it on the Items tab.
+  // An item's name and picture, and a click on one opens its page over this one (this Pokémon's page stays underneath).
   const look = (item: number) => pack ? itemLook(pack, item) : { name: `Item ${item}`, picture: "" };
-  const showItem = (item: number) => { onClose(); openItems(look(item).name, [item]); };
+  const showItem = (item: number) => openItemPage(item);
   // Whether to show what abilities do outside battle (remembered), and whether any of this Pokémon's abilities does anything there.
   const [field, setField] = useRemembered("ability-field", "off", ["off", "on"] as const);
   const hasField = !!dex?.abilityField && [...(one?.abilities ?? []), ...(one?.hidden ?? [])].some((ability) => dex.abilityField![String(ability)]);
@@ -790,11 +796,12 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
               <dt className="text-muted">EVs</dt>
               <dd>{one.yield.map((amount, index) => amount ? `+${amount} ${STAT_NAMES[index]}` : "").filter(Boolean).join(", ") || "—"}</dd>
               <dt className="text-muted">Holds</dt>
-              <dd className="flex flex-wrap items-center gap-2">
-                {one.items.filter(Boolean).length
-                  ? [...new Set(one.items.filter(Boolean))].map((item) => (
-                    <button key={item} type="button" title={`Find ${dex.items[String(item)]} on the Items tab`} onClick={() => { onClose(); openItems(dex.items[String(item)] ?? "Item", [item]); }}
-                      className="flex items-center gap-1 rounded-md px-1 text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4 hover:bg-[#2a4fa3]/10"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-5" held />{dex.items[String(item)]}</button>))
+              {/* What a wild one may hold with the chance of each, all on one line; a click opens the item's page over this one. */}
+              <dd className="flex flex-nowrap items-center gap-3 overflow-hidden whitespace-nowrap">
+                {wildHolds(one.items).length
+                  ? wildHolds(one.items).map(([item, chance]) => (
+                    <button key={item} type="button" title={`${dex.items[String(item)]}: open its page`} onClick={() => showItem(item)}
+                      className="flex shrink-0 items-center gap-1 rounded-md px-1 text-[#2a4fa3] hover:bg-[#2a4fa3]/10"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-5" held /><span className="underline decoration-dotted decoration-2 underline-offset-4">{dex.items[String(item)]}</span><span className="text-muted">{chance}%</span></button>))
                   : "—"}
               </dd>
             </dl>

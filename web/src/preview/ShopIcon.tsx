@@ -1,24 +1,9 @@
-// The Poké Dollar, drawn in whole pixels like the rest of the game's lettering, on a blue disc: what marks a shop.
+// What marks a shop: the Poké Mart building of Diamond, Pearl and Platinum (the game's own sprite, from Bulbapedia's
+// "Poké Mart DPPt.png", shrunk to 48 pixels like the Pokémon Center). Every shop uses it, the department store too.
+import martUrl from "./assets/poke-mart.png";
 
-// A P with two bars through it, nine pixels across.
-const POKE_DOLLAR = [
-  ".#####...",
-  ".##..##..",
-  ".##..##..",
-  "########.",
-  ".#####...",
-  "########.",
-  ".##......",
-  ".##......",
-  ".##......",
-];
+export const POKE_MART_URL = martUrl;
 
 export function ShopIcon({ className = "size-6" }: { className?: string }) {
-  return (
-    <span aria-hidden className={`grid shrink-0 place-items-center rounded-full bg-[#2a6fdb] ${className}`}>
-      <svg viewBox="0 0 9 9" shapeRendering="crispEdges" className="size-[58%] text-white">
-        {POKE_DOLLAR.flatMap((row, y) => [...row].map((mark, x) => mark === "#" ? <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" /> : null))}
-      </svg>
-    </span>
-  );
+  return <img src={martUrl} alt="" aria-hidden className={`shrink-0 ${className}`} />;
 }

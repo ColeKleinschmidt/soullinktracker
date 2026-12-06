@@ -10,6 +10,7 @@ import { PetSprite } from "./pokemon";
 import type { Pokemon } from "../types";
 import { itemUrl } from "../lib/sprites";
 import type { GroundItem } from "./mapItems";
+import { noteLine } from "./ItemNote";
 import { PartnerMarker } from "./PartnerMarker";
 import { ShopIcon } from "./ShopIcon";
 
@@ -320,7 +321,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         const y = view.y + (one.at![1] + 0.5) * view.zoom;
         if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
         return (
-          <img key={index} src={itemUrl(one.picture)} alt="" title={`${one.name}${one.count > 1 ? ` x${one.count}` : ""}${one.note ? `: ${one.note}` : ""}`}
+          <img key={index} src={itemUrl(one.picture)} alt="" title={`${one.name}${one.count > 1 ? ` x${one.count}` : ""}${one.note ? `: ${noteLine(one.note)}` : ""}`}
             className={`sprite absolute z-[5] ${zoom >= 3 ? "size-7" : "size-5"} -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-[#ff9d2e]/45 p-px ${one.source === "hidden" ? "border-dashed border-white/90" : "border-white/55"}`}
             style={{ left: x, top: y }} />
         );
@@ -332,9 +333,9 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
         return (
           <button key={shop.id} type="button" onClick={() => onShop(shop.id)} title="Shop: click for what it sells" aria-label="Shop, see what it sells"
-            className="absolute z-[6] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white shadow-[0_2px_0_#10182c80] hover:scale-110 hover:border-[#ffd23f]"
+            className="absolute z-[6] -translate-x-1/2 -translate-y-1/2 [filter:drop-shadow(0_0_1.5px_#fff)_drop-shadow(0_2px_0_#10182c99)] hover:scale-110 hover:[filter:drop-shadow(0_0_2px_#ffd23f)_drop-shadow(0_0_1.5px_#fff)_drop-shadow(0_2px_0_#10182c99)]"
             style={{ left: x, top: y }}>
-            <ShopIcon className={zoom >= 3 ? "size-7" : "size-5"} />
+            <ShopIcon className={zoom >= 3 ? "size-9" : "size-6"} />
           </button>
         );
       })}

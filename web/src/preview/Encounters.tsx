@@ -7,9 +7,12 @@ import { AreaPlate } from "./AreaPlate";
 import { linkBlock } from "./battle";
 import { PARTNER, ownerOf, type Owner } from "./data";
 import { Icon } from "./icons";
-import { hasEncounters, isSpecialCatch, useMapPack, usePartnerPosition, whereIs, type AreaTable, type EncounterRow, type LoadedMap, type MapArea } from "./mapPack";
+import { hasEncounters, isSpecialCatch, useMapPack, usePartnerPosition, whereIs, type AreaTable, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea } from "./mapPack";
 import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
+import { ItemNote } from "./ItemNote";
+import { gameProfile } from "./games";
+import { Tick } from "./Tick";
 import { useTaken } from "./taken";
 import { Odds } from "./Odds";
 import { ItemIcon } from "../components/PokemonVisuals";
@@ -31,17 +34,23 @@ export interface MapFocus { place?: string; bond?: string; item?: string }
 /** What is typed in the map's search, and the Pokémon that may hold an item it names (to Thief it from them). */
 const Searching = createContext<{ query: string; held: ReadonlySet<number> | null; match: (item: string) => boolean }>({ query: "", held: null, match: () => false });
 
-/** What a wild Pokémon may hold, one line for each item; the one that was searched for is marked yellow. */
-function HeldLines({ pack, species }: { pack: LoadedMap["pack"]; species: number }) {
+/** What a Pokémon may hold, with the chance of each, all on one line; the one that was searched for is marked yellow. A wild Pokémon
+ *  (and a static one) holds what its kind may: half the time the first, a twentieth the second. A traded one holds exactly the item the
+ *  game gives it (`held`, 100%, or nothing). A gift holds nothing the game's data says, so it shows no line. */
+function HeldLines({ pack, species, kind, held }: { pack: LoadedMap["pack"]; species: number; kind?: SpecialEncounter["kind"]; held?: number }) {
   const { match } = useContext(Searching);
+  const name = (item: number) => itemWords(pack.dex?.items[String(item)] ?? pack.itemNames?.[String(item)] ?? "");
+  const list: [string, number][] = kind === "Trade" ? (held ? [[name(held), 100]] : [])
+    : kind === "Gift" || kind === "Egg" ? [] : heldOf(pack, species);
+  if (!list.length) return null;
   return (
-    <>
-      {heldOf(pack, species).map(([item, odds]) => (
-        <span key={item} className={`flex w-fit items-center gap-1 ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
+    <span className="block truncate" title={list.map(([item, odds]) => `${item} ${odds}%`).join(", ")}>
+      {list.map(([item, odds]) => (
+        <span key={item} className={`mr-3 inline-flex items-center gap-1 whitespace-nowrap align-middle ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
           <ItemIcon name={item} className="size-5" held />{item} <span className="text-sm">{odds}%</span>
         </span>
       ))}
-    </>
+    </span>
   );
 }
 
@@ -443,11 +452,17 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
   }, new Map<number, (typeof area.special & object)[number]>()).values()];
   const rest = special.filter((one) => one.kind !== "Honey tree" && one.kind !== "Daily");
   const oneOff = (kind: string) => kind !== "Honey tree" && kind !== "Daily";
+  // You pick one starter: with one of the three lines in hand, the other two are out of reach.
+  const lines = gameProfile(state.game).starters;
+  const picked = lines.some((line) => line.some((id) => caught.has(id)));
   const card = (one: (typeof rest)[number], key: string) => {
     const name = map.pack.species[String(one.species)]?.[0] ?? `#${one.species}`;
-    const have = caught.has(one.species);
+    const line = one.kind === "Gift" ? lines.find((starter) => starter[0] === one.species) : undefined;
+    // A starter counts as had at any stage of its line (Grotle is Turtwig's line).
+    const have = line ? line.some((id) => caught.has(id)) : caught.has(one.species);
+    const other = !!line && picked && !have;
     const taking = takenKey(area.id, one.species);
-    const taken = state.missed.mine.includes(taking);
+    const taken = state.missed.mine.includes(taking) || other;
     const notes = describe(one.conditions);
     return (
       <li key={key} role="button" tabIndex={0} title={`${name}: open its page`} onClick={() => openSpecies({ species: one.species })}
@@ -460,22 +475,18 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
             <span className="rounded bg-raised px-1 text-muted">{one.kind.replace("tree", "Tree")}</span>
           </span>
           <span className="block text-muted">Lv {one.low === one.high ? one.low : `${one.low}–${one.high}`}</span>
-          <HeldLines pack={map.pack} species={one.species} />
+          <HeldLines pack={map.pack} species={one.species} kind={one.kind} held={one.held} />
           {notes.length > 0 && (
             <ul className="text-left text-muted" onClick={(event) => event.stopPropagation()}>
               {notes.map((note, index) => <li key={index} className="flex gap-1.5"><span aria-hidden>·</span><span><Condition map={map} parts={note} /></span></li>)}
             </ul>
           )}
         </span>
-        {/* At the end of the card: a box to tick when someone else took it, and for one you have, the same box with a green check in it. */}
-        {have ? (
-          <span title="You have it" aria-label={`${name}: you have it`} className="grid size-5 shrink-0 place-items-center rounded-md border-2 border-soul bg-white">
-            <Icon name="check" className="size-4 text-soul" />
-          </span>
-        ) : oneOff(one.kind) && (
-          <input type="checkbox" checked={taken} title={taken ? "Taken. Click to undo." : "Mark as taken"} onClick={(event) => event.stopPropagation()}
-            aria-label={`${name} taken`} onChange={() => dispatch({ type: "missed", area: taking, missed: !taken })} />
-        )}
+        {/* At the end of the card, the same box as on every list: green with a check for one you have, grey with a check for one that is gone (someone took it, or you chose another starter), empty to tick when someone else took it. */}
+        {have ? <Tick state="have" label={`${name}: you have it`} title="You have it" />
+          : other ? <Tick state="gone" label={`${name}: you chose another starter`} title="You chose another starter" />
+            : oneOff(one.kind) && <Tick state={taken ? "gone" : "empty"} label={`${name} taken`} title={taken ? "Taken. Click to undo." : "Mark as taken"}
+              onToggle={() => dispatch({ type: "missed", area: taking, missed: !taken })} />}
       </li>
     );
   };
@@ -590,19 +601,16 @@ function ItemsHere({ items }: { items: GroundItem[] }) {
       <ul className="space-y-1">
         {shown.map((one, index) => (
           <li key={index} className="flex items-center gap-1">
-            {/* A tick for an item you already have: the game's own flag does it for items lying on the ground, anything else by hand. */}
-            <button type="button" role="checkbox" aria-checked={taken.has(one)} disabled={taken.byGame(one)} onClick={() => taken.toggle(one)}
-              title={taken.byGame(one) ? "You have this: the game says it was picked up" : taken.has(one) ? "Got it (click to undo)" : "Tick it when you have it"}
-              className={`grid size-8 shrink-0 place-items-center rounded-md border-2 bg-white ${taken.has(one) ? "border-[#2fae5b] text-[#2fae5b]" : "border-line text-transparent hover:border-ink"} ${taken.byGame(one) ? "cursor-default" : ""}`}>
-              <svg viewBox="0 0 7 7" shapeRendering="crispEdges" aria-hidden className="size-5"><path d="M0 3h1v1H0zM1 4h1v1H1zM2 5h1v1H2zM3 4h1v1H3zM4 3h1v1H4zM5 2h1v1H5zM6 1h1v1H6z" fill="currentColor" /></svg>
-            </button>
             {/* Each item opens on the Items tab (a hidden item of an older pack, with no item number, has nothing to open). */}
             <button type="button" disabled={!one.id} onClick={() => openItems(one.name, [one.id])} title={one.id ? `Find ${one.name} on the Items tab` : undefined}
               className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg border-2 px-1.5 py-1 text-left ${one.id ? "hover:border-ink" : "cursor-default"} ${taken.has(one) ? "opacity-55 grayscale" : ""} ${query !== "" && match(one.name) ? "border-[#e0a800] bg-[#fff4cc]" : "border-line bg-white"}`}>
               <img src={itemUrl(one.picture)} alt="" loading="lazy" className="sprite size-7 shrink-0" />
-              <span className="min-w-0 flex-1"><span className={one.id ? "underline decoration-dotted decoration-2 underline-offset-4" : ""}>{one.name}{one.count > 1 ? ` x${one.count}` : ""}</span>{one.note && <span className="line-clamp-2 block text-muted">{one.note}</span>}</span>
+              <span className="min-w-0 flex-1"><span className={one.id ? "underline decoration-dotted decoration-2 underline-offset-4" : ""}>{one.name}{one.count > 1 ? ` x${one.count}` : ""}</span>{one.note && <ItemNote note={one.note} />}</span>
               <span className="rounded bg-raised px-1 text-muted">{one.source === "given" ? "Given" : one.source === "hidden" ? "Hidden" : ITEM_KIND_ONE[one.kind]}</span>
             </button>
+            {/* A tick for an item you already have, at the end like every other list: the game's own flag does it for items lying on the ground, anything else by hand. */}
+            <Tick state={taken.has(one) ? "have" : "empty"} onToggle={taken.byGame(one) ? undefined : () => taken.toggle(one)} label={`${one.name}: got it`}
+              title={taken.byGame(one) ? "You have this: the game says it was picked up" : taken.has(one) ? "Got it (click to undo)" : "Tick it when you have it"} />
           </li>
         ))}
       </ul>
@@ -809,13 +817,13 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
                 </Fold>
               )}
               {!pokemonOnly && !narrowed && shopsHere.length > 0 && (
-                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-5" />}>
+                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-6" />}>
                   <ul className="space-y-1">
                     {shopsHere.map((shop) => (
                       <li key={shop.id}>
                         <button type="button" onClick={() => openShop(shop.id)} title="See what it sells"
                           className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1 text-left hover:border-ink">
-                          <ShopIcon className="size-7" />
+                          <ShopIcon className="size-8" />
                           <span className="min-w-0 flex-1 truncate text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{shopName(pack, shop)}</span>
                         </button>
                       </li>
