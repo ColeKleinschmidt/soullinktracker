@@ -20,6 +20,8 @@ export type AreaStatus = "caught" | "open" | "missed" | "fallen" | "none";
 const MOST_ZOOM = 16;
 /** A drag shorter than this still counts as a click. */
 const CLICK_SLOP = 6;
+/** The shops' badges show from this zoom up (the items' discs from 3). */
+const SHOP_ZOOM = 3;
 
 /** A symbol made of whole pixels, so it matches the rest of the game's lettering. */
 function PixelGlyph({ path }: { path: string }) {
@@ -326,22 +328,23 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         return (
           // A button, so a click on the disc shows what it is (its page, over the map); the map's own dragging leaves buttons alone.
           <button key={index} type="button" disabled={!one.id || !onItem} onClick={() => onItem?.(one.id)} title={one.id && onItem ? `${text} (click for its page)` : text} aria-label={one.name}
-            className="absolute z-[5] -translate-x-1/2 -translate-y-1/2 rounded-full enabled:hover:scale-125 disabled:cursor-default" style={{ left: x, top: y }}>
+            className="absolute z-[5] -translate-x-1/2 -translate-y-1/2 rounded-full enabled:hover:scale-110 disabled:cursor-default" style={{ left: x, top: y }}>
             <img src={itemUrl(one.picture)} alt=""
               className={`sprite ${zoom >= 3 ? "size-7" : "size-5"} rounded-full border-2 bg-[#ff9d2e]/45 p-px ${one.source === "hidden" ? "border-dashed border-white/90" : "border-white/55"}`} />
           </button>
         );
       })}
       {view && onShop && shops.map((shop) => {
-        if (zoom < 3 && !(showSelected && shop.area === selected)) return null;
+        // Only once the map is close: from far away the markers would crowd it (the area's list opens the shop too).
+        if (zoom < SHOP_ZOOM) return null;
         const x = view.x + (shop.at[0] + 0.5) * view.zoom;
         const y = view.y + (shop.at[1] + 0.5) * view.zoom;
         if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
         return (
           <button key={shop.id} type="button" onClick={() => onShop(shop.id)} title="Shop: click for what it sells" aria-label="Shop, see what it sells"
-            className="absolute z-[6] -translate-x-1/2 -translate-y-1/2 rounded-[28%] outline-offset-2 hover:scale-110 hover:[filter:drop-shadow(0_0_3px_#ffd23f)]"
+            className="absolute z-[6] -translate-x-1/2 -translate-y-1/2 rounded-full hover:scale-110"
             style={{ left: x, top: y }}>
-            <ShopIcon className={zoom >= 3 ? "size-8" : "size-6"} />
+            <ShopIcon className={zoom >= 5 ? "size-6" : "size-4"} />
           </button>
         );
       })}

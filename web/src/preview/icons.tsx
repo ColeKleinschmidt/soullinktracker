@@ -38,6 +38,8 @@ export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, className = "size-4" }: { name: IconName; className?: string }) {
   if (name === "grave") return <img src={tombstone} alt="" className={`sprite shrink-0 ${className}`} />;
+  // One check mark everywhere (the Caught filter's chunky pixel tick), in the colour of the text around it.
+  if (name === "check") return <NavIcon name="tick" className={`shrink-0 ${className}`} />;
   if (name === "lock" || name === "unlock" || name === "link" || name === "unlink") {
     return <NavIcon name={name} className={`shrink-0 ${className}`} />;
   }

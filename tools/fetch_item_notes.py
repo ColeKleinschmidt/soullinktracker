@@ -223,14 +223,15 @@ def main() -> None:
     for area, x, y, item, count, how, *_ in rows:
         name = names[str(item)]
         key = f"{area}:{item}:{'-' if x is None else x}:{'-' if y is None else y}"
-        if how == 2:
-            given += 1
+        if how != 2:
+            continue  # only what someone hands over has a description; the others are found by where they lie
+        given += 1
         mine = [note for page in pages_for(area_name.get(area, "")) for n, note in listed.get(page, []) if squash(n) == squash(name) and fits(note, how)]
         if len(mine) == 1 and by_area[(area, item)] == 1:
             notes[key] = mine[0]
         elif how == 2 and not mine and len([w for w in everywhere.get(squash(name), []) if fits(w[1], how)]) == 1 and by_area[(area, item)] == 1:
             notes[key] = [w for w in everywhere[squash(name)] if fits(w[1], how)][0][1]
-        if how == 2 and key in notes:
+        if key in notes:
             got_given += 1
     OUT.write_text(json.dumps(dict(sorted(notes.items())), indent=0, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\n{len(notes)} notes for {len(rows)} items ({got_given} of {given} handed-over items) -> {OUT}")

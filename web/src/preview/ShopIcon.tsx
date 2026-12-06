@@ -1,25 +1,14 @@
-// What marks a shop: a Poké Dollar, drawn in whole pixels, white on the same two-band blue as the game's menu slots, in a rounded badge
-// with a dark outline, a light inner edge and a flat drop underneath. Every shop (a Poké Mart, the department store, the herb shop) uses it.
+// What marks a shop: a Poké Dollar on a small round blue badge with a white rim. Every shop (a Poké Mart, the department store, the
+// herb shop) uses it. The glyph is a P whose stem is crossed by two bars, drawn with strokes so it stays clean at every size.
 
-// A P with two bars through its stem, eight pixels across, nine high.
-export const POKE_DOLLAR = [
-  ".#####..",
-  ".##..##.",
-  ".##..##.",
-  "########",
-  ".#####..",
-  "########",
-  ".##.....",
-  ".##.....",
-  ".##.....",
-];
+const GLYPH = "M3.2 1.6H5.4a1.8 1.8 0 0 1 0 3.6H3.2M3.2 1.6V8.8M1.4 6.2h5.2M1.4 7.6h5.2";
 
-export function ShopIcon({ className = "size-6" }: { className?: string }) {
+export function ShopIcon({ className = "size-5" }: { className?: string }) {
   return (
-    <span aria-hidden className={`grid shrink-0 place-items-center rounded-[28%] border-2 border-[#10203a] ${className}`}
-      style={{ background: "linear-gradient(#55abe6 0 48%, #3f8fd6 48% 100%)", boxShadow: "inset 0 0 0 1px #b6e2ff, 0 2px 0 #10203a66" }}>
-      <svg viewBox="0 0 8 9" shapeRendering="crispEdges" className="h-[62%] drop-shadow-[0_1px_0_#10203a]">
-        {POKE_DOLLAR.flatMap((row, y) => [...row].map((mark, x) => mark === "#" ? <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#fff" /> : null))}
+    <span aria-hidden className={`grid shrink-0 place-items-center rounded-full border-2 border-white ${className}`}
+      style={{ background: "radial-gradient(circle at 35% 28%, #82bcff, #2f6fd4 60%, #2456ad)", boxShadow: "0 0 0 1px #10203a, 0 2px 0 1px #10203a55" }}>
+      <svg viewBox="0 0 8 10" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="square" className="h-[74%]">
+        <path d={GLYPH} />
       </svg>
     </span>
   );
@@ -27,24 +16,27 @@ export function ShopIcon({ className = "size-6" }: { className?: string }) {
 
 /** The same badge on a canvas (the map editor), `size` pixels across, centred on (x, y). */
 export function drawShopBadge(context: CanvasRenderingContext2D, x: number, y: number, size: number, lit = false) {
-  const left = x - size / 2, top = y - size / 2, radius = size * 0.28;
+  const radius = size / 2;
   context.save();
   context.beginPath();
-  context.roundRect(left, top, size, size, radius);
-  context.fillStyle = lit ? "#ff7a7a" : "#3f8fd6";
+  context.arc(x, y, radius, 0, Math.PI * 2);
+  context.fillStyle = lit ? "#ff7a7a" : "#2f6fd4";
   context.fill();
-  context.beginPath();
-  context.roundRect(left, top, size, size / 2, [radius, radius, 0, 0]);
-  context.fillStyle = lit ? "#ff9a9a" : "#55abe6";
-  context.fill();
-  context.beginPath();
-  context.roundRect(left, top, size, size, radius);
   context.lineWidth = 2;
+  context.strokeStyle = "#fff";
+  context.stroke();
+  context.beginPath();
+  context.arc(x, y, radius + 1, 0, Math.PI * 2);
+  context.lineWidth = 1;
   context.strokeStyle = "#10203a";
   context.stroke();
-  const pixel = Math.max(1, Math.floor(size * 0.62 / 9));
-  const gx = Math.round(x - (8 * pixel) / 2), gy = Math.round(y - (9 * pixel) / 2);
-  context.fillStyle = "#fff";
-  POKE_DOLLAR.forEach((row, dy) => [...row].forEach((mark, dx) => { if (mark === "#") context.fillRect(gx + dx * pixel, gy + dy * pixel, pixel, pixel); }));
+  // The glyph lives in an 8 by 10 box; draw it centred and about two thirds of the badge tall.
+  const scale = (size * 0.7) / 10;
+  context.translate(x - 4 * scale, y - 5 * scale);
+  context.scale(scale, scale);
+  context.lineWidth = 1.5;
+  context.lineCap = "square";
+  context.strokeStyle = "#fff";
+  context.stroke(new Path2D(GLYPH));
   context.restore();
 }

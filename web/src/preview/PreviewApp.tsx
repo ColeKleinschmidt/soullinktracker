@@ -229,7 +229,7 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
                     </span>
                     <span className="block truncate text-muted">{gameTitle(run.game)} · with {run.partner}</span>
                   </span>
-                  {run.id === state.runId && <Icon name="check" className="size-5 text-soul" />}
+                  {run.id === state.runId && <Icon name="check" className="size-4 text-good" />}
                 </div>
               </li>
             ))}

@@ -80,7 +80,7 @@ const Cell = memo(function Cell({ mon, lit, locked, onPoint, onPick, onLock }: {
       onMouseLeave={() => { setOver(false); onPoint(null); }}
       onFocus={(event) => event.target.matches(":focus-visible") && onPoint(mon.key)}
       onContextMenu={(event) => { event.preventDefault(); onLock(mon.key); }}
-      className={`pc-cell relative min-h-12 min-w-0 overflow-hidden rounded-lg ${locked ? "hover:outline-3 hover:outline-white" : ""} ${down ? "bg-[#d9b4b4]" : "bg-white/85"} ${lit ? "bg-white! ring-4 ring-[#ff9f1c]" : ""}`}>
+      className={`pc-cell relative min-h-12 min-w-0 overflow-hidden rounded-lg ${locked ? "hover:outline-2 hover:outline-white/80" : ""} ${down ? "bg-[#d9b4b4]" : "bg-white/85"} ${lit ? "bg-white! ring-2 ring-[#ff9f1c]/80" : ""}`}>
       <span aria-hidden className="absolute inset-x-0 bottom-0 flex h-1.5">
         {mon.types.map((type) => <span key={type} className="flex-1" style={{ background: TYPE_COLORS[type] }} />)}
       </span>

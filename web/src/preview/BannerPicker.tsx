@@ -32,7 +32,7 @@ function Banner({ game, design, chosen, onChoose }: {
     <button ref={ref} type="button" aria-pressed={chosen} onClick={onChoose}
       onMouseEnter={() => setLive(true)} onMouseLeave={() => setLive(false)}
       onFocus={() => setLive(true)} onBlur={() => setLive(false)}
-      className={`relative block h-24 w-full overflow-hidden rounded-xl border-[3px] text-left ${chosen ? "border-ink ring-4 ring-[#ff9f1c]" : "border-ink/60 hover:border-ink"}`}>
+      className={`relative block h-24 w-full overflow-hidden rounded-xl border-[3px] text-left ${chosen ? "border-ink ring-2 ring-[#ff9f1c]/80" : "border-ink/60 hover:border-ink"}`}>
       {near
         ? <HeaderSky game={game} settings={{ theme: design.id, movingBar: live }} />
         : <span aria-hidden className="absolute inset-0 block" style={{ background: gradient(design.sky) }} />}

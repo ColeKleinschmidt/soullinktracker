@@ -73,7 +73,7 @@ export function groundItems(pack: MapPack): GroundItem[] {
     const name = machine ? `${base} - ${machine[0]}` : base;
     const disc = machine ? `${base.startsWith("HM") ? "hm" : "tm"}-${machine[1].toLowerCase()}` : undefined;
     const key = `${area}:${id}:${x ?? "-"}:${y ?? "-"}`;
-    return { key, flag: flag ?? null, note: pack.itemNotes?.[key] ?? null, area, at: x === null || y === null ? null : [x, y], id, count, name, source, picture: id === 0 ? "Itemfinder" : disc ?? base, kind: kindOfItem(id) };
+    return { key, flag: flag ?? null, note: source === "given" ? pack.itemNotes?.[key] ?? null : null, area, at: x === null || y === null ? null : [x, y], id, count, name, source, picture: id === 0 ? "Itemfinder" : disc ?? base, kind: kindOfItem(id) };
   });
 }
 

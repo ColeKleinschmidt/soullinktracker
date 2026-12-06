@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 // Colors read from Platinum's own type labels, which the preview shows. Some
 // labels have two bands, top over bottom.
 
@@ -16,11 +18,27 @@ export const TYPE_COLORS: Record<string, string> = {
   Ground: BANDS.Ground[1], // its top band is the same yellow as Electric
 };
 
-/** The soft wash a move's row has: its type's colour fading to white from the left (the Moves tab and a Pokémon's move lists). */
-export const moveGradient = (type: string | null | undefined) => {
+/** How much of the type's colour each band of a move's wash has, from the left, and how wide a band is (a share of the row). */
+const WASH = [46, 36, 27, 19, 12, 6];
+const WASH_BAND = 9;
+
+/** The wash a move's row has (the Moves tab and a Pokémon's move lists): the type's colour fading out to white from the left in
+ *  hard bands, each seam dithered with a checkerboard of the two colours either side, so it fades like pixel art, not like a blur. */
+export function moveWash(type: string | null | undefined): CSSProperties {
   const colour = TYPE_COLORS[type ?? ""] ?? "#8da2c8";
-  return `linear-gradient(90deg, color-mix(in srgb, ${colour} 42%, white) 0%, color-mix(in srgb, ${colour} 14%, white) 38%, white 78%)`;
-};
+  const mix = (share: number) => share ? `color-mix(in srgb, ${colour} ${share}%, white)` : "white";
+  const bands = WASH.map((share, i) => `${mix(share)} ${i * WASH_BAND}% ${(i + 1) * WASH_BAND}%`).join(", ");
+  const seams = WASH.map((share, i) => ({ share, next: WASH[i + 1] ?? 0, at: (i + 1) * WASH_BAND }));
+  return {
+    backgroundImage: [
+      ...seams.map(({ share, next }) => `repeating-conic-gradient(${mix(share)} 0 25%, ${mix(next)} 0 50%)`),
+      `linear-gradient(90deg, ${bands}, white ${WASH.length * WASH_BAND}%)`,
+    ].join(", "),
+    backgroundSize: [...seams.map(() => "8px 8px"), "100% 100%"].join(", "),
+    backgroundPosition: [...seams.map(({ at }) => `${at}% 0`), "0 0"].join(", "),
+    backgroundRepeat: [...seams.map(() => "repeat-y"), "no-repeat"].join(", "),
+  };
+}
 
 /** The label's own background, both bands. */
 export function typeFill(type: string | null | undefined): string {

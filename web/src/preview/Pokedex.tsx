@@ -18,7 +18,7 @@ import { useRemembered } from "./remember";
 import { Button, Chip, Choices, Gender, Health, PetName, Pokeball, type SpeciesFocus, placeText, usePreview } from "./parts";
 import { PetSprite } from "./pokemon";
 import { CategoryIcon, Type } from "./summary";
-import { TYPE_COLORS, moveGradient } from "./typeColors";
+import { TYPE_COLORS, moveWash } from "./typeColors";
 import { wildPicture } from "./wildMon";
 import { bondFor } from "./store";
 import type { Pokemon } from "../types";
@@ -208,7 +208,7 @@ function MoveRow({ dex, move, lead, onOpen }: { dex: Dex; move: number; lead?: R
     <li role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined} title={onOpen ? `${name}: show it on the Moves tab` : undefined}
       onClick={onOpen && (() => onOpen(move))}
       onKeyDown={onOpen && ((event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(move); } })}
-      style={{ background: moveGradient(type) }}
+      style={moveWash(type)}
       className={`flex items-center gap-2 rounded-lg border-2 border-line px-1.5 py-0.5 ${onOpen ? "cursor-pointer hover:border-ink" : ""}`}>
       {lead !== undefined && <span className="w-12 shrink-0 text-center text-muted">{lead}</span>}
       <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -802,7 +802,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
                 {wildHolds(one.items).length
                   ? wildHolds(one.items).map(([item, chance]) => (
                     <button key={item} type="button" title={`${dex.items[String(item)]}: open its page`} onClick={() => showItem(item)}
-                      className="flex shrink-0 items-center gap-1 rounded-md px-1 text-[#2a4fa3] hover:bg-[#2a4fa3]/10"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-5" held /><span className="underline decoration-dotted decoration-2 underline-offset-4">{dex.items[String(item)]}</span><span className="rounded bg-raised px-1 tabular-nums text-ink">{chance}%</span></button>))
+                      className="flex shrink-0 items-center gap-1 rounded-md px-1 text-[#2a4fa3] hover:bg-[#2a4fa3]/10"><ItemIcon name={dex.items[String(item)] ?? ""} className="size-5" held /><span className="underline decoration-dotted decoration-2 underline-offset-4">{dex.items[String(item)]}</span><span className="text-muted">{chance}%</span></button>))
                   : "—"}
               </dd>
             </dl>

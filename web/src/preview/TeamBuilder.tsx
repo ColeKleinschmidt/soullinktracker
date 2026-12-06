@@ -131,7 +131,7 @@ function Picker({ bench, incoming, onPick }: {
             {/* The whole card adds the pair; each picture opens that Pokémon's page. */}
             <div role="button" tabIndex={0} onClick={() => onPick(duo)} aria-pressed={incoming === duo.id}
               onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onPick(duo); } }}
-              className={`w-full cursor-pointer space-y-1 rounded-xl border-2 p-2 text-left ${incoming === duo.id ? "border-ink bg-warn-soft ring-4 ring-[#ff9f1c]" : "border-line bg-white hover:border-ink"}`}>
+              className={`w-full cursor-pointer space-y-1 rounded-xl border-2 p-2 text-left ${incoming === duo.id ? "border-ink bg-warn-soft ring-2 ring-[#ff9f1c]/80" : "border-line bg-white hover:border-ink"}`}>
               {[duo.mine, duo.theirs].map((mon) => (
                 <span key={mon.key} className="flex items-center gap-2">
                   <Peek mon={mon} className="shrink-0"><PetLink mon={mon} className="block"><PetSprite mon={mon} className="size-12" itemClass="size-5" /></PetLink></Peek>
@@ -304,12 +304,12 @@ function TeamWindow({ team, side }: { team: Pokemon[]; side: Owner }) {
               ))}
             </tbody>
           </table>
-        ) : <p className="flex items-center gap-2 text-soul"><Icon name="check" />No serious shared weakness</p>}
+        ) : <p className="flex items-center gap-2 text-soul"><Icon name="check" className="size-4 text-good" />No serious shared weakness</p>}
       </Section>
       <Section icon="team" title="No super-effective move against" count={gaps.length}>
         {gaps.length ? (
           <ul className="flex flex-wrap gap-1.5">{gaps.map((row) => <li key={row.type}><Type type={row.type} /></li>)}</ul>
-        ) : <p className="flex items-center gap-2 text-soul"><Icon name="check" />Every type is covered</p>}
+        ) : <p className="flex items-center gap-2 text-soul"><Icon name="check" className="size-4 text-good" />Every type is covered</p>}
       </Section>
     </section>
   );
