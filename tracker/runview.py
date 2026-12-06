@@ -316,6 +316,9 @@ def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callab
         moved = (database["map_markers"].find_one({"_id": key}) or {}).get("positions", {})
         if moved:
             pack = {**pack, "areas": [{**area, "at": moved.get(str(area["id"]), area["at"])} for area in pack["areas"]]}
+            # The shops' markers move the same way ("shop-" and the shop's number).
+            if pack.get("shops"):
+                pack = {**pack, "shops": [{**shop, "at": moved.get(f"shop-{shop['id']}", shop["at"])} for shop in pack["shops"]]}
         return pack
 
     @app.get(f"{prefix}/map-picture")
@@ -392,8 +395,8 @@ def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callab
         admin(request)
         guard(request)
         key = pack_key(game, fingerprint)
-        pack = database["map_packs"].find_one({"_id": key}, {"pack.areas.id": 1})
-        known = {str(area["id"]) for area in pack["pack"]["areas"]}
+        pack = database["map_packs"].find_one({"_id": key}, {"pack.areas.id": 1, "pack.shops.id": 1})
+        known = {str(area["id"]) for area in pack["pack"]["areas"]} | {f"shop-{shop['id']}" for shop in pack["pack"].get("shops", [])}
         clean = {}
         for area, spot in positions.items():
             if area not in known or not (isinstance(spot, list) and len(spot) == 2 and all(type(v) is int and 0 <= v < 100000 for v in spot)):

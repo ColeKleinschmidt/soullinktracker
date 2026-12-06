@@ -6,6 +6,7 @@ addresses match a real game.
 
 import asyncio
 import gzip
+import hashlib
 import json
 import os
 import socket
@@ -19,6 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
 
@@ -381,6 +383,21 @@ class AccountTests(unittest.TestCase):
         self.now += SESSION_SECONDS + CACHE_SECONDS
         self.assertIsNone(self.accounts.player(other))
 
+    def test_a_sign_in_starts_over_while_the_player_is_around(self):
+        token, _ = self.sign_in(1)
+        # Just signed in: nothing to do, and nothing for the page to tell the browser.
+        self.assertFalse(self.accounts.take_extended(token))
+        # More than half of it used: the next time they are seen it is made longer, once.
+        self.now += SESSION_SECONDS * 0.6
+        self.assertIsNotNone(self.accounts.player(token))
+        self.assertTrue(self.accounts.take_extended(token))
+        self.assertFalse(self.accounts.take_extended(token))
+        # So it outlasts the original end, and ends a full time after the last visit.
+        self.now += SESSION_SECONDS * 0.6
+        self.assertIsNotNone(self.accounts.player(token))
+        self.now += SESSION_SECONDS + CACHE_SECONDS
+        self.assertIsNone(self.accounts.player(token))
+
     def test_two_players_share_a_run_with_separate_data(self):
         first, player = self.sign_in(1, "Ash")
         self.accounts.create_run(player, "  Our   run ")
@@ -667,6 +684,37 @@ class ServerTests(unittest.TestCase):
         status, body, _ = self.post("/api/runs/join", second, code=link)
         self.assertEqual((status, json.loads(body)["id"]), (200, self.me(first[0])["run"]["id"]))
         self.assertEqual(self.post("/api/runs/join", second, code=link)[0], 409)  # already in it
+
+    def test_discord_is_asked_without_its_screen_unless_switching_or_it_must(self):
+        prompt = lambda headers: urllib.parse.parse_qs(urllib.parse.urlsplit(headers["Location"]).query)["prompt"]
+        _, _, headers = self.request("/auth/discord/login")
+        self.assertEqual(prompt(headers), ["none"])
+        _, _, headers = self.request("/auth/discord/login?switch=1")
+        self.assertEqual(prompt(headers), ["consent"])
+        # Someone who never approved the site is sent on to Discord's screen, not told that it was cancelled.
+        state, cookie = self.start_sign_in()
+        for error in ("consent_required", "interaction_required", "login_required"):
+            status, _, headers = self.request(f"/auth/discord/callback?error={error}&state={state}", headers={"Cookie": cookie})
+            self.assertEqual(status, 303, error)
+            self.assertEqual(prompt(headers), ["consent"], error)
+        # Saying no on that screen is a cancel.
+        status, _, headers = self.request(f"/auth/discord/callback?error=access_denied&state={state}", headers={"Cookie": cookie})
+        self.assertEqual((status, headers["Location"]), (303, "/?signin=cancelled"))
+
+    def test_the_browsers_cookie_is_made_longer_with_the_sign_in(self):
+        cookie = self.sign_in(1)
+        token = cookie.split("=", 1)[1]
+        # Make the session look nearly used up, then ask who is signed in.
+        old = self.store.sessions[hashlib.sha256(token.encode()).hexdigest()]
+        self.store.sessions[hashlib.sha256(token.encode()).hexdigest()] = (old[0], datetime.now(timezone.utc) + timedelta(days=5))
+        status, _, headers = self.request("/api/me", headers={"Cookie": cookie})
+        self.assertEqual(status, 200)
+        renewed = [c for c in headers.get_all("Set-Cookie") if c.startswith("soul_link_session=")]
+        self.assertEqual(len(renewed), 1)
+        self.assertIn(f"Max-Age={SESSION_SECONDS}", renewed[0])
+        # Once is enough.
+        _, _, again = self.request("/api/me", headers={"Cookie": cookie})
+        self.assertFalse([c for c in (again.get_all("Set-Cookie") or []) if c.startswith("soul_link_session=")])
 
     def test_nothing_works_without_signing_in(self):
         nobody = ("soul_link_session=made-up", "run/discord:1")

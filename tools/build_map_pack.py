@@ -1496,8 +1496,9 @@ def carry_edits(database, old_key: str, key: str, tiles: dict[str, bytes], sourc
              "updated_at": datetime.now(timezone.utc)}, upsert=True)
     moved = source["map_markers"].find_one({"_id": old_key})
     if moved:
+        # An area's number, or "shop-" and a shop's number.
         positions = {area: spot for area, spot in moved.get("positions", {}).items()
-                     if not (names and names.get(int(area)) in skip_markers)}
+                     if area.startswith("shop-") or not (names and names.get(int(area)) in skip_markers)}
         database["map_markers"].replace_one({"_id": key}, {"_id": key, "pack": key, "positions": positions}, upsert=True)
     print(f"Editor edits carried over: {len(carried)} squares{', markers' if moved else ''}."
           + (f" Not carried: {', '.join(sorted(skipped))}." if skipped else ""))
