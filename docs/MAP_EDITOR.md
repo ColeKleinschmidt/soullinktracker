@@ -67,6 +67,10 @@ in the wrong place for every rebuild, not only this one.
 `tools/publish_map.py` copies the newest map pack of each game from the preview database into another one (the site's
 by default), with `--with-edits` to bring the editor's edits as well. It touches nothing else.
 
+## When the site's map looks different from the preview's
+
+The site and the preview each serve the newest map pack in their own database, and nothing keeps them alike: after the builder is fixed, the site keeps showing the old drawing until the new pack is published to it. Compare before changing the builder (read only): the hash of one square's picture in each database's newest pack (`map_pictures`, `_id` `<pack>:<square>.png`; an editor edit, in `map_overrides`, wins over it). Solaceon Town "all under water" was this: the site's pack was older, and the builder had been right for a while.
+
 ## Keeping edits made on the site through a rebuild
 
 Edits belong to one map version. To rebuild the map and keep the edits made in the site's database:
