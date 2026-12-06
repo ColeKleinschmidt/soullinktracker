@@ -55,7 +55,7 @@ export function evolutionPill(dex: Dex, method: number, param: number): { text: 
   const level = `Lv ${param}`;
   const sir = (text: string) => ({ text, item });
   // Friendship evolutions say which friendship they need, with a heart.
-  const friends = `Friendship ${dex.evolveFriendship ?? 220}`;
+  const friends = `Level up, friendship ${dex.evolveFriendship ?? 220}+`;
   const words: Record<number, { text: string; item?: string; place?: string; heart?: boolean }> = {
     1: { text: friends, heart: true }, 2: { text: `${friends}, day`, heart: true }, 3: { text: `${friends}, night`, heart: true }, 4: { text: level },
     5: { text: "Trade" }, 6: sir("Trade"), 7: sir(item ?? "Item"), 8: { text: `${level}, Atk > Def` },
@@ -209,7 +209,7 @@ function MoveRow({ dex, move, lead, onOpen }: { dex: Dex; move: number; lead?: R
       onClick={onOpen && (() => onOpen(move))}
       onKeyDown={onOpen && ((event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(move); } })}
       style={moveWash(type)}
-      className={`flex items-center gap-2 rounded-lg border-2 border-line px-1.5 py-0.5 ${onOpen ? "cursor-pointer hover:border-ink" : ""}`}>
+      className={`flex items-center gap-2 rounded-lg border-2 border-line px-1.5 py-0.5 ${onOpen ? "cursor-pointer hover:border-[#9db1d6]" : ""}`}>
       {lead !== undefined && <span className="w-12 shrink-0 text-center text-muted">{lead}</span>}
       <span className="min-w-0 flex-1 truncate">{name}</span>
       <Type type={type} className="h-4 w-12 shrink-0" />

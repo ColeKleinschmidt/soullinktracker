@@ -630,18 +630,13 @@ input[type="checkbox"]:checked {
   background-size: 28px 28px, 28px 28px, 100% 100%;
   animation: gingham 4s linear infinite;
 }
-/* The starter: Turtwig's mint, Chimchar's coral and Piplup's sky, melted into one soft colour wash that drifts slowly, with a few faint glints. */
+/* The starter: the professor's briefcase, plain brown leather with a stitched edge, not a wash of colours. */
 .area-starter {
-  background:
-    radial-gradient(circle at 18% 30%, #ffffffaa 0 1.5px, transparent 2.5px),
-    radial-gradient(circle at 62% 70%, #ffffff88 0 1.5px, transparent 2.5px),
-    radial-gradient(circle at 86% 28%, #ffffff99 0 1px, transparent 2px),
-    linear-gradient(100deg, #7fd6ab, #f4a98f, #8fb8f2, #7fd6ab, #f4a98f) 0 0 / 300% 100%;
-  animation: starter-drift 9s ease-in-out infinite alternate;
-  box-shadow: inset 0 0 0 2px #ffffff88, inset 0 -8px 12px #ffffff22, 0 3px 0 #10182c55;
+  background: linear-gradient(#b07a44, #8a5a2b 55%, #70461f);
+  box-shadow: inset 0 0 0 2px #e0b57c, inset 0 0 0 4px #70461f, 0 3px 0 #10182c55;
+  color: #fff;
 }
-@keyframes starter-drift { to { background-position: 0 0, 0 0, 0 0, 100% 0; } }
-@media (prefers-reduced-motion: reduce) { .area-gift, .area-static, .area-starter { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .area-gift, .area-static { animation: none; } }
 /* A gym: the red of its emblem. */
 .area-gym { background: repeating-linear-gradient(135deg, #ffffff1a 0 5px, transparent 5px 10px), linear-gradient(#e2584f, #a8302b); }
 /* Old houses and towers of the dead get a purple haze. */

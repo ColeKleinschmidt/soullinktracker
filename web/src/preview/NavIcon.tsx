@@ -134,6 +134,21 @@ const TICK = [
   "..##....",
 ];
 
+// The professor's briefcase the starters come in: brown like a suitcase (k outline, n dark leather, i leather, y the clasp and the stitching).
+const BRIEFCASE = [
+  "....kkkkkk....",
+  "...knnnnnnk...",
+  "...kn....nk...",
+  "..kkkkkkkkkk..",
+  ".kiiiiiiiiiik.",
+  ".kiiiiyyiiiik.",
+  ".kiiiyyyyiiik.",
+  ".knnnnyynnnnk.",
+  ".kiiiiiiiiiik.",
+  ".kiyiiiiiiyik.",
+  ".kkkkkkkkkkkk.",
+];
+
 // A door with a red arrow leaving it, for logging out.
 const EXIT = [
   "kkkkkkkkkk..........",
@@ -546,7 +561,7 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 
 const ART = {
   pc: PC, versus: versus(), heart: HEART, soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
-  link: CHAIN, unlink: BROKEN, tick: TICK, exit: EXIT,
+  link: CHAIN, unlink: BROKEN, tick: TICK, exit: EXIT, briefcase: BRIEFCASE,
   grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, gym: GYM, building: BUILDING, windmill: WINDMILL, ruins: RUINS, distortion: DISTORTION, pillar: PILLAR, league: LEAGUE, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),
 };

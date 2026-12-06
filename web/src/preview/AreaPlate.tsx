@@ -65,7 +65,7 @@ export function AreaPlate({ name, label, onOpen, small = false, slim = false, fi
     <button type="button" onClick={onOpen} title={`${name}: show on the map`}
       aria-label={`${name}, show on the map`}
       className={`area-plate area-${obtained ?? kind} ${small ? "area-plate-small" : ""} ${slim ? "area-plate-slim" : ""} ${fill ? "w-full" : ""}`}>
-      <NavIcon name={ICONS[kind]} className={`${slim ? "size-5" : "size-8"} shrink-0`} />
+      <NavIcon name={obtained === "starter" ? "briefcase" : ICONS[kind]} className={`${slim ? "size-5" : "size-8"} shrink-0`} />
       <span className="area-name">{label ?? name}</span>
     </button>
   );

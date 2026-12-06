@@ -6,7 +6,9 @@ import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { spriteUrl } from "../lib/sprites";
 import { Icon } from "./icons";
-import { type Dex, useMapPack } from "./mapPack";
+import { type Dex, type MapPack, useMapPack } from "./mapPack";
+import { WhereBlocks, useWhere } from "./ItemWhere";
+import { itemLook, itemWords } from "./mapItems";
 import { Button, usePreview } from "./parts";
 import { rootOf } from "./Pokedex";
 import { CategoryIcon, Type } from "./summary";
@@ -109,7 +111,29 @@ function LearnerTable({ dex, found, type, onPick }: { dex: Dex; found: ReturnTyp
   );
 }
 
-export function MoveSheet({ move, dex, onClose }: { move: number; dex: Dex; onClose: () => void }) {
+/** A machine's item number: TM1 to TM92 are items 328 to 419, HM1 to HM8 are items 420 to 427. */
+const machineItem = (machine: number) => machine <= 92 ? 327 + machine : 420 + (machine - 93);
+
+/** At the top of a TM or HM's move: a button to the map, if the machine is sold or lies anywhere on it. */
+function MachineLink({ pack, machine, onClose }: { pack: MapPack; machine: number; onClose: () => void }) {
+  const { openItem } = usePreview();
+  const item = machineItem(machine);
+  const where = useWhere(pack, item);
+  if (!where.lying.length && !where.shops.length) return null;
+  const search = pack.dex!.items[String(item)] ?? machineLabel(machine);
+  return <Button variant="primary" className="py-0!" onClick={() => { onClose(); openItem(itemWords(search)); }}><Icon name="map" />Show {machineLabel(machine)} on the map</Button>;
+}
+
+/** Where to get the machine: its shops and places, as on the item's own page. */
+function MachineWhere({ pack, machine, onClose }: { pack: MapPack; machine: number; onClose: () => void }) {
+  const item = machineItem(machine);
+  const where = useWhere(pack, item);
+  return where.lying.length || where.shops.length
+    ? <div className="space-y-4"><WhereBlocks search={pack.dex!.items[String(item)] ?? itemLook(pack, item).name} where={where} onClose={onClose} /></div>
+    : <p className="text-muted">{machineLabel(machine)} is not sold in a shop or lying on the map: it is a gift or a prize.</p>;
+}
+
+export function MoveSheet({ move, dex, pack, onClose }: { move: number; dex: Dex; pack: MapPack; onClose: () => void }) {
   const { openSpecies } = usePreview();
   const one = dex.moves[String(move)];
   const info = dex.moveInfo?.[String(move)];
@@ -138,6 +162,9 @@ export function MoveSheet({ move, dex, onClose }: { move: number; dex: Dex; onCl
             <Type type={type} />
             <CategoryIcon category={category} className="h-6 w-10 shrink-0" />
           </div>
+          {found.machines.length > 0 && (
+            <div className="flex flex-wrap gap-2">{found.machines.map((machine) => <MachineLink key={machine} pack={pack} machine={machine} onClose={onClose} />)}</div>
+          )}
           {info?.[0] && <p className="text-lg leading-snug">{info[0]}</p>}
           <dl className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
             {facts.map(([label, value]) => (
@@ -156,6 +183,7 @@ export function MoveSheet({ move, dex, onClose }: { move: number; dex: Dex; onCl
               <span className="text-muted">teaches it</span>
             </p>
           )}
+          {found.machines.map((machine) => <MachineWhere key={machine} pack={pack} machine={machine} onClose={onClose} />)}
           {found.level.length || found.machine.length || found.egg.length
             ? <LearnerTable dex={dex} found={found} type={type} onPick={open} />
             : <p className="text-muted">No Pokémon learns this move in this game.</p>}
@@ -170,5 +198,5 @@ export function MoveModal({ move, onClose }: { move: number; onClose: () => void
   const { state } = usePreview();
   const { map } = useMapPack(state.game);
   const dex = map?.pack.dex;
-  return dex ? <MoveSheet move={move} dex={dex} onClose={onClose} /> : null;
+  return dex && map ? <MoveSheet move={move} dex={dex} pack={map.pack} onClose={onClose} /> : null;
 }
