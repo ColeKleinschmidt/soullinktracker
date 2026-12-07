@@ -7,6 +7,7 @@ A Nintendo DS Pokémon soul-link tracker: a Lua reader in DeSmuME, a FastAPI ser
 - **The website's look:** read `docs/ART_DIRECTION.md` (the direction), then `.claude/skills/add-game/reference/11-ui-conventions.md` (the owner's individual decisions). Record new owner decisions in that file and in `TODO.md`.
 - **A new game or hack:** the `add-game` and `add-rom-hack` skills.
 - **Finding data in a ROM or its RAM:** the `find-rom-data` skill.
+- **What a map square is, or the ground (trees, rock, snow, sea) looks wrong:** the `map-terrain` skill and `docs/terrain-report.md` (every square, with its reason).
 - **Map and trainer data:** `docs/MAP_EDITOR.md`; the live site can show an older map than the preview (see "When the site's map looks different").
 
 ## Rules

@@ -7,7 +7,7 @@ description: Bring a new Pokémon DS game (Diamond/Pearl, HeartGold/SoulSilver, 
 
 This is the playbook. It is written from doing Platinum, the first and so far only game, so every phase says where Platinum does it today and what the next game will likely change. Follow the phases in order: each one's output is the next one's input, and each has a gate that must pass before moving on.
 
-The rules the whole app lives by are in `docs/ADDING_A_GAME.md`; read its "Rules that hold for every game" first if this is your first game. The everyday reverse-engineering loop (finding one table or structure in a ROM) is its own skill, `find-rom-data`. A ROM hack has a shortcut path in `add-rom-hack`.
+The rules the whole app lives by are in `docs/ADDING_A_GAME.md`; read its "Rules that hold for every game" first if this is your first game. The everyday reverse-engineering loop (finding one table or structure in a ROM) is its own skill, `find-rom-data`. Deciding what every square of the overworld without a map of its own is (sea, rock, forest, snow) and drawing it right is `map-terrain` (phase 6). A ROM hack has a shortcut path in `add-rom-hack`.
 
 ## Before you start: ask for these
 

@@ -67,36 +67,27 @@ tool chosen, every marker is drawn at any zoom (other tools show them only from 
 puts the Great Marsh's top left corner on that square instead of where the builder would choose. Use it when a part is
 in the wrong place for every rebuild, not only this one.
 
-## The empty squares: sea, rock, forest or snow
+## The empty squares: what every square without a map of its own is
 
-The game's map has gaps: squares it leaves with nothing at all, and squares it fills with plain water as a placeholder
-(the space around its map, and the holes inside it). Drawn as water they are wrong where the land really goes on (the
-water between Solaceon Ruins and the Ruin Maniac Cave is mountain, not sea). The `terrain` part of the layout file says what each
-one is: 25 rows of 30 letters, one letter a square, row 0 and column 0 first.
+The game's map has squares with a map of their own (towns, routes, cave mouths) and the rest: filler it draws with plain forest, rock or water,
+and gaps where it draws nothing. Drawn as water they are wrong wherever the land really goes on (the water between Solaceon Ruins and the Ruin
+Maniac Cave is mountain, not sea), and the game's own filler looks wrong beside the area it stands in (bright default trees, pink rock beside dark
+Stark Mountain). The `terrain` part of the layout file decides every one of them, with the reason, and the builder draws them from the game's own
+filler squares with the textures of the area they belong to, so rock, trees and snow have the right look and line up on the game's own grid.
 
-| Letter | The square is |
-|---|---|
-| `.` | left as the game draws it (a square with a map of its own, or filler the game already draws as rock or forest) |
-| `~` | open sea, or a lake |
-| `R` | mountain rock (the rock the game draws round Mt. Coronet) |
-| `f` | forest (the routes' trees, laid to carry on their neighbours) |
-| `s` | snow (the snowy forest of Route 217, laid the same way; `snowTrees` says where to copy it from) |
+**The full method, and how to do it for another game, is the `map-terrain` skill** (`.claude/skills/map-terrain`). In short:
 
-**How Platinum's were decided** (so another game can follow the same steps): the game's own Town Map
-(`graphic/tmap_gra.narc`: the top screen is one picture of Sinnoh in 4-bit tiles, with its sea, lowland, highland and the three lakes in
-different colours) was lined up with the 30 by 25 squares (7 by 7.75 pixels a square; it is a stylised map, so a square can be a
-square out, and the fit is only about 86%). A gap square became land when the Town Map says land there and it joins land that is drawn
-(growing from the real squares outward, so no island appears out of nothing); highland on the Town Map or rock beside it
-made it rock; the north, round Route 217, is snow; the squares inside the Town Map's lakes (Lake Acuity, the water inside
-the snow route's bend) stay water. The squares between Solaceon Ruins and the Ruin Maniac Cave were set to rock by hand, as the owner asked.
+- `tools/data/layout_<game>.json`, `terrain.regions`: each region has a ground (`sea`, `forest`, `rock`, `snow`, `snowforest`, `own`), a skin (the named
+  area whose textures it is drawn with; the nearest by default), its squares, and a `why`. Every square of the grid must be in exactly one region, be
+  a named square, or be Mt. Coronet's middle (the builder's); the builder stops otherwise.
+- `docs/terrain-report.md` is written by every build: the regions with their reasons and **one row for every square** (what the game has there, what it is now, why).
+- `tools/terrain_analysis.py <game file> [--fit]` prints the evidence (what the game has in each square, and its own Town Map's land and highland
+  lined up with the squares); `tools/town_map.py <game file>` draws the Town Map.
+- **Every square has a picture**, the sea included, so any square can be painted in the editor. An edit over a square the build now draws differently
+  is not carried across a rebuild (the build lists it as "Not carried"); an edit over the same picture is.
+- To change a square for good, change its region and rebuild; to change it once, paint it and save.
 
-**Every square has a picture** now, the sea included, so any square can be painted in the editor. (Before, the squares the
-game leaves empty were not in the pack at all and could not be edited.) An edit keeps working through a rebuild when it
-was made over the same picture; an edit made over the old water of a square that is now land is dropped (the build says so in
-its "Not carried" line), because it only fixed a shore that is no longer there.
-
-To change a square without painting it, change its letter in `layout_<game>.json` and rebuild. To change it for good on the
-site, paint it in the editor and save.
+Platinum's decisions (owner's and mine) are in `docs/games/platinum.md`; the owner's are in `.claude/skills/add-game/reference/11-ui-conventions.md`.
 
 ## Putting a rebuilt map on the site
 

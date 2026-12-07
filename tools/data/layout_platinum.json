@@ -1,33 +1,19 @@
 {
   "terrain": {
-    "_about": "What the squares the game leaves as bare water (or as nothing at all) really are. One character a square, 30 a row, 25 rows, row 0 first. . = leave as drawn (a square with a map of its own, or filler the game already draws as rock or forest), ~ = open sea or a lake, R = mountain rock, f = forest, s = snow. Worked out from the game's own Town Map (graphic/tmap_gra.narc: land, sea, highland and the three lakes), what each square is next to, and the places named on it; see docs/MAP_EDITOR.md. Edit a letter and rebuild, or paint the square in the map editor.",
-    "rows": [
-      "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-      "~~~~~~~ss...~~~~~~~~fR...~~~.~",
-      "~~~~~~~ss...~~~~~~~~RR...~~~.~",
-      "~.~~.~~ss.~~~~~~~~~~RR...~~~.~",
-      "~~~~~~~ss.~~s~~~~~~...f.ff~~.~",
-      "~~~~~~~ss.~~ss~~~~~......f~~.~",
-      "~~~~~~~ss..~.s~~~~~.ff~..f~~.~",
-      "~~~~~~~ss....ss~..~.ff~..f~~.~",
-      "~~~~~~~sss...ssf..~.......~~.~",
-      "~~~~~~~fffRRRRff..~~f~~~f.f~.~",
-      "~~~.~..........fff~~~~~~fR~~.f",
-      "~~~~~.............f~~~~~~~~..R",
-      "~~~~..............ffff~~~f..f~",
-      "~~~~...................ff~.~~~",
-      "~~~~..............fRR..f~~.~~~",
-      "~~~~................RR.ff~.~~~",
-      "f~~~............f.fRR....~.~~~",
-      "...f..............ffff...f.~~~",
-      "............RR.ffffff..fff..f~",
-      "...........RRR.ffffff.......~~",
-      ".......f...RRR.fff.....~~~~~~~",
-      ".......fffffRR.........~~~~~~~",
-      "...........fRRfffff~~~~~~~~~~~",
-      "~~..~......~~~~~~~~~~~~~~~~~~~",
-      "~~~~~~~~...~~~~~~~~~~~~~~~~~~~"
-    ],
+    "_about": "What every square that has no map of its own is, and why. Each region lists its squares ([x, y] or a block [x0, y0, x1, y1], both ends included) and says in `why` what the evidence is: what the game itself puts there (its filler squares come in kinds: 173 forest, 175 rock, 174 and 176 to 179 water of different kinds, 178 snowy cliff), what the game's own Town Map (graphic/tmap_gra.narc) shows, what the square touches, and the owner's decisions. Kinds: sea (nothing drawn); forest, rock, snow (the game's filler squares drawn with the textures of the area in `skin`, or of the nearest named area when there is none: Stark Mountain's textures make rock dark, Route 217's make it snow); snowforest (the game's own snowy trees, copied on the lattice they stand on); own (the filler square the game has at that spot, re-drawn with the nearest area's textures). keepEdits: squares whose editor edit on the site is a thing the owner made (the pond painted next to Canalave), not a fix of the old picture: what was painted is painted again over the new ground. Every square of the 30 by 25 map must be here, on a named area, or in Mt. Coronet's middle (drawn by the builder). The builder stops if one is missing or listed twice. Read docs/terrain-report.md for the whole map, square by square.",
+    "fillers": {
+      "forest": 173,
+      "rock": 175
+    },
+    "fillerNames": {
+      "173": "forest filler",
+      "174": "deep-sea water filler",
+      "175": "rock filler",
+      "176": "inland water filler",
+      "177": "snow-country water filler",
+      "178": "snowy cliff ground",
+      "179": "north-east water filler"
+    },
     "snowTrees": {
       "square": [
         9,
@@ -39,6 +25,884 @@
         48,
         64
       ]
-    }
+    },
+    "townMap": {
+      "scale": [
+        7.0,
+        7.75
+      ],
+      "offset": [
+        20,
+        -14
+      ]
+    },
+    "keepEdits": [
+      "2_17.png"
+    ],
+    "regions": [
+      {
+        "name": "Snow forest west of Route 217 and round Snowpoint",
+        "kind": "snowforest",
+        "skin": null,
+        "why": "The snow routes (Route 217, Acuity Lakefront, Snowpoint) are cut off at their west and north edges with the dense snowy pines still running on, so the forest continues past the picture. The game's own filler beside them is water (a separate water type, 177, drawn only here), but the Town Map shows the north peninsula about six squares wide (columns 7 to 12) with Snowpoint at its tip, and the owner asked for snow, not sea, here. Snowy trees are copied from the game's own on the lattice they stand on.",
+        "squares": [
+          [
+            8,
+            0,
+            12,
+            0
+          ],
+          [
+            7,
+            1,
+            8,
+            7
+          ],
+          [
+            7,
+            8,
+            9,
+            8
+          ]
+        ],
+        "count": 22
+      },
+      {
+        "name": "Snowfield inside the bend of Routes 217 and 216",
+        "kind": "snow",
+        "skin": null,
+        "why": "Route 217's east edge is open snow cut off at the square border, and Route 216 runs along the bottom, so the ground between them is the same snowfield. The game has lake-type water here; the Town Map's lake blob is the pond at Acuity Lakefront. Land by the owner's decision (snow north of Route 216); the one square below Snowpoint's moored ship stays water as its harbour. Drawn from the game's rock filler with the snow route's textures, which makes it snow.",
+        "squares": [
+          [
+            10,
+            3
+          ],
+          [
+            10,
+            4,
+            11,
+            5
+          ],
+          [
+            10,
+            6
+          ]
+        ],
+        "count": 6
+      },
+      {
+        "name": "Route 216's snowy cliffs and slope",
+        "kind": "own",
+        "skin": null,
+        "why": "The game's own snow-and-cliff squares (filler 178) hanging off Route 216's south and east edge. They are drawn as the game has them, with Route 216's textures (an earlier build turned them into green forest).",
+        "squares": [
+          [
+            11,
+            6,
+            12,
+            6
+          ],
+          [
+            12,
+            7
+          ],
+          [
+            10,
+            8,
+            12,
+            8
+          ]
+        ],
+        "count": 6
+      },
+      {
+        "name": "Snow forest on the north peninsula's east slope",
+        "kind": "snowforest",
+        "skin": null,
+        "why": "The Town Map's coast runs down from Snowpoint to the south-east (land to column 12 at row 4, 13 at row 5, 14 at rows 6 and 7, 15 at row 8). Same snowy forest as the west side, since the whole peninsula is Route 216-217 country.",
+        "squares": [
+          [
+            12,
+            4
+          ],
+          [
+            12,
+            5,
+            13,
+            5
+          ],
+          [
+            13,
+            6,
+            14,
+            7
+          ],
+          [
+            13,
+            8,
+            15,
+            8
+          ]
+        ],
+        "count": 10
+      },
+      {
+        "name": "Mt. Coronet's north face, under Route 216's cliffs",
+        "kind": "rock",
+        "skin": "Eterna City",
+        "why": "Route 216 leaves Mt. Coronet by its north side, so the mountain has to reach it: the rock the game draws round Coronet (filler 175) climbs up to the snowy cliffs of Route 216 (row 8), where the snow line starts. The game itself left row 9 empty (nothing at all), and the Town Map has highland here. Drawn with Eterna City's textures so it is Coronet's pink rock, not the white the nearest snow route would give it.",
+        "squares": [
+          [
+            9,
+            9,
+            12,
+            9
+          ]
+        ],
+        "count": 4
+      },
+      {
+        "name": "Mt. Coronet's north-east shoulder",
+        "kind": "rock",
+        "skin": null,
+        "why": "The rock round Mt. Coronet's north side continues east along the Town Map's highland to the coast at column 17, with Celestic Town and Route 210 below it. The game left row 9 empty and filled row 10 with its rock filler.",
+        "squares": [
+          [
+            13,
+            9,
+            16,
+            9
+          ],
+          [
+            9,
+            10,
+            17,
+            10
+          ],
+          [
+            12,
+            11
+          ]
+        ],
+        "count": 14
+      },
+      {
+        "name": "Mt. Coronet's west and east flanks",
+        "kind": "rock",
+        "skin": null,
+        "why": "The game's own rock filler (175) beside the mountain's middle, kept as the game has it, and the east side's squares the game left as lake-type water that the Town Map shows as the mountain's highland (columns 13 to 16 at the foot of Coronet).",
+        "squares": [
+          [
+            8,
+            12
+          ],
+          [
+            10,
+            12,
+            16,
+            12
+          ],
+          [
+            7,
+            13,
+            8,
+            14
+          ],
+          [
+            8,
+            15
+          ],
+          [
+            7,
+            16,
+            8,
+            16
+          ],
+          [
+            10,
+            16,
+            13,
+            16
+          ],
+          [
+            8,
+            17
+          ],
+          [
+            11,
+            17
+          ]
+        ],
+        "count": 21
+      },
+      {
+        "name": "Mt. Coronet's southern foot",
+        "kind": "rock",
+        "skin": null,
+        "why": "The Town Map's highland runs down the middle to the south coast. The game filled these squares with water or left them empty because they were never seen from a route, but a mountain does not end in a lake: they are the foothills (the game's own rock filler at (10..11,18), (8..10,19..20) is already rock here).",
+        "squares": [
+          [
+            10,
+            18,
+            13,
+            19
+          ],
+          [
+            8,
+            19
+          ],
+          [
+            8,
+            20,
+            13,
+            20
+          ],
+          [
+            11,
+            21,
+            13,
+            21
+          ],
+          [
+            12,
+            22,
+            13,
+            22
+          ]
+        ],
+        "count": 20
+      },
+      {
+        "name": "Rock between Solaceon Ruins and the Ruin Maniac Cave",
+        "kind": "rock",
+        "skin": null,
+        "why": "The owner's decision: the water between the two is mountain. Route 214 and Spring Path are rocky ledges and the Town Map marks highland here (about 65% of the squares at columns 20 and 21). The game's own rock filler already sits at (19,15) and (21,16).",
+        "squares": [
+          [
+            19,
+            14,
+            20,
+            14
+          ],
+          [
+            19,
+            15,
+            21,
+            16
+          ]
+        ],
+        "count": 8
+      },
+      {
+        "name": "Stark Mountain's dark rock",
+        "kind": "rock",
+        "skin": "Stark Mountain",
+        "why": "The mountain's flanks are the volcanic dark rock the Stark Mountain area is drawn with; the game's rock filler (175) there is the same land file drawn with the area's textures, which turns it dark. (The earlier build drew these squares in Mt. Coronet's pink rock.) The Town Map has land at columns 20 to 22, rows 1 to 4.",
+        "squares": [
+          [
+            20,
+            1,
+            24,
+            1
+          ],
+          [
+            20,
+            2,
+            22,
+            3
+          ],
+          [
+            24,
+            2,
+            24,
+            4
+          ],
+          [
+            19,
+            4,
+            22,
+            4
+          ]
+        ],
+        "count": 18
+      },
+      {
+        "name": "The rock outcrop in the north-east bay",
+        "kind": "rock",
+        "skin": "Route 226",
+        "why": "The game's own rock filler (175) at (23,6) and (23,7): the rock where the Rock Peak Ruins stand, in the middle of the bay.",
+        "squares": [
+          [
+            23,
+            6,
+            23,
+            7
+          ]
+        ],
+        "count": 2
+      },
+      {
+        "name": "Forest inside and east of the north-east loop",
+        "kind": "forest",
+        "skin": "Route 226",
+        "why": "The ground inside the loop of Routes 225, 226, 228 and 230 (the Town Map shows land at (20..21,6..7)) and the strip of land east of Route 228 are forest, with the trees of Routes 226 and 228. The game's own filler there is water.",
+        "squares": [
+          [
+            25,
+            4,
+            25,
+            7
+          ],
+          [
+            20,
+            6,
+            21,
+            7
+          ],
+          [
+            20,
+            9
+          ],
+          [
+            24,
+            9
+          ],
+          [
+            26,
+            9
+          ],
+          [
+            25,
+            10
+          ]
+        ],
+        "count": 12
+      },
+      {
+        "name": "Forest west of Mt. Coronet",
+        "kind": "forest",
+        "skin": null,
+        "why": "The game's own forest filler (173) beside Eterna Forest, Route 205 and Floaroma, drawn with the neighbouring route's textures (the earlier build used the game's brighter default trees).",
+        "squares": [
+          [
+            7,
+            9,
+            8,
+            9
+          ],
+          [
+            5,
+            10,
+            8,
+            10
+          ],
+          [
+            5,
+            11
+          ],
+          [
+            4,
+            12,
+            5,
+            12
+          ],
+          [
+            4,
+            13,
+            4,
+            17
+          ],
+          [
+            6,
+            16
+          ],
+          [
+            6,
+            17,
+            7,
+            17
+          ],
+          [
+            6,
+            19,
+            7,
+            20
+          ],
+          [
+            6,
+            21
+          ]
+        ],
+        "count": 22
+      },
+      {
+        "name": "Forest of the south-west coast",
+        "kind": "forest",
+        "skin": null,
+        "why": "The game's own forest filler (173) round Canalave, Jubilife, Twinleaf, Sandgem and the lakes, kept as forest, with the neighbouring route's trees; (3,17) is water in the game but the Town Map has it as land between Canalave and Jubilife.",
+        "squares": [
+          [
+            0,
+            16,
+            0,
+            18
+          ],
+          [
+            2,
+            17,
+            3,
+            17
+          ],
+          [
+            0,
+            19,
+            3,
+            19
+          ],
+          [
+            0,
+            20,
+            0,
+            21
+          ],
+          [
+            3,
+            20,
+            4,
+            20
+          ],
+          [
+            7,
+            21,
+            10,
+            21
+          ],
+          [
+            0,
+            22,
+            2,
+            22
+          ],
+          [
+            4,
+            22
+          ],
+          [
+            6,
+            22,
+            11,
+            22
+          ],
+          [
+            2,
+            23,
+            3,
+            23
+          ],
+          [
+            10,
+            23
+          ],
+          [
+            8,
+            24,
+            10,
+            24
+          ]
+        ],
+        "count": 33
+      },
+      {
+        "name": "Forest east of Mt. Coronet and the inner east",
+        "kind": "forest",
+        "skin": null,
+        "why": "The Town Map shows land all through the loop of Routes 210, 215, 214, 213 and 209; the game fills the gaps with lake-type water. Drawn as forest with the trees of the roads beside it.",
+        "squares": [
+          [
+            18,
+            11
+          ],
+          [
+            18,
+            12,
+            21,
+            12
+          ],
+          [
+            18,
+            14
+          ],
+          [
+            16,
+            16
+          ],
+          [
+            18,
+            16
+          ],
+          [
+            18,
+            17,
+            21,
+            17
+          ],
+          [
+            15,
+            18,
+            20,
+            19
+          ],
+          [
+            15,
+            20,
+            17,
+            20
+          ],
+          [
+            14,
+            22,
+            18,
+            22
+          ]
+        ],
+        "count": 32
+      },
+      {
+        "name": "Forest east of Veilstone and Spring Path",
+        "kind": "forest",
+        "skin": null,
+        "why": "The Town Map has land at columns 23 and 24, rows 12 to 15, east of Veilstone, and along the coast road (Route 222, row 18); forest with the neighbouring roads' trees.",
+        "squares": [
+          [
+            24,
+            12
+          ],
+          [
+            23,
+            13,
+            24,
+            15
+          ],
+          [
+            25,
+            17
+          ],
+          [
+            23,
+            18,
+            25,
+            18
+          ]
+        ],
+        "count": 11
+      },
+      {
+        "name": "Snowpoint's harbour",
+        "kind": "sea",
+        "skin": null,
+        "why": "The ship moored at the foot of Snowpoint is drawn in water, and the city is on the bay's north shore; the Town Map's lake at the top of the peninsula is the same water. East of the city the coast falls away to the sea (the game's own filler there is water).",
+        "squares": [
+          [
+            12,
+            1,
+            12,
+            2
+          ],
+          [
+            11,
+            3,
+            12,
+            3
+          ]
+        ],
+        "count": 4
+      },
+      {
+        "name": "Western ocean",
+        "kind": "sea",
+        "skin": null,
+        "why": "West of the Town Map's coast (it runs down column 4 to 5), where the game's own filler is deep sea (174), with Fullmoon, Newmoon and Iron islands set in it. The squares the game leaves empty are the same water.",
+        "squares": [
+          [
+            0,
+            0,
+            7,
+            0
+          ],
+          [
+            0,
+            1,
+            6,
+            2
+          ],
+          [
+            0,
+            3
+          ],
+          [
+            2,
+            3,
+            3,
+            3
+          ],
+          [
+            5,
+            3,
+            6,
+            3
+          ],
+          [
+            0,
+            4,
+            6,
+            9
+          ],
+          [
+            0,
+            10,
+            2,
+            10
+          ],
+          [
+            4,
+            10
+          ],
+          [
+            0,
+            11,
+            4,
+            11
+          ],
+          [
+            0,
+            12,
+            3,
+            15
+          ],
+          [
+            1,
+            16,
+            3,
+            16
+          ],
+          [
+            0,
+            23,
+            1,
+            23
+          ],
+          [
+            4,
+            23
+          ],
+          [
+            0,
+            24,
+            7,
+            24
+          ]
+        ],
+        "count": 108
+      },
+      {
+        "name": "Northern sea",
+        "kind": "sea",
+        "skin": null,
+        "why": "North and north-east of the snow country and the north-east lobe: nothing on the Town Map, deep sea in the game's own filler.",
+        "squares": [
+          [
+            13,
+            0,
+            29,
+            0
+          ],
+          [
+            13,
+            1,
+            19,
+            3
+          ],
+          [
+            25,
+            1,
+            27,
+            3
+          ],
+          [
+            13,
+            4,
+            18,
+            4
+          ],
+          [
+            26,
+            4,
+            27,
+            8
+          ],
+          [
+            14,
+            5,
+            18,
+            5
+          ],
+          [
+            15,
+            6,
+            18,
+            7
+          ],
+          [
+            16,
+            8,
+            18,
+            8
+          ],
+          [
+            17,
+            9,
+            19,
+            9
+          ],
+          [
+            27,
+            9
+          ]
+        ],
+        "count": 83
+      },
+      {
+        "name": "Bay inside the north-east lobe",
+        "kind": "sea",
+        "skin": null,
+        "why": "The Town Map has a bay between the lobe's two arms (Route 226 to the north, Route 230 to the south) with Rock Peak's rocks standing in it; the game's own filler there is water.",
+        "squares": [
+          [
+            22,
+            6,
+            22,
+            7
+          ],
+          [
+            21,
+            9,
+            23,
+            9
+          ]
+        ],
+        "count": 5
+      },
+      {
+        "name": "Eastern sea",
+        "kind": "sea",
+        "skin": null,
+        "why": "East of the north-east lobe and of Route 224, the Pokémon League island and Routes 222 and 223, and east of Sunyshore: open sea (the game's own filler is deep sea, and the Town Map's coast is within a square of it).",
+        "squares": [
+          [
+            29,
+            1,
+            29,
+            11
+          ],
+          [
+            26,
+            10,
+            27,
+            10
+          ],
+          [
+            24,
+            11,
+            26,
+            11
+          ],
+          [
+            25,
+            12,
+            25,
+            16
+          ],
+          [
+            28,
+            12,
+            29,
+            12
+          ],
+          [
+            27,
+            13,
+            29,
+            17
+          ],
+          [
+            28,
+            18,
+            29,
+            19
+          ],
+          [
+            23,
+            20,
+            29,
+            20
+          ]
+        ],
+        "count": 49
+      },
+      {
+        "name": "Sea between Mt. Coronet and Veilstone",
+        "kind": "sea",
+        "skin": null,
+        "why": "The Town Map's sea inlet between the mountain's north-east foot and the north-east lobe: the water Route 210's north coast and Route 215 look out over (the game's own filler there is lake-type water).",
+        "squares": [
+          [
+            18,
+            10,
+            24,
+            10
+          ],
+          [
+            19,
+            11,
+            23,
+            11
+          ],
+          [
+            22,
+            12,
+            23,
+            12
+          ]
+        ],
+        "count": 14
+      },
+      {
+        "name": "Southern sea",
+        "kind": "sea",
+        "skin": null,
+        "why": "The coast south of Sandgem, Route 221 and the south of the main land. The Town Map's coast runs through row 23, so it is sea from row 23 down.",
+        "squares": [
+          [
+            23,
+            21,
+            29,
+            21
+          ],
+          [
+            19,
+            22,
+            29,
+            22
+          ],
+          [
+            11,
+            23,
+            29,
+            24
+          ]
+        ],
+        "count": 56
+      }
+    ]
   }
 }
