@@ -848,8 +848,9 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               parts={targetBuilding ? [] : partsHere.filter((one) => roomsOf(pack, one.id).length > 0)}
               onOpen={() => openRoom(target.map, target.at)} onPart={(part) => choosePlace(part.id)} onClose={() => setOfferClosed(`${area.id}:${target.map}`)} />
           )}
-          {!inside && <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} buildings={pack.buildings} pickedMap={picked?.map} onShop={openShop} onItem={openItemPage} people={partnerOnMap ? [partnerOnMap] : undefined}
-            onSelect={pickDoor} onOpen={openDoor} />}
+          {/* Kept while a room is shown (hidden): coming back finds the map where it was, with its pictures loaded, instead of building it again each time. */}
+          <div className={inside ? "hidden" : "size-full"}><MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} buildings={pack.buildings} pickedMap={picked?.map} onShop={openShop} onItem={openItemPage} people={partnerOnMap ? [partnerOnMap] : undefined}
+            onSelect={pickDoor} onOpen={openDoor} /></div>
         </div>
         {everyItem.length > 0 && (
           <div className="nav-title flex shrink-0 flex-wrap items-center gap-2 border-t-[3px] border-ink px-3 py-2">

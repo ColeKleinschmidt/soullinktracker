@@ -1,6 +1,7 @@
 // The card over the map for a place or building that has an interior: a picture of the room behind its door, what is in there, a button to open it,
 // and a button for each place that is found only inside it (Spear Pillar, Old Chateau). It follows the marker that was chosen: a cave's pin, one of
 // its entrance dots, a building's door.
+import type { CSSProperties } from "react";
 import { Icon } from "./icons";
 import type { GroundItem } from "./mapItems";
 import { pictureUrl, type MapArea, type MapPack, type SubMap } from "./mapPack";
@@ -15,6 +16,17 @@ function DoorGlyph() {
       <path fill="currentColor" d="M4 3h1v1H4Z" />
     </svg>
   );
+}
+
+/** Where a room's picture sits in a square thumbnail so the room (its occupied tiles, plus a tile round them) fills it and is in the middle. */
+function thumbnail(pack: MapPack, room: SubMap): CSSProperties {
+  const [left, top, right, bottom] = room.box ?? [0, 0, room.w * pack.square, room.h * pack.square];
+  const side = Math.max(right - left, bottom - top) + 2;
+  const percent = (tiles: number) => `${(tiles / side) * 100}%`;
+  return {
+    width: percent(room.w * pack.square), height: percent(room.h * pack.square),
+    left: percent(side / 2 - (left + right) / 2), top: percent(side / 2 - (top + bottom) / 2),
+  };
 }
 
 export function InteriorCard({ pack, items, title, place, rooms, shown, parts, onOpen, onPart, onClose }: {
@@ -44,8 +56,8 @@ export function InteriorCard({ pack, items, title, place, rooms, shown, parts, o
       <div className="flex items-stretch gap-3">
         <button type="button" onClick={onOpen} title={`View the interior of ${title} (or double-click its marker)`} aria-label={`View the interior of ${title}`}
           className="interior-card-picture relative size-[4.5rem] shrink-0 overflow-hidden rounded-lg border-2 border-ink bg-[#181c2c]">
-          <img src={pictureUrl(pack, `sub_${shown.matrix}.png`)} alt="" draggable={false}
-            className="size-full max-w-none object-cover [image-rendering:pixelated]" />
+          {/* The room itself, centred and as big as the thumbnail takes (the rest of its square is dark ground). */}
+          <img src={pictureUrl(pack, `sub_${shown.matrix}.png`)} alt="" draggable={false} className="absolute max-w-none [image-rendering:pixelated]" style={thumbnail(pack, shown)} />
         </button>
         <div className="flex min-w-0 flex-1 flex-col justify-between">
           <div className="min-w-0">

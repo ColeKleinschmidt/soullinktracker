@@ -33,8 +33,15 @@ const ICONS: Record<AreaKind, NavArt> = {
   gym: "gym", windmill: "windmill", ruins: "ruins", distortion: "distortion", pillar: "pillar", league: "league", factory: "works", building: "building", route: "grass", town: "house", other: "flag",
 };
 
-/** The picture for a kind of place or building, judged by its name: a house for a house, a gym's badge for a gym. */
-export const kindArt = (name: string): NavArt => ICONS[areaKind(name)];
+/** The picture for a building, judged by its name: a house for a house, a gym's badge for a gym, rock for a cave's entrance, a plain building for the rest
+    (a gate, a shop, a Pokémon Center). Not the kinds of place above: a route's gate is a building, not a cave. */
+export function buildingArt(name: string): NavArt {
+  if (/\bgym\b/i.test(name)) return "gym";
+  if (/entrance|cave|mine|tunnel|ruins/i.test(name)) return "rock";
+  if (/tower|chateau|mansion/i.test(name)) return "ghost";
+  if (/house|inn|condominium|lodge/i.test(name)) return "house";
+  return "building";
+}
 
 /** How a Pokémon came to its trainer, when that is more special than finding it in the wild. */
 export type Obtained = "gift" | "static" | "starter";

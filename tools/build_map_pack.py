@@ -56,6 +56,8 @@ LOOK = 19
 # Doors of one place closer than this many tiles are one entrance: a doorway is a few tiles wide (a cave mouth is three to five
 # door events side by side), and two real doorways are never this close (Mt. Coronet's two on Route 207 are 8 tiles apart).
 ENTRANCE_MERGE = 6
+# How far (in tiles) the marker of a part of a place stands from its parent's: Spear Pillar from Mt. Coronet, the Great Marsh from Pastoria.
+PART_RING = 16
 SQUARE = 32  # tiles along each side of one square of the overworld
 
 # Terrain kinds, used only to find the middle of each area's open ground.
@@ -791,8 +793,9 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
             if owner in crowded and first_give.setdefault(owner, found_at.start()) != found_at.start():
                 continue
             done.add((row[10], item))
-            where = next((spots[FIRST_LOCAL_SCRIPT + n] for n, s in enumerate(every)
-                          if s == owner and FIRST_LOCAL_SCRIPT + n in spots), None)
+            # A person runs one of their zone's own scripts, numbered from 1 in the order of the file (a few, Cynthia's outdoors, from 10000).
+            where = next((spots[number] for n, s in enumerate(every) if s == owner
+                          for number in (n + 1, FIRST_LOCAL_SCRIPT + n) if number in spots), None)
             out = where is not None and index in outside and 0 <= where[0] < width and 0 <= where[1] < height
             found.append(inside([row[10], where[0] if out else None, where[1] if out else None, item, count, 2], index,
                                 where[0] + left * SQUARE if where else None, where[1] + top * SQUARE if where else None))
@@ -1386,6 +1389,10 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     trainers = read_trainers(rom, headers, events, place, name_id)
     items, found_items = read_items(rom, headers, events, outside, left, top, cols * SQUARE, lines * SQUARE,
                                     {(gx - left, gy - top): headers[one][10] for (gx, gy), one in owner.items()})
+    # The notes of items are keyed by area, item, x and y: where an item has moved (a gift now at the person who gives it, a gym's rooms in the gym), its
+    # note comes along.
+    note_key = lambda row: f"{row[0]}:{row[3]}:{'-' if row[1] is None else row[1]}:{'-' if row[2] is None else row[2]}"
+    first_key = {id(row): note_key(row) for row in items}
     # How many tiles up the picture each item on the overworld is drawn: the eighth number of its row ([area, x, y, item, count, how,
     # flag, rise]), so the keys the notes use (area, item, x and y) do not change.
     for row in items:
@@ -1612,20 +1619,41 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             entry["entrances"] = [[*lifted(door[:2]), *door[2:]] for door in entry["entrances"]]
 
     # The parts of other places get their parent (what the doors found, and what the layout says for the ones doors never reach: Distortion
-    # World and the Hall of Origin are entered by a script, not a door) and stand on their parent's marker, with no marker of their own.
+    # World and the Hall of Origin are entered by a script, not a door) and a marker of their own on a ring round their parent's (the parts of one
+    # place spread evenly), which opens the room they are entered by; the editor can move it.
     parents = dict(sub_of)
     by_name_now = {a["name"]: a for a in areas.values()}
     for child_name, parent_name in layout.get("submaps", {}).get("parents", {}).items():
         child, parent = by_name_now.get(child_name), by_name_now.get(parent_name)
         if child and parent and child["id"] != parent["id"]:
             parents[child["id"]] = parent["id"]
-    for child, parent in parents.items():
-        top_one, hops = parent, 0
-        while top_one in parents and hops < 10:
-            top_one, hops = parents[top_one], hops + 1
-        areas[child]["parent"] = parent
-        if areas.get(top_one) and areas[top_one]["at"]:
-            areas[child]["at"] = list(areas[top_one]["at"])
+    siblings: dict[int, list[int]] = {}
+    for child, parent in sorted(parents.items()):
+        siblings.setdefault(parent, []).append(child)
+
+    def depth(number: int) -> int:
+        return 1 + depth(parents[number]) if number in parents and parents[number] != number else 0
+
+    marks = [tuple(a["at"]) for number, a in areas.items() if a["at"] and number not in parents]
+    for child in sorted(parents, key=depth):
+        parent = areas.get(parents[child])
+        areas[child]["parent"] = parents[child]
+        if not parent or not parent["at"]:
+            continue
+        group = siblings[parents[child]]
+        angle = -math.pi / 4 + 2 * math.pi * group.index(child) / len(group)
+        reach = PART_RING
+        for _ in range(30):
+            x, y = parent["at"][0] + reach * math.cos(angle), parent["at"][1] + reach * math.sin(angle)
+            if all(math.dist((x, y), mark) >= 9 for mark in marks):
+                break
+            reach += 3
+        areas[child]["at"] = [round(min(max(x, 0), cols * SQUARE - 1)), round(min(max(y, 0), lines * SQUARE - 1))]
+        marks.append(tuple(areas[child]["at"]))
+        # It opens the room it is entered by (the first the doors reached, else its first), which has no arrival tile.
+        own = [m for m in bfs_order if headers[m][10] == child and m in shown_rooms] or sorted(r["id"] for r in submaps if r["area"] == child)
+        if own:
+            areas[child]["enter"] = [own[0]]
 
     kept = [a for a in areas.values() if a["name"] != nowhere and a["at"]]
     game = GameData()._data
@@ -1971,6 +1999,10 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             one["ink"] = ink.get(one["matrix"], 0)
             one["box"] = box.get(one["matrix"])
 
+    notes = item_notes()
+    for row in items:
+        if note_key(row) not in notes and first_key[id(row)] in notes:
+            notes[note_key(row)] = notes[first_key[id(row)]]
     pack = {
         "format": PACK_FORMAT,
         "look": LOOK,
@@ -1991,7 +2023,7 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         # Items lying in the world: [area, x, y, item, count] (x and y null inside a cave or building), and their names.
         "items": [row for row in items if row[0] in {a["id"] for a in kept}],
         # A line of text for items that need one (who gives it, where it lies), by "area:item:x:y"; see tools/fetch_item_notes.py.
-        "itemNotes": item_notes(),
+        "itemNotes": notes,
         "itemNames": found_items,
         # By item number: [the move a TM or HM teaches, its type].
         "machines": machines,
@@ -2165,14 +2197,13 @@ def main() -> None:
         doors_by_area = {area["id"]: area.get("entrances", []) for area in pack["areas"]}
         if args.import_edits_from:
             # Someone's edited map (on the site's database, say) is the one to keep: every square they edited
-            # comes, apart from where the build removed something on purpose. The markers of places that are now parts of another
-            # place (and the Great Marsh, which used to be drawn into the sea) are not carried: they stand on their parent's. Nor are those of
-            # the routes that bend, which the build puts in the square where they turn.
+            # comes, apart from where the build removed something on purpose. The Great Marsh's old marker (it used to be drawn into the sea) is not
+            # carried, nor those of the routes that bend, which the build puts in the square where they turn.
             theirs = store.client[args.import_edits_from]
             newest = theirs["map_packs"].find_one({"game": pack["game"]}, sort=[("published", -1)])
             if newest and newest["_id"] != key:
                 carry_edits(database, newest["_id"], key, tiles, source=theirs, only_unchanged=False,
-                            skip=SKIP_EDITS, skip_markers={"Great Marsh"} | BENT_ROUTES | {a["name"] for a in pack["areas"] if "parent" in a}, names=area_names, replaced=PLAN_SQUARES, keep=PLAN_KEEP,
+                            skip=SKIP_EDITS, skip_markers={"Great Marsh"} | BENT_ROUTES, names=area_names, replaced=PLAN_SQUARES, keep=PLAN_KEEP,
                             entrances=doors_by_area)
         elif previous:
             carry_edits(database, previous["_id"], key, tiles, skip=SKIP_EDITS, replaced=PLAN_SQUARES, keep=PLAN_KEEP,
