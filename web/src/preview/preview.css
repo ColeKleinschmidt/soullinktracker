@@ -554,6 +554,11 @@ input[type="checkbox"]:checked {
 .map-pin:has(.pet) { width: 2.9rem; height: 2.9rem; border: 0; border-radius: 999px; background: none; box-shadow: 0 3px 0 #10182c40; }
 .map-pin-fallen .pet { filter: grayscale(1); opacity: 0.8; }
 .map-pin-chosen { box-shadow: 0 0 0 3px #ff9f1c; }
+/* One of a place's other entrances: a small square dot in the colour of the place's own marker, with a wider reach for the pointer. */
+.map-pin.map-door { min-width: 10px; min-height: 10px; width: 10px; height: 10px; box-shadow: 0 1px 0 #10182c66; }
+.map-pin.map-door::after { content: ""; position: absolute; inset: -6px; }
+.map-pin.map-door:hover { scale: 1.3; }
+.map-pin.map-door.map-pin-missed { background: #cf4a42; }
 /* Another of your Pokémon from the same place, beside the first one's disc. */
 .map-extra { position: absolute; top: 0.35rem; z-index: 1; width: 1.7rem; height: 1.7rem; border: 2px solid #10182c; border-radius: 999px; background: #fbf9f1; box-shadow: 0 2px 0 #10182c40; pointer-events: none; }
 .map-label {

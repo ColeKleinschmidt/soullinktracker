@@ -5,7 +5,7 @@ import {
 } from "react";
 import { Button } from "./parts";
 import type { LoadedMap, MapArea, ShopMarker } from "./mapPack";
-import { hasEncounters, pictureUrl } from "./mapPack";
+import { hasEncounters, pictureUrl, spotsOf } from "./mapPack";
 import { PetSprite } from "./pokemon";
 import type { Pokemon } from "../types";
 import { itemUrl } from "../lib/sprites";
@@ -22,6 +22,10 @@ const MOST_ZOOM = 16;
 const CLICK_SLOP = 6;
 /** The shops' badges show from this zoom up (the items' discs from 3). */
 const SHOP_ZOOM = 3;
+/** A place's other entrances show from this zoom up, or at any zoom while the place is chosen, searched for or pointed out. */
+const DOOR_ZOOM = 2;
+/** Fitting a place's entrances in view never goes closer than this many tiles across (a few doors in one corner stay in context). */
+const FIT_LEAST = 40;
 
 /** A symbol made of whole pixels, so it matches the rest of the game's lettering. */
 function PixelGlyph({ path }: { path: string }) {
@@ -73,6 +77,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<View | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
+  /** The entrance dot under the pointer ("<area>:<n>"), whose name is then written beside it. */
+  const [hoverDoor, setHoverDoor] = useState<string | null>(null);
 
   const squareArea = useMemo(() => {
     const index = new Map<string, number>();
@@ -104,6 +110,16 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
     setView(settle({ zoom, x: size.width / 2 - (area.at[0] + 0.5) * zoom, y: size.height / 2 - (area.at[1] + 0.5) * zoom }));
   }, [settle, size]);
 
+  /** Brings a place's main marker and every other entrance into view together, with room round them. A single spot is shown at `alone`. */
+  const fitSpots = useCallback((spots: [number, number][], alone: number) => {
+    const xs = spots.map(([x]) => x), ys = spots.map(([, y]) => y);
+    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+    const zoom = spots.length > 1
+      ? Math.min(size.width / (Math.max(right - left, FIT_LEAST) * 1.35), size.height / (Math.max(bottom - top, FIT_LEAST) * 1.35)) : alone;
+    const next = Math.max(leastZoom, Math.min(MOST_ZOOM, zoom));
+    setView(settle({ zoom: next, x: size.width / 2 - ((left + right) / 2 + 0.5) * next, y: size.height / 2 - ((top + bottom) / 2 + 0.5) * next }));
+  }, [leastZoom, settle, size]);
+
   useEffect(() => {
     const watcher = new ResizeObserver(([entry]) =>
       setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
@@ -118,7 +134,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
     if (!placed.current) {
       placed.current = true;
       const area = pack.areas.find((one) => one.id === selected);
-      if (area) {
+      if (area?.entrances?.length && !area.squares.length) fitSpots(spotsOf(area), 8);
+      else if (area) {
         // Fit the whole area in view with room around it; places with no ground are shown close.
         const xs = area.squares.map(([x]) => x), ys = area.squares.map(([, y]) => y);
         const fit = area.squares.length
@@ -128,19 +145,32 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
       }
       else setView(settle({ zoom: leastZoom, x: 0, y: 0 }));
     } else setView((now) => now && settle(now));
-  }, [size, pack, selected, centreOn, leastZoom, settle]);
+  }, [size, pack, selected, centreOn, fitSpots, leastZoom, settle]);
 
-  // A new choice made elsewhere, such as by searching, is brought into view.
+  // A choice made on the map itself (a click on a marker or a square) is remembered, so the view stays where the person put it.
+  const pickedHere = useRef<number | null>(null);
+  const choose = (id: number) => { pickedHere.current = id; onSelect(id); };
+
+  // A new choice made elsewhere, such as by searching, is brought into view: a place with several entrances with all of them.
   const last = useRef(selected);
   useEffect(() => {
     if (selected === last.current) return;
     last.current = selected;
+    const here = pickedHere.current === selected;
+    pickedHere.current = null;
     const area = pack.areas.find((one) => one.id === selected);
     if (!area?.at || !view) return;
-    const x = view.x + area.at[0] * view.zoom;
-    const y = view.y + area.at[1] * view.zoom;
-    if (x < 40 || y < 40 || x > size.width - 40 || y > size.height - 40) centreOn(area, view.zoom);
-  }, [selected, pack, view, size, centreOn]);
+    const outside = (spot: [number, number]) => {
+      const x = view.x + spot[0] * view.zoom;
+      const y = view.y + spot[1] * view.zoom;
+      return x < 40 || y < 40 || x > size.width - 40 || y > size.height - 40;
+    };
+    if (area.entrances?.length && !here) {
+      if (spotsOf(area).some(outside)) fitSpots(spotsOf(area), view.zoom);
+      return;
+    }
+    if (outside(area.at)) centreOn(area, view.zoom);
+  }, [selected, pack, view, size, centreOn, fitSpots]);
 
   useEffect(() => {
     const context = canvas.current?.getContext("2d");
@@ -253,7 +283,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
     if (!pointers.current.delete(event.pointerId)) return;
     if (!pointers.current.size && travelled.current < CLICK_SLOP && event.type === "pointerup") {
       const id = areaAt(...local(event));
-      if (id !== null) onSelect(id);
+      if (id !== null) choose(id);
     }
   };
   const keys = (event: KeyboardEvent) => {
@@ -301,7 +331,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
           <div key={area.id} className={`map-spot ${chosen || area.id === hovered ? "z-20" : mine.length ? "z-10" : ""}`}
             style={{ left: x, top: y }}>
             {marker && (
-              <button type="button" aria-label={area.name} onClick={() => onSelect(area.id)}
+              <button type="button" aria-label={area.name} onClick={() => choose(area.id)}
                 onPointerEnter={() => setHovered(area.id)}
                 className={`map-pin map-pin-${state} ${area.inside ? "map-pin-inside" : ""} ${found.has(area.id) ? "area-found" : ""} ${chosen ? "map-pin-chosen" : ""}`}>
                 {mine.length > 0 && zoom >= 1.6
@@ -318,6 +348,28 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
             {label && <span className={`map-label ${chosen ? "map-label-chosen" : ""}`}>{area.name}</span>}
           </div>
         );
+      })}
+      {/* A place with several doors: its other entrances, small dots in the place's own colour that select it. They show while the place is
+          chosen, searched for or pointed out, and from DOOR_ZOOM up wherever its marker is shown. */}
+      {view && pack.areas.filter((area) => area.entrances?.length).map((area) => {
+        const focused = (showSelected && area.id === selected) || found.has(area.id) || !!matches?.has(area.id);
+        if (!focused && !(zoom >= DOOR_ZOOM && shows(area).marker)) return null;
+        const state = status(area.id);
+        const chosen = showSelected && area.id === selected;
+        return area.entrances!.map(([ex, ey], n) => {
+          const x = view.x + (ex + 0.5) * view.zoom;
+          const y = view.y + (ey + 0.5) * view.zoom;
+          if (x < -40 || y < -40 || x > size.width + 40 || y > size.height + 40) return null;
+          const key = `${area.id}:${n}`;
+          return (
+            <div key={key} className={`map-spot ${focused ? "z-20" : "z-10"}`} style={{ left: x, top: y }}>
+              <button type="button" onClick={() => choose(area.id)} onPointerEnter={() => setHoverDoor(key)} onPointerLeave={() => setHoverDoor(null)}
+                title={`${area.name}: entrance ${n + 1} of ${area.entrances!.length}`} aria-label={`${area.name}, entrance ${n + 1} of ${area.entrances!.length}`}
+                className={`map-pin map-pin-${state} map-pin-inside map-door ${found.has(area.id) ? "area-found" : ""} ${chosen ? "map-pin-chosen" : ""}`} />
+              {hoverDoor === key && <span className={`map-label ${chosen ? "map-label-chosen" : ""}`}>{area.name} entrance</span>}
+            </div>
+          );
+        });
       })}
       {/* The chosen area's items show at any zoom; every other item waits until the map is close. */}
       {view && [...focusItems.filter((one) => one.at), ...(zoom >= 3 ? items.filter((one) => !focusItems.includes(one)) : [])].map((one, index) => {

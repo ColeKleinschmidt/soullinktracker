@@ -20,8 +20,12 @@ export const TYPE_COLORS: Record<string, string> = {
 
 /** Each pixel of a move's wash is this many screen pixels, and the picture is this many pixels across and high. */
 const WASH_PIXEL = 4;
-const WASH_WIDTH = 72;
+const WASH_WIDTH = 94;
 const WASH_HEIGHT = 12;
+/** The strongest band holds this many pixels before the fade starts, and the fade then takes WASH_SPAN pixels: together 81, 30% more than
+ *  the 62 the fade took first (the owner: it should take up 30% more of the card and not start fading until later). */
+const WASH_HOLD = 10;
+const WASH_SPAN = 71;
 /** An ordered-dither threshold for each pixel, in a 4 by 4 block. */
 const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 const washPictures = new Map<string, string>();
@@ -42,7 +46,7 @@ function washPicture(colour: string): string {
     const edge = 0.34;
     for (let y = 0; y < WASH_HEIGHT; y++) {
       for (let x = 0; x < WASH_WIDTH; x++) {
-        const along = Math.max(0, (x + y * 1.5) / 62) * steps;
+        const along = Math.max(0, (x + y * 1.5 - WASH_HOLD) / WASH_SPAN) * steps;
         const band = Math.floor(along);
         if (band >= steps) continue;
         const into = along - band;

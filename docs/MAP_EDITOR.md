@@ -61,6 +61,8 @@ the same `map_markers` document under the key `shop-<id>` (an area's key is its 
 when the map is read. A rebuild keeps shop positions the same way it keeps area markers (`carry_edits`). With the Markers
 tool chosen, every marker is drawn at any zoom (other tools show them only from zoom 1.2).
 
+**A place with several doors has a handle for each** (Mt. Coronet has seven: its main marker in the middle of the rock and a small square at each of its six doors; Victory Road has two more than its main marker, Ravaged Path, Floaroma Meadow, Oreburgh Gate and Wayward Cave one more). With the Markers tool, drag a small square like any marker; it is saved in the same `map_markers` document under `<area number>:<n>` (`n` is its place in the area's `entrances` list, counted from 0 and sorted top to bottom, then left to right) and applied to `area.entrances[n]` when the map is read. Its label at close zoom reads "<place> entrance <n+1>" (counted from 1). A rebuild keeps a moved entrance only if the new build has the same door at the same place in the list; otherwise the build's "Entrances not carried" line names it. The editor cannot add or remove a door: they come from the game's own door events.
+
 ## Placing parts by hand in the builder
 
 `tools/build_map_pack.py` reads `tools/data/layout_<game>.json` if it exists. `{"greatMarsh": {"square": [18, 15]}}`
