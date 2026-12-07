@@ -18,3 +18,5 @@ lua/position.json.tmp
 lua/dumps/
 lua/dump.txt
 tools/data/bulbapedia_cache/
+# Local copies of live map versions made by tools/map_pack_backup.py
+backups/

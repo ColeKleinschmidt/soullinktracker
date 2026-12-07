@@ -87,6 +87,7 @@ What is unverified or not done, in plain words.
 - [ ] Encounters match oracle (10+ areas)
 - [ ] Specials listed, starters set
 - [ ] Map checked edge to edge
+- [ ] Empty map squares decided (sea, rock, forest or snow: `terrain` in `tools/data/layout_<id>.json`)
 - [ ] Items counted, all pictures present
 - [ ] Trainers checked, milestones ordered, flags verified
 - [ ] Web profile, run creation, no Platinum assumptions

@@ -1,0 +1,44 @@
+{
+  "terrain": {
+    "_about": "What the squares the game leaves as bare water (or as nothing at all) really are. One character a square, 30 a row, 25 rows, row 0 first. . = leave as drawn (a square with a map of its own, or filler the game already draws as rock or forest), ~ = open sea or a lake, R = mountain rock, f = forest, s = snow. Worked out from the game's own Town Map (graphic/tmap_gra.narc: land, sea, highland and the three lakes), what each square is next to, and the places named on it; see docs/MAP_EDITOR.md. Edit a letter and rebuild, or paint the square in the map editor.",
+    "rows": [
+      "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+      "~~~~~~~ss...~~~~~~~~fR...~~~.~",
+      "~~~~~~~ss...~~~~~~~~RR...~~~.~",
+      "~.~~.~~ss.~~~~~~~~~~RR...~~~.~",
+      "~~~~~~~ss.~~s~~~~~~...f.ff~~.~",
+      "~~~~~~~ss.~~ss~~~~~......f~~.~",
+      "~~~~~~~ss..~.s~~~~~.ff~..f~~.~",
+      "~~~~~~~ss....ss~..~.ff~..f~~.~",
+      "~~~~~~~sss...ssf..~.......~~.~",
+      "~~~~~~~fffRRRRff..~~f~~~f.f~.~",
+      "~~~.~..........fff~~~~~~fR~~.f",
+      "~~~~~.............f~~~~~~~~..R",
+      "~~~~..............ffff~~~f..f~",
+      "~~~~...................ff~.~~~",
+      "~~~~..............fRR..f~~.~~~",
+      "~~~~................RR.ff~.~~~",
+      "f~~~............f.fRR....~.~~~",
+      "...f..............ffff...f.~~~",
+      "............RR.ffffff..fff..f~",
+      "...........RRR.ffffff.......~~",
+      ".......f...RRR.fff.....~~~~~~~",
+      ".......fffffRR.........~~~~~~~",
+      "...........fRRfffff~~~~~~~~~~~",
+      "~~..~......~~~~~~~~~~~~~~~~~~~",
+      "~~~~~~~~...~~~~~~~~~~~~~~~~~~~"
+    ],
+    "snowTrees": {
+      "square": [
+        9,
+        2
+      ],
+      "box": [
+        0,
+        56,
+        48,
+        64
+      ]
+    }
+  }
+}
