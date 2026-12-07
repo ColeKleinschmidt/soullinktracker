@@ -38,7 +38,7 @@ The rock filler (175) with a snow skin is lavender (f6f6ff, e6e6ff); the game's 
 
 ### Islands the game draws a corner of
 
-Iron Island is one square, with its mountain running off the top and the right of the square into nothing. An `island` region draws the squares round it as rock and `carve_island` cuts them to the region's `coast` (a ring of points in tiles, given a wobble the same way each time), draws the cliff the game draws where rock meets sea (colours sampled from the island's own cliffs, one profile for a coast facing south, where the face is seen, one for east and west, one for north, with variants so a long coast is not one stamp), puts the foam in the water beside it, and scatters boulders cut from the game's own plateau. The outline is a judgement, so the region's `why` says so.
+Iron Island is one square, with its mountain running off the top and the right of the square into nothing, because the rest of the island is inside (its caves are sub-maps). A first attempt cut the squares round it to a rounded coast with cliffs and boulders; the owner found it ridiculous and asked for a finished **block**: the same rock, the same square edges as every other block of the map. So it is a plain `rock` region (with `area`, so the area's outline takes in the new squares): the game's rock filler in the island's own textures on the three squares north and east of it. Do not invent a coast: the map's coasts are straight at square edges, as the game's own are.
 
 ## Seams and blending
 

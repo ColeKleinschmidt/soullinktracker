@@ -20,6 +20,7 @@ import { itemUrl } from "../lib/sprites";
 import { trainerNamed } from "./trainerLinks";
 import { fuzzyIncludes } from "./fuzzy";
 import { ShopIcon } from "./ShopIcon";
+import { SubMapSheet } from "./SubMapSheet";
 import { shopName } from "./ShopSheet";
 import { groundItems, heldOf, ITEM_KIND_ONE, ITEM_KINDS, itemWords, squash, type GroundItem, type ItemKind } from "./mapItems";
 import { NavIcon, type NavArt } from "./NavIcon";
@@ -580,7 +581,7 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
 type HereChoice = ItemChoice;
 
 /** The items lying in one area, everything in it whether or not its kind is on the map, with a row of kinds to narrow them. */
-function ItemsHere({ items }: { items: GroundItem[] }) {
+function ItemsHere({ items, onRoom }: { items: GroundItem[]; onRoom?: (item: GroundItem) => void }) {
   const { openItemPage } = usePreview();
   const taken = useTaken();
   const [choice, setChoice] = useState<HereChoice>("all");
@@ -617,6 +618,11 @@ function ItemsHere({ items }: { items: GroundItem[] }) {
                 {one.note && <ItemNote note={one.note} />}
               </span>
             </button>
+            {/* An item in a cave or building has a room on the sub-map: a button that shows it there. */}
+            {one.sub && onRoom && (
+              <button type="button" onClick={() => onRoom(one)} title="Show it in its room" aria-label={`${one.name}: show it in its room`}
+                className="grid size-7 shrink-0 place-items-center rounded-lg border-2 border-line bg-white hover:border-ink"><Icon name="map" /></button>
+            )}
             {/* A tick for an item you already have, at the end like every other list: the game's own flag does it for items lying on the ground, anything else by hand. */}
             <Tick state={taken.has(one) ? "have" : "empty"} onToggle={taken.byGame(one) ? undefined : () => taken.toggle(one)} label={`${one.name}: got it`}
               title={taken.byGame(one) ? "You have this: the game says it was picked up" : taken.has(one) ? "Got it (click to undo)" : "Tick it when you have it"} />
@@ -646,6 +652,8 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const [selected, setSelected] = useState<number | null>(() => (focus?.item ? everyItem.find((one) => squash(one.name).includes(squash(focus.item!)))?.area : undefined)
     ?? (focus?.place ? idOfPlace(focus.place) : undefined) ?? byName("Route 201") ?? pack.areas[0]?.id ?? null);
   const [search, setSearch] = useState(focus?.item ?? "");
+  // A room of a cave, tower or building opened from the area's list or from one of its items.
+  const [room, setRoom] = useState<{ map: number; item: GroundItem | null } | null>(null);
   const [filter, setFilter] = useState<Filter>("none");
   const [kind, setKind] = useState<Kind>("none");
   // Which kind of item to look for. None at first, so the map stays readable.
@@ -736,6 +744,10 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
     && (!narrowed || saidItem(one.name))) : [];
   // The shops in this area, each opening its stock.
   const shopsHere = area && pack.dex?.shops ? (pack.shops ?? []).filter((shop) => shop.area === area.id) : [];
+  // The rooms of the area (a place with no ground of its own), and the place it is a part of, if it is one.
+  const roomsHere = area ? (pack.submaps ?? []).filter((one) => one.area === area.id).sort((a, b) => a.id - b.id) : [];
+  const parentArea = area?.parent !== undefined ? pack.areas.find((one) => one.id === area.parent) : undefined;
+  const partsHere = area ? pack.areas.filter((one) => one.parent === area.id) : [];
   const counts = pack.areas.reduce((all, one) => {
     const kind = status(one.id);
     return { ...all, [kind]: (all[kind] ?? 0) + 1 };
@@ -822,7 +834,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               {!itemsOnly && (!narrowed || heldMode) && <Swarms map={map} area={area} />}
               {!pokemonOnly && areaItems.length > 0 && (
                 <Fold key={area.id} defaultOpen title="Items here" count={areaItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
-                  <ItemsHere items={areaItems} />
+                  <ItemsHere items={areaItems} onRoom={(one) => setRoom({ map: one.sub!.map, item: one })} />
                 </Fold>
               )}
               {!pokemonOnly && !narrowed && shopsHere.length > 0 && (
@@ -840,12 +852,39 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
                   </ul>
                 </Fold>
               )}
+              {!pokemonOnly && !narrowed && !itemsOnly && (roomsHere.length > 0 || parentArea || partsHere.length > 0) && (
+                <Fold key={`inside-${area.id}`} defaultOpen title="Inside" count={roomsHere.length + partsHere.length} icon={<Icon name="map" className="size-5" />}>
+                  <div className="space-y-2">
+                    {parentArea && (
+                      <p className="flex flex-wrap items-center gap-1.5">Part of <Button className="h-7 py-0!" onClick={() => setSelected(parentArea.id)}>{parentArea.name}</Button></p>
+                    )}
+                    {roomsHere.length > 0 && (
+                      <ul className="flex flex-wrap gap-1.5">
+                        {roomsHere.map((one, index) => {
+                          const lying = everyItem.filter((item) => item.sub?.map === one.id).length;
+                          return (
+                            <li key={one.id}>
+                              <Button className="h-7 py-0!" onClick={() => setRoom({ map: one.id, item: null })} title={`${area.name}, room ${index + 1} of ${roomsHere.length}${lying ? `, ${lying} item${lying === 1 ? "" : "s"}` : ""}`}>
+                                <Icon name="map" />{roomsHere.length > 1 ? `Room ${index + 1}` : "Open the map"}{lying > 0 && <span className="text-muted">{lying}</span>}
+                              </Button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {partsHere.length > 0 && (
+                      <p className="flex flex-wrap items-center gap-1.5">Also inside:{partsHere.map((one) => <Button key={one.id} className="h-7 py-0!" onClick={() => setSelected(one.id)}>{one.name}</Button>)}</p>
+                    )}
+                  </div>
+                </Fold>
+              )}
               {itemsOnly && !areaItems.length && <p className="text-muted">None of the chosen kind of item are here.</p>}
             </div>
           </>
         ) : <p className="p-4 text-muted">Choose an area on the map.</p>}
       </section>
     </div>
+    {room && <SubMapSheet pack={pack} mapId={room.map} items={everyItem} focus={room.item} onClose={() => setRoom(null)} />}
     </Searching.Provider>
   );
 }

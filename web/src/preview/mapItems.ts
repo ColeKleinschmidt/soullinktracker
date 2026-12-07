@@ -53,6 +53,8 @@ export interface GroundItem {
   area: number;
   /** Where on the overworld; null inside a cave or building. */
   at: [number, number] | null;
+  /** An item in a cave or building: which map it is in (a `SubMap`) and where, in tiles of that map's picture. */
+  sub: { map: number; at: [number, number] } | null;
   id: number;
   name: string;
   picture: string;
@@ -64,7 +66,7 @@ export interface GroundItem {
 /** Every item in the world of this pack: on the ground, hidden, or handed over by someone. */
 export function groundItems(pack: MapPack): GroundItem[] {
   // The game's unused item numbers are named "???"; a script that mentions one is not handing anyone an item.
-  return (pack.items ?? []).filter(([, , , id]) => !/^\?+$/.test(pack.itemNames?.[String(id)] ?? "")).map(([area, x, y, id, count, how, flag, rise]) => {
+  return (pack.items ?? []).filter(([, , , id]) => !/^\?+$/.test(pack.itemNames?.[String(id)] ?? "")).map(([area, x, y, id, count, how, flag, rise, sub]) => {
     const source = SOURCES[how ?? 0] ?? "ground";
     // Older packs don't say which item a hidden one is.
     const base = id === 0 ? "Hidden item" : itemWords(pack.itemNames?.[String(id)] ?? `Item ${id}`);
@@ -73,7 +75,7 @@ export function groundItems(pack: MapPack): GroundItem[] {
     const name = machine ? `${base} - ${machine[0]}` : base;
     const disc = machine ? `${base.startsWith("HM") ? "hm" : "tm"}-${machine[1].toLowerCase()}` : undefined;
     const key = `${area}:${id}:${x ?? "-"}:${y ?? "-"}`;
-    return { key, flag: flag ?? null, note: source === "given" ? pack.itemNotes?.[key] ?? null : null, area, at: x === null || y === null ? null : [x, y - (rise ?? 0)], id, count, name, source, picture: id === 0 ? "Itemfinder" : disc ?? base, kind: kindOfItem(id) };
+    return { key, flag: flag ?? null, note: source === "given" ? pack.itemNotes?.[key] ?? null : null, area, at: x === null || y === null ? null : [x, y - (rise ?? 0)], sub: sub ? { map: sub[0], at: [sub[1], sub[2] - (rise ?? 0)] } : null, id, count, name, source, picture: id === 0 ? "Itemfinder" : disc ?? base, kind: kindOfItem(id) };
   });
 }
 

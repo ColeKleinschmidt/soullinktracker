@@ -165,6 +165,9 @@ export interface MapArea {
   squares: [number, number][];
   /** The tile its label or entrance sits on. */
   at: [number, number] | null;
+  /** For a part of another place (Spear Pillar in Mt. Coronet, the Battle Frontier's facilities in its hall, Old Chateau in Eterna Forest): that place's
+      number. It has no marker of its own on the overworld (`at` is its parent's) and is found in its parent's rooms. */
+  parent?: number;
   /** The other doors of a place that has several (a mountain, a cave with a door at each end), as small dots that select the place.
       `at` is where its main marker is: on one door, or in the middle of the place when it has none of its own. */
   entrances?: [number, number][];
@@ -199,6 +202,19 @@ export interface TrainerPack {
   variants?: Record<string, number[]>;
 }
 
+/** One room of a cave, tower or building that is not on the overworld: its matrix's picture (`sub_<matrix>.png`, `w` by `h` squares) and its doors. */
+export interface SubMap {
+  /** The game's number for the map (the same as in `pack.maps`). */
+  id: number;
+  /** The area it belongs to. */
+  area: number;
+  matrix: number;
+  w: number;
+  h: number;
+  /** Each door: [x, y, the map it leads to], in tiles of this map's picture. */
+  doors: [x: number, y: number, to: number][];
+}
+
 /** A place's main marker and every other door it can be entered by, which a search brings into view together. */
 export function spotsOf(area: MapArea): [number, number][] {
   return area.at ? [area.at, ...(area.entrances ?? [])] : [];
@@ -218,6 +234,8 @@ export interface MapPack {
   /** The squares that have a picture. */
   have: [number, number][];
   areas: MapArea[];
+  /** The rooms of caves, towers and buildings that are not on the overworld, each with a picture of its own (see `SubMap`). */
+  submaps?: SubMap[];
   /** Pokémon that roam the region: [species, lowest level, highest level]. */
   roaming: [number, number, number][];
   /** By species number: the items a wild one may hold, and the chance of each. */
@@ -228,9 +246,9 @@ export interface MapPack {
   tileset?: { tile: number; columns: number; count: number } | null;
   /** Pictures the map editor has changed, by name, with a version that changes when they do. */
   edits?: Record<string, number>;
-  /** Items lying in the world: [area, x, y, item number, how many, how, flag, rise]; x and y are null inside a cave or building. `rise` is how many
+  /** Items lying in the world: [area, x, y, item number, how many, how, flag, rise, sub]; x and y are null inside a cave or building, where `sub` says which map it is in and where. `rise` is how many
       tiles up the picture the ground under it is drawn (the picture is tilted), so its disc is drawn that much higher; x and y stay the item's own tile. */
-  items?: [area: number, x: number | null, y: number | null, item: number, count: number, how?: number, flag?: number | null, rise?: number][];
+  items?: [area: number, x: number | null, y: number | null, item: number, count: number, how?: number, flag?: number | null, rise?: number | null, sub?: [map: number, x: number, y: number]][];
   /** A line of text for items that need one (who gives it, where it lies), by "area:item:x:y". */
   itemNotes?: Record<string, string>;
   /** The names of those items, by item number. */
