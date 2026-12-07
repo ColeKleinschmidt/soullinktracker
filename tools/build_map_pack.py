@@ -323,7 +323,18 @@ def land_model(land: list[bytes], file: int) -> Model:
         sizes = struct.unpack_from("<4I", blob)
         found = _LAND[file] = Model(blob, 16 + sizes[0] + sizes[1])
         light_cave_mouths(found)
+        hide_placeholder_floor(found)
     return found
+
+
+def hide_placeholder_floor(model: Model) -> None:
+    """A land file whose every polygon is untextured and lies flat on the ground (the Distortion World's three squares, the Battle Tower's
+    hall) is a floor of many colours that the game does not show: drawn, it fills the room with a multicoloured chequerboard (and, before
+    untextured polygons were given their material's colour, with white). Its polygons are left out. Untextured polygons in a file that
+    also has textured ground (the black void under a cave's floor, a building's grey) are real and stay."""
+    if model.parts and all(model.materials[index]["texture"] == "" and float(np.ptp(points[..., 1])) < 1 for index, points, _c, _t in model.parts):
+        for material in model.materials:
+            material["alpha"] = 0
 
 
 def light_cave_mouths(model: Model) -> None:
@@ -1905,13 +1916,29 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         tiles.update(trainer_pictures(rom))
         tiles["tileset.png"], tileset_info = make_tileset(world, have, side, DETAIL)
         # The sub-maps: one picture of each interior matrix, on a dark ground, drawn by the same renderer.
-        dark = lambda x0, y0, width, height: np.full((height, width), 1, np.uint8)[..., None] * np.array((24, 28, 44), np.uint8)
+        void = np.array((24, 28, 44), np.uint8)
+        dark = lambda x0, y0, width, height: np.full((height, width), 1, np.uint8)[..., None] * void
         pictures = {}
         for one in submaps:
             pictures.setdefault(one["matrix"], one["id"])
         print(f"Drawing {len(pictures)} sub-map pictures...", flush=True)
+        blank = set()
+        ink: dict[int, float] = {}
         for matrix, first in sorted(pictures.items()):
-            tiles[f"sub_{matrix}.png"] = png(render_world(rom, headers, interior_grid(matrix, first), 0, 0, *interior_grid(matrix, first)[:2], set(), backdrop=dark, quiet=True))
+            picture = render_world(rom, headers, interior_grid(matrix, first), 0, 0, *interior_grid(matrix, first)[:2], set(), backdrop=dark, quiet=True)
+            # How much of the picture is the room and not the dark ground round it. A room with nothing to draw (the Battle Tower's hall is only a
+            # placeholder floor) is left out, and doors to it do not open.
+            drawn = 1 - float((np.asarray(picture.convert("RGB")) == void).all(axis=2).mean())
+            if drawn < 0.005:
+                blank.add(matrix)
+                continue
+            ink[matrix] = round(drawn, 2)
+            tiles[f"sub_{matrix}.png"] = png(picture)
+        if blank:
+            print(f"Left out {len(blank)} blank sub-map(s): matrix {sorted(blank)}")
+            submaps[:] = [one for one in submaps if one["matrix"] not in blank]
+        for one in submaps:
+            one["ink"] = ink.get(one["matrix"], 0)
 
     pack = {
         "format": PACK_FORMAT,
@@ -1949,7 +1976,7 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         "held": held,
         "areas": sorted(kept, key=lambda a: a["id"]),
         # The rooms of caves, towers and buildings that are not on the overworld: [{id: the game's number for the map, area, matrix (its
-        # picture is sub_<matrix>.png, w by h squares of 32 tiles), doors: [[x, y, the map it leads to]]}]. A part of a place has its
+        # picture is sub_<matrix>.png, w by h squares of 32 tiles), doors: [[x, y, the map it leads to]], ink: how much of the picture is the room}]. A part of a place has its
         # parent area's number in `areas[].parent` and no marker of its own.
         "submaps": [one for one in submaps if one["area"] in {a["id"] for a in kept}],
         # Names and evolution families of every wild species, for search and the duplicate rule.
