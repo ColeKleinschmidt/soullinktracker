@@ -85,7 +85,7 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   const selection = useRef<Box | null>(null);
   const panning = useRef<{ x: number; y: number } | null>(null);
   const lastTile = useRef<{ gx: number; gy: number } | null>(null);
-  const drag = useRef<null | { kind: "paint" | "rect" | "marker"; lastX: number; lastY: number; gx?: number; gy?: number; id?: number; shop?: boolean }>(null);
+  const drag = useRef<null | { kind: "paint" | "rect" | "marker"; lastX: number; lastY: number; gx?: number; gy?: number; id?: number; shop?: boolean; door?: string }>(null);
   const space = useRef(false);
   const queued = useRef(false);
   // A block just lifted off the map, waiting to be put down: where it came from, to move markers with it.
@@ -93,6 +93,9 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   // Where each area's marker is now, by area number.
   const markers = useRef<Record<number, [number, number]>>(
     Object.fromEntries(pack.areas.filter((area) => area.at).map((area) => [area.id, [area.at![0], area.at![1]] as [number, number]])));
+  // Where each of a place's other entrances is now, by the place's number, a colon and its place in the place's list ("50:2").
+  const doorAt = useRef<Record<string, [number, number]>>(
+    Object.fromEntries(pack.areas.flatMap((area) => (area.entrances ?? []).map((spot, n) => [`${area.id}:${n}`, [spot[0], spot[1]] as [number, number]]))));
   // Where each shop's marker is now, by its number in the pack's shops (moved like an area's, and saved with them).
   const shopAt = useRef<Record<number, [number, number]>>(
     Object.fromEntries((pack.shops ?? []).map((shop) => [shop.id, [shop.at[0], shop.at[1]] as [number, number]])));
@@ -236,7 +239,7 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
         const radius = tool === "markers" ? 7 : 4;
         context.beginPath();
         context.arc(sx, sy, radius, 0, Math.PI * 2);
-        context.fillStyle = drag.current?.id === Number(id) ? "#ff7a7a" : "#ffd23f";
+        context.fillStyle = drag.current?.id === Number(id) && !drag.current.shop && !drag.current.door ? "#ff7a7a" : "#ffd23f";
         context.fill();
         context.strokeStyle = "#10182c";
         context.lineWidth = 2;
@@ -248,6 +251,26 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
           context.fillRect(sx - 2, sy + radius + 2, context.measureText(label).width + 6, 16);
           context.fillStyle = "#fff";
           context.fillText(label, sx + 1, sy + radius + 4);
+        }
+      }
+      // A place's other entrances: smaller squares in the same yellow, so they tell apart from the place's own disc.
+      for (const [key, [mx, my]] of Object.entries(doorAt.current)) {
+        const sx = x + (mx + 0.5) * zoom, sy = y + (my + 0.5) * zoom;
+        if (sx < -40 || sy < -20 || sx > width + 40 || sy > height + 20) continue;
+        const half = tool === "markers" ? 5 : 3;
+        context.fillStyle = drag.current?.door === key ? "#ff7a7a" : "#ffd23f";
+        context.fillRect(sx - half, sy - half, half * 2, half * 2);
+        context.strokeStyle = "#10182c";
+        context.lineWidth = 2;
+        context.strokeRect(sx - half, sy - half, half * 2, half * 2);
+        context.lineWidth = 1;
+        if (zoom >= 5 || (tool === "markers" && zoom >= 2.5)) {
+          const [id, n] = key.split(":").map(Number);
+          const label = `${names.get(id) ?? ""} entrance ${n + 1}`;
+          context.fillStyle = "rgba(16,24,44,0.85)";
+          context.fillRect(sx - 2, sy + half + 2, context.measureText(label).width + 6, 16);
+          context.fillStyle = "#fff";
+          context.fillText(label, sx + 1, sy + half + 4);
         }
       }
       // The shops' markers: the Poké Dollar badge, so they tell apart from the areas' discs.
@@ -327,6 +350,9 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
     for (const [id, [mx, my]] of Object.entries(shopAt.current)) {
       if (mx >= x0 && mx <= x1 && my >= y0 && my <= y1) { shopAt.current[Number(id)] = [mx + dx, my + dy]; moved++; }
     }
+    for (const [key, [mx, my]] of Object.entries(doorAt.current)) {
+      if (mx >= x0 && mx <= x1 && my >= y0 && my <= y1) { doorAt.current[key] = [mx + dx, my + dy]; moved++; }
+    }
     if (moved) setMarkersDirty(true);
     return moved;
   };
@@ -385,15 +411,19 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
     }
     if (tool === "markers") {
       const { x, y, zoom } = view.current;
-      // The nearest marker within reach, an area's or a shop's.
-      let nearest: [number, number, boolean] | null = null;
+      // The nearest marker within reach: an area's, a shop's, or one of a place's other entrances.
+      let nearest: { id: number; distance: number; shop: boolean; door?: string } | null = null;
       for (const [shop, spots] of [[false, markers.current], [true, shopAt.current]] as const) {
         for (const [id, [mx, my]] of Object.entries(spots)) {
           const distance = Math.hypot(x + (mx + 0.5) * zoom - at.sx, y + (my + 0.5) * zoom - at.sy);
-          if (distance <= 12 && (!nearest || distance < nearest[1])) nearest = [Number(id), distance, shop];
+          if (distance <= 12 && (!nearest || distance < nearest.distance)) nearest = { id: Number(id), distance, shop };
         }
       }
-      if (nearest) drag.current = { kind: "marker", lastX: at.gx, lastY: at.gy, id: nearest[0], shop: nearest[2] };
+      for (const [door, [mx, my]] of Object.entries(doorAt.current)) {
+        const distance = Math.hypot(x + (mx + 0.5) * zoom - at.sx, y + (my + 0.5) * zoom - at.sy);
+        if (distance <= 12 && (!nearest || distance < nearest.distance)) nearest = { id: Number(door.split(":")[0]), distance, shop: false, door };
+      }
+      if (nearest) drag.current = { kind: "marker", lastX: at.gx, lastY: at.gy, id: nearest.id, shop: nearest.shop, door: nearest.door };
       redraw();
       return;
     }
@@ -453,7 +483,8 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
         action.lastX = at.gx; action.lastY = at.gy;
       }
     } else if (action?.kind === "marker") {
-      (action.shop ? shopAt.current : markers.current)[action.id!] = [at.gx, at.gy];
+      if (action.door) doorAt.current[action.door] = [at.gx, at.gy];
+      else (action.shop ? shopAt.current : markers.current)[action.id!] = [at.gx, at.gy];
     } else if (action?.kind === "rect") {
       selection.current = { x0: action.gx!, y0: action.gy!, x1: at.gx, y1: at.gy };
     }
@@ -530,8 +561,12 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
       if (markersDirty) {
         await saveMarkers(pack.game, pack.fingerprint, {
           ...markers.current, ...Object.fromEntries(Object.entries(shopAt.current).map(([id, spot]) => [`shop-${id}`, spot])),
+          ...doorAt.current,
         });
-        for (const area of pack.areas) if (markers.current[area.id]) area.at = markers.current[area.id];
+        for (const area of pack.areas) {
+          if (markers.current[area.id]) area.at = markers.current[area.id];
+          if (area.entrances) area.entrances = area.entrances.map((spot, n) => doorAt.current[`${area.id}:${n}`] ?? spot);
+        }
         for (const shop of pack.shops ?? []) if (shopAt.current[shop.id]) shop.at = shopAt.current[shop.id];
         setMarkersDirty(false);
       }

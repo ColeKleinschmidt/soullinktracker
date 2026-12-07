@@ -316,10 +316,17 @@ def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callab
         edits = {doc["name"]: int(doc["updated_at"].timestamp() * 1000)
                  for doc in database["map_overrides"].find({"pack": key}, {"name": 1, "updated_at": 1})}
         pack = {**found["pack"], "edits": edits} if edits else found["pack"]
-        # Where the editor moved markers to, by area number.
+        # Where the editor moved markers to, by area number (and, for a place's other entrances, the number, a colon and the
+        # entrance's place in its list).
         moved = (database["map_markers"].find_one({"_id": key}) or {}).get("positions", {})
         if moved:
-            pack = {**pack, "areas": [{**area, "at": moved.get(str(area["id"]), area["at"])} for area in pack["areas"]]}
+            def placed(area: dict) -> dict:
+                one = {**area, "at": moved.get(str(area["id"]), area["at"])}
+                if area.get("entrances"):
+                    one["entrances"] = [moved.get(f"{area['id']}:{n}", spot) for n, spot in enumerate(area["entrances"])]
+                return one
+
+            pack = {**pack, "areas": [placed(area) for area in pack["areas"]]}
             # The shops' markers move the same way ("shop-" and the shop's number).
             if pack.get("shops"):
                 pack = {**pack, "shops": [{**shop, "at": moved.get(f"shop-{shop['id']}", shop["at"])} for shop in pack["shops"]]}
@@ -395,12 +402,14 @@ def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callab
 
     @app.put(f"{prefix}/admin/map-markers")
     def put_markers(request: Request, game: str, fingerprint: str, positions: dict = Body(...)):
-        """Where each area's marker sits, by area number, as [x, y] in tiles. Replaces what was saved."""
+        """Where each area's marker sits, by area number, as [x, y] in tiles. Replaces what was saved. A shop is "shop-" and its
+        number; one of a place's other entrances is the place's number, a colon and its place in the list ("50:2")."""
         admin(request)
         guard(request)
         key = pack_key(game, fingerprint)
-        pack = database["map_packs"].find_one({"_id": key}, {"pack.areas.id": 1, "pack.shops.id": 1})
+        pack = database["map_packs"].find_one({"_id": key}, {"pack.areas.id": 1, "pack.areas.entrances": 1, "pack.shops.id": 1})
         known = {str(area["id"]) for area in pack["pack"]["areas"]} | {f"shop-{shop['id']}" for shop in pack["pack"].get("shops", [])}
+        known |= {f"{area['id']}:{n}" for area in pack["pack"]["areas"] for n in range(len(area.get("entrances", [])))}
         clean = {}
         for area, spot in positions.items():
             if area not in known or not (isinstance(spot, list) and len(spot) == 2 and all(type(v) is int and 0 <= v < 100000 for v in spot)):

@@ -1,30 +1,25 @@
 {
   "terrain": {
-    "_about": "What every square that has no map of its own is, and why. Each region lists its squares ([x, y] or a block [x0, y0, x1, y1], both ends included) and says in `why` what the evidence is: what the game itself puts there (its filler squares come in kinds: 173 forest, 175 rock, 174 and 176 to 179 water of different kinds, 178 snowy cliff), what the game's own Town Map (graphic/tmap_gra.narc) shows, what the square touches, and the owner's decisions. Kinds: sea (nothing drawn); forest, rock, snow (the game's filler squares drawn with the textures of the area in `skin`, or of the nearest named area when there is none: Stark Mountain's textures make rock dark, Route 217's make it snow); snowforest (the game's own snowy trees, copied on the lattice they stand on); own (the filler square the game has at that spot, re-drawn with the nearest area's textures). keepEdits: squares whose editor edit on the site is a thing the owner made (the pond painted next to Canalave), not a fix of the old picture: what was painted is painted again over the new ground. Every square of the 30 by 25 map must be here, on a named area, or in Mt. Coronet's middle (drawn by the builder). The builder stops if one is missing or listed twice. Read docs/terrain-report.md for the whole map, square by square.",
+    "_about": "What every square that has no map of its own is, and why. Each region lists its squares ([x, y] or a block [x0, y0, x1, y1], both ends included) and says in `why` what the evidence is: what the game itself puts there (its filler squares come in kinds: 173 forest, 175 rock, 174 and 176 to 179 water of different kinds, 178 snowy cliff), what the game's own Town Map (graphic/tmap_gra.narc) shows, what the square touches, and the owner's decisions. Kinds: sea (nothing drawn); forest, rock, snow (the game's filler squares drawn with the textures of the area in `skin`, or of the nearest named area when there is none: Stark Mountain's textures make rock dark, Route 217's make it snow); snowforest (the game's own snowy trees, copied on the lattice they stand on); own (the filler square the game has at that spot, re-drawn with the nearest area's textures). keepEdits: squares whose editor edit on the site is a thing the owner made (the pond painted next to Canalave), not a fix of the old picture: what was painted is painted again over the new ground. Every square of the 30 by 25 map must be here, on a named area, or in Mt. Coronet's middle (drawn by the builder). The builder stops if one is missing or listed twice. Read docs/terrain-report.md for the whole map, square by square. Forest regions take their trees from the named squares round them (see treeVariants); a region can say `trees` to override.",
     "fillers": {
       "forest": 173,
-      "rock": 175
+      "rock": 175,
+      "snow": 178,
+      "forests": [
+        173,
+        176,
+        177,
+        179
+      ]
     },
     "fillerNames": {
       "173": "forest filler",
       "174": "deep-sea water filler",
       "175": "rock filler",
-      "176": "inland water filler",
-      "177": "snow-country water filler",
+      "176": "forest filler (the kind of tree the routes east of Mt. Coronet have)",
+      "177": "forest filler (the same, the snowy pine in the snow set)",
       "178": "snowy cliff ground",
-      "179": "north-east water filler"
-    },
-    "snowTrees": {
-      "square": [
-        9,
-        2
-      ],
-      "box": [
-        0,
-        56,
-        48,
-        64
-      ]
+      "179": "forest filler (the Battle Frontier's leafy tree)"
     },
     "townMap": {
       "scale": [
@@ -37,14 +32,17 @@
       ]
     },
     "keepEdits": [
-      "2_17.png"
+      "2_17.png",
+      "7_18.png",
+      "12_17.png",
+      "15_17.png"
     ],
     "regions": [
       {
         "name": "Snow forest west of Route 217 and round Snowpoint",
-        "kind": "snowforest",
+        "kind": "forest",
         "skin": null,
-        "why": "The snow routes (Route 217, Acuity Lakefront, Snowpoint) are cut off at their west and north edges with the dense snowy pines still running on, so the forest continues past the picture. The game's own filler beside them is water (a separate water type, 177, drawn only here), but the Town Map shows the north peninsula about six squares wide (columns 7 to 12) with Snowpoint at its tip, and the owner asked for snow, not sea, here. Snowy trees are copied from the game's own on the lattice they stand on.",
+        "why": "The snow routes (Route 217, Acuity Lakefront, Snowpoint) are cut off at their west and north edges with the dense snowy pines still running on, so the forest continues past the picture. The game's own filler beside them is water (a separate water type, 177, drawn only here), but the Town Map shows the north peninsula about six squares wide (columns 7 to 12) with Snowpoint at its tip, and the owner asked for snow, not sea, here. Snowy trees are copied from the game's own on the lattice they stand on. Drawn with the forest filler, the snowy pines (conttree2 in Route 217's textures) of the routes beside it, so it is the game's own mesh and lines up with them.",
         "squares": [
           [
             8,
@@ -65,30 +63,8 @@
             8
           ]
         ],
-        "count": 22
-      },
-      {
-        "name": "Snowfield inside the bend of Routes 217 and 216",
-        "kind": "snow",
-        "skin": null,
-        "why": "Route 217's east edge is open snow cut off at the square border, and Route 216 runs along the bottom, so the ground between them is the same snowfield. The game has lake-type water here; the Town Map's lake blob is the pond at Acuity Lakefront. Land by the owner's decision (snow north of Route 216); the one square below Snowpoint's moored ship stays water as its harbour. Drawn from the game's rock filler with the snow route's textures, which makes it snow.",
-        "squares": [
-          [
-            10,
-            3
-          ],
-          [
-            10,
-            4,
-            11,
-            5
-          ],
-          [
-            10,
-            6
-          ]
-        ],
-        "count": 6
+        "count": 22,
+        "trees": "conttree2"
       },
       {
         "name": "Route 216's snowy cliffs and slope",
@@ -117,16 +93,32 @@
       },
       {
         "name": "Snow forest on the north peninsula's east slope",
-        "kind": "snowforest",
+        "kind": "forest",
         "skin": null,
-        "why": "The Town Map's coast runs down from Snowpoint to the south-east (land to column 12 at row 4, 13 at row 5, 14 at rows 6 and 7, 15 at row 8). Same snowy forest as the west side, since the whole peninsula is Route 216-217 country.",
+        "why": "The Town Map's coast runs down from Snowpoint to the south-east (land to column 12 at row 4, 13 at row 5, 14 at rows 6 and 7, 15 at row 8). Same snowy forest as the west side, since the whole peninsula is Route 216-217 country. The squares east of Route 217 (10, 3 to 6) and east of Snowpoint (12, 1 and 2) are forest in the game itself (filler 177, the snowy pine), which the owner remembered (\"route 217 should have trees to the right of it\"); an earlier build read 177 as water and drew a snowfield and a harbour there. (11, 4) and (11, 5) are empty in the game and continue the same forest. Drawn from the game's own files with Route 217's textures, so they are the game's own pines and line up with Route 217's.",
         "squares": [
           [
+            12,
+            1,
+            12,
+            2
+          ],
+          [
+            10,
+            3
+          ],
+          [
+            10,
+            6
+          ],
+          [
+            10,
+            4,
             12,
             4
           ],
           [
-            12,
+            10,
             5,
             13,
             5
@@ -144,7 +136,8 @@
             8
           ]
         ],
-        "count": 10
+        "count": 10,
+        "trees": "conttree2"
       },
       {
         "name": "Mt. Coronet's north face, under Route 216's cliffs",
@@ -244,7 +237,7 @@
           [
             10,
             18,
-            13,
+            12,
             19
           ],
           [
@@ -254,19 +247,17 @@
           [
             8,
             20,
-            13,
+            12,
             20
           ],
           [
             11,
             21,
-            13,
+            12,
             21
           ],
           [
             12,
-            22,
-            13,
             22
           ]
         ],
@@ -344,7 +335,6 @@
       {
         "name": "Forest inside and east of the north-east loop",
         "kind": "forest",
-        "skin": "Route 226",
         "why": "The ground inside the loop of Routes 225, 226, 228 and 230 (the Town Map shows land at (20..21,6..7)) and the strip of land east of Route 228 are forest, with the trees of Routes 226 and 228. The game's own filler there is water.",
         "squares": [
           [
@@ -600,14 +590,8 @@
         "name": "Snowpoint's harbour",
         "kind": "sea",
         "skin": null,
-        "why": "The ship moored at the foot of Snowpoint is drawn in water, and the city is on the bay's north shore; the Town Map's lake at the top of the peninsula is the same water. East of the city the coast falls away to the sea (the game's own filler there is water).",
+        "why": "The ship moored at the foot of Snowpoint is drawn in water, and the city is on the bay's north shore; the Town Map's lake at the top of the peninsula is the same water. East of the city the coast falls away to the sea (the game's own filler there is water). (The two squares east of Snowpoint are forest in the game and are in the east slope's forest.)",
         "squares": [
-          [
-            12,
-            1,
-            12,
-            2
-          ],
           [
             11,
             3,
@@ -631,9 +615,21 @@
           ],
           [
             0,
+            24,
+            7,
+            24
+          ],
+          [
+            0,
             1,
             6,
             2
+          ],
+          [
+            0,
+            4,
+            6,
+            8
           ],
           [
             0,
@@ -652,19 +648,15 @@
             3
           ],
           [
-            0,
-            4,
+            5,
+            9,
             6,
             9
           ],
           [
             0,
-            10,
+            9,
             2,
-            10
-          ],
-          [
-            4,
             10
           ],
           [
@@ -694,12 +686,6 @@
           [
             4,
             23
-          ],
-          [
-            0,
-            24,
-            7,
-            24
           ]
         ],
         "count": 108
@@ -738,7 +724,7 @@
             26,
             4,
             27,
-            8
+            6
           ],
           [
             14,
@@ -753,6 +739,12 @@
             7
           ],
           [
+            27,
+            7,
+            27,
+            9
+          ],
+          [
             16,
             8,
             18,
@@ -761,11 +753,7 @@
           [
             17,
             9,
-            19,
-            9
-          ],
-          [
-            27,
+            18,
             9
           ]
         ],
@@ -805,8 +793,6 @@
             11
           ],
           [
-            26,
-            10,
             27,
             10
           ],
@@ -829,16 +815,16 @@
             12
           ],
           [
-            27,
-            13,
-            29,
-            17
-          ],
-          [
             28,
             18,
             29,
             19
+          ],
+          [
+            27,
+            13,
+            29,
+            17
           ],
           [
             23,
@@ -856,14 +842,8 @@
         "why": "The Town Map's sea inlet between the mountain's north-east foot and the north-east lobe: the water Route 210's north coast and Route 215 look out over (the game's own filler there is lake-type water).",
         "squares": [
           [
-            18,
-            10,
-            24,
-            10
-          ],
-          [
             19,
-            11,
+            10,
             23,
             11
           ],
@@ -889,7 +869,7 @@
             21
           ],
           [
-            19,
+            20,
             22,
             29,
             22
@@ -902,7 +882,313 @@
           ]
         ],
         "count": 56
+      },
+      {
+        "name": "Iron Island's mountain",
+        "kind": "island",
+        "skin": "Iron Island",
+        "squares": [
+          [
+            3,
+            9
+          ],
+          [
+            4,
+            9
+          ],
+          [
+            4,
+            10
+          ]
+        ],
+        "coast": [
+          [
+            99.0,
+            320.0
+          ],
+          [
+            97.9,
+            316.9
+          ],
+          [
+            98.8,
+            312.5
+          ],
+          [
+            100.8,
+            307.8
+          ],
+          [
+            104.3,
+            303.8
+          ],
+          [
+            109.3,
+            300.8
+          ],
+          [
+            115.5,
+            299.0
+          ],
+          [
+            122.5,
+            298.3
+          ],
+          [
+            129.5,
+            298.0
+          ],
+          [
+            136.8,
+            299.3
+          ],
+          [
+            143.5,
+            302.5
+          ],
+          [
+            148.8,
+            307.3
+          ],
+          [
+            151.5,
+            313.5
+          ],
+          [
+            152.3,
+            320.8
+          ],
+          [
+            151.5,
+            328.3
+          ],
+          [
+            149.5,
+            335.8
+          ],
+          [
+            145.8,
+            342.5
+          ],
+          [
+            140.8,
+            347.3
+          ],
+          [
+            135.0,
+            350.0
+          ],
+          [
+            129.3,
+            351.0
+          ],
+          [
+            128.0,
+            350.4
+          ]
+        ],
+        "boulder": {
+          "square": [
+            3,
+            10
+          ],
+          "box": [
+            208,
+            0,
+            240,
+            30
+          ],
+          "ground": [
+            "d5ac9c",
+            "c59c94",
+            "b48b83",
+            "9c7b73"
+          ],
+          "count": 14
+        },
+        "why": "The game draws Iron Island as one square (3, 10): its dock, its stairs and the first terraces of the mountain, with the rock running off the top edge and the right edge of the square into nothing. The Town Map shows a rounded island, so the mountain's plateau is continued north and east in the game's own rock (filler 175 in Iron Island's textures) and cut to a coast that joins the island's existing shore at the top edge (tile 3 of the square) and the right edge (tile 30), with the cliffs and foam the game draws, sampled from Iron Island's own, and the boulders of its plateau. Drawn, not read from the game: the outline is a judgement (about 53 tiles across), to be changed in `coast` here.",
+        "area": "Iron Island"
+      },
+      {
+        "name": "Forest the game draws that an earlier fill left as water or rock",
+        "kind": "forest",
+        "squares": [
+          [
+            26,
+            7,
+            26,
+            8
+          ],
+          [
+            26,
+            10
+          ],
+          [
+            19,
+            9
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            18,
+            10
+          ],
+          [
+            24,
+            10
+          ],
+          [
+            13,
+            18,
+            13,
+            22
+          ]
+        ],
+        "why": "The game's own filler on each of these squares is a forest file (176 or 179: the trees of the east, or the Battle Frontier's), not water as an earlier build read it, so they are forest: (26, 7) and (26, 8) east of the Battle Frontier's lobe, (19, 9) and (18, 10) on either side of the sea inlet north of Mt. Coronet's east flank, (24, 10) and (26, 10) at the inlet's east end, (19, 22) at the south coast, and (13, 18) to (13, 22) on the east edge of Mt. Coronet's southern foot (which the Town Map's stylised highland had made rock). Drawn from the game's own files, so their trees are the kind beside them."
       }
-    ]
+    ],
+    "treeVariants": {
+      "_about": "Which textures the forest filler's trees are drawn from, by the kind of tree the named squares round a forest draw. The filler (land file 173) asks for conttree_b, conttree_t and tree01, the first kind. Each value is [texture, palette], or null for a part to leave out. conttree is the filler's own (nothing to change); conttree2 is what most routes east of Mt. Coronet use, and in the snow set (Route 216 and 217) it is the snowy pine; conttree3 is the Battle Frontier's and Survival Area's leafy tree, which has no separate top part.",
+      "conttree": {},
+      "conttree2": {
+        "conttree_b": [
+          "conttree2_b",
+          "conttree2_b"
+        ],
+        "conttree_t": [
+          "conttree2_t",
+          "conttree2_t"
+        ],
+        "tree01": [
+          "tree2_01",
+          "tree2_01"
+        ]
+      },
+      "conttree3": {
+        "conttree_b": [
+          "conttree3_2",
+          "conttree3_2"
+        ],
+        "conttree_t": null,
+        "tree01": [
+          "tree3_02",
+          "tree3_02"
+        ]
+      }
+    },
+    "coastStyle": {
+      "_about": "Colours of a rock coast, from the water inward, sampled from Iron Island's own cliffs (the south coast, where the face is seen; the west coast at the dock; the foam is the water beside them). Several profiles of each so a long coast is not one stamped strip.",
+      "south": [
+        [
+          "624a4a",
+          "5a4139",
+          "5a4139",
+          "5a4139",
+          "6a5252",
+          "6a5252",
+          "624a4a",
+          "8b6262",
+          "8b6262",
+          "9c7b73",
+          "b48b83",
+          "8b6262",
+          "c59c94",
+          "8b6262",
+          "b48b83"
+        ],
+        [
+          "73736a",
+          "5a4139",
+          "5a4139",
+          "5a4139",
+          "7b5a5a",
+          "8b6262",
+          "8b6262",
+          "b48b83",
+          "b48b83",
+          "9c7b73",
+          "9c7b73",
+          "b48b83"
+        ],
+        [
+          "625a52",
+          "5a4139",
+          "5a4139",
+          "5a4139",
+          "7b5a5a",
+          "8b6262",
+          "8b6262",
+          "8b6262",
+          "9c7b73",
+          "b48b83",
+          "b48b83"
+        ],
+        [
+          "625a52",
+          "624a4a",
+          "8b6262",
+          "8b6262",
+          "9c6a6a",
+          "7b5a5a",
+          "8b6262",
+          "7b5a5a",
+          "b48b83",
+          "b48b83"
+        ]
+      ],
+      "side": [
+        [
+          "73736a",
+          "5a4139",
+          "5a4139",
+          "6a5252",
+          "8b6262",
+          "9c7b73",
+          "b48b83"
+        ],
+        [
+          "73736a",
+          "624a4a",
+          "6a5252",
+          "6a5252",
+          "8b6262",
+          "b48b83",
+          "9c7b73",
+          "b48b83"
+        ],
+        [
+          "625a52",
+          "5a4139",
+          "6a5252",
+          "624a4a",
+          "624a4a",
+          "8b6262",
+          "9c7b73",
+          "9c7b73"
+        ]
+      ],
+      "north": [
+        [
+          "5a4139",
+          "8b6262",
+          "c59c94"
+        ],
+        [
+          "624a4a",
+          "9c7b73",
+          "c59c94"
+        ]
+      ],
+      "foam": [
+        "316bc7",
+        "528de1",
+        "4c87de",
+        "6095e6",
+        "62a4ff",
+        "4a94f6"
+      ]
+    }
   }
 }
