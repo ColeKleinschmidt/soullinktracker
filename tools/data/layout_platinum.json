@@ -32,7 +32,6 @@
       ]
     },
     "keepEdits": [
-      "2_17.png",
       "7_18.png",
       "12_17.png",
       "15_17.png"
@@ -438,22 +437,16 @@
             18
           ],
           [
-            2,
-            17,
-            3,
-            17
+            0,
+            20,
+            0,
+            21
           ],
           [
             0,
             19,
             3,
             19
-          ],
-          [
-            0,
-            20,
-            0,
-            21
           ],
           [
             3,
@@ -605,7 +598,7 @@
         "name": "Western ocean",
         "kind": "sea",
         "skin": null,
-        "why": "West of the Town Map's coast (it runs down column 4 to 5), where the game's own filler is deep sea (174), with Fullmoon, Newmoon and Iron islands set in it. The squares the game leaves empty are the same water.",
+        "why": "West of the Town Map's coast (it runs down column 4 to 5), where the game's own filler is deep sea (174), with Fullmoon, Newmoon and Iron islands set in it. The squares the game leaves empty are the same water. The strip of trees above Route 218 at (2, 17) and (3, 17) is water too (the owner: an unfinished tree line that almost certainly should just be water).",
         "squares": [
           [
             0,
@@ -640,6 +633,12 @@
             3,
             3,
             3
+          ],
+          [
+            2,
+            17,
+            3,
+            17
           ],
           [
             5,
@@ -872,12 +871,6 @@
             20,
             22,
             29,
-            22
-          ],
-          [
-            11,
-            23,
-            29,
             24
           ]
         ],
@@ -885,7 +878,7 @@
       },
       {
         "name": "Iron Island's mountain",
-        "kind": "island",
+        "kind": "rock",
         "skin": "Iron Island",
         "squares": [
           [
@@ -901,112 +894,7 @@
             10
           ]
         ],
-        "coast": [
-          [
-            99.0,
-            320.0
-          ],
-          [
-            97.9,
-            316.9
-          ],
-          [
-            98.8,
-            312.5
-          ],
-          [
-            100.8,
-            307.8
-          ],
-          [
-            104.3,
-            303.8
-          ],
-          [
-            109.3,
-            300.8
-          ],
-          [
-            115.5,
-            299.0
-          ],
-          [
-            122.5,
-            298.3
-          ],
-          [
-            129.5,
-            298.0
-          ],
-          [
-            136.8,
-            299.3
-          ],
-          [
-            143.5,
-            302.5
-          ],
-          [
-            148.8,
-            307.3
-          ],
-          [
-            151.5,
-            313.5
-          ],
-          [
-            152.3,
-            320.8
-          ],
-          [
-            151.5,
-            328.3
-          ],
-          [
-            149.5,
-            335.8
-          ],
-          [
-            145.8,
-            342.5
-          ],
-          [
-            140.8,
-            347.3
-          ],
-          [
-            135.0,
-            350.0
-          ],
-          [
-            129.3,
-            351.0
-          ],
-          [
-            128.0,
-            350.4
-          ]
-        ],
-        "boulder": {
-          "square": [
-            3,
-            10
-          ],
-          "box": [
-            208,
-            0,
-            240,
-            30
-          ],
-          "ground": [
-            "d5ac9c",
-            "c59c94",
-            "b48b83",
-            "9c7b73"
-          ],
-          "count": 14
-        },
-        "why": "The game draws Iron Island as one square (3, 10): its dock, its stairs and the first terraces of the mountain, with the rock running off the top edge and the right edge of the square into nothing. The Town Map shows a rounded island, so the mountain's plateau is continued north and east in the game's own rock (filler 175 in Iron Island's textures) and cut to a coast that joins the island's existing shore at the top edge (tile 3 of the square) and the right edge (tile 30), with the cliffs and foam the game draws, sampled from Iron Island's own, and the boulders of its plateau. Drawn, not read from the game: the outline is a judgement (about 53 tiles across), to be changed in `coast` here.",
+        "why": "The game draws Iron Island as one square (3, 10): its dock, its stairs and the first terraces of the mountain, with the rock running off the top edge and the right edge of the square into nothing, because the rest of the island is inside (its caves are sub-maps). The owner's decision: finish it as a plain block, the same rock and the same square edges as every other block of the map, not a rounded island. The three squares north and east of it are the game's rock filler (175) in Iron Island's textures, so the square becomes a block of four.",
         "area": "Iron Island"
       },
       {
@@ -1047,6 +935,34 @@
           ]
         ],
         "why": "The game's own filler on each of these squares is a forest file (176 or 179: the trees of the east, or the Battle Frontier's), not water as an earlier build read it, so they are forest: (26, 7) and (26, 8) east of the Battle Frontier's lobe, (19, 9) and (18, 10) on either side of the sea inlet north of Mt. Coronet's east flank, (24, 10) and (26, 10) at the inlet's east end, (19, 22) at the south coast, and (13, 18) to (13, 22) on the east edge of Mt. Coronet's southern foot (which the Town Map's stylised highland had made rock). Drawn from the game's own files, so their trees are the kind beside them."
+      },
+      {
+        "name": "Forest along the south coast, east of Route 221 and Pal Park",
+        "kind": "forest",
+        "trees": "conttree",
+        "squares": [
+          [
+            11,
+            23,
+            12,
+            24
+          ]
+        ],
+        "why": "The owner's decision: the land east of Route 221 and Pal Park carries on as forest, all the way to the trees beneath Pastoria City, not sea. The game leaves these squares empty; the trees are those of the forest beside them (the first kind, as at Route 221)."
+      },
+      {
+        "name": "Forest along the south coast, beneath Pastoria City",
+        "kind": "forest",
+        "trees": "conttree2",
+        "squares": [
+          [
+            13,
+            23,
+            19,
+            24
+          ]
+        ],
+        "why": "The same forest, where it runs under the trees beneath Pastoria City and Route 212 (the second kind of tree, as there)."
       }
     ],
     "treeVariants": {
@@ -1077,118 +993,16 @@
           "tree3_02"
         ]
       }
-    },
-    "coastStyle": {
-      "_about": "Colours of a rock coast, from the water inward, sampled from Iron Island's own cliffs (the south coast, where the face is seen; the west coast at the dock; the foam is the water beside them). Several profiles of each so a long coast is not one stamped strip.",
-      "south": [
-        [
-          "624a4a",
-          "5a4139",
-          "5a4139",
-          "5a4139",
-          "6a5252",
-          "6a5252",
-          "624a4a",
-          "8b6262",
-          "8b6262",
-          "9c7b73",
-          "b48b83",
-          "8b6262",
-          "c59c94",
-          "8b6262",
-          "b48b83"
-        ],
-        [
-          "73736a",
-          "5a4139",
-          "5a4139",
-          "5a4139",
-          "7b5a5a",
-          "8b6262",
-          "8b6262",
-          "b48b83",
-          "b48b83",
-          "9c7b73",
-          "9c7b73",
-          "b48b83"
-        ],
-        [
-          "625a52",
-          "5a4139",
-          "5a4139",
-          "5a4139",
-          "7b5a5a",
-          "8b6262",
-          "8b6262",
-          "8b6262",
-          "9c7b73",
-          "b48b83",
-          "b48b83"
-        ],
-        [
-          "625a52",
-          "624a4a",
-          "8b6262",
-          "8b6262",
-          "9c6a6a",
-          "7b5a5a",
-          "8b6262",
-          "7b5a5a",
-          "b48b83",
-          "b48b83"
-        ]
-      ],
-      "side": [
-        [
-          "73736a",
-          "5a4139",
-          "5a4139",
-          "6a5252",
-          "8b6262",
-          "9c7b73",
-          "b48b83"
-        ],
-        [
-          "73736a",
-          "624a4a",
-          "6a5252",
-          "6a5252",
-          "8b6262",
-          "b48b83",
-          "9c7b73",
-          "b48b83"
-        ],
-        [
-          "625a52",
-          "5a4139",
-          "6a5252",
-          "624a4a",
-          "624a4a",
-          "8b6262",
-          "9c7b73",
-          "9c7b73"
-        ]
-      ],
-      "north": [
-        [
-          "5a4139",
-          "8b6262",
-          "c59c94"
-        ],
-        [
-          "624a4a",
-          "9c7b73",
-          "c59c94"
-        ]
-      ],
-      "foam": [
-        "316bc7",
-        "528de1",
-        "4c87de",
-        "6095e6",
-        "62a4ff",
-        "4a94f6"
-      ]
+    }
+  },
+  "multiEntrance": [
+    "Eterna Forest"
+  ],
+  "submaps": {
+    "_about": "Parts of other places that the game's doors never reach (it moves you to them by a script): the place and the place whose sub-maps hold them. Parts the doors do reach are found by themselves.",
+    "parents": {
+      "Distortion World": "Spear Pillar",
+      "Hall of Origin": "Spear Pillar"
     }
   }
 }

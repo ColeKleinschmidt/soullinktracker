@@ -92,7 +92,7 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
   const floating = useRef<Box | null>(null);
   // Where each area's marker is now, by area number.
   const markers = useRef<Record<number, [number, number]>>(
-    Object.fromEntries(pack.areas.filter((area) => area.at).map((area) => [area.id, [area.at![0], area.at![1]] as [number, number]])));
+    Object.fromEntries(pack.areas.filter((area) => area.at && !area.parent).map((area) => [area.id, [area.at![0], area.at![1]] as [number, number]])));
   // Where each of a place's other entrances is now, by the place's number, a colon and its place in the place's list ("50:2").
   const doorAt = useRef<Record<string, [number, number]>>(
     Object.fromEntries(pack.areas.flatMap((area) => (area.entrances ?? []).map((spot, n) => [`${area.id}:${n}`, [spot[0], spot[1]] as [number, number]]))));

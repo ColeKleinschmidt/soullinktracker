@@ -34,7 +34,7 @@ The map page, zoomed to a boundary, and the map editor (`/preview.html#admin`): 
 
 - The shop markers: each shop building once. Two markers for the same shop name mean the shop table lists two interiors; keep the one with the clerk.
 - Items and doors on high ground: the Thunderbolt TM (Valley Windworks, up its stairs) sits on its stairs, and a cave door's dot sits on its mouth. Compare a few at 8x.
-- The Great Marsh (or any picture the builder places): it must land on squares planned as sea, with room for its whole block.
+- Sub-maps: open a room of each kind (a cave floor, a tower, an other world, a building) from its area's panel: the picture should be the whole room on a dark ground, items on their spots, doors on doorways (a door leading to another place has that place's name beside it). A place with no marker of its own (`areas[].parent`) must light its top place's pin when chosen.
 - The areas' markers: search a place with many entrances (Mt. Coronet): the view must fit the main marker and every entrance dot, each dot must sit on a real door (a cave mouth or gate on its route), and the build's "places with several entrances" line must name the places you expect. A place with its own ground (Eterna Forest) shows its outline instead of dots.
 
 ## 6. Before the owner publishes

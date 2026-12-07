@@ -36,4 +36,4 @@ The owner knows the game. Their decisions beat every table above and are recorde
 
 - The matrix is 30 by 30 but the pack starts where land starts (Platinum: 5 rows down). Subtract `left` and `top` before comparing with the pack's squares.
 - Mt. Coronet's middle is built from a flood fill of the empty block *and every nameless square within its span* (`rock` in the builder): do not list those squares in a region.
-- Squares the builder places things on (the Great Marsh) must be sea in the plan, so nothing is drawn under them and the search finds room.
+- Maps that do not fit on the overworld (the Great Marsh, Spear Pillar, the Battle Frontier) are not drawn on it: they are sub-maps (`06-map-pack.md` of the add-game skill). Do not give them squares.

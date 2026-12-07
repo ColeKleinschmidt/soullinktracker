@@ -6,16 +6,18 @@ Written by `tools/build_map_pack.py` from `terrain` in `tools/data/layout_<game>
 
 | Region | Ground | Squares | Why |
 |---|---|---|---|
+| Forest along the south coast, beneath Pastoria City | forest (Pastoria City, Route 212; trees conttree2) | 14 | The same forest, where it runs under the trees beneath Pastoria City and Route 212 (the second kind of tree, as there). |
+| Forest along the south coast, east of Route 221 and Pal Park | forest (Route 221; trees conttree) | 4 | The owner's decision: the land east of Route 221 and Pal Park carries on as forest, all the way to the trees beneath Pastoria City, not sea. The game leaves these squares empty; the trees are those of the forest beside them (the first kind, as at Route 221). |
 | Forest east of Mt. Coronet and the inner east | forest (Hearthome City, Pastoria City, Route 209, Route 210, Route 212, Route 213, Route 214, Route 215, Valor Lakefront, Veilstone City; trees conttree2) | 32 | The Town Map shows land all through the loop of Routes 210, 215, 214, 213 and 209; the game fills the gaps with lake-type water. Drawn as forest with the trees of the roads beside it. |
 | Forest east of Veilstone and Spring Path | forest (Pokémon League, Route 222, Spring Path, Valor Lakefront, Veilstone City; trees conttree2) | 11 | The Town Map has land at columns 23 and 24, rows 12 to 15, east of Veilstone, and along the coast road (Route 222, row 18); forest with the neighbouring roads' trees. |
 | Forest inside and east of the north-east loop | forest (Fight Area, Route 225, Route 226, Route 227, Route 228, Route 229, Route 230; trees conttree3) | 12 | The ground inside the loop of Routes 225, 226, 228 and 230 (the Town Map shows land at (20..21,6..7)) and the strip of land east of Route 228 are forest, with the trees of Routes 226 and 228. The game's own filler there is water. |
-| Forest of the south-west coast | forest (Canalave City, Jubilife City, Route 218, Route 219, Route 221, Sandgem Town, Twinleaf Town, Verity Lakefront; trees conttree) | 33 | The game's own forest filler (173) round Canalave, Jubilife, Twinleaf, Sandgem and the lakes, kept as forest, with the neighbouring route's trees; (3,17) is water in the game but the Town Map has it as land between Canalave and Jubilife. |
+| Forest of the south-west coast | forest (Canalave City, Jubilife City, Route 218, Route 219, Route 221, Sandgem Town, Twinleaf Town, Verity Lakefront; trees conttree) | 31 | The game's own forest filler (173) round Canalave, Jubilife, Twinleaf, Sandgem and the lakes, kept as forest, with the neighbouring route's trees; (3,17) is water in the game but the Town Map has it as land between Canalave and Jubilife. |
 | Forest the game draws that an earlier fill left as water or rock | forest (Fight Area, Pastoria City, Route 208, Route 210, Route 212, Route 229; trees conttree2, conttree3) | 12 | The game's own filler on each of these squares is a forest file (176 or 179: the trees of the east, or the Battle Frontier's), not water as an earlier build read it, so they are forest: (26, 7) and (26, 8) east of the Battle Frontier's lobe, (19, 9) and (18, 10) on either side of the sea inlet north of Mt. Coronet's east flank, (24, 10) and (26, 10) at the inlet's east end, (19, 22) at the south coast, and (13, 18) to (13, 22) on the east edge of Mt. Coronet's southern foot (which the Town Map's stylised highland had made rock). Drawn from the game's own files, so their trees are the kind beside them. |
 | Forest west of Mt. Coronet | forest (Eterna Forest, Floaroma Town, Fuego Ironworks, Jubilife City, Route 202, Route 203, Route 204, Route 205, Sandgem Town; trees conttree) | 22 | The game's own forest filler (173) beside Eterna Forest, Route 205 and Floaroma, drawn with the neighbouring route's textures (the earlier build used the game's brighter default trees). |
 | Snow forest on the north peninsula's east slope | forest (Route 210, Route 216, Route 217, Snowpoint City; trees conttree2) | 18 | The Town Map's coast runs down from Snowpoint to the south-east (land to column 12 at row 4, 13 at row 5, 14 at rows 6 and 7, 15 at row 8). Same snowy forest as the west side, since the whole peninsula is Route 216-217 country. The squares east of Route 217 (10, 3 to 6) and east of Snowpoint (12, 1 and 2) are forest in the game itself (filler 177, the snowy pine), which the owner remembered ("route 217 should have trees to the right of it"); an earlier build read 177 as water and drew a snowfield and a harbour there. (11, 4) and (11, 5) are empty in the game and continue the same forest. Drawn from the game's own files with Route 217's textures, so they are the game's own pines and line up with Route 217's. |
 | Snow forest west of Route 217 and round Snowpoint | forest (Acuity Lakefront, Route 216, Route 217, Snowpoint City; trees conttree2) | 22 | The snow routes (Route 217, Acuity Lakefront, Snowpoint) are cut off at their west and north edges with the dense snowy pines still running on, so the forest continues past the picture. The game's own filler beside them is water (a separate water type, 177, drawn only here), but the Town Map shows the north peninsula about six squares wide (columns 7 to 12) with Snowpoint at its tip, and the owner asked for snow, not sea, here. Snowy trees are copied from the game's own on the lattice they stand on. Drawn with the forest filler, the snowy pines (conttree2 in Route 217's textures) of the routes beside it, so it is the game's own mesh and lines up with them. |
-| Iron Island's mountain | island (Iron Island) | 3 | The game draws Iron Island as one square (3, 10): its dock, its stairs and the first terraces of the mountain, with the rock running off the top edge and the right edge of the square into nothing. The Town Map shows a rounded island, so the mountain's plateau is continued north and east in the game's own rock (filler 175 in Iron Island's textures) and cut to a coast that joins the island's existing shore at the top edge (tile 3 of the square) and the right edge (tile 30), with the cliffs and foam the game draws, sampled from Iron Island's own, and the boulders of its plateau. Drawn, not read from the game: the outline is a judgement (about 53 tiles across), to be changed in `coast` here. |
 | Route 216's snowy cliffs and slope | own (Route 216) | 6 | The game's own snow-and-cliff squares (filler 178) hanging off Route 216's south and east edge. They are drawn as the game has them, with Route 216's textures (an earlier build turned them into green forest). |
+| Iron Island's mountain | rock (Iron Island) | 3 | The game draws Iron Island as one square (3, 10): its dock, its stairs and the first terraces of the mountain, with the rock running off the top edge and the right edge of the square into nothing, because the rest of the island is inside (its caves are sub-maps). The owner's decision: finish it as a plain block, the same rock and the same square edges as every other block of the map, not a rounded island. The three squares north and east of it are the game's rock filler (175) in Iron Island's textures, so the square becomes a block of four. |
 | Mt. Coronet's north face, under Route 216's cliffs | rock (Eterna City) | 4 | Route 216 leaves Mt. Coronet by its north side, so the mountain has to reach it: the rock the game draws round Coronet (filler 175) climbs up to the snowy cliffs of Route 216 (row 8), where the snow line starts. The game itself left row 9 empty (nothing at all), and the Town Map has highland here. Drawn with Eterna City's textures so it is Coronet's pink rock, not the white the nearest snow route would give it. |
 | Mt. Coronet's north-east shoulder | rock (Celestic Town, Eterna City, Route 210, Route 211) | 14 | The rock round Mt. Coronet's north side continues east along the Town Map's highland to the coast at column 17, with Celestic Town and Route 210 below it. The game left row 9 empty and filled row 10 with its rock filler. |
 | Mt. Coronet's southern foot | rock (Oreburgh City, Route 207, Route 208, Route 212) | 15 | The Town Map's highland runs down the middle to the south coast. The game filled these squares with water or left them empty because they were never seen from a route, but a mountain does not end in a lake: they are the foothills (the game's own rock filler at (10..11,18), (8..10,19..20) is already rock here). |
@@ -28,8 +30,8 @@ Written by `tools/build_map_pack.py` from `terrain` in `tools/data/layout_<game>
 | Northern sea | sea (-) | 80 | North and north-east of the snow country and the north-east lobe: nothing on the Town Map, deep sea in the game's own filler. |
 | Sea between Mt. Coronet and Veilstone | sea (-) | 12 | The Town Map's sea inlet between the mountain's north-east foot and the north-east lobe: the water Route 210's north coast and Route 215 look out over (the game's own filler there is lake-type water). |
 | Snowpoint's harbour | sea (-) | 2 | The ship moored at the foot of Snowpoint is drawn in water, and the city is on the bay's north shore; the Town Map's lake at the top of the peninsula is the same water. East of the city the coast falls away to the sea (the game's own filler there is water). (The two squares east of Snowpoint are forest in the game and are in the east slope's forest.) |
-| Southern sea | sea (-) | 55 | The coast south of Sandgem, Route 221 and the south of the main land. The Town Map's coast runs through row 23, so it is sea from row 23 down. |
-| Western ocean | sea (-) | 105 | West of the Town Map's coast (it runs down column 4 to 5), where the game's own filler is deep sea (174), with Fullmoon, Newmoon and Iron islands set in it. The squares the game leaves empty are the same water. |
+| Southern sea | sea (-) | 37 | The coast south of Sandgem, Route 221 and the south of the main land. The Town Map's coast runs through row 23, so it is sea from row 23 down. |
+| Western ocean | sea (-) | 107 | West of the Town Map's coast (it runs down column 4 to 5), where the game's own filler is deep sea (174), with Fullmoon, Newmoon and Iron islands set in it. The squares the game leaves empty are the same water. The strip of trees above Route 218 at (2, 17) and (3, 17) is water too (the owner: an unfinished tree line that almost certainly should just be water). |
 
 ## Every square
 
@@ -142,10 +144,10 @@ Row, then column: x runs 0 to 29, y runs 0 to 24.
 | 12, 3 | deep-sea water filler | sea | Snowpoint's harbour |
 | 13, 3 | nothing | sea | Northern sea |
 | 14, 3 | nothing | sea | Northern sea |
-| 15, 3 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 16, 3 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 17, 3 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 18, 3 | nothing | the Great Marsh's picture (over sea) | Northern sea |
+| 15, 3 | nothing | sea | Northern sea |
+| 16, 3 | nothing | sea | Northern sea |
+| 17, 3 | nothing | sea | Northern sea |
+| 18, 3 | nothing | sea | Northern sea |
 | 19, 3 | nothing | sea | Northern sea |
 | 20, 3 | nothing | rock (Stark Mountain) | Stark Mountain's dark rock |
 | 21, 3 | nothing | rock (Stark Mountain) | Stark Mountain's dark rock |
@@ -172,10 +174,10 @@ Row, then column: x runs 0 to 29, y runs 0 to 24.
 | 12, 4 | nothing | forest (Snowpoint City, conttree2) | Snow forest on the north peninsula's east slope |
 | 13, 4 | nothing | sea | Northern sea |
 | 14, 4 | nothing | sea | Northern sea |
-| 15, 4 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 16, 4 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 17, 4 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 18, 4 | forest filler (the Battle Frontier's leafy tree) | the Great Marsh's picture (over sea) | Northern sea |
+| 15, 4 | nothing | sea | Northern sea |
+| 16, 4 | nothing | sea | Northern sea |
+| 17, 4 | nothing | sea | Northern sea |
+| 18, 4 | forest filler (the Battle Frontier's leafy tree) | sea | Northern sea |
 | 19, 4 | rock filler | rock (Stark Mountain) | Stark Mountain's dark rock |
 | 20, 4 | rock filler | rock (Stark Mountain) | Stark Mountain's dark rock |
 | 21, 4 | rock filler | rock (Stark Mountain) | Stark Mountain's dark rock |
@@ -202,10 +204,10 @@ Row, then column: x runs 0 to 29, y runs 0 to 24.
 | 12, 5 | nothing | forest (Route 217, conttree2) | Snow forest on the north peninsula's east slope |
 | 13, 5 | nothing | forest (Snowpoint City, conttree2) | Snow forest on the north peninsula's east slope |
 | 14, 5 | nothing | sea | Northern sea |
-| 15, 5 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 16, 5 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 17, 5 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 18, 5 | forest filler (the Battle Frontier's leafy tree) | the Great Marsh's picture (over sea) | Northern sea |
+| 15, 5 | nothing | sea | Northern sea |
+| 16, 5 | nothing | sea | Northern sea |
+| 17, 5 | nothing | sea | Northern sea |
+| 18, 5 | forest filler (the Battle Frontier's leafy tree) | sea | Northern sea |
 | 19, 5 | Route 225 | the game's own map | - |
 | 20, 5 | Survival Area | the game's own map | - |
 | 21, 5 | Route 226 | the game's own map | - |
@@ -232,10 +234,10 @@ Row, then column: x runs 0 to 29, y runs 0 to 24.
 | 12, 6 | snowy cliff ground | own (Route 216) | Route 216's snowy cliffs and slope |
 | 13, 6 | nothing | forest (Route 217, conttree2) | Snow forest on the north peninsula's east slope |
 | 14, 6 | nothing | forest (Snowpoint City, conttree2) | Snow forest on the north peninsula's east slope |
-| 15, 6 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 16, 6 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 17, 6 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 18, 6 | forest filler (the Battle Frontier's leafy tree) | the Great Marsh's picture (over sea) | Northern sea |
+| 15, 6 | nothing | sea | Northern sea |
+| 16, 6 | nothing | sea | Northern sea |
+| 17, 6 | nothing | sea | Northern sea |
+| 18, 6 | forest filler (the Battle Frontier's leafy tree) | sea | Northern sea |
 | 19, 6 | Route 225 | the game's own map | - |
 | 20, 6 | forest filler (the Battle Frontier's leafy tree) | forest (Route 225, conttree3) | Forest inside and east of the north-east loop |
 | 21, 6 | forest filler (the Battle Frontier's leafy tree) | forest (Route 226, conttree3) | Forest inside and east of the north-east loop |
@@ -262,10 +264,10 @@ Row, then column: x runs 0 to 29, y runs 0 to 24.
 | 12, 7 | snowy cliff ground | own (Route 216) | Route 216's snowy cliffs and slope |
 | 13, 7 | nothing | forest (Route 216, conttree2) | Snow forest on the north peninsula's east slope |
 | 14, 7 | nothing | forest (Route 210, conttree2) | Snow forest on the north peninsula's east slope |
-| 15, 7 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 16, 7 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 17, 7 | nothing | the Great Marsh's picture (over sea) | Northern sea |
-| 18, 7 | forest filler (the Battle Frontier's leafy tree) | the Great Marsh's picture (over sea) | Northern sea |
+| 15, 7 | nothing | sea | Northern sea |
+| 16, 7 | nothing | sea | Northern sea |
+| 17, 7 | nothing | sea | Northern sea |
+| 18, 7 | forest filler (the Battle Frontier's leafy tree) | sea | Northern sea |
 | 19, 7 | Route 225 | the game's own map | - |
 | 20, 7 | forest filler (the Battle Frontier's leafy tree) | forest (Fight Area, conttree3) | Forest inside and east of the north-east loop |
 | 21, 7 | forest filler (the Battle Frontier's leafy tree) | forest (Route 230, conttree3) | Forest inside and east of the north-east loop |
@@ -310,8 +312,8 @@ Row, then column: x runs 0 to 29, y runs 0 to 24.
 | 0, 9 | nothing | sea | Western ocean |
 | 1, 9 | nothing | sea | Western ocean |
 | 2, 9 | deep-sea water filler | sea | Western ocean |
-| 3, 9 | deep-sea water filler | island (Iron Island) | Iron Island's mountain |
-| 4, 9 | deep-sea water filler | island (Iron Island) | Iron Island's mountain |
+| 3, 9 | deep-sea water filler | rock (Iron Island) | Iron Island's mountain |
+| 4, 9 | deep-sea water filler | rock (Iron Island) | Iron Island's mountain |
 | 5, 9 | nothing | sea | Western ocean |
 | 6, 9 | nothing | sea | Western ocean |
 | 7, 9 | nothing | forest (Eterna Forest, conttree) | Forest west of Mt. Coronet |
@@ -341,7 +343,7 @@ Row, then column: x runs 0 to 29, y runs 0 to 24.
 | 1, 10 | nothing | sea | Western ocean |
 | 2, 10 | deep-sea water filler | sea | Western ocean |
 | 3, 10 | Iron Island | the game's own map | - |
-| 4, 10 | deep-sea water filler | island (Iron Island) | Iron Island's mountain |
+| 4, 10 | deep-sea water filler | rock (Iron Island) | Iron Island's mountain |
 | 5, 10 | forest filler | forest (Eterna Forest, conttree) | Forest west of Mt. Coronet |
 | 6, 10 | forest filler | forest (Eterna Forest, conttree) | Forest west of Mt. Coronet |
 | 7, 10 | forest filler | forest (Eterna Forest, conttree) | Forest west of Mt. Coronet |
@@ -549,8 +551,8 @@ Row, then column: x runs 0 to 29, y runs 0 to 24.
 | 29, 16 | nothing | sea | Eastern sea |
 | 0, 17 | forest filler | forest (Canalave City, conttree) | Forest of the south-west coast |
 | 1, 17 | Canalave City | the game's own map | - |
-| 2, 17 | forest filler | forest (Route 218, conttree) | Forest of the south-west coast |
-| 3, 17 | deep-sea water filler | forest (Route 218, conttree) | Forest of the south-west coast |
+| 2, 17 | forest filler | sea | Western ocean |
+| 3, 17 | deep-sea water filler | sea | Western ocean |
 | 4, 17 | forest filler | forest (Jubilife City, conttree) | Forest west of Mt. Coronet |
 | 5, 17 | Route 204 | the game's own map | - |
 | 6, 17 | forest filler | forest (Route 203, conttree) | Forest west of Mt. Coronet |
@@ -738,15 +740,15 @@ Row, then column: x runs 0 to 29, y runs 0 to 24.
 | 8, 23 | Route 221 | the game's own map | - |
 | 9, 23 | Route 221 | the game's own map | - |
 | 10, 23 | forest filler | forest (Route 221, conttree) | Forest of the south-west coast |
-| 11, 23 | nothing | sea | Southern sea |
-| 12, 23 | nothing | sea | Southern sea |
-| 13, 23 | nothing | sea | Southern sea |
-| 14, 23 | nothing | sea | Southern sea |
-| 15, 23 | nothing | sea | Southern sea |
-| 16, 23 | nothing | sea | Southern sea |
-| 17, 23 | nothing | sea | Southern sea |
-| 18, 23 | nothing | sea | Southern sea |
-| 19, 23 | nothing | sea | Southern sea |
+| 11, 23 | nothing | forest (Route 221, conttree) | Forest along the south coast, east of Route 221 and Pal Park |
+| 12, 23 | nothing | forest (Route 221, conttree) | Forest along the south coast, east of Route 221 and Pal Park |
+| 13, 23 | nothing | forest (Route 212, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 14, 23 | nothing | forest (Route 212, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 15, 23 | nothing | forest (Route 212, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 16, 23 | nothing | forest (Route 212, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 17, 23 | nothing | forest (Route 212, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 18, 23 | nothing | forest (Pastoria City, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 19, 23 | nothing | forest (Pastoria City, conttree2) | Forest along the south coast, beneath Pastoria City |
 | 20, 23 | nothing | sea | Southern sea |
 | 21, 23 | nothing | sea | Southern sea |
 | 22, 23 | nothing | sea | Southern sea |
@@ -768,15 +770,15 @@ Row, then column: x runs 0 to 29, y runs 0 to 24.
 | 8, 24 | forest filler | forest (Route 221, conttree) | Forest of the south-west coast |
 | 9, 24 | forest filler | forest (Route 221, conttree) | Forest of the south-west coast |
 | 10, 24 | forest filler | forest (Route 221, conttree) | Forest of the south-west coast |
-| 11, 24 | nothing | sea | Southern sea |
-| 12, 24 | nothing | sea | Southern sea |
-| 13, 24 | nothing | sea | Southern sea |
-| 14, 24 | nothing | sea | Southern sea |
-| 15, 24 | nothing | sea | Southern sea |
-| 16, 24 | nothing | sea | Southern sea |
-| 17, 24 | nothing | sea | Southern sea |
-| 18, 24 | nothing | sea | Southern sea |
-| 19, 24 | nothing | sea | Southern sea |
+| 11, 24 | nothing | forest (Route 221, conttree) | Forest along the south coast, east of Route 221 and Pal Park |
+| 12, 24 | nothing | forest (Route 221, conttree) | Forest along the south coast, east of Route 221 and Pal Park |
+| 13, 24 | nothing | forest (Route 212, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 14, 24 | nothing | forest (Route 212, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 15, 24 | nothing | forest (Route 212, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 16, 24 | nothing | forest (Route 212, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 17, 24 | nothing | forest (Route 212, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 18, 24 | nothing | forest (Pastoria City, conttree2) | Forest along the south coast, beneath Pastoria City |
+| 19, 24 | nothing | forest (Pastoria City, conttree2) | Forest along the south coast, beneath Pastoria City |
 | 20, 24 | nothing | sea | Southern sea |
 | 21, 24 | nothing | sea | Southern sea |
 | 22, 24 | nothing | sea | Southern sea |

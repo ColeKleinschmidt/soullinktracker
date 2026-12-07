@@ -283,9 +283,7 @@ def rock_face(x0: int, y0: int, width: int, height: int, base: tuple) -> np.ndar
 #   rock        the game's own rock filler square, drawn with `skin`'s textures (Stark Mountain's make it dark, Route 217's make it snow)
 #   snow        the game's own flat snowy ground (filler 178: the ground Route 216 and 217 have, in the same colours), drawn with `skin`'s textures
 #   own         the filler square the game itself has there, drawn with `skin`'s textures
-#   island      rock, then cut to the region's `coast` (tiles) with the cliffs and foam the game draws at a coast, and scattered with the
-#               region's boulder: an island the game only draws a corner of (Iron Island) made whole (`carve_island`)
-TERRAIN_KINDS = ("sea", "forest", "rock", "snow", "own", "island")
+TERRAIN_KINDS = ("sea", "forest", "rock", "snow", "own")
 
 
 def terrain_regions(layout: dict, cols: int, lines: int) -> dict[tuple[int, int], dict]:
@@ -426,114 +424,7 @@ def ground_heights(model: Model) -> np.ndarray:
     return heights
 
 
-def toward_sea(land: np.ndarray, dy: int, dx: int, reach: int) -> np.ndarray:
-    """For each pixel of `land`, how many pixels it is from the first pixel that is not land, going (dy, dx): 1 for a pixel at the edge,
-    reach + 1 when there is none within `reach`."""
-    height, width = land.shape
-    out = np.full(land.shape, reach + 1, np.int16)
-    padded = np.pad(land, reach, constant_values=False)
-    for step in range(reach, 0, -1):
-        out[~padded[reach + dy * step: reach + dy * step + height, reach + dx * step: reach + dx * step + width]] = step
-    return out
-
-
-def is_sea(pixels: np.ndarray) -> np.ndarray:
-    """Which pixels of an RGB picture are the sea's blue (not snow, not rock, not the green of a forest)."""
-    red, green, blue = (pixels[..., i].astype(int) for i in range(3))
-    return (blue > red + 40) & (blue > green + 10)
-
-
-def carve_island(world: Image.Image, region: dict, style: dict, side: int) -> None:
-    """Makes an island whole. The game draws only a corner of some (Iron Island is one square with its mountain cut off at the top and the
-    right); the squares of `region` have been drawn as rock round it, and this cuts them to `region["coast"]` (a ring of points, in tiles, with the
-    wobble of a real coast added the same way every time). Where the rock meets the sea it draws what the game's own cliffs have, from the colours
-    in `style` (sampled from Iron Island's cliffs: a profile from the water inward for a coast facing south, where the face is seen, for one facing
-    east or west, thin, and for one facing north, where it is hidden), with the lighter water of the foam beside them, and scatters the
-    region's `boulder` (a sprite cut from a square of the game's own plateau) over what is left, away from the coast."""
-    import hashlib
-    from PIL import ImageDraw
-
-    def colour(hexed: str) -> tuple:
-        return tuple(int(hexed[i:i + 2], 16) for i in (0, 2, 4))
-
-    squares = [tuple(s) for s in region["cells"]]
-    x0, y0 = (min(x for x, _ in squares) - 1) * side, (min(y for _, y in squares) - 1) * side
-    x1, y1 = (max(x for x, _ in squares) + 2) * side, (max(y for _, y in squares) + 2) * side
-    x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, world.width), min(y1, world.height)
-    canvas = np.asarray(world.crop((x0, y0, x1, y1)).convert("RGB")).copy()
-    height, width = canvas.shape[:2]
-    mine = np.zeros((height, width), bool)
-    for x, y in squares:
-        mine[y * side - y0:(y + 1) * side - y0, x * side - x0:(x + 1) * side - x0] = True
-    # What is not the island's own and is not sea is land that is there already (the part of the island the game does draw).
-    already = ~mine & ~is_sea(canvas)
-    # The coast: its points, with a few more between them pushed a little sideways, the same way each time.
-    rng = np.random.default_rng(int(hashlib.md5(region["name"].encode()).hexdigest()[:8], 16))
-    ring = [(x * DETAIL - x0, y * DETAIL - y0) for x, y in region["coast"]]
-    shore = []
-    for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]):
-        length = max(float(np.hypot(bx - ax, by - ay)), 1.0)
-        pieces = max(int(length // 24), 1)
-        nx, ny = -(by - ay) / length, (bx - ax) / length
-        for k in range(pieces):
-            push = 0.0 if k == 0 else rng.uniform(-7, 7)
-            shore.append((ax + (bx - ax) * k / pieces + nx * push, ay + (by - ay) * k / pieces + ny * push))
-    outline = Image.new("L", (width, height), 0)
-    ImageDraw.Draw(outline).polygon(shore, fill=255)
-    land = ((np.asarray(outline) > 0) & mine) | already
-    sea = mine & ~land
-    water = ocean(x0, y0, width, height)
-    canvas[sea] = water[sea]
-    # The cliff: for each pixel of the island, which way is the sea nearest (counted against how thick a cliff that way is), and how far.
-    depth = {"S": max(len(p) for p in style["south"]), "E": max(len(p) for p in style["side"]), "W": max(len(p) for p in style["side"]), "N": max(len(p) for p in style["north"])}
-    toward = {"S": toward_sea(land, 1, 0, depth["S"]), "E": toward_sea(land, 0, 1, depth["E"]), "W": toward_sea(land, 0, -1, depth["E"]), "N": toward_sea(land, -1, 0, depth["N"])}
-    order = "SEWN"
-    which = np.argmin(np.stack([toward[k].astype(float) / depth[k] for k in order]), axis=0)
-    near = np.take_along_axis(np.stack([toward[k] for k in order]), which[None], 0)[0]
-    across, down = np.meshgrid(np.arange(width), np.arange(height))
-    cliff = land & mine
-    for code, (name, key) in enumerate((("south", "S"), ("side", "E"), ("side", "W"), ("north", "N"))):
-        profiles = [[colour(c) for c in p] for p in style[name]]
-        which_profile = (across // 5 if name != "side" else down // 5) % len(profiles)
-        for n, profile in enumerate(profiles):
-            rows, cols_ = np.nonzero(cliff & (which == code) & (near <= len(profile)) & (which_profile == n))
-            canvas[rows, cols_] = np.array(profile, np.uint8)[near[rows, cols_] - 1]
-    # The foam: the sea beside the island gets lighter in steps.
-    foam = [colour(c) for c in style["foam"]]
-    to_land = np.full(land.shape, len(foam) + 1, np.int16)
-    padded = np.pad(land, len(foam), constant_values=False)
-    for step in range(len(foam), 0, -1):
-        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            to_land[padded[len(foam) + dy * step: len(foam) + dy * step + height, len(foam) + dx * step: len(foam) + dx * step + width]] = step
-    for step, rgb in enumerate(foam, 1):
-        canvas[sea & (to_land == step)] = rgb
-    # Boulders, from the game's own plateau: the sprite is what is not the plateau's own colours in a box of a square the game draws.
-    boulder = region.get("boulder")
-    if boulder:
-        bx, by = boulder["square"]
-        left_, top_, right_, bottom_ = boulder["box"]
-        piece = np.asarray(world.crop((bx * side + left_, by * side + top_, bx * side + right_, by * side + bottom_)).convert("RGB")).copy()
-        ground = {colour(c) for c in boulder["ground"]}
-        wanted = np.array([[tuple(p) not in ground for p in row] for row in piece])
-        rows, cols_ = np.nonzero(wanted)
-        sprite, shape = piece[rows.min():rows.max() + 1, cols_.min():cols_.max() + 1], wanted[rows.min():rows.max() + 1, cols_.min():cols_.max() + 1]
-        room = 3 * sprite.shape[0]
-        clear = np.minimum.reduce([toward_sea(land, dy, dx, room) for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1))]) > room
-        clear &= cliff
-        placed: list[tuple[int, int]] = []
-        for _ in range(4000):
-            if len(placed) >= boulder["count"]:
-                break
-            y, x = int(rng.integers(0, height - sprite.shape[0])), int(rng.integers(0, width - sprite.shape[1]))
-            if not clear[y:y + sprite.shape[0], x:x + sprite.shape[1]].all() or any(abs(y - py) < 5 * sprite.shape[0] and abs(x - px) < 5 * sprite.shape[1] for py, px in placed):
-                continue
-            placed.append((y, x))
-            spot = canvas[y:y + sprite.shape[0], x:x + sprite.shape[1]]
-            spot[shape] = sprite[shape]
-    world.paste(Image.fromarray(canvas), (x0, y0))
-
-
-def write_terrain_report(layout: dict, plan: dict, shown: dict, rock: set, marsh: set, filler_of, cols: int, lines: int) -> None:
+def write_terrain_report(layout: dict, plan: dict, shown: dict, rock: set, filler_of, cols: int, lines: int) -> None:
     """docs/terrain-report.md: every square of the map, what the game itself has there, what it is drawn as now, and why."""
     names = layout["terrain"].get("fillerNames", {})
     regions: dict[str, dict] = {}
@@ -567,14 +458,12 @@ def write_terrain_report(layout: dict, plan: dict, shown: dict, rock: set, marsh
                 file = filler_of(pos)
                 had = "nothing" if file is None else names.get(str(file), f"land file {file}")
                 drawn = spec["kind"] + (f" ({spec['skin']}{', ' + spec['trees'] if spec.get('trees') else ''})" if spec["skin"] else "")
-                if pos in marsh:
-                    drawn = "the Great Marsh's picture (over " + drawn + ")"
                 out.append(f"| {x}, {y} | {had} | {drawn} | {spec['region']} |")
     (ROOT / "docs" / "terrain-report.md").write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 def render_world(rom: Rom, headers: list[tuple], grid: tuple, left: int, top: int, cols: int, lines: int,
-                 rock: set, backdrop=None, plan: dict | None = None, tree_variants: dict | None = None) -> Image.Image:
+                 rock: set, backdrop=None, plan: dict | None = None, tree_variants: dict | None = None, quiet: bool = False) -> Image.Image:
     """The overworld seen from the south and above, from the game's own models. `plan` says what to draw on squares that have no
     map of their own: {(x, y): (land file, building texture set, map texture set, tree kind)}, or None to draw nothing (open sea).
     The tree kind (or None for the file's own) picks the textures its trees are drawn from, from `tree_variants`."""
@@ -602,7 +491,7 @@ def render_world(rom: Rom, headers: list[tuple], grid: tuple, left: int, top: in
                 land_model(land, file)
                 needed.add(file)
     odd = rows_off_lattice({file: _LAND[file] for file in needed})
-    if odd:
+    if odd and not quiet:
         print(f"  {sum(odd.values())} rows of trees start a tile off the game's own lattice, in {len(odd)} land files (left as the game has them)")
     for gy in range(top, top + lines):
         for gx in range(left, left + cols):
@@ -648,7 +537,8 @@ def render_world(rom: Rom, headers: list[tuple], grid: tuple, left: int, top: in
                 place[:3, 3] = [x / 4096, y / 4096, z / 4096]
                 canvas.draw(models[number], textures.setdefault(("build", building_set), Textures(building_textures[building_set])),
                             place, per_unit, origin, TILT)
-        print(f"  drawn row {gy - top + 1} of {lines}", flush=True)
+        if not quiet:
+            print(f"  drawn row {gy - top + 1} of {lines}", flush=True)
     return Image.fromarray(canvas.color)
 
 
@@ -792,6 +682,14 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
     starts = table(file)
     found: list[list] = []
     seen: set[tuple] = set()
+
+    def inside(entry: list, index: int, rx: int | None, rz: int | None) -> list:
+        """An item in a cave or building also says which map it is in and where, as the last of its row: [map, x, y], in tiles of that
+        map's own matrix. (The row is [area, x, y, item, count, how, flag, rise, [map, x, y]]; flag and rise are filled in as null.)"""
+        if entry[1] is None and index not in outside and rx is not None:
+            entry += [None] * (7 - len(entry))
+            entry += [None, [index, rx, rz]]
+        return entry
     for index, row in enumerate(headers):
         blob = events[row[9]]
         at = 4 + struct.unpack_from("<I", blob, 0)[0] * 20
@@ -804,9 +702,10 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
             out = index in outside and 0 <= x < width and 0 <= y < height
             # The seventh number is the item's own hide flag: the game sets it when the ball is picked up (event flags 1014-1339).
             entry = [row[10], x if out else None, y if out else None, given[0], given[1], 0, person[4]]
-            if (row[10], x, y, given[0]) not in seen:
-                seen.add((row[10], x, y, given[0]))
-                found.append(entry)
+            spot = (row[10], x, y, given[0]) if out else (row[10], index, x, y, given[0])
+            if spot not in seen:
+                seen.add(spot)
+                found.append(inside(entry, index, person[12], person[13]))
     # Berry patches: soft soil is a person with picture 100, whose 8th number picks its row in a table of
     # berries built into one of the game's overlays (a berry, then a count, four bytes each).
     patches = berry_patches(rom)
@@ -820,7 +719,7 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
                     continue
                 x, y = person[12] - left * SQUARE, person[13] - top * SQUARE
                 out = index in outside and 0 <= x < width and 0 <= y < height
-                found.append([row[10], x if out else None, y if out else None, patches[person[7]], 1, 0])
+                found.append(inside([row[10], x if out else None, y if out else None, patches[person[7]], 1, 0], index, person[12], person[13]))
     # Hidden items: an event of type 2 with a script from 8000. The script number picks the entry in a
     # table inside the game's main program that says which item it is.
     hidden = hidden_item_table(rom.program())
@@ -833,9 +732,10 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
             item, count = hidden[script - FIRST_HIDDEN_SCRIPT]
             x, y = bx - left * SQUARE, bz - top * SQUARE
             out = index in outside and 0 <= x < width and 0 <= y < height
-            if (row[10], x, y, item) not in seen:
-                seen.add((row[10], x, y, item))
-                found.append([row[10], x if out else None, y if out else None, item, count, 1])
+            spot = (row[10], x, y, item) if out else (row[10], index, x, y, item)
+            if spot not in seen:
+                seen.add(spot)
+                found.append(inside([row[10], x if out else None, y if out else None, item, count, 1], index, bx, bz))
 
     # Items people hand over: their script sets item and count in two variables, then calls the common
     # give-item routine. The script belongs to the zone's script file, so the area is known, and the
@@ -871,7 +771,8 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
             where = next((spots[FIRST_LOCAL_SCRIPT + n] for n, s in enumerate(every)
                           if s == owner and FIRST_LOCAL_SCRIPT + n in spots), None)
             out = where is not None and index in outside and 0 <= where[0] < width and 0 <= where[1] < height
-            found.append([row[10], where[0] if out else None, where[1] if out else None, item, count, 2])
+            found.append(inside([row[10], where[0] if out else None, where[1] if out else None, item, count, 2], index,
+                                where[0] + left * SQUARE if where else None, where[1] + top * SQUARE if where else None))
 
     # The game's unused item numbers are named "???" (Eterna City has a script that mentions one). Not a real item.
     found = [e for e in found if not (0 < e[3] < len(item_names) and set(item_names[e[3]]) <= {"?"})]
@@ -1375,20 +1276,25 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             if to not in outside and place[to] != nowhere:
                 entrances.setdefault(headers[to][10], []).append(spot)
                 direct_doors.setdefault(headers[to][10], []).append(spot)
-            queue.append((to, spot))
+            queue.append((to, spot, index))
     visited = set(outside)
-    # Where on the overworld each inside map is entered from (a shop's marker goes there).
+    # Where on the overworld each inside map is entered from (a shop's marker goes there), which map's door it was first reached through,
+    # and the order they were reached in.
     door_of: dict[int, tuple[int, int]] = {}
+    parent_map: dict[int, int] = {}
+    bfs_order: list[int] = []
     while queue:
-        index, spot = queue.popleft()
+        index, spot, via = queue.popleft()
         if index in visited:
             continue
         visited.add(index)
         door_of[index] = spot
+        parent_map[index] = via
+        bfs_order.append(index)
         if place[index] != nowhere and headers[index][10] not in areas:
             entrances.setdefault(headers[index][10], [spot])
         for _, _, to in doors(index):
-            queue.append((to, spot))
+            queue.append((to, spot, index))
 
     for number, spots in entrances.items():
         if number in areas and areas[number]["squares"]:
@@ -1432,26 +1338,33 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             middle = [round((sum(x for x, _ in rock) / len(rock) + 0.5) * SQUARE),
                       round((sum(y for _, y in rock) / len(rock) + 0.5) * SQUARE)]
             mountain["at"] = [middle[0], middle[1] + 40]
-            # Spear Pillar is at the very top of the mountain.
-            pillar = next((a for a in areas.values() if a["name"] == "Spear Pillar" and a["inside"] and not a["squares"]), None)
-            if pillar:
-                pillar["at"] = list(middle)
 
-    # The forest has no map of its own to walk through, so the chateau at its heart is found by
-    # name: the door the game links it through is only the forest's entrance.
-    forest = next((a for a in areas.values() if a["name"] == "Eterna Forest" and a["squares"]), None)
-    chateau = next((a for a in areas.values() if a["name"] == "Old Chateau"), None)
-    if forest and chateau:
-        sx = [x for x, _ in forest["squares"]]
-        sy = [y for _, y in forest["squares"]]
-        chateau["at"] = [round((min(sx) + max(sx) + 1) / 2 * SQUARE) - 14, round((min(sy) + max(sy) + 1) / 2 * SQUARE) - 12]
-        chateau["inside"] = True
+    # A place with no door of its own on the overworld, reached only through another place's rooms (Spear Pillar from Mt. Coronet, the
+    # Battle Frontier's five facilities from its hall, Old Chateau from Eterna Forest), is a part of that place: it has no marker on the
+    # overworld (it would only be spread round its parent's door, where it does not belong) and is found in its parent's sub-maps.
+    sub_of: dict[int, int] = {}
+    for number, entry in areas.items():
+        if entry["squares"] or number in direct_doors:
+            continue
+        own = [m for m in bfs_order if headers[m][10] == number]
+        if not own:
+            continue
+        via = parent_map[own[0]]
+        while via not in outside and (place[via] == nowhere or headers[via][10] == number):
+            via = parent_map[via]
+        if via not in outside and headers[via][10] in areas:
+            sub_of[number] = headers[via][10]
+    unplaced = [areas[n]["name"] for n, entry in sorted(areas.items()) if entry["inside"] and not entry["squares"] and n not in direct_doors and n not in sub_of]
+    if unplaced:
+        print("Reached only through other maps, with no parent place found (kept with a marker of their own):", ", ".join(unplaced))
+    if sub_of:
+        print("Parts of other places, with no marker of their own:", ", ".join(f"{areas[n]['name']} (in {areas[p]['name']})" for n, p in sorted(sub_of.items())))
 
     # Two places entered from one spot would sit on top of each other: spread them out. (Where each marker stood before that is kept:
     # it is on a door, and that door is not one of the place's other entrances.)
     home = {a["id"]: tuple(a["at"]) for a in areas.values() if a["inside"] and a["at"]}
     placed = [a["at"] for a in areas.values() if a["squares"] and a["at"]]
-    for entry in sorted((a for a in areas.values() if a["inside"]), key=lambda a: a["id"]):
+    for entry in sorted((a for a in areas.values() if a["inside"] and a["id"] not in sub_of), key=lambda a: a["id"]):
         x, y = entry["at"]
         for turn in range(40):
             if all(math.dist((x, y), other) >= 9 for other in placed):
@@ -1480,6 +1393,52 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         if row[1] is not None and (rise := rise_at(row[1], row[2])):
             row += [None] * (7 - len(row))
             row.append(rise)
+    # --- sub-maps: the rooms of caves, towers and buildings that cannot be on the overworld ---------------------------------
+    # Every named map that is not on the overworld has a matrix of its own (a few squares), which the same renderer can draw. A map is
+    # kept when its place has no ground on the overworld (a cave, a tower, an other world) or it holds wild Pokémon or an item. The
+    # picture is one per matrix (`sub_<matrix>.png`), the maps that share it say where their own doors are.
+    sub_matrix: dict[int, tuple] = {}
+
+    def interior_grid(matrix: int, first_map: int) -> tuple:
+        """The squares of a map's matrix: (width, height, which map's header each square uses, land file of each)."""
+        if matrix not in sub_matrix:
+            w, h, header_of_square, lands = matrix_grid(matrices[matrix])
+            sub_matrix[matrix] = (w, h, header_of_square if any(header_of_square) else [first_map] * (w * h), lands)
+        return sub_matrix[matrix]
+
+    def rise_in(matrix: int, first_map: int, x: int, y: int) -> int:
+        """The same lift as `rise_at`, for a spot of an interior map (tiles of its own matrix)."""
+        w, h, _, lands = interior_grid(matrix, first_map)
+        if not (0 <= x < w * SQUARE and 0 <= y < h * SQUARE):
+            return 0
+        file = lands[(y // SQUARE) * w + x // SQUARE]
+        if file == 0xFFFF or file >= len(terrain):
+            return 0
+        if file not in ground_at:
+            ground_at[file] = ground_heights(land_model(terrain, file))
+        return int(round(TILT * float(ground_at[file][y % SQUARE, x % SQUARE]) / 16))
+
+    with_items = {row[8][0] for row in items if len(row) > 8 and row[8]}
+    kept_maps = [i for i in range(map_count)
+                 if headers[i][2] != 0 and i not in outside and place[i] != nowhere
+                 and (not (headers[i][10] in areas and areas[headers[i][10]]["squares"]) or headers[i][8] != 0xFFFF or i in with_items)]
+    for index in kept_maps:
+        # A place the doors never reach (Distortion World, the Hall of Origin) still has an area, so its rooms and items have somewhere to be.
+        if headers[index][10] not in areas:
+            area(headers[index][10])["inside"] = True
+    for row in items:
+        if len(row) > 8 and row[8]:
+            spot = row[8]
+            row[7] = rise_in(headers[spot[0]][2], spot[0], spot[1], spot[2]) or None
+    submaps = []
+    for index in kept_maps:
+        matrix = headers[index][2]
+        w, h, _, _ = interior_grid(matrix, index)
+        found_doors = [[x, max(z - rise_in(matrix, index, x, z), 0), to] for x, z, to in doors(index) if 0 <= x < w * SQUARE and 0 <= z < h * SQUARE]
+        submaps.append({"id": index, "area": headers[index][10], "matrix": matrix, "w": w, "h": h, "doors": found_doors})
+    print(f"Sub-maps: {len(submaps)} maps of {len({s['area'] for s in submaps})} places, {len({s['matrix'] for s in submaps})} pictures "
+          f"({sum(s['w'] * s['h'] for s in {s['matrix']: s for s in submaps}.values())} squares)")
+
     # What each TM and HM teaches, and that move's type, so a TM is named and coloured by its move.
     machines: dict[str, list[str]] = {}
     gd = GameData()._data
@@ -1573,27 +1532,36 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     # A place you hunt in (wild or special encounters) that is entered by several doors, such as a mountain or a cave with a door at each
     # end, keeps its marker where it is and lists its other doors as `entrances`: small dots that select the place, so a search can show
     # them all. A building or a shop with two doors is not worth a second dot. Doors closer than ENTRANCE_MERGE are one entrance, a door
-    # under the marker (or where it stood before two markers were spread apart) is not listed again, and places with their own ground
-    # (outlined whole) do not need them. The order is
+    # under the marker (or where it stood before two markers were spread apart) is not listed again. The order is
     # fixed (top to bottom, left to right) because the editor saves a moved entrance by its place in this list.
+    # (A place with ground of its own is outlined whole and needs none, unless the layout lists it under `multiEntrance`: Eterna Forest's gates
+    # are on Route 205's squares, outside the forest's own, so those doors are its entrances.)
+    ground_with_doors = set(layout.get("multiEntrance", []))
     for number, spots in direct_doors.items():
         entry = areas.get(number)
-        if not entry or entry["squares"] or not entry["inside"] or not entry["at"] or not (entry["tables"] or entry.get("special")):
+        if not entry or not entry["at"] or not (entry["tables"] or entry.get("special")):
             continue
+        ground = bool(entry["squares"]) and entry["name"] in ground_with_doors
+        if (entry["squares"] and not ground) or (not entry["squares"] and not entry["inside"]):
+            continue
+        own_squares = {tuple(s) for s in entry["squares"]}
         reached: list[tuple[int, int]] = []
         for spot in sorted(set(spots), key=lambda s: (s[1], s[0])):
             if not (0 <= spot[0] < cols * SQUARE and 0 <= spot[1] < lines * SQUARE):
                 continue
-            if (math.dist(spot, entry["at"]) < ENTRANCE_MERGE or math.dist(spot, home[number]) < ENTRANCE_MERGE
+            if ground and (spot[0] // SQUARE, spot[1] // SQUARE) in own_squares:
+                continue
+            if (math.dist(spot, entry["at"]) < ENTRANCE_MERGE or (number in home and math.dist(spot, home[number]) < ENTRANCE_MERGE)
                     or any(math.dist(spot, other) < ENTRANCE_MERGE for other in reached)):
                 continue
             reached.append(spot)
         if reached:
             entry["entrances"] = [list(spot) for spot in reached]
 
-    # An island made whole by the layout belongs to its area: choosing the area outlines all of it, and a click on any of it chooses the area.
+    # Ground the layout adds to an area (the rock that completes Iron Island's block) belongs to it: choosing the area outlines all of it, and a click on any of
+    # it chooses the area.
     for region in layout.get("terrain", {}).get("regions", []):
-        if region["kind"] == "island" and region.get("area"):
+        if region.get("area"):
             owner_area = next((a for a in areas.values() if a["name"] == region["area"] and a["squares"]), None)
             extra = [list(pos) for pos, spec in terrain_regions(layout, cols, lines).items() if spec["region"] == region["name"]]
             if owner_area:
@@ -1606,6 +1574,22 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             entry["at"] = lifted(entry["at"])
         if entry.get("entrances"):
             entry["entrances"] = [lifted(spot) for spot in entry["entrances"]]
+
+    # The parts of other places get their parent (what the doors found, and what the layout says for the ones doors never reach: Distortion
+    # World and the Hall of Origin are entered by a script, not a door) and stand on their parent's marker, with no marker of their own.
+    parents = dict(sub_of)
+    by_name_now = {a["name"]: a for a in areas.values()}
+    for child_name, parent_name in layout.get("submaps", {}).get("parents", {}).items():
+        child, parent = by_name_now.get(child_name), by_name_now.get(parent_name)
+        if child and parent and child["id"] != parent["id"]:
+            parents[child["id"]] = parent["id"]
+    for child, parent in parents.items():
+        top_one, hops = parent, 0
+        while top_one in parents and hops < 10:
+            top_one, hops = parents[top_one], hops + 1
+        areas[child]["parent"] = parent
+        if areas.get(top_one) and areas[top_one]["at"]:
+            areas[child]["at"] = list(areas[top_one]["at"])
 
     kept = [a for a in areas.values() if a["name"] != nowhere and a["at"]]
     game = GameData()._data
@@ -1741,11 +1725,6 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         world = render_world(rom, headers, grid, left, top, cols, lines, rock, plan=draw_plan or None,
                              tree_variants=layout.get("terrain", {}).get("treeVariants"))
         side = SQUARE * DETAIL
-        # Islands the game draws only a corner of, made whole (the squares round them were drawn as rock above).
-        for region in layout.get("terrain", {}).get("regions", []):
-            if region["kind"] == "island":
-                cells = [pos for pos, spec in plan.items() if spec["region"] == region["name"]]
-                carve_island(world, {**region, "cells": cells}, layout["terrain"]["coastStyle"], side)
         face = None
         # The mountain's middle has no map of its own: continue the rock the game
         # draws around it, taken from a square of plain mountain beside it.
@@ -1813,51 +1792,12 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
                     water = grown
                 pixels[water] = face_pixels[water]
                 world.paste(Image.fromarray(pixels), box[:2])
-        # The Great Marsh is a map of its own behind a gate, with nothing of it on the overworld.
-        # Behind the gate there is only open water, so draw the marsh there.
+        # The Great Marsh, Amity Square, the Battle Frontier and the rest are maps of their own that do not fit on the overworld: they are sub-maps
+        # (see "sub-maps" in `build`), drawn below. Nothing is drawn into the sea for them.
         reserved: set = set()
-        marsh_area = next((a for a in areas.values() if a["name"] == "Great Marsh" and a["inside"] and not a["squares"]), None)
-        marsh_row = next((row for row in headers if names[row[10]] == "Great Marsh"), None)
-        if marsh_area and marsh_row:
-            marsh_grid = matrix_grid(matrices[marsh_row[2]])
-            mw, mh = marsh_grid[0], marsh_grid[1]
-            gate = marsh_area["at"]
-            named = {(x - left, y - top) for x, y in owner}
-            best = None
-            # A position chosen by hand in tools/data/layout_platinum.json wins over the automatic one.
-            chosen = layout.get("greatMarsh", {}).get("square")
-            if chosen:
-                best = (0.0, int(chosen[0]), int(chosen[1]))
-            for cy in range(lines - mh + 1):
-                for cx in range(cols - mw + 1):
-                    if chosen:
-                        break
-                    block = [(cx + i, cy + j) for i in range(mw) for j in range(mh)]
-                    # Behind (north of) the gate, and not over mountain.
-                    if cy + mh - 1 >= gate[1] // SQUARE or any(pos in rock for pos in block):
-                        continue
-                    # Never over a square that belongs to an area, water or not: painted onto the water beside a
-                    # town it looks like a second copy of the town sunk in a lake.
-                    if any(pos in named or plan.get(pos, {}).get("kind", "sea") != "sea" for pos in block):
-                        continue
-                    far = math.dist(((cx + mw / 2) * SQUARE, (cy + mh) * SQUARE), gate)
-                    if best is None or far < best[0]:
-                        best = (far, cx, cy)
-            if best:
-                _, cx, cy = best
-                print(f"Great Marsh drawn at square ({cx}, {cy})")
-                picture = np.array(render_world(rom, headers, marsh_grid, 0, 0, mw, mh, set()).convert("RGB"))
-                for i in range(mw):
-                    for j in range(mh):
-                        pos = (cx + i, cy + j)
-                        part = picture[j * side:(j + 1) * side, i * side:(i + 1) * side]
-                        world.paste(Image.fromarray(part), (pos[0] * side, pos[1] * side))
-                reserved = {(cx + i, cy + j) for i in range(mw) for j in range(mh)}
-                have = sorted([list(pos) for pos in {tuple(q) for q in have} | reserved])
-                marsh_area["at"] = [round((cx + mw / 2) * SQUARE), round((cy + mh / 2) * SQUARE)]
 
         if plan:
-            write_terrain_report(layout, plan, {(x - left, y - top): names[headers[header][10]] for (x, y), header in owner.items()}, rock, set(reserved),
+            write_terrain_report(layout, plan, {(x - left, y - top): names[headers[header][10]] for (x, y), header in owner.items()}, rock,
                                  lambda pos: None if grid_land[(pos[1] + top) * grid_w + pos[0] + left] == 0xFFFF else grid_land[(pos[1] + top) * grid_w + pos[0] + left],
                                  cols, lines)
             reserved.update(pos for pos, spec in plan.items() if spec["kind"] != "sea")
@@ -1964,6 +1904,14 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         tiles["overview.png"] = png(small)
         tiles.update(trainer_pictures(rom))
         tiles["tileset.png"], tileset_info = make_tileset(world, have, side, DETAIL)
+        # The sub-maps: one picture of each interior matrix, on a dark ground, drawn by the same renderer.
+        dark = lambda x0, y0, width, height: np.full((height, width), 1, np.uint8)[..., None] * np.array((24, 28, 44), np.uint8)
+        pictures = {}
+        for one in submaps:
+            pictures.setdefault(one["matrix"], one["id"])
+        print(f"Drawing {len(pictures)} sub-map pictures...", flush=True)
+        for matrix, first in sorted(pictures.items()):
+            tiles[f"sub_{matrix}.png"] = png(render_world(rom, headers, interior_grid(matrix, first), 0, 0, *interior_grid(matrix, first)[:2], set(), backdrop=dark, quiet=True))
 
     pack = {
         "format": PACK_FORMAT,
@@ -2000,6 +1948,10 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         "origin": [left * SQUARE, top * SQUARE],
         "held": held,
         "areas": sorted(kept, key=lambda a: a["id"]),
+        # The rooms of caves, towers and buildings that are not on the overworld: [{id: the game's number for the map, area, matrix (its
+        # picture is sub_<matrix>.png, w by h squares of 32 tiles), doors: [[x, y, the map it leads to]]}]. A part of a place has its
+        # parent area's number in `areas[].parent` and no marker of its own.
+        "submaps": [one for one in submaps if one["area"] in {a["id"] for a in kept}],
         # Names and evolution families of every wild species, for search and the duplicate rule.
         "species": {str(n): [game["species"][str(n)]["name"], game["species"][str(n)]["family"], game["species"][str(n)]["types"]]
                     for n in sorted(used) if str(n) in game["species"]},
@@ -2149,13 +2101,13 @@ def main() -> None:
         doors_by_area = {area["id"]: area.get("entrances", []) for area in pack["areas"]}
         if args.import_edits_from:
             # Someone's edited map (on the site's database, say) is the one to keep: every square they edited
-            # comes, apart from where the build removed something on purpose, and the Great Marsh keeps the
-            # place the build chose for it.
+            # comes, apart from where the build removed something on purpose. The markers of places that are now parts of another
+            # place (and the Great Marsh, which used to be drawn into the sea) are not carried: they stand on their parent's.
             theirs = store.client[args.import_edits_from]
             newest = theirs["map_packs"].find_one({"game": pack["game"]}, sort=[("published", -1)])
             if newest and newest["_id"] != key:
                 carry_edits(database, newest["_id"], key, tiles, source=theirs, only_unchanged=False,
-                            skip=SKIP_EDITS, skip_markers={"Great Marsh"}, names=area_names, replaced=PLAN_SQUARES, keep=PLAN_KEEP,
+                            skip=SKIP_EDITS, skip_markers={"Great Marsh"} | {a["name"] for a in pack["areas"] if "parent" in a}, names=area_names, replaced=PLAN_SQUARES, keep=PLAN_KEEP,
                             entrances=doors_by_area)
         elif previous:
             carry_edits(database, previous["_id"], key, tiles, skip=SKIP_EDITS, replaced=PLAN_SQUARES, keep=PLAN_KEEP,

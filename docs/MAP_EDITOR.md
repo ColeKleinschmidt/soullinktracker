@@ -65,9 +65,11 @@ tool chosen, every marker is drawn at any zoom (other tools show them only from 
 
 ## Placing parts by hand in the builder
 
-`tools/build_map_pack.py` reads `tools/data/layout_<game>.json` if it exists. `{"greatMarsh": {"square": [18, 15]}}`
-puts the Great Marsh's top left corner on that square instead of where the builder would choose. Use it when a part is
-in the wrong place for every rebuild, not only this one.
+`tools/build_map_pack.py` reads `tools/data/layout_<game>.json` if it exists: the ground of every square without a map of its own
+(`terrain`), the places whose gates are listed as entrances (`multiEntrance`) and the parents of rooms the game reaches by a script
+(`submaps.parents`). Use it when something is wrong for every rebuild, not only this one. The caves, towers and other places that do not fit
+on the overworld are not drawn on it at all: each room is a sub-map picture the page opens from the area's panel, and the editor does not
+change those.
 
 ## The empty squares: what every square without a map of its own is
 
@@ -119,6 +121,6 @@ Edits belong to one map version. To rebuild the map and keep the edits made in t
 
 The first command builds into the preview database and brings every edited square and marker from the site's
 newest map across. Edits win over the build, except over a part the build removed on purpose (the old Spear
-Pillar picture) and the Great Marsh's marker, which follows where the build put it. The second command copies the
+Pillar picture), the markers of places that are now parts of another place (they stand on its marker) and the Great Marsh's marker. The second command copies the
 result to the site's database. Save everything in the editor first: edits that were never saved are not in the
 database to bring across.

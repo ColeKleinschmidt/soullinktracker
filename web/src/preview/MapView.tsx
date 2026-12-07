@@ -80,6 +80,19 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   /** The entrance dot under the pointer ("<area>:<n>"), whose name is then written beside it. */
   const [hoverDoor, setHoverDoor] = useState<string | null>(null);
 
+  // The parts of a place (Spear Pillar in Mt. Coronet, the Battle Frontier's facilities...) have no marker of their own: their top place's marker
+  // answers for them, so it shows when one of them is chosen, searched for or pointed out.
+  const parts = useMemo(() => {
+    const byId = new Map(pack.areas.map((area) => [area.id, area]));
+    const found = new Map<number, number[]>();
+    for (const area of pack.areas) {
+      let top = area, hops = 0;
+      while (top.parent !== undefined && byId.has(top.parent) && hops++ < 10) top = byId.get(top.parent)!;
+      if (top !== area) found.set(top.id, [...(found.get(top.id) ?? []), area.id]);
+    }
+    return found;
+  }, [pack]);
+
   const squareArea = useMemo(() => {
     const index = new Map<string, number>();
     for (const area of pack.areas) {
@@ -299,7 +312,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   /** What gets a marker or a name at this zoom, so the map never gets crowded. */
   const shows = (area: MapArea) => {
     const state = status(area.id);
-    const chosen = (showSelected && area.id === selected) || area.id === hovered || found.has(area.id) || !!matches?.has(area.id);
+    const partOf = (id: number) => (showSelected && id === selected) || found.has(id) || !!matches?.has(id);
+    const chosen = partOf(area.id) || area.id === hovered || !!parts.get(area.id)?.some(partOf);
     const town = /City|Town|League/.test(area.name);
     const route = /^(Sea )?Route \d+$/.test(area.name);
     const interesting = state !== "none" && (state !== "open" || hasEncounters(area));
@@ -318,7 +332,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
       onDoubleClick={(event) => zoomAt(1.8, ...local(event))}
       className="map-frame relative size-full touch-none select-none overflow-hidden">
       <canvas ref={canvas} className="absolute inset-0 size-full" />
-      {view && pack.areas.filter((area) => area.at).map((area) => {
+      {view && pack.areas.filter((area) => area.at && area.parent === undefined).map((area) => {
         const { label, marker } = shows(area);
         if (!label && !marker) return null;
         const x = view.x + (area.at![0] + 0.5) * view.zoom;
@@ -396,7 +410,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
           <button key={shop.id} type="button" onClick={() => onShop(shop.id)} title="Shop: click for what it sells" aria-label="Shop, see what it sells"
             className="absolute z-[6] -translate-x-1/2 -translate-y-1/2 rounded-full hover:scale-110"
             style={{ left: x, top: y }}>
-            <ShopIcon className={zoom >= 5 ? "size-[30px]" : "size-5"} />
+            <ShopIcon className={zoom >= 5 ? "size-[15px]" : "size-2.5"} />
           </button>
         );
       })}
