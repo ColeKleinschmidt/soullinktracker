@@ -610,7 +610,8 @@ input[type="checkbox"]:checked {
 .interior-card { animation: interior-card-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .interior-card-picture { box-shadow: 0 0 0 2px #ff9f1c, 0 0 14px #ff9f1c99; transition: scale 0.15s; }
 .interior-card-picture:hover { scale: 1.05; }
-.interior-card-go { animation: interior-card-pulse 1.8s ease-in-out infinite; }
+/* Three pulses to catch the eye, then still: an animation that never ends repaints next to the map's canvas for as long as the card is up. */
+.interior-card-go { animation: interior-card-pulse 1.8s ease-in-out 3; }
 @keyframes interior-card-in { from { opacity: 0; translate: 0 14px; } to { opacity: 1; translate: 0 0; } }
 @keyframes interior-card-pulse { 0%, 100% { box-shadow: 0 3px 0 #1c2947, 0 0 0 0 #ff9f1c00; } 50% { box-shadow: 0 3px 0 #1c2947, 0 0 12px 2px #ff9f1caa; } }
 .room-chip[aria-pressed="true"] { background: #10182c; color: #fff; box-shadow: 0 0 0 3px #ff9f1c, 0 0 14px #ff9f1caa; }

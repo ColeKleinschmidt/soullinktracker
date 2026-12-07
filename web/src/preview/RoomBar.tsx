@@ -27,10 +27,13 @@ export function RoomBar({ pack, items, map, partnerMap, onRoom, onOut, onPlace }
   // house) lists them in the panel beside the map, since a part belongs to one building and not to the others.
   const parts = (pack.buildings ?? []).filter((one) => one.area === area?.id).length > 1 ? [] : partsOf(pack, area?.id ?? null);
   const parent = area?.parent === undefined ? undefined : pack.areas.find((one) => one.id === area.parent);
-  // The room shown is kept in view when there are more chips than room for them.
+  // The room shown is kept in view when there are more chips than room for them. Only the row scrolls (scrollIntoView would move the page too).
   const chips = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    chips.current?.querySelector<HTMLElement>("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const row = chips.current, chip = row?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (!row || !chip) return;
+    if (chip.offsetLeft < row.scrollLeft) row.scrollLeft = chip.offsetLeft - 8;
+    else if (chip.offsetLeft + chip.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = chip.offsetLeft + chip.offsetWidth - row.clientWidth + 8;
   }, [map]);
   if (!here) return null;
   return (

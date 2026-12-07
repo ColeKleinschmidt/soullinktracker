@@ -146,7 +146,7 @@ def group_buildings(headers: list[tuple], warps: Warps, rooms: set[int]) -> dict
 
 def building_name(labels: list[str], place: str) -> str:
     """What a building is called, from the labels of its rooms: the words they all start with ("Pokémon Center" for Pokémon Center 1F, 2F and B1F),
-    or the label of a single room without its floor ("South House" for South House 1F); the place's name for a cave of plain floors; "<place> Gym"
+    or the label of a single room without its floor ("South House" for South House 1F); "<place> Entrance" for a cave of plain floors; "<place> Gym"
     for a gym."""
     words = [label.split() for label in labels]
     shared = words[0] if words else []
@@ -159,7 +159,8 @@ def building_name(labels: list[str], place: str) -> str:
     name = FLOOR_TAIL.sub("", name)
     if name == "Gym":
         return f"{place} Gym"
-    return name or place
+    # A cave of plain floors (1F, B1F) has no name of its own: what you enter is the place's entrance.
+    return name or f"{place} Entrance"
 
 
 class Interiors:

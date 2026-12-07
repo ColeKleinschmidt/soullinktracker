@@ -148,7 +148,9 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
   const at = (x: number, y: number) => view ? { left: view.x + (x + 0.5) * pack.detail * view.zoom, top: view.y + (y + 0.5) * pack.detail * view.zoom } : { left: 0, top: 0 };
 
   return (
-    <div ref={frame} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label={area ? `Interior of ${area.name}` : "Interior"}
+    // A right click leaves the interior, back to the overworld.
+    <div ref={frame} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(event) => { event.preventDefault(); onOut(); }}
+      aria-label={area ? `Interior of ${area.name}` : "Interior"}
       className={`relative size-full cursor-grab touch-none select-none overflow-hidden bg-[#181c2c] active:cursor-grabbing ${glide ? "room-glide" : ""}`}>
       {here && view && (
         <img key={here.matrix} src={pictureUrl(pack, `sub_${here.matrix}.png`)} alt={`Map of ${roomLabel(pack, here)}${area ? `, ${area.name}` : ""}`} draggable={false} onLoad={() => setLoaded(true)}

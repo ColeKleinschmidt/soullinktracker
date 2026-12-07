@@ -11,7 +11,7 @@ import type { Pokemon } from "../types";
 import { itemUrl } from "../lib/sprites";
 import type { GroundItem } from "./mapItems";
 import { noteLine } from "./ItemNote";
-import { kindArt } from "./AreaPlate";
+import { buildingArt } from "./AreaPlate";
 import { NavIcon } from "./NavIcon";
 import { PartnerMarker } from "./PartnerMarker";
 import { ShopIcon } from "./ShopIcon";
@@ -24,6 +24,8 @@ const MOST_ZOOM = 16;
 const CLICK_SLOP = 6;
 /** The shops' badges show from this zoom up (the items' discs from 3). */
 const SHOP_ZOOM = 3;
+/** A place with an interior shows its pin from this zoom up even when it has no wild Pokémon (a gym, a Galactic building): it is something to open. */
+const INTERIOR_ZOOM = 2.5;
 /** The buildings of a town or a route show from this zoom up, or at any zoom while their place is chosen, searched for or pointed out. */
 const BUILDING_ZOOM = 3;
 /** A shop's badge and a building's door this close (in tiles) are the same door. */
@@ -182,7 +184,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   // A new choice made elsewhere, such as by searching, is brought into view: a place with several entrances with all of them.
   const last = useRef(selected);
   useEffect(() => {
-    if (selected === last.current) return;
+    // Hidden (the page is showing a room), the frame has no size to bring anything into: it is done when it comes back.
+    if (!size.width || selected === last.current) return;
     last.current = selected;
     const here = pickedHere.current === selected;
     pickedHere.current = null;
@@ -336,7 +339,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
     const landmark = area.inside && /^(Mt\. Coronet|Great Marsh|Victory Road|Lake \w+|Spear Pillar|Wayward Cave)$/.test(area.name);
     return {
       label: chosen || landmark || (town && zoom >= 0.9) || (route && zoom >= 1.7) || (!area.inside && zoom >= 3.2) || (area.inside && zoom >= 5),
-      marker: chosen || landmark || (interesting && (!area.inside || zoom >= 1.8 || state !== "open")),
+      marker: chosen || landmark || (!!area.enter && zoom >= INTERIOR_ZOOM) || (interesting && (!area.inside || zoom >= 1.8 || state !== "open")),
     };
   };
 
@@ -347,7 +350,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
       onDoubleClick={(event) => zoomAt(1.8, ...local(event))}
       className="map-frame relative size-full touch-none select-none overflow-hidden">
       <canvas ref={canvas} className="absolute inset-0 size-full" />
-      {view && pack.areas.filter((area) => area.at && area.parent === undefined).map((area) => {
+      {view && pack.areas.filter((area) => area.at).map((area) => {
         const { label, marker } = shows(area);
         if (!label && !marker) return null;
         const x = view.x + (area.at![0] + 0.5) * view.zoom;
@@ -434,7 +437,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
                 onPointerEnter={() => setHoverDoor(key)} onPointerLeave={() => setHoverDoor(null)}
                 title={`${building.name}: double-click to open its interior`} aria-label={`${building.name}, interior`}
                 className={`map-building ${showSelected && pickedMap === door[2] && building.area === selected ? "map-building-chosen" : ""}`}>
-                <NavIcon name={kindArt(building.name)} className="size-3.5" />
+                <NavIcon name={buildingArt(building.name)} className="size-3.5" />
               </button>
               {hoverDoor === key && <span className="map-label">{building.name}</span>}
             </div>
