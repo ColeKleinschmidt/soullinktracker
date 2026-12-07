@@ -894,8 +894,7 @@
             10
           ]
         ],
-        "why": "The game draws Iron Island as one square (3, 10): its dock, its stairs and the first terraces of the mountain, with the rock running off the top edge and the right edge of the square into nothing, because the rest of the island is inside (its caves are sub-maps). The owner's decision: finish it as a plain block, the same rock and the same square edges as every other block of the map, not a rounded island. The three squares north and east of it are the game's rock filler (175) in Iron Island's textures, so the square becomes a block of four.",
-        "area": "Iron Island"
+        "why": "The game draws Iron Island as one square (3, 10): its dock, its stairs and the first terraces of the mountain, with the rock running off the top edge and the right edge of the square into nothing, because the rest of the island is inside (its caves are sub-maps). The owner's decision: finish it as a plain block, the same rock and the same square edges as every other block of the map, not a rounded island. The three squares north and east of it are the game's rock filler (175) in Iron Island's textures, so the square becomes a block of four. The block is not part of the area: choosing Iron Island outlines its own square only (the owner: the marker took up four squares instead of one)."
       },
       {
         "name": "Forest the game draws that an earlier fill left as water or rock",

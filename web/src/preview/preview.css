@@ -569,6 +569,24 @@ input[type="checkbox"]:checked {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath fill-rule='evenodd' d='M1 0h5v7H1ZM2 1v5h3V1Z'/%3E%3Cpath d='M4 3h1v1H4Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
   image-rendering: pixelated;
 }
+/* A building of a town or a route (a house, a Pokémon Center, a gate): a small square on its door with the kind of building drawn in it. */
+.map-building {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  translate: -50% -50%;
+  place-items: center;
+  border: 2px solid #10182c;
+  border-radius: 4px;
+  background: #fbf9f1;
+  box-shadow: 0 2px 0 #10182c66;
+}
+.map-building::after { content: ""; position: absolute; inset: -5px; }
+.map-building:hover { scale: 1.2; background: #fff; }
+.map-building-chosen { box-shadow: 0 0 0 3px #ff9f1c; }
 /* Another of your Pokémon from the same place, beside the first one's disc. */
 .map-extra { position: absolute; top: 0.35rem; z-index: 1; width: 1.7rem; height: 1.7rem; border: 2px solid #10182c; border-radius: 999px; background: #fbf9f1; box-shadow: 0 2px 0 #10182c40; pointer-events: none; }
 .map-label {
@@ -589,12 +607,12 @@ input[type="checkbox"]:checked {
 .map-label-chosen { background: #ffd23f; }
 
 /* The card that rises over the map for a place you can go inside, and the room chip that is shown: both glow in the colour of a chosen marker. */
-.enter-card { animation: enter-card-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-.enter-card-picture { box-shadow: 0 0 0 2px #ff9f1c, 0 0 14px #ff9f1c99; transition: scale 0.15s; }
-.enter-card-picture:hover { scale: 1.05; }
-.enter-card-go { animation: enter-card-pulse 1.8s ease-in-out infinite; }
-@keyframes enter-card-in { from { opacity: 0; translate: 0 14px; } to { opacity: 1; translate: 0 0; } }
-@keyframes enter-card-pulse { 0%, 100% { box-shadow: 0 3px 0 #1c2947, 0 0 0 0 #ff9f1c00; } 50% { box-shadow: 0 3px 0 #1c2947, 0 0 12px 2px #ff9f1caa; } }
+.interior-card { animation: interior-card-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.interior-card-picture { box-shadow: 0 0 0 2px #ff9f1c, 0 0 14px #ff9f1c99; transition: scale 0.15s; }
+.interior-card-picture:hover { scale: 1.05; }
+.interior-card-go { animation: interior-card-pulse 1.8s ease-in-out infinite; }
+@keyframes interior-card-in { from { opacity: 0; translate: 0 14px; } to { opacity: 1; translate: 0 0; } }
+@keyframes interior-card-pulse { 0%, 100% { box-shadow: 0 3px 0 #1c2947, 0 0 0 0 #ff9f1c00; } 50% { box-shadow: 0 3px 0 #1c2947, 0 0 12px 2px #ff9f1caa; } }
 .room-chip[aria-pressed="true"] { background: #10182c; color: #fff; box-shadow: 0 0 0 3px #ff9f1c, 0 0 14px #ff9f1caa; }
 /* Where a door puts you in a room: a ring that pulses a few times. */
 .room-arrival { position: absolute; width: 22px; height: 22px; translate: -50% -50%; border: 3px solid #ff9f1c; border-radius: 999px; pointer-events: none; animation: room-arrival 1.1s ease-out 4; }

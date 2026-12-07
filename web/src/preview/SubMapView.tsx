@@ -1,13 +1,14 @@
 // A room of a cave, tower or building that is not on the overworld (Mt. Coronet's floors, Spear Pillar, the Battle Frontier, Old Chateau, Amity
-// Square, a house...), in the map's own panel in place of the overworld: the picture the builder drew of it, the items that lie in it and its doors.
-// A door leads to the next room (named beside it) or out to the overworld, and the room it opens into is shown with the tile you arrive at in the
-// middle. Drag to move, scroll or use the buttons to zoom. Which room is shown, and what a door does, is the page's to say.
+// Square, a house...), in the map's own panel in place of the overworld: the picture the builder drew of it, the items that lie in it, its doors and
+// your partner if they are in it. A door leads to the next room (named beside it) or out to the overworld, and the room it opens into is shown with
+// the tile you arrive at in the middle. Drag to move, scroll or use the buttons to zoom. Which room is shown, and what a door does, is the page's to say.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { itemUrl } from "../lib/sprites";
 import type { GroundItem } from "./mapItems";
-import { pictureUrl, type Door, type MapPack } from "./mapPack";
+import { pictureUrl, type MapPack } from "./mapPack";
 import { Button, usePreview } from "./parts";
-import { itemsIn, roomById, roomLabel, type Inside } from "./rooms";
+import { PartnerMarker } from "./PartnerMarker";
+import { itemsIn, landingOf, riseAt, roomById, roomLabel, type Inside } from "./rooms";
 
 const LEAST_ZOOM = 0.3;
 const MOST_ZOOM = 10;
@@ -31,12 +32,14 @@ function PixelGlyph({ path }: { path: string }) {
   return <svg viewBox="0 0 7 7" shapeRendering="crispEdges" aria-hidden className="size-4"><path d={path} fill="currentColor" /></svg>;
 }
 
-export function SubMapView({ pack, inside, items, onRoom, onOut }: {
+export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
   pack: MapPack;
   /** The room shown, the tile to bring into the middle and the item that was asked for, if any. */
   inside: Inside;
   /** Every item of the world, of which the ones in this room are drawn. */
   items: GroundItem[];
+  /** Your partner, where their game says they are: the room and the tile in it. Drawn when it is this room. */
+  partner?: { name: string; avatar: string | null; map: number; at: [number, number] } | null;
   /** A door to another room was taken, and the tile it puts you on there. */
   onRoom: (map: number, at: [number, number] | null) => void;
   /** A way out to the overworld was taken. */
@@ -145,7 +148,7 @@ export function SubMapView({ pack, inside, items, onRoom, onOut }: {
   const at = (x: number, y: number) => view ? { left: view.x + (x + 0.5) * pack.detail * view.zoom, top: view.y + (y + 0.5) * pack.detail * view.zoom } : { left: 0, top: 0 };
 
   return (
-    <div ref={frame} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label={area ? `Inside ${area.name}` : "Inside"}
+    <div ref={frame} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label={area ? `Interior of ${area.name}` : "Interior"}
       className={`relative size-full cursor-grab touch-none select-none overflow-hidden bg-[#181c2c] active:cursor-grabbing ${glide ? "room-glide" : ""}`}>
       {here && view && (
         <img key={here.matrix} src={pictureUrl(pack, `sub_${here.matrix}.png`)} alt={`Map of ${roomLabel(pack, here)}${area ? `, ${area.name}` : ""}`} draggable={false} onLoad={() => setLoaded(true)}
@@ -165,7 +168,7 @@ export function SubMapView({ pack, inside, items, onRoom, onOut }: {
         const shownName = out || (same ? view!.zoom >= NAME_ZOOM : first) || hovered === key;
         return (
           <div key={key} className="map-spot z-10" style={at(x, y)}>
-            <button type="button" disabled={!out && !room} onClick={() => (out ? onOut() : onRoom(to, doorLanding(doors[index])))}
+            <button type="button" disabled={!out && !room} onClick={() => (out ? onOut() : onRoom(to, landingOf(doors[index])))}
               onPointerEnter={() => setHovered(key)} onPointerLeave={() => setHovered(null)}
               title={out ? "A way out, to the overworld" : `A door to ${name}`}
               aria-label={out ? "Way out" : `Door to ${name}`}
@@ -181,6 +184,10 @@ export function SubMapView({ pack, inside, items, onRoom, onOut }: {
           <img src={itemUrl(one.picture)} alt="" className={`sprite ${view.zoom >= 2 ? "size-7" : "size-5"} rounded-full border-2 bg-[#ff9d2e]/45 p-px ${one.source === "hidden" ? "border-dashed border-white/90" : "border-white/55"}`} />
         </button>
       ))}
+      {here && view && partner?.map === inside.map && (
+        <PartnerMarker name={partner.name} avatar={partner.avatar} place={roomLabel(pack, here)} view={{ zoom: view.zoom * pack.detail, x: view.x, y: view.y }} size={size}
+          target={[partner.at[0], Math.max(partner.at[1] - riseAt(here, partner.at[0], partner.at[1]), 0)]} />
+      )}
       {here && inHere.length === 0 && (
         <p className="pointer-events-none absolute bottom-2 left-2 z-30 rounded-lg border-2 border-ink bg-raised/95 px-2 py-0.5 text-muted">No items lie in this room.</p>
       )}
@@ -193,7 +200,3 @@ export function SubMapView({ pack, inside, items, onRoom, onOut }: {
   );
 }
 
-/** The tile a door puts you on in the room it opens into, if it says. */
-function doorLanding(door: Door): [number, number] | null {
-  return door[3] === undefined || door[4] === undefined ? null : [door[3], door[4]];
-}
