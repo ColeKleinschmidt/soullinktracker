@@ -177,7 +177,10 @@ class Model:
             at = materials + u32(entry, 0)
             param = u32(data, at + 0x14)
             alpha = u32(data, at + 0x0C) >> 16 & 31
-            self.materials.append({"texture": uses[i][0], "palette": uses[i][1], "alpha": alpha,
+            # The material's own colour: the diffuse colour (15 bits) and whether the polygon takes its vertex colours instead (bit 15).
+            colours = u32(data, at + 0x04)
+            diffuse = [round((colours >> shift & 31) * 255 / 31) for shift in (0, 5, 10)]
+            self.materials.append({"texture": uses[i][0], "palette": uses[i][1], "alpha": alpha, "diffuse": diffuse, "vertex_colours": bool(colours >> 15 & 1),
                                    "repeat": (bool(param >> 16 & 1), bool(param >> 17 & 1)),
                                    "flip": (bool(param >> 18 & 1), bool(param >> 19 & 1))})
 
@@ -430,7 +433,8 @@ class Canvas:
                     continue
                 shade = (w0[..., None] * tints[i, 0] + w1[..., None] * tints[i, 1] + w2[..., None] * tints[i, 2])
                 if image is None:
-                    rgb = np.clip(shade * 255, 0, 255)[nearer]
+                    # No texture: the polygon is its material's own colour (lit by the vertex shading), not white.
+                    rgb = np.clip(shade * np.array(material.get("diffuse", (255, 255, 255)), np.float32), 0, 255)[nearer]
                     alpha = np.full(len(rgb), see_through)
                 else:
                     tall, wide = image.shape[:2]

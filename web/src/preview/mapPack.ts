@@ -211,6 +211,8 @@ export interface SubMap {
   matrix: number;
   w: number;
   h: number;
+  /** How much of the picture is the room (0 to 1), not the dark ground round it: a room with little is a poor one to open on. */
+  ink?: number;
   /** Each door: [x, y, the map it leads to], in tiles of this map's picture. */
   doors: [x: number, y: number, to: number][];
 }
