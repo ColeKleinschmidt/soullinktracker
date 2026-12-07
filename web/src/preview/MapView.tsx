@@ -4,7 +4,7 @@ import {
   useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent,
 } from "react";
 import { Button } from "./parts";
-import type { LoadedMap, MapArea, ShopMarker } from "./mapPack";
+import type { Door, LoadedMap, MapArea, ShopMarker } from "./mapPack";
 import { hasEncounters, pictureUrl, spotsOf } from "./mapPack";
 import { PetSprite } from "./pokemon";
 import type { Pokemon } from "../types";
@@ -34,7 +34,7 @@ function PixelGlyph({ path }: { path: string }) {
 
 interface View { zoom: number; x: number; y: number }
 
-export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], onShop, onItem, people = [], onSelect }: {
+export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], onShop, onItem, people = [], onSelect, onEnter }: {
   map: LoadedMap;
   selected: number | null;
   /** False while filtering, so the chosen area doesn't compete with the results. */
@@ -58,6 +58,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   /** Players in the game right now, drawn where they are (a partner's marker). */
   people?: { name: string; avatar: string | null; at: [number, number]; place: string }[];
   onSelect: (id: number) => void;
+  /** One of a place's entrance dots was clicked: the place is chosen and the room that door opens into is shown, at the tile you arrive on. */
+  onEnter?: (area: MapArea, door: Door) => void;
 }) {
   const { pack } = map;
   // The whole overworld, small, is there at once; each square's detailed picture
@@ -347,7 +349,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
             {marker && (
               <button type="button" aria-label={area.name} onClick={() => choose(area.id)}
                 onPointerEnter={() => setHovered(area.id)}
-                className={`map-pin map-pin-${state} ${area.inside ? "map-pin-inside" : ""} ${found.has(area.id) ? "area-found" : ""} ${chosen ? "map-pin-chosen" : ""}`}>
+                className={`map-pin map-pin-${state} ${area.inside ? "map-pin-inside" : ""} ${area.enter ? "map-pin-enter" : ""} ${found.has(area.id) ? "area-found" : ""} ${chosen ? "map-pin-chosen" : ""}`}>
                 {mine.length > 0 && zoom >= 1.6
                   ? <PetSprite mon={mine[0]} className="size-full" bare />
                   : state === "missed" ? "×" : null}
@@ -370,17 +372,19 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         if (!focused && !(zoom >= DOOR_ZOOM && shows(area).marker)) return null;
         const state = status(area.id);
         const chosen = showSelected && area.id === selected;
-        return area.entrances!.map(([ex, ey], n) => {
-          const x = view.x + (ex + 0.5) * view.zoom;
-          const y = view.y + (ey + 0.5) * view.zoom;
+        return area.entrances!.map((door, n) => {
+          const x = view.x + (door[0] + 0.5) * view.zoom;
+          const y = view.y + (door[1] + 0.5) * view.zoom;
           if (x < -40 || y < -40 || x > size.width + 40 || y > size.height + 40) return null;
           const key = `${area.id}:${n}`;
+          // A door that opens into a room goes inside, to where that door puts you; one that does not only chooses the place.
+          const goes = !!onEnter && !!pack.submaps?.some((room) => room.id === door[2]);
           return (
             <div key={key} className={`map-spot ${focused ? "z-20" : "z-10"}`} style={{ left: x, top: y }}>
-              <button type="button" onClick={() => choose(area.id)} onPointerEnter={() => setHoverDoor(key)} onPointerLeave={() => setHoverDoor(null)}
-                title={`${area.name}: entrance ${n + 1} of ${area.entrances!.length}`} aria-label={`${area.name}, entrance ${n + 1} of ${area.entrances!.length}`}
+              <button type="button" onClick={() => (goes ? onEnter!(area, door) : choose(area.id))} onPointerEnter={() => setHoverDoor(key)} onPointerLeave={() => setHoverDoor(null)}
+                title={`${area.name}: entrance ${n + 1} of ${area.entrances!.length}${goes ? ", click to go in by this door" : ""}`} aria-label={`${area.name}, entrance ${n + 1} of ${area.entrances!.length}`}
                 className={`map-pin map-pin-${state} map-pin-inside map-door ${found.has(area.id) ? "area-found" : ""} ${chosen ? "map-pin-chosen" : ""}`} />
-              {hoverDoor === key && <span className={`map-label ${chosen ? "map-label-chosen" : ""}`}>{area.name} entrance</span>}
+              {hoverDoor === key && <span className={`map-label ${chosen ? "map-label-chosen" : ""}`}>{area.name} entrance{goes ? " (go in)" : ""}</span>}
             </div>
           );
         });

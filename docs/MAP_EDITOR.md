@@ -63,6 +63,8 @@ tool chosen, every marker is drawn at any zoom (other tools show them only from 
 
 **A place with several doors has a handle for each** (Mt. Coronet has seven: its main marker in the middle of the rock and a small square at each of its six doors; Victory Road has two more than its main marker, Ravaged Path, Floaroma Meadow, Oreburgh Gate and Wayward Cave one more). With the Markers tool, drag a small square like any marker; it is saved in the same `map_markers` document under `<area number>:<n>` (`n` is its place in the area's `entrances` list, counted from 0 and sorted top to bottom, then left to right) and applied to `area.entrances[n]` when the map is read. Its label at close zoom reads "<place> entrance <n+1>" (counted from 1). A rebuild keeps a moved entrance only if the new build has the same door at the same place in the list; otherwise the build's "Entrances not carried" line names it. The editor cannot add or remove a door: they come from the game's own door events.
 
+**What the build decides and a saved position does not override:** the marker of a route that bends (Routes 209, 210, 212, 224: the build puts it in the square where the route turns, `BENT_ROUTES`) and the markers of places that are parts of another. A position moved in the editor for one of them is not carried to a new build. An entrance is a door (`[x, y, the room it opens into, where you arrive]`): moving it changes where it stands, not where it leads.
+
 ## Placing parts by hand in the builder
 
 `tools/build_map_pack.py` reads `tools/data/layout_<game>.json` if it exists: the ground of every square without a map of its own

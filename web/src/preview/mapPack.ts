@@ -157,6 +157,10 @@ export interface SpecialEncounter {
   note?: string;
 }
 
+/** A door, the same everywhere in a pack: the tile it stands on, the map it opens into and the tile you arrive at there. The arrival is there only
+    when that map is a room; a door out to the overworld has none. Tiles are those of the picture the door is drawn on. */
+export type Door = [x: number, y: number, map: number, ax?: number, ay?: number];
+
 export interface MapArea {
   /** The number a Pokémon records for where it was met. */
   id: number;
@@ -168,9 +172,11 @@ export interface MapArea {
   /** For a part of another place (Spear Pillar in Mt. Coronet, the Battle Frontier's facilities in its hall, Old Chateau in Eterna Forest): that place's
       number. It has no marker of its own on the overworld (`at` is its parent's) and is found in its parent's rooms. */
   parent?: number;
-  /** The other doors of a place that has several (a mountain, a cave with a door at each end), as small dots that select the place.
+  /** The other doors of a place that has several (a mountain, a cave with a door at each end), as small dots that open the room they lead to.
       `at` is where its main marker is: on one door, or in the middle of the place when it has none of its own. */
-  entrances?: [number, number][];
+  entrances?: Door[];
+  /** The room the place's own marker opens into, and where you arrive in it: [map, x, y]. */
+  enter?: [map: number, x?: number, y?: number];
   /** Reached through a door, so it's shown as a marker at the entrance. */
   inside: boolean;
   tables: AreaTable[];
@@ -208,18 +214,24 @@ export interface SubMap {
   id: number;
   /** The area it belongs to. */
   area: number;
+  /** What the game calls the room, as a label ("1F", "B1F", "Mart", "Pokémon Center 2F"); older packs have none. */
+  name?: string;
   matrix: number;
   w: number;
   h: number;
   /** How much of the picture is the room (0 to 1), not the dark ground round it: a room with little is a poor one to open on. */
   ink?: number;
-  /** Each door: [x, y, the map it leads to], in tiles of this map's picture. */
-  doors: [x: number, y: number, to: number][];
+  /** The tiles the room occupies in its picture, [left, top, right, bottom]: a house is a small part of its square, and is shown at its own size. */
+  box?: [left: number, top: number, right: number, bottom: number];
+  /** Which of its area's wild tables (`MapArea.tables`) the room has, if it has wild Pokémon. */
+  table?: number;
+  /** Each door that is in this map's picture. */
+  doors: Door[];
 }
 
 /** A place's main marker and every other door it can be entered by, which a search brings into view together. */
 export function spotsOf(area: MapArea): [number, number][] {
-  return area.at ? [area.at, ...(area.entrances ?? [])] : [];
+  return area.at ? [area.at, ...(area.entrances ?? []).map(([x, y]): [number, number] => [x, y])] : [];
 }
 
 export interface MapPack {
