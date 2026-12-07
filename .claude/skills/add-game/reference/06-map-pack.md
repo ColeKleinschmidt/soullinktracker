@@ -46,7 +46,7 @@ Header of four u32: permissions size (2048 = 32×32 u16), buildings size (48 byt
 
 ### Drawing (`render_world` and `tools/nds_models.py`)
 
-`nds_models.py` decodes BMD0 models and TEX0 textures (all DS texture formats used by field maps) into textured triangles and draws them from above with a tilt (`TILT` 0.45) at `DETAIL` pixels per tile (8). Squares the game leaves empty become the game's own water pattern (`ocean`, the four-colour weave in `WAVES`); filler rock gets grain (`tidy_filler`); forest filler is replaced by route trees laid to continue their neighbours. Pictures are cut into one PNG per square (`x_y.png`), plus `overview.png` (half size), trainer class pictures, and `tileset.png` (every tile seen at least twice, for the map editor).
+`nds_models.py` decodes BMD0 models and TEX0 textures (all DS texture formats used by field maps) into textured triangles and draws them from above with a tilt (`TILT` 0.45) at `DETAIL` pixels per tile (8). Squares the game leaves empty become the game's own water pattern (`ocean`, the four-colour weave in `WAVES`); filler rock gets grain (`tidy_filler`); forest filler is replaced by route trees laid to continue their neighbours. **Water is not always sea:** the squares the game leaves empty or fills with plain water include holes inside the land. `terrain` in `layout_<id>.json` (letters `. ~ R f s`, one a square) says which are mountain rock, forest or snow, and `build()` lays them (`terrain_plan`, `lay`, `pattern_square`); every square of the grid then gets a picture so the editor can paint any of them. Pictures are cut into one PNG per square (`x_y.png`), plus `overview.png` (half size), trainer class pictures, and `tileset.png` (every tile seen at least twice, for the map editor).
 
 ### Areas and where they go
 
@@ -63,7 +63,7 @@ Header of four u32: permissions size (2048 = 32×32 u16), buildings size (48 byt
 
 Encounters (phase 5), trainers (phase 8), items and item names (phase 7), specials and roamers (phase 5), what wild Pokémon may hold (personal bytes 12 and 14: first item 50%, second 5%, both the same means 100%), and `species` (name, family, types) for every species used anywhere in the pack.
 
-Pack fields: `format` (`PACK_FORMAT`, bump when the shape changes), `look` (`LOOK`, bump when pictures are drawn differently so a new pack replaces the old), `game`, `gameCode`, `revision`, `width`/`height` (tiles), `square`, `detail`, `overview`, `have` (squares with pictures), `tileset`, `roaming`, `trainers`, `items`, `itemNames`, `held`, `areas`, `species`, `fingerprint` (first 20 hex of a SHA-256 of the pack: the same game always gives the same fingerprint).
+Pack fields: `format` (`PACK_FORMAT`, bump when the shape changes), `look` (`LOOK`, bump when pictures are drawn differently so a new pack replaces the old), `game`, `gameCode`, `revision`, `width`/`height` (tiles), `square`, `detail`, `overview`, `have` (squares with pictures: every square of the grid), `tileset`, `roaming`, `trainers`, `items`, `itemNames`, `held`, `areas`, `species`, `fingerprint` (first 20 hex of a SHA-256 of the pack: the same game always gives the same fingerprint).
 
 ## The database and publishing
 
@@ -90,6 +90,7 @@ Editor edits belong to one fingerprint. A rebuild makes a new fingerprint; `--pu
 2. Draw it, publish to the mock database, open the preview (`tools/preview_server.py` and the Vite dev server on port 5180, then `/preview.html#map`) and look at the whole overview: every edge, every coast, every cave entrance, every town. Write anything odd into the notes' Map section.
 3. For each area that has encounters, click its marker: right name, right place, right tables.
 4. Fix systematic problems in the builder; fix one-off squares with the map editor (`/preview.html#admin`), which saves per square.
+5. **Decide what the empty squares are.** List the squares with no map and the plain-water ones (`tidy_filler` turns the latter into waves). For each stretch ask whether it is sea or land: a coast has sea beyond it, a hole inside the land does not. Use the game's own Town Map (`graphic/tmap_gra.narc`, or the game's equivalent) as the guide to land, sea, highland and lakes, line it up with the grid, and write the result as `terrain` rows in `layout_<id>.json`. Look at the whole overview afterwards; the hand-made fixes belong in that file, not in the code.
 
 ## Gate
 

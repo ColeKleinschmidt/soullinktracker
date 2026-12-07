@@ -61,9 +61,10 @@
 
 ## Map
 
-- 960 × 800 tiles, 480 squares drawn, 131 areas (61 on the overworld, 70 through doors).
+- 960 × 800 tiles, all 750 squares of the grid have a picture (480 drawn from the game's models, the rest laid by the builder), 131 areas (61 on the overworld, 70 through doors).
 - Hand-placed: Mt. Coronet's middle drawn as rock with its marker in the middle and Spear Pillar at the top; Old Chateau in the middle of Eterna Forest; Great Marsh drawn into the water north of its gate (position can be fixed in `tools/data/layout_platinum.json`); markers for the eight gyms, Celestic Ruins and the Distortion World (`EXTRA_MARKERS`).
 - Forest filler replaced with route trees; sea filler is the game's water pattern; mountain rock fills gaps beside Coronet.
+- **The empty squares** (257 with no map at all, 174 plain-water placeholders) are not all sea: `terrain` in `tools/data/layout_platinum.json` makes 132 of them forest (78), rock (29) or snow (25) (the water between Solaceon Ruins and the Ruin Maniac Cave is mountain; Route 217's surroundings are snow; the water inside the snow route's bend is Lake Acuity and stays). Worked out from the Town Map in `graphic/tmap_gra.narc` (NARC member 22 is the top screen's tilemap, 19 its tiles, 0 its palette; 4-bit tiles) and what each square touches.
 - Open issues in `TODO.md` (cave entrance borders, Solaceon and Valor Lakefront water, areas with several markers).
 
 ## Items

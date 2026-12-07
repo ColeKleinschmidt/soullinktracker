@@ -61,13 +61,20 @@ export class MapDocument {
   }
 
   private async load(sx: number, sy: number) {
-    const image = new Image();
-    image.src = pictureUrl(this.pack, `${sx}_${sy}.png`);
-    try {
-      await image.decode();
-    } catch {
-      return;
+    // Every square of the map has a picture, so a dropped connection is tried again rather than leaving a hole.
+    let image: HTMLImageElement | null = null;
+    for (let attempt = 0; attempt < 4 && !image; attempt++) {
+      const next = new Image();
+      // A failed picture can be remembered by the browser, so a retry asks for it under another address.
+      next.src = pictureUrl(this.pack, `${sx}_${sy}.png`) + (attempt ? `&retry=${attempt}` : "");
+      try {
+        await next.decode();
+        image = next;
+      } catch {
+        await new Promise((done) => setTimeout(done, 300 * (attempt + 1)));
+      }
     }
+    if (!image) return;
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = this.side;
     canvas.getContext("2d")!.drawImage(image, 0, 0, this.side, this.side);

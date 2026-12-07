@@ -68,10 +68,11 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
 - [x] **PC: look at a Pokémon's stats without linking.** Done: the middle panel's Pokémon opens its page (with a "Yours" card and a separate "Link it…" button), and the pop-up on any Pokémon shows its stats and moves.
 - [ ] **Map editor follow-ups** (see [docs/MAP_EDITOR.md](docs/MAP_EDITOR.md)). It has not been tried much in a browser.
   - Edit areas and markers (their places, names) as well as pictures.
-  - Add squares where the pack has none, and edit a game's own tile sheet source.
+  - [x] Add squares where the pack has none: done, every square of the grid now has a picture (the sea and the squares the game leaves empty too), so any of them can be painted. Still to do: edit a game's own tile sheet source.
   - Add automated checks for the document logic (undo, fill, copy).
 - [ ] **Tidy the site's design to its art direction** ([docs/ART_DIRECTION.md](docs/ART_DIRECTION.md), "Known loose ends"): delete the unused older dark interface (`web/src/styles.css`, `App.tsx`, parts of `components/`), fix `color-scheme` in `web/index.html`, give menu tiles, slots and map pins a pressed state, and gate hover-only motion with `@media (hover: hover)`.
 - [ ] **Revisit the map and make it perfect** (Platinum first; the same bar for every new game).
+  - [x] The empty squares were all drawn as sea; now rock, forest, snow or sea by `terrain` in `tools/data/layout_platinum.json` (see [docs/MAP_EDITOR.md](docs/MAP_EDITOR.md)). **Worked out from the Town Map and by reasoning, not from the game's world: the owner should look over the coast and the forest/rock split and change letters in the file (or paint them) where it is wrong. The owner copies it to the site: `tools/publish_map.py --with-edits`.**
   - Check every area's marker sits on its entrance or the middle of its ground (Oreburgh Gate's door is unconfirmed).
   - Leftover small water slivers beside the Coronet rock; the Great Marsh sits in the sea behind Pastoria's gate and borrows water from three named squares.
   - Lakes and ponds were changed to draw over the game's sea texture: compare them with the game.
