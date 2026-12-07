@@ -43,6 +43,9 @@ SKIP_EDITS: set[str] = set()
 # Squares the layout file gave a ground (rock, forest, snow) in place of bare water: an edit made over the water is not
 # brought across, but one made over the ground itself is (the older pack had the same picture there).
 PLAN_SQUARES: set[str] = set()
+# Of those, the ones whose edit is kept anyway: what the editor painted over the old picture (the pixels that differ from it) is painted again
+# on the new one. For an edit that is a thing the owner made (a pond), not a fix of the old picture.
+PLAN_KEEP: set[str] = set()
 GAME = "platinum"
 # Bump when the pictures are drawn differently, so a new pack replaces the old.
 LOOK = 18
@@ -268,31 +271,40 @@ def rock_face(x0: int, y0: int, width: int, height: int, base: tuple) -> np.ndar
     return np.clip(np.array(base)[None, None, :] + shade[..., None], 0, 255).astype(np.uint8)
 
 
-# What the layout file's terrain letters mean (tools/data/layout_<game>.json, "terrain").
-TERRAINS = {"R": "rock", "f": "forest", "s": "snow"}
+# The kinds of ground a region of the layout file's "terrain" can give a square that has no map of its own.
+#   sea         nothing drawn: the open water
+#   forest      the game's own forest filler square, drawn with the textures of the area named by `skin`
+#   rock        the game's own rock filler square, drawn with `skin`'s textures (Stark Mountain's make it dark, Route 217's make it snow)
+#   snow        the same filler as rock, for a snowfield (skin: a snowy area)
+#   snowforest  dense snowy trees, copied from the game's own on the lattice they stand on (`snowTrees`)
+#   own         the filler square the game itself has there, drawn with `skin`'s textures
+TERRAIN_KINDS = ("sea", "forest", "rock", "snow", "snowforest", "own")
 
 
-def terrain_plan(layout: dict, cols: int, lines: int) -> dict[tuple[int, int], str]:
-    """The ground the layout file gives to each square it names: {(x, y): "rock" | "forest" | "snow"}. Its rows hold one
-    letter a square; any other letter (. or ~) leaves the square as it is."""
-    rows = layout.get("terrain", {}).get("rows", [])
-    return {(x, y): TERRAINS[letter] for y, row in enumerate(rows[:lines]) for x, letter in enumerate(row[:cols]) if letter in TERRAINS}
+def terrain_regions(layout: dict, cols: int, lines: int) -> dict[tuple[int, int], dict]:
+    """Every square the layout file's terrain regions name: {(x, y): {"kind", "skin", "region", "why"}}. A region lists squares as
+    [x, y] or as a block [x0, y0, x1, y1] (both ends included). A square in two regions is an error."""
+    plan: dict[tuple[int, int], dict] = {}
+    for region in layout.get("terrain", {}).get("regions", []):
+        if region["kind"] not in TERRAIN_KINDS:
+            raise SystemExit(f"Terrain region '{region['name']}' has an unknown kind '{region['kind']}'.")
+        for entry in region["squares"]:
+            cells = [tuple(entry)] if len(entry) == 2 else [(x, y) for y in range(entry[1], entry[3] + 1) for x in range(entry[0], entry[2] + 1)]
+            for pos in cells:
+                if not (0 <= pos[0] < cols and 0 <= pos[1] < lines):
+                    raise SystemExit(f"Terrain region '{region['name']}' names a square outside the map: {pos}.")
+                if pos in plan:
+                    raise SystemExit(f"Square {pos} is in two terrain regions: '{plan[pos]['region']}' and '{region['name']}'.")
+                plan[pos] = {"kind": region["kind"], "skin": region.get("skin"), "region": region["name"], "why": region["why"]}
+    return plan
 
 
-def lay(world: Image.Image, pos: tuple[int, int], ground: np.ndarray, side: int) -> None:
-    """Puts ground on a square under whatever the game drew there. A square of plain water is covered whole; one with something
-    of its own (a shore, the tops of a neighbour's trees) keeps that and is covered only where it is the sea behind it."""
-    box = (pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)
-    here = np.asarray(world.crop(box).convert("RGB"))
-    mean = here.reshape(-1, 3).mean(0)
-    plain = mean[2] > mean[0] + 50 and (here.std() < 70 or mean[1] > 200)
-    sea = (here == ocean(box[0], box[1], side, side)).all(axis=2)
-    world.paste(Image.fromarray(np.where((sea | plain)[..., None], ground, here).astype(np.uint8)), box[:2])
-
-
-def pattern_square(sample: np.ndarray, size: int, period: int = 16) -> np.ndarray:
-    """A picture `size` pixels across made of one cell of a pattern that repeats every `period` pixels (trees in rows, say),
-    cut from the sample where the pattern repeats most evenly."""
+def snow_trees(world: Image.Image, trees: dict, side: int, period: int = 16):
+    """Snowy forest for any square: one cell of the dense snow trees the game draws (cut from `trees["box"]` of `trees["square"]`
+    where they repeat most evenly), repeated on the lattice they stand on, so a square of it lines up with the game's own trees."""
+    (tx, ty), (bx, by, bw, bh) = trees["square"], trees["box"]
+    x0, y0 = tx * side + bx, ty * side + by
+    sample = np.asarray(world.crop((x0, y0, x0 + bw, y0 + bh)).convert("RGB"))
     best = None
     for a in range(period):
         for b in range(period):
@@ -303,14 +315,58 @@ def pattern_square(sample: np.ndarray, size: int, period: int = 16) -> np.ndarra
             if best is None or error < best[0]:
                 best = (error, a, b)
     if best is None:
-        raise SystemExit("The sample of the pattern is too small to find a repeat in.")
+        raise SystemExit("The sample of snow trees is too small to find a repeat in.")
     _, a, b = best
-    return np.tile(sample[b:b + period, a:a + period], (size // period, size // period, 1))
+    cell = sample[b:b + period, a:a + period]
+
+    def square(pos: tuple[int, int]) -> np.ndarray:
+        ys, xs = np.mgrid[pos[1] * side:(pos[1] + 1) * side, pos[0] * side:(pos[0] + 1) * side]
+        return cell[(ys - (y0 + b)) % period, (xs - (x0 + a)) % period]
+
+    return square
+
+
+def write_terrain_report(layout: dict, plan: dict, shown: dict, rock: set, marsh: set, filler_of, cols: int, lines: int) -> None:
+    """docs/terrain-report.md: every square of the map, what the game itself has there, what it is drawn as now, and why."""
+    names = layout["terrain"].get("fillerNames", {})
+    regions: dict[str, dict] = {}
+    for pos, spec in plan.items():
+        regions.setdefault(spec["region"], {"kind": spec["kind"], "skins": set(), "why": spec["why"], "count": 0})
+        regions[spec["region"]]["count"] += 1
+        if spec["skin"]:
+            regions[spec["region"]]["skins"].add(spec["skin"])
+    out = ["# What every square of the map is", "",
+           "Written by `tools/build_map_pack.py` from `terrain` in `tools/data/layout_<game>.json` (and what it reads from the game). Squares that have a map "
+           "of their own are drawn as the game draws them. Every other square is given a ground by a region of the layout file, with the reason for it; "
+           "change a region there (or paint the square in the map editor) and rebuild.", "", "## Regions", "",
+           "| Region | Ground | Squares | Why |", "|---|---|---|---|"]
+    for name, info in sorted(regions.items(), key=lambda item: (item[1]["kind"], item[0])):
+        skins = ", ".join(sorted(info["skins"])) or "-"
+        out.append(f"| {name} | {info['kind']} ({skins}) | {info['count']} | {info['why']} |")
+    out += ["", "## Every square", "", "Row, then column: x runs 0 to %d, y runs 0 to %d." % (cols - 1, lines - 1), "",
+            "| Square | The game has | Drawn as | Region |", "|---|---|---|---|"]
+    for y in range(lines):
+        for x in range(cols):
+            pos = (x, y)
+            if pos in shown:
+                out.append(f"| {x}, {y} | {shown[pos]} | the game's own map | - |")
+            elif pos in rock:
+                out.append(f"| {x}, {y} | nothing (the empty middle of Mt. Coronet) | mountain rock copied from the rock beside it | Mt. Coronet's middle |")
+            elif pos in plan:
+                spec = plan[pos]
+                file = filler_of(pos)
+                had = "nothing" if file is None else names.get(str(file), f"land file {file}")
+                drawn = spec["kind"] + (f" ({spec['skin']})" if spec["skin"] else "")
+                if pos in marsh:
+                    drawn = "the Great Marsh's picture (over " + drawn + ")"
+                out.append(f"| {x}, {y} | {had} | {drawn} | {spec['region']} |")
+    (ROOT / "docs" / "terrain-report.md").write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 def render_world(rom: Rom, headers: list[tuple], grid: tuple, left: int, top: int, cols: int, lines: int,
-                 rock: set, backdrop=None) -> Image.Image:
-    """The overworld seen from the south and above, from the game's own models."""
+                 rock: set, backdrop=None, plan: dict | None = None) -> Image.Image:
+    """The overworld seen from the south and above, from the game's own models. `plan` says what to draw on squares that have no
+    map of their own: {(x, y): (land file, building texture set, map texture set)}, or None to draw nothing (open sea)."""
     grid_w, _, grid_maps, grid_land = grid
     land = archive(rom.file("fielddata/land_data/land_data.narc"))
     area_data = archive(rom.file("fielddata/areadata/area_data.narc"))
@@ -329,10 +385,16 @@ def render_world(rom: Rom, headers: list[tuple], grid: tuple, left: int, top: in
     for gy in range(top, top + lines):
         for gx in range(left, left + cols):
             index = gy * grid_w + gx
-            file = grid_land[index]
-            if file == 0xFFFF or file >= len(land):
+            planned = plan.get((gx - left, gy - top), False) if plan else False
+            if planned is None:
                 continue
-            building_set, map_set = struct.unpack_from("<2H", area_data[headers[grid_maps[index]][0]])
+            if planned:
+                file, building_set, map_set = planned
+            else:
+                file = grid_land[index]
+                if file == 0xFFFF or file >= len(land):
+                    continue
+                building_set, map_set = struct.unpack_from("<2H", area_data[headers[grid_maps[index]][0]])
             blob = land[file]
             sizes = struct.unpack_from("<4I", blob)
             origin = ((gx - left) * side + side / 2, (gy - top) * side + side / 2)
@@ -420,7 +482,10 @@ SHOP_MAPS = {
     81: ("Eterna City", False, [4]), 87: ("Hearthome City", True, [5]), 434: ("Solaceon Town", True, [6]), 121: ("Pastoria City", True, [7]),
     137: ("Veilstone Store", False, [8, 9]), 138: ("Veilstone Store", False, [10, 11]), 139: ("Veilstone Store", False, [12, 13]),
     566: ("Veilstone Store", False, [19]), 446: ("Celestic Town", True, [14]), 166: ("Snowpoint City", True, [15]),
-    34: ("Canalave City", True, [16]), 153: ("Sunyshore City", True, [17]), 173: ("Pokémon League", True, [18]), 175: ("Pokémon League", True, [18]),
+    34: ("Canalave City", True, [16]), 153: ("Sunyshore City", True, [17]),
+    # The League lobby (map 175, the building that leads to the Elite Four) has the mart. Map 173, the other League building, has a
+    # copy of its side rooms (483 and 496 are identical) but no clerk of its own, and gave the League two markers.
+    175: ("Pokémon League", True, [18]),
     419: ("Sandgem Town", True, []), 191: ("Fight Area", True, []), 451: ("Survival Area", True, []),
 }
 # Places inside a building, a cave or another world have no marker of their own on the overworld:
@@ -1278,7 +1343,44 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     tileset_info = None
     if draw:
         print(f"Drawing {len(have)} squares of the overworld from the game's models...", flush=True)
-        world = render_world(rom, headers, grid, left, top, cols, lines, rock)
+        # The ground of every square that has no map of its own, from the layout file's terrain regions: each is drawn from
+        # the game's own filler squares with the textures of the area it belongs to, so trees and rock are the game's.
+        named = {(x - left, y - top) for x, y in owner}
+        plan = terrain_regions(layout, cols, lines)
+        draw_plan: dict = {}
+        if plan:
+            clash = sorted(pos for pos in plan if pos in named or pos in rock)
+            if clash:
+                raise SystemExit(f"Terrain regions name squares that have a map of their own: {clash[:8]}")
+            missing = sorted((x, y) for x in range(cols) for y in range(lines) if (x, y) not in named and (x, y) not in rock and (x, y) not in plan)
+            if missing:
+                raise SystemExit(f"{len(missing)} squares are in no terrain region: {missing[:12]}")
+            area_data = archive(rom.file("fielddata/areadata/area_data.narc"))
+            skins: dict[str, tuple[int, int]] = {}
+            for (gx, gy), header in owner.items():
+                skins.setdefault(names[headers[header][10]], struct.unpack_from("<2H", area_data[headers[header][0]]))
+            fillers = layout["terrain"]["fillers"]
+
+            def nearest_name(pos):
+                near = min(named, key=lambda one: (one[0] - pos[0]) ** 2 + (one[1] - pos[1]) ** 2)
+                return names[headers[owner[(near[0] + left, near[1] + top)]][10]]
+
+            for pos, spec in plan.items():
+                if spec["kind"] in ("sea", "snowforest"):
+                    draw_plan[pos] = None
+                    continue
+                if spec["skin"] and spec["skin"] not in skins:
+                    raise SystemExit(f"Terrain region '{spec['region']}' has the skin '{spec['skin']}', which is not a named area.")
+                spec["skin"] = spec["skin"] or nearest_name(pos)
+                sets = skins[spec["skin"]]
+                if spec["kind"] == "own":
+                    file = grid_land[(pos[1] + top) * grid_w + pos[0] + left]
+                    if file == 0xFFFF or file >= len(terrain):
+                        raise SystemExit(f"Terrain region '{spec['region']}' says 'own' but square {pos} has no filler of its own.")
+                else:
+                    file = fillers["forest" if spec["kind"] == "forest" else "rock"]
+                draw_plan[pos] = (file, *sets)
+        world = render_world(rom, headers, grid, left, top, cols, lines, rock, plan=draw_plan or None)
         side = SQUARE * DETAIL
         face = None
         # The mountain's middle has no map of its own: continue the rock the game
@@ -1319,7 +1421,7 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
 
             for x, y in squares:
                 sx, sy = x - left, y - top
-                if (sx, sy) in rock or not (min(xs) - 2 <= sx <= max(xs) + 2 and min(ys) - 2 <= sy <= max(ys) + 2):
+                if (sx, sy) in rock or (sx, sy) in plan or not (min(xs) - 2 <= sx <= max(xs) + 2 and min(ys) - 2 <= sy <= max(ys) + 2):
                     continue
                 beside = (rocky(sx, sy - 1, (0, side - 6, side, side)) or rocky(sx, sy + 1, (0, 0, side, 6))
                           or rocky(sx - 1, sy, (side - 6, 0, side, side)) or rocky(sx + 1, sy, (0, 0, 6, side)))
@@ -1372,7 +1474,7 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
                         continue
                     # Never over a square that belongs to an area, water or not: painted onto the water beside a
                     # town it looks like a second copy of the town sunk in a lake.
-                    if any(pos in named for pos in block):
+                    if any(pos in named or plan.get(pos, {}).get("kind", "sea") != "sea" for pos in block):
                         continue
                     far = math.dist(((cx + mw / 2) * SQUARE, (cy + mh) * SQUARE), gate)
                     if best is None or far < best[0]:
@@ -1390,127 +1492,112 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
                 have = sorted([list(pos) for pos in {tuple(q) for q in have} | reserved])
                 marsh_area["at"] = [round((cx + mw / 2) * SQUARE), round((cy + mh / 2) * SQUARE)]
 
-        # The forest the game leaves around its map has bare gaps between its trees, where the sea
-        # shows through, and brighter trees than the routes'. Use the routes' trees instead.
-        filler = [(x - left, y - top) for x, y in squares if (x, y) not in owner and (x - left, y - top) not in rock
-                  and (x - left, y - top) not in reserved]
-        stats: dict = {}
-        for pos in filler:
-            here = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB"))
-            sea = (here == ocean(pos[0] * side, pos[1] * side, side, side)).all(axis=2)
-            land = here[~sea]
-            if len(land) < 0.4 * side * side:
-                continue
-            mean = land.mean(0)
-            if mean[1] > mean[0] + 20 and mean[1] > mean[2] + 20:
-                stats[pos] = (sea.mean(), here)
-        good = {}
-        for x, y in squares:
-            pos = (x - left, y - top)
-            if pos in rock or pos in reserved:
-                continue
-            here = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB"))
-            if (here == ocean(pos[0] * side, pos[1] * side, side, side)).all(axis=2).any():
-                continue
-            mean = here.reshape(-1, 3).mean(0)
-            # Dense dark trees, not grass, sand or rock.
-            has_pond = ((here[..., 2] > 150) & (here[..., 2].astype(int) > here[..., 0].astype(int) + 80)).mean() > 0.002
-            if (mean[1] > mean[0] + 25 and mean[1] > mean[2] + 25 and 90 < mean[1] < 140
-                    and here.reshape(-1, 3).std(0).max() < 60 and not has_pond):
-                good[pos] = here
+        if plan:
+            write_terrain_report(layout, plan, {(x - left, y - top): names[headers[header][10]] for (x, y), header in owner.items()}, rock, set(reserved),
+                                 lambda pos: None if grid_land[(pos[1] + top) * grid_w + pos[0] + left] == 0xFFFF else grid_land[(pos[1] + top) * grid_w + pos[0] + left],
+                                 cols, lines)
+            # Snowy forest has no filler square of its own: copy the game's snow trees onto the lattice they stand on.
+            trees = layout["terrain"].get("snowTrees")
+            if trees and any(spec["kind"] == "snowforest" for spec in plan.values()):
+                snowy = snow_trees(world, trees, side)
+                for pos, spec in plan.items():
+                    if spec["kind"] == "snowforest":
+                        world.paste(Image.fromarray(snowy(pos)), (pos[0] * side, pos[1] * side))
+            reserved.update(pos for pos, spec in plan.items() if spec["kind"] != "sea")
+            PLAN_SQUARES.update(f"{x}_{y}.png" for x, y in plan)
+            PLAN_KEEP.update(layout["terrain"].get("keepEdits", []))
+        else:
+            # The forest the game leaves around its map has bare gaps between its trees, where the sea
+            # shows through, and brighter trees than the routes'. Use the routes' trees instead.
+            filler = [(x - left, y - top) for x, y in squares if (x, y) not in owner and (x - left, y - top) not in rock
+                      and (x - left, y - top) not in reserved]
+            stats: dict = {}
+            for pos in filler:
+                here = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB"))
+                sea = (here == ocean(pos[0] * side, pos[1] * side, side, side)).all(axis=2)
+                land = here[~sea]
+                if len(land) < 0.4 * side * side:
+                    continue
+                mean = land.mean(0)
+                if mean[1] > mean[0] + 20 and mean[1] > mean[2] + 20:
+                    stats[pos] = (sea.mean(), here)
+            good = {}
+            for x, y in squares:
+                pos = (x - left, y - top)
+                if pos in rock or pos in reserved:
+                    continue
+                here = np.asarray(world.crop((pos[0] * side, pos[1] * side, (pos[0] + 1) * side, (pos[1] + 1) * side)).convert("RGB"))
+                if (here == ocean(pos[0] * side, pos[1] * side, side, side)).all(axis=2).any():
+                    continue
+                mean = here.reshape(-1, 3).mean(0)
+                # Dense dark trees, not grass, sand or rock.
+                has_pond = ((here[..., 2] > 150) & (here[..., 2].astype(int) > here[..., 0].astype(int) + 80)).mean() > 0.002
+                if (mean[1] > mean[0] + 25 and mean[1] > mean[2] + 25 and 90 < mean[1] < 140
+                        and here.reshape(-1, 3).std(0).max() < 60 and not has_pond):
+                    good[pos] = here
 
-        def repeat_error(square: np.ndarray) -> float:
-            square = square.astype(int)
-            return sum(min(np.abs(square - np.roll(square, shift, axis)).mean() for shift in (8, 16)) for axis in (0, 1))
+            def repeat_error(square: np.ndarray) -> float:
+                square = square.astype(int)
+                return sum(min(np.abs(square - np.roll(square, shift, axis)).mean() for shift in (8, 16)) for axis in (0, 1))
 
-        # What the layout file says the bare squares really are: rock, forest or snow where the game left water or nothing.
-        named = {(x - left, y - top) for x, y in owner}
-        plan = {pos: ground for pos, ground in terrain_plan(layout, cols, lines).items()
-                if pos not in named and pos not in rock and pos not in reserved}
-        PLAN_SQUARES.update(f"{x}_{y}.png" for x, y in plan)
-        for pos, ground in plan.items():
-            if ground == "rock":
-                lay(world, pos, np.asarray(face) if face is not None else rock_face(pos[0] * side, pos[1] * side, side, side, (205, 160, 140)), side)
-                reserved.add(pos)
+            # Trees repeat every 16 pixels, and 256 is a whole number of those, so a square of them can be
+            # copied beside another and carry on its pattern, if it is slid to the right place first.
+            period = 16
+            pure = {pos: arr for pos, arr in good.items() if repeat_error(arr) < 6}
+            targets = {pos for pos, (share, arr) in stats.items() if share > 0.002 or repeat_error(arr) < 6}
+            if pure and targets:
+                # One of each look, with the squares it was found at, to pick from by how close they are.
+                looks: dict[bytes, list] = {}
+                for pos, arr in pure.items():
+                    looks.setdefault(arr.tobytes(), [arr, []])[1].append(pos)
+                tiled = {key: np.tile(look[0].astype(np.int16), (2, 2, 1)) for key, look in looks.items()}
+                on_map = {(x - left, y - top) for x, y in squares} | rock
+                remaining = set(targets)
+                steps = {"nudged": 0, "alone": 0}
 
-        # Trees repeat every 16 pixels, and 256 is a whole number of those, so a square of them can be
-        # copied beside another and carry on its pattern, if it is slid to the right place first.
-        period = 16
-        pure = {pos: arr for pos, arr in good.items() if repeat_error(arr) < 6}
-        targets = {pos: "forest" for pos, (share, arr) in stats.items() if share > 0.002 or repeat_error(arr) < 6}
-        targets.update({pos: ground for pos, ground in plan.items() if ground in ("forest", "snow")})
-        # One of each look, with the squares it was found at, to pick from by how close they are.
-        looks: dict[bytes, list] = {}
-        for pos, arr in pure.items():
-            looks.setdefault(arr.tobytes(), [arr, [], "forest"])[1].append(pos)
-        trees = layout.get("terrain", {}).get("snowTrees")
-        if trees and any(ground == "snow" for ground in plan.values()):
-            # Snow's trees: a patch of the dense snowy forest the game draws, cut where it repeats most evenly.
-            (tx, ty), (bx, by, bw, bh) = trees["square"], trees["box"]
-            sample = np.asarray(world.crop((tx * side + bx, ty * side + by, tx * side + bx + bw, ty * side + by + bh)).convert("RGB"))
-            snow = pattern_square(sample, side, period)
-            looks[snow.tobytes()] = [snow, [(tx, ty)], "snow"]
-        lacking = {pos for pos, ground in targets.items() if not any(look[2] == ground for look in looks.values())}
-        if lacking:
-            print(f"No picture of trees to lay on {len(lacking)} squares ({sorted(lacking)[:6]}...)")
-        targets = {pos: ground for pos, ground in targets.items() if pos not in lacking}
-        if targets:
-            tiled = {key: np.tile(look[0].astype(np.int16), (2, 2, 1)) for key, look in looks.items()}
-            on_map = {(x - left, y - top) for x, y in squares} | rock | set(plan)
-            remaining = set(targets)
-            steps = {"nudged": 0, "alone": 0}
-            sides = {"L": (-1, 0), "R": (1, 0), "U": (0, -1), "D": (0, 1)}
+                def neighbours(pos):
+                    found = {}
+                    for name, (dx, dy) in {"L": (-1, 0), "R": (1, 0), "U": (0, -1), "D": (0, 1)}.items():
+                        other = (pos[0] + dx, pos[1] + dy)
+                        if other in on_map and other not in remaining:
+                            found[name] = np.asarray(world.crop((other[0] * side, other[1] * side, (other[0] + 1) * side,
+                                                                 (other[1] + 1) * side)).convert("RGB")).astype(np.int16)
+                    return found
 
-            def beside(pos):
-                """The squares next to this one that are drawn already, and that a rock edge or the like does not misguide."""
-                return {name: (pos[0] + dx, pos[1] + dy) for name, (dx, dy) in sides.items()
-                        if (pos[0] + dx, pos[1] + dy) in on_map and (pos[0] + dx, pos[1] + dy) not in remaining
-                        and plan.get((pos[0] + dx, pos[1] + dy), targets[pos]) == targets[pos]}
+                def mismatch(shifted, near):
+                    """How far the square's edges are from carrying on the squares beside it. The pattern
+                    repeats, so each edge is compared with the same stretch one period inside the neighbour."""
+                    cost = 0.0
+                    bands = {"L": (shifted[:, :period], near.get("L", None)[:, -period:] if "L" in near else None),
+                             "R": (shifted[:, -period:], near["R"][:, :period] if "R" in near else None),
+                             "U": (shifted[:period], near["U"][-period:] if "U" in near else None),
+                             "D": (shifted[-period:], near["D"][:period] if "D" in near else None)}
+                    for mine, theirs in bands.values():
+                        if theirs is not None:
+                            cost += np.minimum(np.abs(mine - theirs), 60).mean()
+                    return cost
 
-            def neighbours(pos):
-                return {name: np.asarray(world.crop((other[0] * side, other[1] * side, (other[0] + 1) * side,
-                                                     (other[1] + 1) * side)).convert("RGB")).astype(np.int16)
-                        for name, other in beside(pos).items()}
-
-            def mismatch(shifted, near):
-                """How far the square's edges are from carrying on the squares beside it. The pattern
-                repeats, so each edge is compared with the same stretch one period inside the neighbour."""
-                cost = 0.0
-                bands = {"L": (shifted[:, :period], near.get("L", None)[:, -period:] if "L" in near else None),
-                         "R": (shifted[:, -period:], near["R"][:, :period] if "R" in near else None),
-                         "U": (shifted[:period], near["U"][-period:] if "U" in near else None),
-                         "D": (shifted[-period:], near["D"][:period] if "D" in near else None)}
-                for mine, theirs in bands.values():
-                    if theirs is not None:
-                        cost += np.minimum(np.abs(mine - theirs), 60).mean()
-                return cost
-
-            while remaining:
-                pos = max(remaining, key=lambda one: (len(beside(one)), -one[1], -one[0]))
-                near = neighbours(pos)
-                kind = targets[pos]
-                ranked = sorted((key for key in looks if looks[key][2] == kind),
-                                key=lambda key: min(max(abs(pos[0] - q[0]), abs(pos[1] - q[1])) for q in looks[key][1]))[:8]
-                if near:
-                    best = min(((mismatch(tiled[key][dy:dy + side, dx:dx + side], near), key, dx, dy)
-                                for key in ranked for dy in range(period) for dx in range(period)), key=lambda row: row[0])
-                    _, key, dx, dy = best
-                    steps["nudged"] += 1
-                else:
-                    key, dx, dy = ranked[0], 0, 0
-                    steps["alone"] += 1
-                square = tiled[key][dy:dy + side, dx:dx + side].astype(np.uint8)
-                if pos in plan:
-                    lay(world, pos, square, side)
-                else:
+                while remaining:
+                    pos = max(remaining, key=lambda one: (len(neighbours(one)), -one[1], -one[0]))
+                    near = neighbours(pos)
+                    ranked = sorted(looks, key=lambda key: min(max(abs(pos[0] - q[0]), abs(pos[1] - q[1])) for q in looks[key][1]))[:8]
+                    if near:
+                        best = min(((mismatch(tiled[key][dy:dy + side, dx:dx + side], near), key, dx, dy)
+                                    for key in ranked for dy in range(period) for dx in range(period)), key=lambda row: row[0])
+                        _, key, dx, dy = best
+                        steps["nudged"] += 1
+                    else:
+                        key, dx, dy = ranked[0], 0, 0
+                        steps["alone"] += 1
+                    square = tiled[key][dy:dy + side, dx:dx + side].astype(np.uint8)
                     world.paste(Image.fromarray(square), (pos[0] * side, pos[1] * side))
-                reserved.add(pos)
-                remaining.discard(pos)
-            print(f"Forest and snow trees laid to carry on their neighbours: {steps}")
+                    reserved.add(pos)
+                    remaining.discard(pos)
+                print(f"Forest trees laid to carry on their neighbours: {steps}")
         # Every square of the map has a picture, so any of them (the sea included) can be edited in the map editor.
         have = [[x, y] for x in range(cols) for y in range(lines)]
         tidy_filler(world, [(x - left, y - top) for x, y in squares if (x, y) not in owner and (x - left, y - top) not in rock
-                            and (x - left, y - top) not in reserved], side)
+                            and (x - left, y - top) not in reserved and (x - left, y - top) not in plan], side)
         for x, y in have:
             tiles[f"{x}_{y}.png"] = png(world.crop((x * side, y * side, (x + 1) * side, (y + 1) * side)))
         small = world.resize((world.width // OVERVIEW_SHRINK, world.height // OVERVIEW_SHRINK), Image.Resampling.BOX)
@@ -1564,13 +1651,14 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
 
 def carry_edits(database, old_key: str, key: str, tiles: dict[str, bytes], source=None, only_unchanged: bool = True,
                 skip: set[str] = frozenset(), skip_markers: set[str] = frozenset(), names: dict[int, str] | None = None,
-                replaced: set[str] = frozenset()) -> None:
+                replaced: set[str] = frozenset(), keep: set[str] = frozenset()) -> None:
     """Brings the map editor's edits from an older pack (`old_key`, in `source`, or `database`) to this one.
 
     By default only squares this build left exactly as the older build had them are brought across, so the
     build's own fixes are not undone by an old edit. With `only_unchanged` off every edited square comes, as
     the person who made the edits wants their map kept. Squares in `skip` never come, and squares in `replaced` (given a
-    new ground by this build) come only if the older pack had this build's picture there."""
+    new ground by this build) come only if the older pack had this build's picture there, or are in `keep`: then what was painted
+    over the old picture is painted again over the new one."""
     from bson import Binary
 
     source = source if source is not None else database
@@ -1585,8 +1673,18 @@ def carry_edits(database, old_key: str, key: str, tiles: dict[str, bytes], sourc
         if only_unchanged or name in replaced:
             old_base = source["map_pictures"].find_one({"_id": f"{old_key}:{name}"}, {"png": 1})
             if not (old_base and bytes(old_base["png"]) == tiles.get(name)):
-                skipped.append(name)
-                continue
+                if name in keep and old_base and name in tiles:
+                    old = np.asarray(Image.open(io.BytesIO(bytes(old_base["png"]))).convert("RGB"))
+                    painted = np.asarray(Image.open(io.BytesIO(bytes(edit["png"]))).convert("RGB"))
+                    merged = np.asarray(Image.open(io.BytesIO(tiles[name])).convert("RGB")).copy()
+                    changed = (painted != old).any(axis=2)
+                    merged[changed] = painted[changed]
+                    out = io.BytesIO()
+                    Image.fromarray(merged).save(out, "PNG")
+                    edit = {**edit, "png": Binary(out.getvalue())}
+                else:
+                    skipped.append(name)
+                    continue
         database["map_overrides"].replace_one({"_id": f"{key}:{name}"}, {**edit, "_id": f"{key}:{name}", "pack": key}, upsert=True)
         carried.append(name)
     if carried:
@@ -1675,9 +1773,9 @@ def main() -> None:
             newest = theirs["map_packs"].find_one({"game": pack["game"]}, sort=[("published", -1)])
             if newest and newest["_id"] != key:
                 carry_edits(database, newest["_id"], key, tiles, source=theirs, only_unchanged=False,
-                            skip=SKIP_EDITS, skip_markers={"Great Marsh"}, names=area_names, replaced=PLAN_SQUARES)
+                            skip=SKIP_EDITS, skip_markers={"Great Marsh"}, names=area_names, replaced=PLAN_SQUARES, keep=PLAN_KEEP)
         elif previous:
-            carry_edits(database, previous["_id"], key, tiles, skip=SKIP_EDITS, replaced=PLAN_SQUARES)
+            carry_edits(database, previous["_id"], key, tiles, skip=SKIP_EDITS, replaced=PLAN_SQUARES, keep=PLAN_KEEP)
         store.close()
 
 
