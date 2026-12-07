@@ -59,7 +59,7 @@ class Textures:
         self.base = blocks(data).get(b"TEX0")
         self.textures: dict[str, int] = {}
         self.palettes: dict[str, int] = {}
-        self._cache: dict[tuple[str, str], np.ndarray | None] = {}
+        self._cache: dict[tuple[str, str, bool], np.ndarray | None] = {}
         if self.base is None:
             return
         base = self.base
@@ -72,14 +72,15 @@ class Textures:
         self._packed_info = base + u32(data, base + 0x28)
         self._colors = base + u32(data, base + 0x38)
 
-    def image(self, texture: str, palette: str) -> np.ndarray | None:
-        """An RGBA picture, or None if this set doesn't have it."""
-        key = (texture, palette)
+    def image(self, texture: str, palette: str, faithful: bool = True) -> np.ndarray | None:
+        """An RGBA picture, or None if this set doesn't have it. `faithful` False gives the see-through textures (water, glass, smoke)
+        the nearly invisible alpha the overworld's approved pictures were drawn with; see `_decode`."""
+        key = (texture, palette, faithful)
         if key not in self._cache:
-            self._cache[key] = self._decode(texture, palette) if texture in self.textures else None
+            self._cache[key] = self._decode(texture, palette, faithful) if texture in self.textures else None
         return self._cache[key]
 
-    def _decode(self, texture: str, palette: str) -> np.ndarray | None:
+    def _decode(self, texture: str, palette: str, faithful: bool) -> np.ndarray | None:
         param = self.textures[texture]
         offset = (param & 0xFFFF) << 3
         width, height = 8 << (param >> 20 & 7), 8 << (param >> 23 & 7)
@@ -111,7 +112,9 @@ class Textures:
             raw = np.frombuffer(data, np.uint8, pixels, start)
             index_bits = 5 if kind == 1 else 3
             rgba = table(1 << index_bits)[raw & ((1 << index_bits) - 1)]
-            alpha = raw >> index_bits
+            # Stays in 8 bits unless `faithful`: there the product wraps around (a fully solid texel comes out 7 to 36 of 255), which is how
+            # the overworld pictures the owner approved were drawn, so they ask for it. Everything else gets the game's own alpha.
+            alpha = (raw >> index_bits).astype(np.uint32) if faithful else raw >> index_bits
             rgba[:, 3] = alpha * 255 // (7 if kind == 1 else 31)
             return rgba.reshape(height, width, 4)
         if kind == 7:
@@ -365,16 +368,27 @@ class Model:
 
 # Textures the game draws as see-through water, over a bed of the sea's own colours.
 WATER_TEXTURES = ("lake", "puddle")
+# The shadow a bridge casts on the ground below it. Where the game has no ground there (a bridge's two ends stand on cliffs with the gap
+# between them left empty in the model), the shadow lands on the backdrop: see `Canvas.fill_shadow_holes`.
+SHADOW_TEXTURES = ("shadowchip",)
+# What a pixel of a Canvas has been painted with.
+UNPAINTED, GROUND, WATER = 0, 1, 2
 
 
 class Canvas:
     """A picture seen from above, which remembers how high each pixel is."""
 
-    def __init__(self, width: int, height: int) -> None:
+    def __init__(self, width: int, height: int, game_alpha: bool = True) -> None:
+        #: Whether see-through textures (water, glass, smoke) have the game's own alpha; False keeps the overworld's approved look.
+        self.game_alpha = game_alpha
         self.color = np.zeros((height, width, 3), np.uint8)
         self.depth = np.full((height, width), -np.inf, np.float32)
         #: Gives the colours of the sea at the pixels (rows, columns), for lakes drawn over it.
         self.water_under = None
+        #: What has been painted at each pixel (UNPAINTED, GROUND or WATER), so what stands over nothing can be told from what stands over water.
+        self.painted = np.zeros((height, width), np.uint8)
+        #: Every pixel a bridge's shadow was drawn on, with how dark it is and its colour: (rows, columns, strength, colour).
+        self._shadows: list[tuple] = []
         self._glass: dict[int, bool] = {}
 
     def _is_glass(self, image: np.ndarray) -> bool:
@@ -399,9 +413,9 @@ class Canvas:
             material = model.materials[material_index]
             if material["alpha"] == 0:
                 continue
-            image = textures.image(material["texture"], material["palette"])
+            image = textures.image(material["texture"], material["palette"], self.game_alpha)
             if image is None:
-                image = model.embedded.image(material["texture"], material["palette"])
+                image = model.embedded.image(material["texture"], material["palette"], self.game_alpha)
             if image is None and material["texture"]:
                 continue
             world = points @ place[:3, :3].T + place[:3, 3]
@@ -464,6 +478,10 @@ class Canvas:
                 rows, columns = np.nonzero(nearer)
                 rows, columns = rows[solid] + top, columns[solid] + left
                 strength = alpha[solid][:, None]
+                if material["texture"].startswith(SHADOW_TEXTURES):
+                    self._shadows.append((rows, columns, strength, rgb[solid]))
+                else:
+                    self.painted[rows, columns] = WATER if watery else GROUND
                 below = self.water_under(rows, columns) if watery else self.color[rows, columns]
                 self.color[rows, columns] = np.clip(rgb[solid] * strength + below * (1 - strength), 0, 255).astype(np.uint8)
                 # Only solid things hide what is behind them. Water lets trees and buildings that stand in or
@@ -471,3 +489,47 @@ class Canvas:
                 if not watery:
                     firm = alpha[solid] > 0.35
                     self.depth[rows[firm], columns[firm]] = depth[nearer][solid][firm]
+
+    def fill_shadow_holes(self, across: int = 96, down: int = 32) -> int:
+        """Gives the shadows of bridges that fall on nothing the ground they fall on, and returns how many pixels it changed.
+
+        Some bridges in the game stand on two cliffs with the floor between them missing from the model: the shadow is drawn on
+        whatever the picture has there, which on the overworld is the sea. The game shows ground (a ravine floor, the grass beside
+        it). A shadow pixel over nothing, with ground to the left and to the right of it within `across` pixels and ground below it (or above)
+        within `down`, is such a hole and takes that ground's colour, darkened by the shadow. A shadow over painted water, or over nothing
+        with water or no ground beside it (a bridge over the open sea), is left as the game has it."""
+        done = 0
+        for rows, columns, strength, shade in self._shadows:
+            over = self.painted[rows, columns] == UNPAINTED
+            for i in np.nonzero(over)[0]:
+                row, column = int(rows[i]), int(columns[i])
+                sides = []
+                for step in (-1, 1):
+                    found = 0
+                    for distance in range(1, across + 1):
+                        x = column + step * distance
+                        if not 0 <= x < self.painted.shape[1]:
+                            break
+                        if self.painted[row, x] != UNPAINTED:
+                            found = self.painted[row, x]
+                            break
+                    sides.append(found)
+                if sides != [GROUND, GROUND]:
+                    continue
+                ground = None
+                for step in (1, -1):
+                    for distance in range(1, down + 1):
+                        y = row + step * distance
+                        if not 0 <= y < self.painted.shape[0]:
+                            break
+                        if self.painted[y, column] == GROUND:
+                            ground = self.color[y, column]
+                            break
+                    if ground is not None:
+                        break
+                if ground is None:
+                    continue
+                self.color[row, column] = np.clip(shade[i] * strength[i] + ground * (1 - strength[i]), 0, 255).astype(np.uint8)
+                done += 1
+        self._shadows.clear()
+        return done

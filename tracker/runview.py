@@ -323,7 +323,9 @@ def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callab
             def placed(area: dict) -> dict:
                 one = {**area, "at": moved.get(str(area["id"]), area["at"])}
                 if area.get("entrances"):
-                    one["entrances"] = [moved.get(f"{area['id']}:{n}", spot) for n, spot in enumerate(area["entrances"])]
+                    # An entrance is a door ([x, y, the room it opens into, where you arrive]): moving it changes where it stands, not where it leads.
+                    one["entrances"] = [[*moved[f"{area['id']}:{n}"][:2], *door[2:]] if f"{area['id']}:{n}" in moved else door
+                                        for n, door in enumerate(area["entrances"])]
                 return one
 
             pack = {**pack, "areas": [placed(area) for area in pack["areas"]]}

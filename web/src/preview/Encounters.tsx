@@ -1,6 +1,6 @@
 // The encounter map: the game's own overworld, with what each player has caught,
 // what's still open, and every area's wild Pokémon.
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { spriteUrl } from "../lib/sprites";
 import type { Pokemon } from "../types";
 import { AreaPlate } from "./AreaPlate";
@@ -8,6 +8,9 @@ import { linkBlock } from "./battle";
 import { PARTNER, ownerOf, type Owner } from "./data";
 import { Icon } from "./icons";
 import { hasEncounters, isSpecialCatch, useMapPack, usePartnerPosition, whereIs, type AreaTable, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type SubMap } from "./mapPack";
+import { EnterCard } from "./EnterCard";
+import { RoomBar } from "./RoomBar";
+import { canEnter, itemsIn, partsOf, roomById, roomLabel, roomsOf, useInside } from "./rooms";
 import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
 import { ItemNote } from "./ItemNote";
@@ -45,10 +48,13 @@ function HeldLines({ pack, species, kind, held }: { pack: LoadedMap["pack"]; spe
     : kind === "Gift" || kind === "Egg" ? [] : heldOf(pack, species);
   if (!list.length) return null;
   return (
-    <span className="block truncate" title={list.map(([item, odds]) => `${item} ${odds}%`).join(", ")}>
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5" title={list.map(([item, odds]) => `${item} ${odds}%`).join(", ")}>
+      {/* A long name is cut short, never its chance: that is the part that says how likely it is. */}
       {list.map(([item, odds]) => (
-        <span key={item} className={`mr-3 inline-flex items-center gap-1 whitespace-nowrap align-middle ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
-          <ItemIcon name={item} className="size-5" held />{item} <span className="text-sm">{odds}%</span>
+        <span key={item} className={`inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
+          <ItemIcon name={item} className="size-5 shrink-0" held />
+          <span className="min-w-0 truncate">{item}</span>
+          <span className="shrink-0 text-sm">{odds}%</span>
         </span>
       ))}
     </span>
@@ -250,7 +256,7 @@ function autoFilters(area: MapArea, held: ReadonlySet<number> | null): { part: n
   };
 }
 
-function Wild({ map, area }: { map: LoadedMap; area: MapArea }) {
+function Wild({ map, area, room }: { map: LoadedMap; area: MapArea; room?: SubMap }) {
   // Caves and big routes are several game maps under one name. Everything is shown
   // together by default; a part, a way of finding them or a time can narrow it. After searching for an item a wild
   // Pokémon holds, they start on the part, way and time that Pokémon can be met in, and only it is listed.
@@ -259,8 +265,19 @@ function Wild({ map, area }: { map: LoadedMap; area: MapArea }) {
   const [part, setPart] = useState<number | "all">(start.part);
   const [way, setWay] = useState<Way | "all">(start.way);
   const [time, setTime] = useState<Time | "all">(start.time);
+  // Inside a room, the table of that room alone (the game gives each map its own), unless the whole place is asked for.
+  const [wide, setWide] = useState(false);
   if (!area.tables.length) return <p className="text-muted">No wild Pokémon appear here.</p>;
-  const tables = part === "all" ? area.tables : [area.tables[Math.min(part, area.tables.length - 1)]];
+  const label = room ? roomLabel(map.pack, room) : "";
+  const only = !!room && !wide;
+  const tables = only ? (room.table === undefined ? [] : [area.tables[room.table]]) : part === "all" ? area.tables : [area.tables[Math.min(part, area.tables.length - 1)]];
+  const roomNote = room && (
+    <p className="flex flex-wrap items-center gap-2 text-muted">
+      {only ? (room.table === undefined ? `No wild Pokémon appear in ${label}.` : `${label} only.`) : `All of ${area.name}.`}
+      <Button className="h-7 py-0!" onClick={() => setWide(!wide)}>{only ? `Show all of ${area.name}` : `Only ${label}`}</Button>
+    </p>
+  );
+  if (only && !tables.length) return roomNote;
   const grassTables = tables.filter((table) => table.grass);
   const hasWay = (id: Way) => id === "fish" ? tables.some((table) => RODS.some(([rod]) => table[rod])) : tables.some((table) => table[id]);
   const ways = (["grass", "surf", "fish"] as const).filter(hasWay);
@@ -300,7 +317,8 @@ function Wild({ map, area }: { map: LoadedMap; area: MapArea }) {
   const timeIcons = { morning: icon("dawn"), day: icon("day"), night: icon("night") };
   return (
     <div className="space-y-2">
-      {area.tables.length > 1 && (
+      {roomNote}
+      {area.tables.length > 1 && !only && !room && (
         <label className="flex items-center gap-2">
           <span className="text-muted">Looking at</span>
           <select value={part} onChange={(event) => setPart(event.target.value === "all" ? "all" : Number(event.target.value))}
@@ -649,42 +667,19 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const catchable = useMemo(() => new Set<number>(pack.areas.flatMap((one) => [
     ...one.tables.flatMap((table) => allRows(table).map(([species]) => species)), ...(one.special ?? []).map((special) => special.species)])), [pack]);
   // Asked for an item (from an evolution that needs one), the map opens searching for it, on the first place that has it.
-  const [selected, setSelected] = useState<number | null>(() => (focus?.item ? everyItem.find((one) => squash(one.name).includes(squash(focus.item!)))?.area : undefined)
-    ?? (focus?.place ? idOfPlace(focus.place) : undefined) ?? byName("Route 201") ?? pack.areas[0]?.id ?? null);
+  const askedItem = focus?.item ? everyItem.find((one) => squash(one.name).includes(squash(focus.item!))) : undefined;
+  const [selected, setSelected] = useState<number | null>(() => askedItem?.area ?? (focus?.place ? idOfPlace(focus.place) : undefined) ?? byName("Route 201") ?? pack.areas[0]?.id ?? null);
   const [search, setSearch] = useState(focus?.item ?? "");
-  // What the map panel shows: the overworld (null), or a room of the place chosen, a cave, tower or building that is not on it (and so is no
-  // marker there), with the item it was opened for, if any.
-  const roomsOf = (id: number | null) => (pack.submaps ?? []).filter((one) => one.area === id).sort((a, b) => a.id - b.id);
-  /** The room to open on: the one with the most items in it (what you came to see), then the one with the most of the room in its picture, then the first. */
-  const firstRoom = (id: number | null) => roomsOf(id).reduce<SubMap | undefined>((best, one) => {
-    const lying = (room: SubMap) => everyItem.filter((item) => item.sub?.map === room.id).length;
-    const score = (room: SubMap) => [lying(room), (room.ink ?? 0) * room.w * room.h];
-    return !best || score(one)[0] > score(best)[0] || (score(one)[0] === score(best)[0] && score(one)[1] > score(best)[1] * 1.2) ? one : best;
-  }, undefined);
-  const [inside, setInside] = useState<{ map: number; item: GroundItem | null } | null>(() => {
-    const asked = focus?.item ? everyItem.find((one) => squash(one.name).includes(squash(focus.item!))) : undefined;
-    if (asked?.sub) return { map: asked.sub.map, item: asked };
-    const first = selected === null ? undefined : firstRoom(selected);
-    return first && pack.areas.find((one) => one.id === selected)?.parent !== undefined ? { map: first.id, item: null } : null;
-  });
-  /** Choosing a place that is only a part of another (Old Chateau, Spear Pillar) shows its first room: there is nothing of it on the overworld. */
-  const lastSelected = useRef(selected);
-  useEffect(() => {
-    if (lastSelected.current === selected) return;
-    lastSelected.current = selected;
-    setInside((now) => {
-      if (now && (pack.submaps ?? []).find((one) => one.id === now.map)?.area === selected) return now;
-      const first = firstRoom(selected);
-      return first && pack.areas.find((one) => one.id === selected)?.parent !== undefined ? { map: first.id, item: null } : null;
-    });
-  }, [selected]);  // eslint-disable-line react-hooks/exhaustive-deps
-  /** Shows a room: its place is chosen too, so the panel beside the map is that place's. */
-  const openRoom = (map: number, item: GroundItem | null = null) => {
-    const room = (pack.submaps ?? []).find((one) => one.id === map);
-    if (!room) return;
-    lastSelected.current = room.area;
-    setSelected(room.area);
-    setInside({ map, item });
+  // What the map panel shows: the overworld, or a room of the place chosen (see rooms.ts), with the item it was opened for, if any.
+  const { inside, open: openRoom, enter, leave } = useInside(pack, everyItem, selected, setSelected, askedItem);
+  // The card that offers to go inside a place is shown for each choice, until it is put away.
+  const [offerClosed, setOfferClosed] = useState<number | null>(null);
+  /** Chooses a place from the bar over a room: one that is a part of another (found only inside it) opens its first room, one with a door of its own
+      goes in by it. */
+  const goTo = (id: number) => {
+    const one = pack.areas.find((area) => area.id === id);
+    if (one && one.parent === undefined && roomsOf(pack, id).length) enter(one);
+    else setSelected(id);
   };
   const [filter, setFilter] = useState<Filter>("none");
   const [kind, setKind] = useState<Kind>("none");
@@ -776,10 +771,13 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
     && (!narrowed || saidItem(one.name))) : [];
   // The shops in this area, each opening its stock.
   const shopsHere = area && pack.dex?.shops ? (pack.shops ?? []).filter((shop) => shop.area === area.id) : [];
-  // The rooms of the area (a place with no ground of its own), and the place it is a part of, if it is one.
-  const roomsHere = area ? (pack.submaps ?? []).filter((one) => one.area === area.id).sort((a, b) => a.id - b.id) : [];
+  // The rooms of the area, the place it is a part of if it is one, the places that are parts of it, and the room shown now (the lists beside the map
+  // are that room's while one is shown).
+  const roomsHere = roomsOf(pack, area?.id ?? null);
   const parentArea = area?.parent !== undefined ? pack.areas.find((one) => one.id === area.parent) : undefined;
-  const partsHere = area ? pack.areas.filter((one) => one.parent === area.id) : [];
+  const partsHere = partsOf(pack, area?.id ?? null);
+  const roomNow = inside && area && roomById(pack, inside.map)?.area === area.id ? roomById(pack, inside.map) : undefined;
+  const listedItems = roomNow ? areaItems.filter((one) => one.sub?.map === roomNow.id) : areaItems;
   const counts = pack.areas.reduce((all, one) => {
     const kind = status(one.id);
     return { ...all, [kind]: (all[kind] ?? 0) + 1 };
@@ -809,34 +807,15 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
             placeholder="Search…" aria-label="Search the map"
             className="min-w-28 flex-1 rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-ink [text-shadow:none] placeholder:text-muted/60" />
         </div>
-        {/* The way between the overworld and the rooms of the place chosen: shown whenever it has any. */}
-        {(inside || roomsHere.length > 0) && (() => {
-          const now = inside ? (pack.submaps ?? []).find((one) => one.id === inside.map) : undefined;
-          const place = now ? pack.areas.find((one) => one.id === now.area) : area;
-          const rooms = inside ? roomsOf(now?.area ?? null) : roomsHere;
-          return (
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b-[3px] border-ink bg-raised px-2 py-1">
-              <Button className="h-7 py-0!" aria-pressed={!inside} onClick={() => setInside(null)} title="The overworld"><Icon name="map" />Overworld</Button>
-              {inside
-                ? <span className="text-lg">Inside <b>{place?.name}</b></span>
-                : rooms.length > 0 && (
-                  <Button className="h-7 py-0!" onClick={() => openRoom((firstRoom(place?.id ?? null) ?? rooms[0]).id)} title={`The rooms of ${place?.name}`}>Inside {place?.name}<span className="text-muted">{rooms.length} room{rooms.length === 1 ? "" : "s"}</span></Button>
-                )}
-              {inside && rooms.length > 1 && (
-                <div role="group" aria-label="Rooms" className="flex flex-wrap gap-1">
-                  {rooms.map((one, index) => (
-                    <Button key={one.id} className="h-7 min-w-7 py-0! px-1.5!" aria-pressed={one.id === inside.map} onClick={() => openRoom(one.id)}
-                      title={`Room ${index + 1} of ${rooms.length}${everyItem.some((item) => item.sub?.map === one.id) ? `, ${everyItem.filter((item) => item.sub?.map === one.id).length} item(s)` : ""}`}>{index + 1}</Button>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })()}
+        {inside && <RoomBar pack={pack} items={everyItem} map={inside.map} onRoom={(map) => openRoom(map)} onOut={leave} onPlace={goTo} />}
         <div className="relative min-h-0 flex-1">
           {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList places={matching} selected={selected} onSelect={setSelected} /></div>}
-          {inside && <SubMapView pack={pack} mapId={inside.map} items={everyItem} focus={inside.item} onRoom={(map) => openRoom(map)} onOut={() => setInside(null)} />}
-          {!inside && <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} onShop={openShop} onItem={openItemPage} people={partnerOnMap ? [partnerOnMap] : undefined} onSelect={setSelected} />}
+          {inside && <SubMapView pack={pack} inside={inside} items={everyItem} onRoom={(map, at) => openRoom(map, at)} onOut={leave} />}
+          {!inside && area && canEnter(pack, area) && offerClosed !== area.id && (
+            <EnterCard key={area.id} pack={pack} items={everyItem} area={area} onEnter={() => enter(area)} onPart={(part) => setSelected(part.id)} onClose={() => setOfferClosed(area.id)} />
+          )}
+          {!inside && <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} onShop={openShop} onItem={openItemPage} people={partnerOnMap ? [partnerOnMap] : undefined} onSelect={setSelected}
+            onEnter={(_area, door) => openRoom(door[2], door[3] !== undefined && door[4] !== undefined ? [door[3], door[4]] : null)} />}
         </div>
         {everyItem.length > 0 && (
           <div className="nav-title flex shrink-0 flex-wrap items-center gap-2 border-t-[3px] border-ink px-3 py-2">
@@ -886,12 +865,12 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
               {!itemsOnly && !narrowed && section("Your run here", <RunHere area={area} focus={focus} />)}
-              {!itemsOnly && (!narrowed || (heldMode && wildHolds(area, heldSet))) && section("Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}`} map={map} area={area} />)}
+              {!itemsOnly && (!narrowed || (heldMode && wildHolds(area, heldSet))) && section(roomNow ? `Wild Pokémon in ${roomLabel(pack, roomNow)}` : "Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}-${roomNow?.id ?? ""}`} map={map} area={area} room={roomNow} />)}
               {!itemsOnly && (!narrowed || (heldMode && specialHolds(area, heldSet))) && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
               {!itemsOnly && (!narrowed || heldMode) && <Swarms map={map} area={area} />}
-              {!pokemonOnly && areaItems.length > 0 && (
-                <Fold key={area.id} defaultOpen title="Items here" count={areaItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
-                  <ItemsHere items={areaItems} onRoom={(one) => openRoom(one.sub!.map, one)} />
+              {!pokemonOnly && listedItems.length > 0 && (
+                <Fold key={`${area.id}-${roomNow?.id ?? ""}`} defaultOpen title={roomNow ? `Items in ${roomLabel(pack, roomNow)}` : "Items here"} count={listedItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
+                  <ItemsHere items={listedItems} onRoom={(one) => openRoom(one.sub!.map, null, one)} />
                 </Fold>
               )}
               {!pokemonOnly && !narrowed && shopsHere.length > 0 && (
@@ -917,12 +896,12 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
                     )}
                     {roomsHere.length > 0 && (
                       <ul className="flex flex-wrap gap-1.5">
-                        {roomsHere.map((one, index) => {
-                          const lying = everyItem.filter((item) => item.sub?.map === one.id).length;
+                        {roomsHere.map((one) => {
+                          const lying = itemsIn(everyItem, one.id).length;
                           return (
                             <li key={one.id}>
-                              <Button className="h-7 py-0!" onClick={() => openRoom(one.id)} title={`${area.name}, room ${index + 1} of ${roomsHere.length}${lying ? `, ${lying} item${lying === 1 ? "" : "s"}` : ""}`}>
-                                <Icon name="map" />{roomsHere.length > 1 ? `Room ${index + 1}` : "Open the map"}{lying > 0 && <span className="text-muted">{lying}</span>}
+                              <Button className="h-7 py-0!" onClick={() => openRoom(one.id)} title={`${roomLabel(pack, one)}, ${area.name}${lying ? `: ${lying} item${lying === 1 ? "" : "s"}` : ""}`}>
+                                <Icon name="map" />{roomLabel(pack, one)}{lying > 0 && <span className="text-muted">{lying}</span>}
                               </Button>
                             </li>
                           );

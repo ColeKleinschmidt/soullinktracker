@@ -6,7 +6,7 @@
 // M move the selection, Ctrl+Z / Ctrl+Y undo and redo, Ctrl+C copy the selection, Ctrl+S save,
 // arrow keys nudge a block you are placing, Space or right mouse button to drag the view.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMapPack, pictureUrl, type MapArea } from "../preview/mapPack";
+import { useMapPack, pictureUrl, type Door, type MapArea } from "../preview/mapPack";
 import { apiBase } from "../preview/api";
 import { Button } from "../preview/parts";
 import { drawShopBadge } from "../preview/ShopIcon";
@@ -565,7 +565,7 @@ function Editor({ pack, onExit, games, onGame }: { pack: Pack; onExit: () => voi
         });
         for (const area of pack.areas) {
           if (markers.current[area.id]) area.at = markers.current[area.id];
-          if (area.entrances) area.entrances = area.entrances.map((spot, n) => doorAt.current[`${area.id}:${n}`] ?? spot);
+          if (area.entrances) area.entrances = area.entrances.map((door, n) => { const spot = doorAt.current[`${area.id}:${n}`]; return spot ? [spot[0], spot[1], ...door.slice(2)] as Door : door; });
         }
         for (const shop of pack.shops ?? []) if (shopAt.current[shop.id]) shop.at = shopAt.current[shop.id];
         setMarkersDirty(false);
