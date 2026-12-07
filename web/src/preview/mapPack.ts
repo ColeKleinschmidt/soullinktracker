@@ -225,7 +225,23 @@ export interface SubMap {
   box?: [left: number, top: number, right: number, bottom: number];
   /** Which of its area's wild tables (`MapArea.tables`) the room has, if it has wild Pokémon. */
   table?: number;
+  /** The building it is in (a `Building`'s number), for a room of a place with ground on the overworld: the floors of a Pokémon Center, the rooms of a cave, a house. */
+  building?: number;
+  /** How many tiles up the picture the ground is drawn (see `riseAt`): one number where it is the same everywhere, else one for each block of 4 by 4 tiles, in rows. Absent where level. */
+  rise?: number | number[];
   /** Each door that is in this map's picture. */
+  doors: Door[];
+}
+
+/** A building of a town or a route: a house, a shop, a Pokémon Center, a gate, a tower, a cave of a place with ground of its own. Each of its doors on the overworld
+    is a marker that opens it. The rooms that make it up say so (`SubMap.building`). */
+export interface Building {
+  /** Its lowest room's map number. */
+  id: number;
+  /** The place it stands in. */
+  area: number;
+  /** What it is called: "Pokémon Center", "South House", "Mart", "Lost Tower". */
+  name: string;
   doors: Door[];
 }
 
@@ -250,6 +266,8 @@ export interface MapPack {
   areas: MapArea[];
   /** The rooms of caves, towers and buildings that are not on the overworld, each with a picture of its own (see `SubMap`). */
   submaps?: SubMap[];
+  /** The buildings of towns and routes, with the doors that open them on the overworld. */
+  buildings?: Building[];
   /** Pokémon that roam the region: [species, lowest level, highest level]. */
   roaming: [number, number, number][];
   /** By species number: the items a wild one may hold, and the chance of each. */
@@ -327,12 +345,16 @@ export function useMapPack(game: string) {
  * the field for a battle or a menu), the area's marker inside a building or a cave. Null if the pack can't say. */
 export function whereIs(pack: MapPack, location?: { map: number; x: number; z: number } | null): { area: MapArea; at: [number, number]; exact: boolean } | null {
   const entry = location && pack.maps?.[location.map];
-  const area = entry && pack.areas.find((one) => one.id === entry[0]);
+  const room = location && pack.submaps?.find((one) => one.id === location.map);
+  // In a room, the place is the room's (a gym is not its town), and the spot the door of the building it is in.
+  const area = pack.areas.find((one) => one.id === (room?.area ?? entry?.[0]));
   if (!location || !entry || !area) return null;
   if (entry[1] === 1 && pack.origin) {
     const at: [number, number] = [location.x - pack.origin[0], location.z - pack.origin[1]];
     if (at[0] >= 0 && at[1] >= 0 && at[0] < pack.width && at[1] < pack.height) return { area, at, exact: true };
   }
+  const door = room?.building === undefined ? undefined : pack.buildings?.find((one) => one.id === room.building)?.doors[0];
+  if (door) return { area, at: [door[0], door[1]], exact: false };
   return area.at ? { area, at: area.at, exact: false } : null;
 }
 

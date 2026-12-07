@@ -7,10 +7,10 @@ import { AreaPlate } from "./AreaPlate";
 import { linkBlock } from "./battle";
 import { PARTNER, ownerOf, type Owner } from "./data";
 import { Icon } from "./icons";
-import { hasEncounters, isSpecialCatch, useMapPack, usePartnerPosition, whereIs, type AreaTable, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type SubMap } from "./mapPack";
-import { EnterCard } from "./EnterCard";
+import { hasEncounters, isSpecialCatch, useMapPack, usePartnerPosition, whereIs, type AreaTable, type Door, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type SubMap } from "./mapPack";
+import { InteriorCard } from "./InteriorCard";
 import { RoomBar } from "./RoomBar";
-import { canEnter, itemsIn, partsOf, roomById, roomLabel, roomsOf, useInside } from "./rooms";
+import { buildingById, entryOf, hasInterior, itemsIn, partsOf, roomById, roomLabel, roomsOf, roomsOfBuilding, targetOfDoor, useInside, type Target } from "./rooms";
 import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
 import { ItemNote } from "./ItemNote";
@@ -256,7 +256,10 @@ function autoFilters(area: MapArea, held: ReadonlySet<number> | null): { part: n
   };
 }
 
-function Wild({ map, area, room }: { map: LoadedMap; area: MapArea; room?: SubMap }) {
+/** What the panel is about when it is not the whole place: a room shown, or a building chosen in a town. */
+interface Scope { label: string; rooms: SubMap[] }
+
+function Wild({ map, area, scope }: { map: LoadedMap; area: MapArea; scope?: Scope }) {
   // Caves and big routes are several game maps under one name. Everything is shown
   // together by default; a part, a way of finding them or a time can narrow it. After searching for an item a wild
   // Pokémon holds, they start on the part, way and time that Pokémon can be met in, and only it is listed.
@@ -265,16 +268,16 @@ function Wild({ map, area, room }: { map: LoadedMap; area: MapArea; room?: SubMa
   const [part, setPart] = useState<number | "all">(start.part);
   const [way, setWay] = useState<Way | "all">(start.way);
   const [time, setTime] = useState<Time | "all">(start.time);
-  // Inside a room, the table of that room alone (the game gives each map its own), unless the whole place is asked for.
+  // With a scope (a room, a building), the tables of its rooms alone (the game gives each map its own), unless the whole place is asked for.
   const [wide, setWide] = useState(false);
   if (!area.tables.length) return <p className="text-muted">No wild Pokémon appear here.</p>;
-  const label = room ? roomLabel(map.pack, room) : "";
-  const only = !!room && !wide;
-  const tables = only ? (room.table === undefined ? [] : [area.tables[room.table]]) : part === "all" ? area.tables : [area.tables[Math.min(part, area.tables.length - 1)]];
-  const roomNote = room && (
+  const only = !!scope && !wide;
+  const own = [...new Set((scope?.rooms ?? []).flatMap((one) => (one.table === undefined ? [] : [one.table])))];
+  const tables = only ? own.map((index) => area.tables[index]) : part === "all" ? area.tables : [area.tables[Math.min(part, area.tables.length - 1)]];
+  const roomNote = scope && (
     <p className="flex flex-wrap items-center gap-2 text-muted">
-      {only ? (room.table === undefined ? `No wild Pokémon appear in ${label}.` : `${label} only.`) : `All of ${area.name}.`}
-      <Button className="h-7 py-0!" onClick={() => setWide(!wide)}>{only ? `Show all of ${area.name}` : `Only ${label}`}</Button>
+      {only ? (own.length ? `${scope.label} only.` : `No wild Pokémon appear in ${scope.label}.`) : `All of ${area.name}.`}
+      <Button className="h-7 py-0!" onClick={() => setWide(!wide)}>{only ? `Show all of ${area.name}` : `Only ${scope.label}`}</Button>
     </p>
   );
   if (only && !tables.length) return roomNote;
@@ -318,7 +321,7 @@ function Wild({ map, area, room }: { map: LoadedMap; area: MapArea; room?: SubMa
   return (
     <div className="space-y-2">
       {roomNote}
-      {area.tables.length > 1 && !only && !room && (
+      {area.tables.length > 1 && !only && !scope && (
         <label className="flex items-center gap-2">
           <span className="text-muted">Looking at</span>
           <select value={part} onChange={(event) => setPart(event.target.value === "all" ? "all" : Number(event.target.value))}
@@ -656,8 +659,12 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const { pack } = map;
   // The partner, where their game says they are (needs the newest reader script and a pack built with `maps`).
   const partner = state.players.theirs;
-  const partnerAt = whereIs(pack, usePartnerPosition(!!partner.location, partner.location));
+  const partnerLocation = usePartnerPosition(!!partner.location, partner.location);
+  const partnerAt = whereIs(pack, partnerLocation);
   const partnerOnMap = partnerAt && { name: partner.name, avatar: partner.avatar_url, at: partnerAt.at, place: partnerAt.area.name };
+  // In a room, their tile in it: drawn on that room's picture, and their chip in the bar marked.
+  const partnerInRoom = partnerLocation && roomById(pack, partnerLocation.map)
+    ? { name: partner.name, avatar: partner.avatar_url, map: partnerLocation.map, at: [partnerLocation.x, partnerLocation.z] as [number, number] } : null;
   const byName = (name: string) => pack.areas.find((area) => area.name === name)?.id;
   const mons = Object.values(state.mons);
   // Games and the pack number areas the same way, even where they spell names differently.
@@ -672,14 +679,27 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const [search, setSearch] = useState(focus?.item ?? "");
   // What the map panel shows: the overworld, or a room of the place chosen (see rooms.ts), with the item it was opened for, if any.
   const { inside, open: openRoom, enter, leave } = useInside(pack, everyItem, selected, setSelected, askedItem);
-  // The card that offers to go inside a place is shown for each choice, until it is put away.
-  const [offerClosed, setOfferClosed] = useState<number | null>(null);
+  // The interior the map points at without being in it: the door that was clicked (an entrance dot, a building), which the card and the panel beside the
+  // map are about. The card is shown for each choice until it is put away.
+  const [picked, setPicked] = useState<Target | null>(null);
+  const [offerClosed, setOfferClosed] = useState<string | null>(null);
+  /** Chooses a place by any other way than a marker's door. */
+  const choosePlace = (id: number) => { setSelected(id); setPicked(null); };
+  /** A marker was clicked on the map: its place is chosen, and the interior of its door, if it is one. */
+  const pickDoor = (id: number, door?: Door) => { setSelected(id); setPicked(door ? targetOfDoor(pack, id, door) : null); };
+  /** A marker was double-clicked: its interior opens, by that door if it is one. */
+  const openDoor = (id: number, door?: Door) => {
+    const target = door ? targetOfDoor(pack, id, door) : null;
+    const one = pack.areas.find((area) => area.id === id);
+    if (target) openRoom(target.map, target.at);
+    else if (one) enter(one);
+  };
   /** Chooses a place from the bar over a room: one that is a part of another (found only inside it) opens its first room, one with a door of its own
       goes in by it. */
   const goTo = (id: number) => {
     const one = pack.areas.find((area) => area.id === id);
     if (one && one.parent === undefined && roomsOf(pack, id).length) enter(one);
-    else setSelected(id);
+    else choosePlace(id);
   };
   const [filter, setFilter] = useState<Filter>("none");
   const [kind, setKind] = useState<Kind>("none");
@@ -777,7 +797,18 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const parentArea = area?.parent !== undefined ? pack.areas.find((one) => one.id === area.parent) : undefined;
   const partsHere = partsOf(pack, area?.id ?? null);
   const roomNow = inside && area && roomById(pack, inside.map)?.area === area.id ? roomById(pack, inside.map) : undefined;
-  const listedItems = roomNow ? areaItems.filter((one) => one.sub?.map === roomNow.id) : areaItems;
+  // What the card offers (the door that was chosen, else where the chosen place's own marker leads) and what the panel is about: the room shown, or the
+  // building that was chosen in a town (a cave, a tower or a gym is the place itself).
+  const target: Target | null = inside || !area ? null : picked?.area === area.id ? picked : hasInterior(pack, area) ? entryOf(pack, everyItem, area) : null;
+  const targetRoom = target ? roomById(pack, target.map) : undefined;
+  const targetBuilding = buildingById(pack, targetRoom?.building);
+  const pickedRoom = picked && area && picked.area === area.id && area.squares.length ? roomById(pack, picked.map) : undefined;
+  const scope: Scope | undefined = roomNow ? { label: roomLabel(pack, roomNow), rooms: [roomNow] }
+    : pickedRoom ? { label: buildingById(pack, pickedRoom.building)?.name ?? roomLabel(pack, pickedRoom), rooms: roomsOfBuilding(pack, pickedRoom.building) } : undefined;
+  const listedItems = scope ? areaItems.filter((one) => scope.rooms.some((room) => room.id === one.sub?.map)) : areaItems;
+  const buildingsHere = (pack.buildings ?? []).filter((one) => one.area === area?.id);
+  // Rooms of a place whose door has a marker of its own (a cave, a tower, a gym), and a place's own rooms that no building lists.
+  const looseRooms = roomsHere.filter((one) => !buildingsHere.some((building) => building.id === one.building));
   const counts = pack.areas.reduce((all, one) => {
     const kind = status(one.id);
     return { ...all, [kind]: (all[kind] ?? 0) + 1 };
@@ -807,15 +838,18 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
             placeholder="Search…" aria-label="Search the map"
             className="min-w-28 flex-1 rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-ink [text-shadow:none] placeholder:text-muted/60" />
         </div>
-        {inside && <RoomBar pack={pack} items={everyItem} map={inside.map} onRoom={(map) => openRoom(map)} onOut={leave} onPlace={goTo} />}
+        {inside && <RoomBar pack={pack} items={everyItem} map={inside.map} partnerMap={partnerInRoom?.map} onRoom={(map) => openRoom(map)} onOut={leave} onPlace={goTo} />}
         <div className="relative min-h-0 flex-1">
-          {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList places={matching} selected={selected} onSelect={setSelected} /></div>}
-          {inside && <SubMapView pack={pack} inside={inside} items={everyItem} onRoom={(map, at) => openRoom(map, at)} onOut={leave} />}
-          {!inside && area && canEnter(pack, area) && offerClosed !== area.id && (
-            <EnterCard key={area.id} pack={pack} items={everyItem} area={area} onEnter={() => enter(area)} onPart={(part) => setSelected(part.id)} onClose={() => setOfferClosed(area.id)} />
+          {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList places={matching} selected={selected} onSelect={choosePlace} /></div>}
+          {inside && <SubMapView pack={pack} inside={inside} items={everyItem} partner={partnerInRoom} onRoom={(map, at) => openRoom(map, at)} onOut={leave} />}
+          {area && target && targetRoom && offerClosed !== `${area.id}:${target.map}` && (
+            <InteriorCard key={`${area.id}:${target.map}`} pack={pack} items={everyItem} title={targetBuilding?.name ?? area.name} place={targetBuilding ? area.name : undefined}
+              rooms={area.squares.length ? roomsOfBuilding(pack, targetRoom.building) : roomsOf(pack, targetRoom.area)} shown={targetRoom}
+              parts={targetBuilding ? [] : partsHere.filter((one) => roomsOf(pack, one.id).length > 0)}
+              onOpen={() => openRoom(target.map, target.at)} onPart={(part) => choosePlace(part.id)} onClose={() => setOfferClosed(`${area.id}:${target.map}`)} />
           )}
-          {!inside && <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} onShop={openShop} onItem={openItemPage} people={partnerOnMap ? [partnerOnMap] : undefined} onSelect={setSelected}
-            onEnter={(_area, door) => openRoom(door[2], door[3] !== undefined && door[4] !== undefined ? [door[3], door[4]] : null)} />}
+          {!inside && <MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} buildings={pack.buildings} pickedMap={picked?.map} onShop={openShop} onItem={openItemPage} people={partnerOnMap ? [partnerOnMap] : undefined}
+            onSelect={pickDoor} onOpen={openDoor} />}
         </div>
         {everyItem.length > 0 && (
           <div className="nav-title flex shrink-0 flex-wrap items-center gap-2 border-t-[3px] border-ink px-3 py-2">
@@ -865,11 +899,11 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
               {!itemsOnly && !narrowed && section("Your run here", <RunHere area={area} focus={focus} />)}
-              {!itemsOnly && (!narrowed || (heldMode && wildHolds(area, heldSet))) && section(roomNow ? `Wild Pokémon in ${roomLabel(pack, roomNow)}` : "Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}-${roomNow?.id ?? ""}`} map={map} area={area} room={roomNow} />)}
+              {!itemsOnly && (!narrowed || (heldMode && wildHolds(area, heldSet))) && section(scope ? `Wild Pokémon in ${scope.label}` : "Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}-${scope?.rooms.map((one) => one.id).join(",") ?? ""}`} map={map} area={area} scope={scope} />)}
               {!itemsOnly && (!narrowed || (heldMode && specialHolds(area, heldSet))) && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
               {!itemsOnly && (!narrowed || heldMode) && <Swarms map={map} area={area} />}
               {!pokemonOnly && listedItems.length > 0 && (
-                <Fold key={`${area.id}-${roomNow?.id ?? ""}`} defaultOpen title={roomNow ? `Items in ${roomLabel(pack, roomNow)}` : "Items here"} count={listedItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
+                <Fold key={`${area.id}-${scope?.rooms.map((one) => one.id).join(",") ?? ""}`} defaultOpen title={scope ? `Items in ${scope.label}` : "Items here"} count={listedItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
                   <ItemsHere items={listedItems} onRoom={(one) => openRoom(one.sub!.map, null, one)} />
                 </Fold>
               )}
@@ -888,15 +922,31 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
                   </ul>
                 </Fold>
               )}
-              {!pokemonOnly && !narrowed && !itemsOnly && (roomsHere.length > 0 || parentArea || partsHere.length > 0) && (
-                <Fold key={`inside-${area.id}`} defaultOpen title="Inside" count={roomsHere.length + partsHere.length} icon={<Icon name="map" className="size-5" />}>
+              {!pokemonOnly && !narrowed && !itemsOnly && (buildingsHere.length > 0 || looseRooms.length > 0 || parentArea || partsHere.length > 0) && (
+                <Fold key={`inside-${area.id}`} defaultOpen title={buildingsHere.length ? "Buildings" : "Interior"} count={buildingsHere.length + looseRooms.length + partsHere.length} icon={<Icon name="map" className="size-5" />}>
                   <div className="space-y-2">
                     {parentArea && (
-                      <p className="flex flex-wrap items-center gap-1.5">Part of <Button className="h-7 py-0!" onClick={() => setSelected(parentArea.id)}>{parentArea.name}</Button></p>
+                      <p className="flex flex-wrap items-center gap-1.5">Part of <Button className="h-7 py-0!" onClick={() => choosePlace(parentArea.id)}>{parentArea.name}</Button></p>
                     )}
-                    {roomsHere.length > 0 && (
+                    {buildingsHere.length > 0 && (
                       <ul className="flex flex-wrap gap-1.5">
-                        {roomsHere.map((one) => {
+                        {buildingsHere.map((one) => {
+                          const rooms = roomsOfBuilding(pack, one.id);
+                          const lying = rooms.reduce((all, room) => all + itemsIn(everyItem, room.id).length, 0);
+                          return (
+                            <li key={one.id}>
+                              <Button className="h-7 py-0!" onClick={() => openDoor(area.id, one.doors[0])}
+                                title={`${one.name}: ${rooms.length} room${rooms.length === 1 ? "" : "s"}${lying ? `, ${lying} item${lying === 1 ? "" : "s"}` : ""}`}>
+                                <Icon name="map" />{one.name}{lying > 0 && <span className="text-muted">{lying}</span>}
+                              </Button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {looseRooms.length > 0 && (
+                      <ul className="flex flex-wrap gap-1.5">
+                        {looseRooms.map((one) => {
                           const lying = itemsIn(everyItem, one.id).length;
                           return (
                             <li key={one.id}>
@@ -909,7 +959,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
                       </ul>
                     )}
                     {partsHere.length > 0 && (
-                      <p className="flex flex-wrap items-center gap-1.5">Also inside:{partsHere.map((one) => <Button key={one.id} className="h-7 py-0!" onClick={() => setSelected(one.id)}>{one.name}</Button>)}</p>
+                      <p className="flex flex-wrap items-center gap-1.5">Includes:{partsHere.map((one) => <Button key={one.id} className="h-7 py-0!" onClick={() => choosePlace(one.id)}>{one.name}</Button>)}</p>
                     )}
                   </div>
                 </Fold>

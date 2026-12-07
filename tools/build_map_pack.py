@@ -630,6 +630,10 @@ EXTRA_MARKERS = {"Oreburgh Gym": ("Oreburgh City", 14, -10), "Eterna Gym": ("Ete
                  "Pastoria Gym": ("Pastoria City", 14, -10), "Canalave Gym": ("Canalave City", 14, -10),
                  "Snowpoint Gym": ("Snowpoint City", 14, -10), "Sunyshore Gym": ("Sunyshore City", 14, -10),
                  "Celestic Ruins": ("Celestic Town", 14, -10), "Distortion World": ("Spear Pillar", 14, 12)}
+# Of those, the ones that are a building of their own with a door on the overworld: the marker stands on that door (not beside the town) and opens
+# that building's rooms, which belong to it and not to the town. The text is in the game's own name for one of the building's rooms.
+MARKER_BUILDINGS = {"Oreburgh Gym": "_GYM", "Eterna Gym": "_GYM", "Hearthome Gym": "_GYM", "Veilstone Gym": "_GYM", "Pastoria Gym": "_GYM",
+                    "Canalave Gym": "_GYM", "Snowpoint Gym": "_GYM", "Sunyshore Gym": "_GYM", "Celestic Ruins": "_CAVE"}
 KEY_PLACES = {"Roark": "Oreburgh Gym", "Gardenia": "Eterna Gym", "Fantina": "Hearthome Gym",
               "Maylene": "Veilstone Gym", "Wake": "Pastoria Gym", "Byron": "Canalave Gym",
               "Candice": "Snowpoint Gym", "Volkner": "Sunyshore Gym", "Aaron": "Pokémon League",
@@ -1212,6 +1216,10 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     if len(consts) < map_count:
         consts = []
 
+    def landing(warp: map_rooms.Warp) -> list[int]:
+        """The room a door opens into and where you arrive in it: [map, x, y] (just [map] if that is not known)."""
+        return [warp.to, *(interiors.arrival(warp) or [])]
+
     # --- areas -------------------------------------------------------------------
     name_id = {headers[i][10]: place[i] for i in range(map_count)}
     areas: dict[int, dict] = {}
@@ -1412,6 +1420,12 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         if index in table_of:
             submap["table"] = table_of[index]
         submaps.append(submap)
+    # A building is the rooms of one place that doors join: a Pokémon Center's floors, a cave's, a gym's. A house beside a cave is another building.
+    building_of = map_rooms.group_buildings(headers, warps, set(kept_maps))
+    by_building: dict[int, list[int]] = {}
+    for submap in submaps:
+        submap["building"] = building_of[submap["id"]]
+        by_building.setdefault(submap["building"], []).append(submap["id"])
     print(f"Rooms: {len(submaps)} maps of {len({s['area'] for s in submaps})} places, {len({s['matrix'] for s in submaps})} pictures "
           f"({sum(s['w'] * s['h'] for s in {s['matrix']: s for s in submaps}.values())} squares)")
 
@@ -1472,6 +1486,20 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         areas[number] = {"id": number, "name": name, "squares": [], "inside": True, "tables": [],
                          "at": [holder["at"][0] + dx, holder["at"][1] + dy]}
         by_name[name] = areas[number]
+        # A gym (or the ruins) that is a building of its town: its marker is on the building's door and opens its rooms.
+        word = MARKER_BUILDINGS.get(name)
+        root = next((r for r, group in by_building.items() if word and consts and headers[r][10] == holder["id"]
+                     and any(word in consts[i] for i in group)), None)
+        spots = sorted((spot for spot, warp in leads.items() if root is not None and building_of.get(warp.to) == root), key=lambda s: (s[1], s[0]))
+        if spots:
+            areas[number]["at"] = lifted(spots[0])
+            areas[number]["enter"] = landing(leads[spots[0]])
+            for submap in submaps:
+                if submap["building"] == root:
+                    submap["area"] = number
+            for row in items:
+                if len(row) > 8 and row[8] and building_of.get(row[8][0]) == root:
+                    row[0] = number
 
     # --- shops: a marker on each shop building's door ---------------------------------------
     shop_markers: list[dict] = []
@@ -1514,10 +1542,6 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     # are on Route 205's squares, outside the forest's own, so those doors are its entrances.)
     ground_with_doors = set(layout.get("multiEntrance", []))
 
-    def landing(warp: map_rooms.Warp) -> list[int]:
-        """The room a door opens into and where you arrive in it: [map, x, y] (just [map] if that is not known)."""
-        return [warp.to, *(interiors.arrival(warp) or [])]
-
     for number, spots in direct_doors.items():
         entry = areas.get(number)
         if not entry or not entry["at"] or not (entry["tables"] or entry.get("special")):
@@ -1541,14 +1565,34 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
 
     # The room a place's marker opens into (`enter`, [map, x, y], with the arrival tile): the one its nearest door leads to, where the marker
     # stands (a mountain's marker is in the middle of its doors, so it opens through the door nearest to it).
+    # Only a place that has a marker of its own for its door has one: a cave, a tower, a gym, a place with entrance dots. A town or a route (whose
+    # houses, gates and towers are buildings with markers of their own, below) has none.
     shown_rooms = {one["id"] for one in submaps}
     for number, spots in direct_doors.items():
         entry = areas.get(number)
-        if not entry or not entry["at"]:
+        if not entry or not entry["at"] or (entry["squares"] and not entry.get("entrances")):
             continue
         spot = min(spots, key=lambda one: math.dist(one, home.get(number) or entry["at"]))
         if leads[spot].to in shown_rooms:
             entry["enter"] = landing(leads[spot])
+
+    # The buildings of places with ground on the overworld (towns, routes, Iron Island): each door of one is a marker on the map that opens it. A building
+    # is named from its rooms and has the doors you can enter it by (doorways a few tiles wide count once). Places with a marker of their own for their
+    # door (caves, towers, gyms), and the forest whose gates are dots, have none.
+    buildings = []
+    room_of = {one["id"]: one for one in submaps}
+    for root, group in sorted(by_building.items()):
+        holder = areas.get(room_of[root]["area"])
+        if not holder or not holder["squares"] or holder["name"] in ground_with_doors:
+            continue
+        spots: list[tuple[int, int]] = []
+        for spot in sorted((s for s, warp in leads.items() if building_of.get(warp.to) == root), key=lambda s: (s[1], s[0])):
+            if not any(math.dist(spot, other) < ENTRANCE_MERGE for other in spots):
+                spots.append(spot)
+        if spots:
+            name = map_rooms.building_name([labels[i] for i in sorted(group) if i in labels], holder["name"])
+            buildings.append({"id": root, "area": holder["id"], "name": name, "doors": [[*lifted(spot), *landing(leads[spot])] for spot in spots]})
+    print(f"Buildings with a door on the overworld: {len(buildings)} ({sum(len(b['doors']) for b in buildings)} doors)")
 
     # Ground the layout adds to an area (the rock that completes Iron Island's block) belongs to it: choosing the area outlines all of it, and a click on any of
     # it chooses the area.
@@ -1969,6 +2013,9 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         # tools/map_rooms.py). A part of a place has its parent area's number in `areas[].parent` and no marker of its own; a place's
         # `enter` is the room its marker opens into, [map, x, y].
         "submaps": [one for one in submaps if one["area"] in {a["id"] for a in kept}],
+        # The buildings of towns and routes: [{id (its lowest room's map number), area, name, doors: [[x, y, the map it opens into, the tile you arrive at]]}],
+        # each door a marker on the overworld. A room says which building it is in (`building`).
+        "buildings": [one for one in buildings if one["id"] in {room["id"] for room in submaps}],
         # Names and evolution families of every wild species, for search and the duplicate rule.
         "species": {str(n): [game["species"][str(n)]["name"], game["species"][str(n)]["family"], game["species"][str(n)]["types"]]
                     for n in sorted(used) if str(n) in game["species"]},

@@ -33,6 +33,9 @@ const ICONS: Record<AreaKind, NavArt> = {
   gym: "gym", windmill: "windmill", ruins: "ruins", distortion: "distortion", pillar: "pillar", league: "league", factory: "works", building: "building", route: "grass", town: "house", other: "flag",
 };
 
+/** The picture for a kind of place or building, judged by its name: a house for a house, a gym's badge for a gym. */
+export const kindArt = (name: string): NavArt => ICONS[areaKind(name)];
+
 /** How a Pokémon came to its trainer, when that is more special than finding it in the wild. */
 export type Obtained = "gift" | "static" | "starter";
 

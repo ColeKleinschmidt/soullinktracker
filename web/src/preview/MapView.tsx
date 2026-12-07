@@ -4,13 +4,15 @@ import {
   useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent,
 } from "react";
 import { Button } from "./parts";
-import type { Door, LoadedMap, MapArea, ShopMarker } from "./mapPack";
+import type { Building, Door, LoadedMap, MapArea, ShopMarker } from "./mapPack";
 import { hasEncounters, pictureUrl, spotsOf } from "./mapPack";
 import { PetSprite } from "./pokemon";
 import type { Pokemon } from "../types";
 import { itemUrl } from "../lib/sprites";
 import type { GroundItem } from "./mapItems";
 import { noteLine } from "./ItemNote";
+import { kindArt } from "./AreaPlate";
+import { NavIcon } from "./NavIcon";
 import { PartnerMarker } from "./PartnerMarker";
 import { ShopIcon } from "./ShopIcon";
 
@@ -22,6 +24,10 @@ const MOST_ZOOM = 16;
 const CLICK_SLOP = 6;
 /** The shops' badges show from this zoom up (the items' discs from 3). */
 const SHOP_ZOOM = 3;
+/** The buildings of a town or a route show from this zoom up, or at any zoom while their place is chosen, searched for or pointed out. */
+const BUILDING_ZOOM = 3;
+/** A shop's badge and a building's door this close (in tiles) are the same door. */
+const SAME_DOOR = 3;
 /** A place's other entrances show from this zoom up, or at any zoom while the place is chosen, searched for or pointed out. */
 const DOOR_ZOOM = 2;
 /** Fitting a place's entrances in view never goes closer than this many tiles across (a few doors in one corner stay in context). */
@@ -34,7 +40,7 @@ function PixelGlyph({ path }: { path: string }) {
 
 interface View { zoom: number; x: number; y: number }
 
-export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], onShop, onItem, people = [], onSelect, onEnter }: {
+export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], buildings = [], pickedMap, onShop, onItem, people = [], onSelect, onOpen }: {
   map: LoadedMap;
   selected: number | null;
   /** False while filtering, so the chosen area doesn't compete with the results. */
@@ -57,9 +63,14 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   onItem?: (id: number) => void;
   /** Players in the game right now, drawn where they are (a partner's marker). */
   people?: { name: string; avatar: string | null; at: [number, number]; place: string }[];
-  onSelect: (id: number) => void;
-  /** One of a place's entrance dots was clicked: the place is chosen and the room that door opens into is shown, at the tile you arrive on. */
-  onEnter?: (area: MapArea, door: Door) => void;
+  /** The buildings of towns and routes, each door a small marker. */
+  buildings?: Building[];
+  /** The room the door that was chosen opens into: that door's marker is outlined. */
+  pickedMap?: number;
+  /** A marker was clicked: the place is chosen, and the door too if it was a door (an entrance dot, a building). */
+  onSelect: (id: number, door?: Door) => void;
+  /** A marker was double-clicked: its interior is opened, by that door if it was a door. */
+  onOpen?: (id: number, door?: Door) => void;
 }) {
   const { pack } = map;
   // The whole overworld, small, is there at once; each square's detailed picture
@@ -164,7 +175,9 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
 
   // A choice made on the map itself (a click on a marker or a square) is remembered, so the view stays where the person put it.
   const pickedHere = useRef<number | null>(null);
-  const choose = (id: number) => { pickedHere.current = id; onSelect(id); };
+  const choose = (id: number, door?: Door) => { pickedHere.current = id; onSelect(id, door); };
+  /** A double click opens the interior and is not also the map's double click to zoom. */
+  const opens = (id: number, door?: Door) => (event: { stopPropagation: () => void }) => { event.stopPropagation(); onOpen?.(id, door); };
 
   // A new choice made elsewhere, such as by searching, is brought into view: a place with several entrances with all of them.
   const last = useRef(selected);
@@ -347,7 +360,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
           <div key={area.id} className={`map-spot ${chosen || area.id === hovered ? "z-20" : mine.length ? "z-10" : ""}`}
             style={{ left: x, top: y }}>
             {marker && (
-              <button type="button" aria-label={area.name} onClick={() => choose(area.id)}
+              <button type="button" aria-label={area.name} onClick={() => choose(area.id)} onDoubleClick={area.enter ? opens(area.id) : undefined}
+                title={area.enter ? `${area.name}: double-click to open its interior` : undefined}
                 onPointerEnter={() => setHovered(area.id)}
                 className={`map-pin map-pin-${state} ${area.inside ? "map-pin-inside" : ""} ${area.enter ? "map-pin-enter" : ""} ${found.has(area.id) ? "area-found" : ""} ${chosen ? "map-pin-chosen" : ""}`}>
                 {mine.length > 0 && zoom >= 1.6
@@ -377,14 +391,14 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
           const y = view.y + (door[1] + 0.5) * view.zoom;
           if (x < -40 || y < -40 || x > size.width + 40 || y > size.height + 40) return null;
           const key = `${area.id}:${n}`;
-          // A door that opens into a room goes inside, to where that door puts you; one that does not only chooses the place.
-          const goes = !!onEnter && !!pack.submaps?.some((room) => room.id === door[2]);
+          // A door that opens into a room can be double-clicked to open it, to where that door puts you.
+          const goes = !!onOpen && !!pack.submaps?.some((room) => room.id === door[2]);
           return (
             <div key={key} className={`map-spot ${focused ? "z-20" : "z-10"}`} style={{ left: x, top: y }}>
-              <button type="button" onClick={() => (goes ? onEnter!(area, door) : choose(area.id))} onPointerEnter={() => setHoverDoor(key)} onPointerLeave={() => setHoverDoor(null)}
-                title={`${area.name}: entrance ${n + 1} of ${area.entrances!.length}${goes ? ", click to go in by this door" : ""}`} aria-label={`${area.name}, entrance ${n + 1} of ${area.entrances!.length}`}
+              <button type="button" onClick={() => choose(area.id, door)} onDoubleClick={goes ? opens(area.id, door) : undefined} onPointerEnter={() => setHoverDoor(key)} onPointerLeave={() => setHoverDoor(null)}
+                title={`${area.name}: entrance ${n + 1} of ${area.entrances!.length}${goes ? ", double-click to open its interior" : ""}`} aria-label={`${area.name}, entrance ${n + 1} of ${area.entrances!.length}`}
                 className={`map-pin map-pin-${state} map-pin-inside map-door ${found.has(area.id) ? "area-found" : ""} ${chosen ? "map-pin-chosen" : ""}`} />
-              {hoverDoor === key && <span className={`map-label ${chosen ? "map-label-chosen" : ""}`}>{area.name} entrance{goes ? " (go in)" : ""}</span>}
+              {hoverDoor === key && <span className={`map-label ${chosen ? "map-label-chosen" : ""}`}>{area.name} entrance</span>}
             </div>
           );
         });
@@ -404,6 +418,29 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
           </button>
         );
       })}
+      {/* The buildings of a town or a route: a marker on each door that opens its interior (a shop's badge, below, stands for its building). */}
+      {view && buildings.map((building) => {
+        const focused = (showSelected && building.area === selected) || found.has(building.area) || !!matches?.has(building.area);
+        if (!focused && zoom < BUILDING_ZOOM) return null;
+        return building.doors.map((door, n) => {
+          const x = view.x + (door[0] + 0.5) * view.zoom;
+          const y = view.y + (door[1] + 0.5) * view.zoom;
+          if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
+          if (shops.some((shop) => Math.hypot(shop.at[0] - door[0], shop.at[1] - door[1]) < SAME_DOOR)) return null;
+          const key = `building-${building.id}:${n}`;
+          return (
+            <div key={key} className={`map-spot ${focused ? "z-[7]" : "z-[5]"}`} style={{ left: x, top: y }}>
+              <button type="button" onClick={() => choose(building.area, door)} onDoubleClick={opens(building.area, door)}
+                onPointerEnter={() => setHoverDoor(key)} onPointerLeave={() => setHoverDoor(null)}
+                title={`${building.name}: double-click to open its interior`} aria-label={`${building.name}, interior`}
+                className={`map-building ${showSelected && pickedMap === door[2] && building.area === selected ? "map-building-chosen" : ""}`}>
+                <NavIcon name={kindArt(building.name)} className="size-3.5" />
+              </button>
+              {hoverDoor === key && <span className="map-label">{building.name}</span>}
+            </div>
+          );
+        });
+      })}
       {view && onShop && shops.map((shop) => {
         // Only once the map is close: from far away the markers would crowd it (the area's list opens the shop too).
         if (zoom < SHOP_ZOOM) return null;
@@ -411,7 +448,11 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         const y = view.y + (shop.at[1] + 0.5) * view.zoom;
         if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;
         return (
-          <button key={shop.id} type="button" onClick={() => onShop(shop.id)} title="Shop: click for what it sells" aria-label="Shop, see what it sells"
+          <button key={shop.id} type="button" onClick={() => onShop(shop.id)} title="Shop: click for what it sells, double-click for its interior" aria-label="Shop, see what it sells"
+            onDoubleClick={(event) => {
+              const door = buildings.flatMap((building) => building.doors.map((one) => [building, one] as const)).find(([, one]) => Math.hypot(one[0] - shop.at[0], one[1] - shop.at[1]) < SAME_DOOR);
+              if (door) opens(door[0].area, door[1])(event);
+            }}
             className="absolute z-[6] -translate-x-1/2 -translate-y-1/2 rounded-full hover:scale-110"
             style={{ left: x, top: y }}>
             <ShopIcon className={zoom >= 5 ? "size-[15px]" : "size-2.5"} />

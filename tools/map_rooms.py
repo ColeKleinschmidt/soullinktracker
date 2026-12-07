@@ -7,6 +7,7 @@ draws with the same renderer as the overworld. This module is everything about t
     map's doors you arrive at, so the tile you step out on is known too (`arrival`).
   * `room_names`: the label of each room ("1F", "B1F", "Mart", "Pokémon Center 2F"), from the names the game's own source gives its maps
     (tools/data/map_header_names_<game>.txt, fetched by tools/fetch_map_header_names.py).
+  * `group_buildings` and `building_name`: which rooms make one building (a Pokémon Center's floors, a cave, a gym's rooms) and what it is called.
   * `Interiors`: a room's matrix, how far its ground is drawn up its picture, and its record in the map pack.
 
 The one shape a door has, everywhere in the pack (a room's doors, a place's entrances), is a row `[x, y, map, ax, ay]`: the tile it stands
@@ -29,6 +30,10 @@ SQUARE = 32  # tiles along each side of one square of a matrix
 WORDS = {"POKECENTER": "Pokémon Center", "POKEMON": "Pokémon", "TV": "TV", "HQ": "HQ", "DP": "DP", "AND": "and", "TO": "to", "OF": "of",
          "THE": "the", "POKETCH": "Pokétch", "CO": "Co.", "TG": "T.G."}
 FLOOR = re.compile(r"^B?\d+F$")
+# A floor at the end of a label ("Pokémon Center 1F"): left off the name of the building the floors make.
+FLOOR_TAIL = re.compile(r"\s+B?\d+F$")
+# Tiles in a block of the grid of ground heights a room carries (`Interiors.rise_grid`).
+RISE_BLOCK = 4
 # Words that stay in a label even where every room of a place has them ("Room 1", "Room 2", not "1", "2").
 KEPT = {"ROOM", "ROOMS", "HOUSE", "AREA", "GATE"}
 # Names the game gives maps it never uses, or that it never finished.
@@ -120,6 +125,43 @@ def room_names(consts: dict[int, str], place: str) -> dict[int, str]:
     return names
 
 
+def group_buildings(headers: list[tuple], warps: Warps, rooms: set[int]) -> dict[int, int]:
+    """Which building each room is in: rooms of one place that doors join (a Pokémon Center's floors, a cave's, a gym's) are one. A building is
+    named by its lowest map number. A house that stands in a place with a cave (Iron Island) is a building of its own: no door joins it to the cave."""
+    parent = {index: index for index in rooms}
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for index in rooms:
+        for warp in warps.exits(index):
+            if warp.to in rooms and headers[warp.to][10] == headers[index][10]:
+                low, high = sorted((find(index), find(warp.to)))
+                parent[high] = low
+    return {index: find(index) for index in rooms}
+
+
+def building_name(labels: list[str], place: str) -> str:
+    """What a building is called, from the labels of its rooms: the words they all start with ("Pokémon Center" for Pokémon Center 1F, 2F and B1F),
+    or the label of a single room without its floor ("South House" for South House 1F); the place's name for a cave of plain floors; "<place> Gym"
+    for a gym."""
+    words = [label.split() for label in labels]
+    shared = words[0] if words else []
+    for other in words[1:]:
+        keep = 0
+        while keep < min(len(shared), len(other)) and shared[keep] == other[keep]:
+            keep += 1
+        shared = shared[:keep]
+    name = " ".join(shared) if len(words) > 1 else FLOOR_TAIL.sub("", labels[0]) if labels else ""
+    name = FLOOR_TAIL.sub("", name)
+    if name == "Gym":
+        return f"{place} Gym"
+    return name or place
+
+
 class Interiors:
     """The maps that are not on the overworld: each one's matrix (the squares its picture is drawn from), where its ground is drawn, and
     its record in the pack.
@@ -154,6 +196,18 @@ class Interiors:
         """The tile (x, z) of map `index` as the picture draws it: moved up by how high the ground there is."""
         return [x, max(z - self.rise(index, x, z), 0)]
 
+    def rise_grid(self, index: int) -> int | list[int] | None:
+        """How high the ground of map `index` is drawn, so something that stands at a tile (a player) can be drawn on the ground and not above it: one
+        number where it is the same everywhere, else one for each block of RISE_BLOCK by RISE_BLOCK tiles, in rows; None where the ground is level
+        with the picture."""
+        w, h, _, _ = self.grid(self.headers[index][2], index)
+        middle = RISE_BLOCK // 2
+        values = [self.rise(index, column * RISE_BLOCK + middle, row * RISE_BLOCK + middle)
+                  for row in range(h * SQUARE // RISE_BLOCK) for column in range(w * SQUARE // RISE_BLOCK)]
+        if not any(values):
+            return None
+        return values[0] if len(set(values)) == 1 else values
+
     def doors(self, index: int) -> list[list[int]]:
         """The doors of map `index` that are in its picture, as `[x, y, map, ax, ay]` (see the top of this file)."""
         w, h, _, _ = self.grid(self.headers[index][2], index)
@@ -172,10 +226,12 @@ class Interiors:
 
     def room(self, index: int, name: str | None) -> dict:
         """The pack's record of map `index`: its number, the place it belongs to, its label (if the game's names are known), the matrix whose
-        picture it is on (`sub_<matrix>.png`, w by h squares) and its doors."""
+        picture it is on (`sub_<matrix>.png`, w by h squares), its doors and (if its ground is not level) its grid of ground heights."""
         matrix = self.headers[index][2]
         w, h, _, _ = self.grid(matrix, index)
         record = {"id": index, "area": self.headers[index][10], "matrix": matrix, "w": w, "h": h, "doors": self.doors(index)}
         if name:
             record["name"] = name
+        if rise := self.rise_grid(index):
+            record["rise"] = rise
         return record
