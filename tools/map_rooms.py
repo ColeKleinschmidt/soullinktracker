@@ -81,6 +81,12 @@ class Warps:
         return (there[warp.anchor].x, there[warp.anchor].z) if warp.anchor < len(there) else None
 
 
+def tidy_place(name: str) -> str:
+    """A place's name as it is written for a person: the game's text (and the data built from it) has some names in capitals before an 's ("ROTOM's Room"),
+    which read as shouting; a word of capitals (not an abbreviation: those have dots or no 's) before 's is written with a capital first."""
+    return re.sub(r"\b([A-Z])([A-Z]{2,})(?='s\b)", lambda found: found.group(1) + found.group(2).lower(), name)
+
+
 def load_names(game: str) -> list[str]:
     """What the game's source calls each map (JUBILIFE_CITY_MART...), by map number; empty if the game has no such list."""
     file = DATA / f"map_header_names_{game}.txt"

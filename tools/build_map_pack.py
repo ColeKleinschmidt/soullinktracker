@@ -116,7 +116,7 @@ def location_names(banks: list[bytes]) -> list[str]:
         if len(blob) > 4 and 100 < struct.unpack_from("<H", blob)[0] < 260:
             lines = text_bank(blob)
             if {"Twinleaf Town", "Route 201", "Mystery Zone"} <= set(lines):
-                return lines
+                return [map_rooms.tidy_place(line) for line in lines]
     raise SystemExit("Could not find the list of place names. Only Platinum is supported so far, "
                      "and non-English versions have not been tested.")
 
@@ -1681,6 +1681,13 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         child, parent = by_name_now.get(child_name), by_name_now.get(parent_name)
         if child and parent and child["id"] != parent["id"]:
             parents[child["id"]] = parent["id"]
+    # Places nobody can reach in play (the Hall of Origin: its flute was never given out) are left off the map, with their rooms.
+    hidden = layout.get("submaps", {}).get("hidden", {})
+    for number, entry in areas.items():
+        if entry["name"] in hidden:
+            entry["at"] = None
+            entry["pin"] = False
+            parents.pop(number, None)
     siblings: dict[int, list[int]] = {}
     for child, parent in sorted(parents.items()):
         siblings.setdefault(parent, []).append(child)
@@ -1704,7 +1711,7 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             # platform laid in the middle of the mountain.
             summit = layout.get("terrain", {}).get("summit")
             if spot["at"] == "summit" and summit_center and summit:
-                x, y = summit_center[0], summit_center[1] + (summit["box"][3] - summit["box"][1]) / DETAIL / 2 - 12
+                x, y = summit_center[0] + summit["flag"][0], summit_center[1] + summit["flag"][1]
             else:
                 x, y = parent["at"] if spot["at"] == "summit" else spot["at"]
         else:
@@ -1885,11 +1892,13 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
                 room = interiors.grid(matrix, first_map)
                 picture = render_world(rom, headers, room, 0, 0, room[0], room[1], set(), quiet=True,
                                        backdrop=lambda x0, y0, width, height: np.full((height, width, 3), (24, 28, 44), np.uint8))
-                platform = picture.crop(tuple(summit["box"])).convert("RGB")
-                spot = (round(sum(x for x, _ in rock) / len(rock) * side + side / 2 - platform.width / 2),
-                        round(sum(y for _, y in rock) / len(rock) * side + side / 2 - platform.height / 2))
-                world.paste(platform, spot)
-                print(f"The summit of Spear Pillar laid in the middle of the mountain, {platform.width // DETAIL} by {platform.height // DETAIL} tiles")
+                summit_picture = picture.convert("RGB")
+                spot = (round(sum(x for x, _ in rock) / len(rock) * side + side / 2 - summit_picture.width / 2),
+                        round(sum(y for _, y in rock) / len(rock) * side + side / 2 - summit_picture.height / 2))
+                # The dark corners of the picture (the ground round the room) are left to the rock.
+                solid = ~(np.asarray(summit_picture) == (24, 28, 44)).all(axis=2)
+                world.paste(summit_picture, spot, Image.fromarray((solid * 255).astype(np.uint8)))
+                print(f"The summit of Spear Pillar laid in the middle of the mountain, {summit_picture.width // DETAIL} by {summit_picture.height // DETAIL} tiles")
             # Where Spear Pillar's picture used to sit, so edits made over it are not carried to a map without it.
             cx = round(sum(x for x, _ in rock) / len(rock) * side + side / 2 - side)
             cy = round(sum(y for _, y in rock) / len(rock) * side + side / 2 - side)

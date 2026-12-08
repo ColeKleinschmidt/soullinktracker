@@ -726,7 +726,8 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   // In a room, their tile in it: drawn on that room's picture, and their chip in the bar marked.
   const partnerInRoom = partnerLocation && roomById(pack, partnerLocation.map)
     ? { name: partner.name, avatar: partner.avatar_url, map: partnerLocation.map, at: [partnerLocation.x, partnerLocation.z] as [number, number] } : null;
-  const byName = (name: string) => pack.areas.find((area) => area.name === name)?.id;
+  // (Compared without capitals or marks: an older saved run may have a place's name as an older build wrote it, "ROTOM's Room" for "Rotom's Room".)
+  const byName = (name: string) => pack.areas.find((area) => squash(area.name) === squash(name))?.id;
   const mons = Object.values(state.mons);
   // Games and the pack number areas the same way, even where they spell names differently.
   const idOfPlace = (place: string) => mons.find((mon) => mon.met_location === place)?.met_location_id ?? byName(place);

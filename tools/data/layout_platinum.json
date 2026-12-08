@@ -3,8 +3,8 @@
     "_about": "What every square that has no map of its own is, and why. Each region lists its squares ([x, y] or a block [x0, y0, x1, y1], both ends included) and says in `why` what the evidence is: what the game itself puts there (its filler squares come in kinds: 173 forest, 175 rock, 174 and 176 to 179 water of different kinds, 178 snowy cliff), what the game's own Town Map (graphic/tmap_gra.narc) shows, what the square touches, and the owner's decisions. Kinds: sea (nothing drawn); forest, rock, snow (the game's filler squares drawn with the textures of the area in `skin`, or of the nearest named area when there is none: Stark Mountain's textures make rock dark, Route 217's make it snow); snowforest (the game's own snowy trees, copied on the lattice they stand on); own (the filler square the game has at that spot, re-drawn with the nearest area's textures). keepEdits: squares whose editor edit on the site is a thing the owner made (the pond painted next to Canalave), not a fix of the old picture: what was painted is painted again over the new ground. Every square of the 30 by 25 map must be here, on a named area, or in Mt. Coronet's middle (drawn by the builder). The builder stops if one is missing or listed twice. Read docs/terrain-report.md for the whole map, square by square. Forest regions take their trees from the named squares round them (see treeVariants); a region can say `trees` to override.",
     "summit": {
       "place": "Spear Pillar",
-      "box": [176, 93, 328, 402],
-      "why": "The middle of Mt. Coronet has no map of its own, but its summit does: the platform of Spear Pillar's own map (the sand floor with its pillars, the emblem and the two stairs; pixels of that map's picture at 8 to the tile) is laid in the middle of the rock. Only the platform, not the flat rock round it (that is a little another pink than the mountain's)."
+      "flag": [0, 12],
+      "why": "The middle of Mt. Coronet has no map of its own, but its summit does: Spear Pillar's own map (a stepped mountain top, 64 by 64 tiles, with the sand platform of its pillars at the top of the steps) is laid in the middle of the rock, the dark corners of its picture left to the rock. `flag`: where the Spear Pillar flag stands, in tiles from the middle of the picture (the lower end of the platform). The first version (December 2) had the picture on a sky of clouds, with a buggy floor; the floor is right now, and the steps run out into the plain rock round them."
     },
     "fillers": {
       "forest": 173,
@@ -1006,7 +1006,6 @@
     "_about": "Parts of other places that the game's doors never reach (it moves you to them by a script): the place and the place whose sub-maps hold them. Parts the doors do reach are found by themselves.",
     "parents": {
       "Distortion World": "Spear Pillar",
-      "Hall of Origin": "Spear Pillar",
       "Maniac Tunnel": "Ruin Maniac Cave"
     },
     "markers": {
@@ -1021,9 +1020,13 @@
       "RUIN_MANIAC_CAVE_LONG": "Long (10 to 25 forms seen)",
       "MANIAC_TUNNEL": "Maniac Tunnel (26 or more forms seen)"
     },
+    "hidden": {
+      "_about": "Places the game has but nobody can reach in play: they are left off the map altogether (no marker, no rooms, nothing in the search).",
+      "Hall of Origin": "Spear Pillar's Azure Flute takes you there, and the flute was never given out (an event that did not happen); the room has no door to it, and the script that would take you there is only started by the flute. Bulbapedia: Hall of Origin; Azure Flute."
+    },
     "noMarker": {
       "_about": "Parts that are only a room of a building (or a stage of a cave) that already has its marker: they are found through it (its card, its room bar, the search), and have no marker of their own on the overworld.",
-      "ROTOM's Room": "A room of the Team Galactic Eterna Building, through a door on its first floor.",
+      "Rotom's Room": "A room of the Team Galactic Eterna Building, through a door on its first floor.",
       "Maniac Tunnel": "The last stage of the cave on Route 214 that is the Ruin Maniac Cave: one door, and the game lengthens the cave as you see more Unown forms."
     }
   }
