@@ -27,10 +27,10 @@ SERVICES: dict[str, tuple[frozenset[int], int]] = {
 }
 # The label of each kind, what they do (one line for the panel), and the words a search also finds them by.
 LABELS = {
-    "deleter": ("Move Deleter", "Makes a Pokémon forget a move, free: even a move it could not otherwise be rid of, like a Hidden Machine's.",
+    "deleter": ("Move Deleter", "Makes a Pokémon forget any move, HM moves included, for free.",
                 ("forget", "forgetter", "delete", "remove a move", "erase")),
-    "relearner": ("Move Relearner", "Teaches a Pokémon any move it can learn by levelling up, whether it has known it or not, for a Heart Scale.",
-                  ("relearn", "remember", "reminder", "level up move", "heart scale")),
+    "relearner": ("Move Relearner", "Teaches a Pokémon any move it can learn by leveling up, for a Heart Scale.",
+                  ("relearn", "remember", "reminder", "level up move", "leveling", "heart scale")),
     "tutor": ("Move Tutor", "Teaches a Pokémon a move.", ("teach", "tutoring")),
 }
 

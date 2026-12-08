@@ -666,8 +666,8 @@ NEVER_GIVEN = {
 # tools/data/move_tutors_platinum.json.) From the decompilation's scripts: Grandma Wilma checks a Dragon type with full friendship; the house on
 # Route 228 a fully evolved starter with full friendship, and teaches the one of the three that is its element.
 TUTOR_NOTES = {
-    "Route 210": ("Teaches Draco Meteor to a Dragon-type Pokémon that is as fond of you as it can be.", ["Draco Meteor"]),
-    "Route 228": ("Teaches a fully evolved starter that is as fond of you as it can be its element's last move.", ["Blast Burn", "Hydro Cannon", "Frenzy Plant"]),
+    "Route 210": ("Teaches Draco Meteor to a Dragon-type Pokémon at max friendship.", ["Draco Meteor"]),
+    "Route 228": ("Teaches Blast Burn, Hydro Cannon or Frenzy Plant to a fully evolved starter at max friendship.", ["Blast Burn", "Hydro Cannon", "Frenzy Plant"]),
 }
 TEST_MENU_GIVES = 15  # a script that gives this many items is a test menu (the busiest real one, Hearthome's shard trader, gives 11)
 
@@ -1333,6 +1333,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     # squares its doors face is drawn as mountain, and its name sits in the middle.
     drawn = {(x - left, y - top) for x, y in squares}
     rock: set = set()
+    # The middle of the mountain's block of rock, in tiles, where Spear Pillar's platform is laid and its marker stands (see layout "terrain.summit").
+    summit_center: tuple[int, int] | None = None
     mountain = next((a for a in areas.values() if a["name"] == "Mt. Coronet" and a["inside"] and not a["squares"]), None)
     if mountain:
         start = (int(mountain["at"][0]) // SQUARE, int(mountain["at"][1]) // SQUARE)
@@ -1355,6 +1357,7 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             middle = [round((sum(x for x, _ in rock) / len(rock) + 0.5) * SQUARE),
                       round((sum(y for _, y in rock) / len(rock) + 0.5) * SQUARE)]
             mountain["at"] = [middle[0], middle[1] + 40]
+            summit_center = (middle[0], middle[1])
 
     # A place with no door of its own on the overworld, reached only through another place's rooms (Spear Pillar from Mt. Coronet, the
     # Battle Frontier's five facilities from its hall, Old Chateau from Eterna Forest), is a part of that place: it has no marker on the
@@ -1644,7 +1647,7 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         if who.kind == "tutor":
             if place_name in shard_tutors:
                 moves = [[move_name(row[0]), *row[1:]] for row in shard_tutors[place_name]]
-                what = f"Teaches {len(moves)} moves, each for Shards."
+                what = f"Teaches {len(moves)} moves for Shards."
             elif place_name in TUTOR_NOTES:
                 what, moves = TUTOR_NOTES[place_name][0], [[name] for name in TUTOR_NOTES[place_name][1]]
         door = door_of.get(who.map)
@@ -1697,8 +1700,13 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         angle = -math.pi / 4 + 2 * math.pi * group.index(child) / len(group)
         reach = PART_RING
         if (spot := placed_parts.get(areas[child]["name"])) is not None:
-            # Where the layout says the part stands (see layout_platinum.json: "markers"), not on a ring round its parent.
-            x, y = spot["at"]
+            # Where the layout says the part stands (see layout_platinum.json: "markers"), not on a ring round its parent. "summit": the lower end of the
+            # platform laid in the middle of the mountain.
+            summit = layout.get("terrain", {}).get("summit")
+            if spot["at"] == "summit" and summit_center and summit:
+                x, y = summit_center[0], summit_center[1] + (summit["box"][3] - summit["box"][1]) / DETAIL / 2 - 12
+            else:
+                x, y = parent["at"] if spot["at"] == "summit" else spot["at"]
         else:
             for _ in range(30):
                 x, y = parent["at"][0] + reach * math.cos(angle), parent["at"][1] + reach * math.sin(angle)
@@ -1869,6 +1877,19 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             print(f"Mountain rock copied from square {donor}, repeat error {tiling(donor):.2f}")
             for rx, ry in rock:
                 world.paste(face, (rx * side, ry * side))
+            # The summit: the platform of Spear Pillar's own map, in the middle of the rock (see layout "terrain.summit").
+            summit = layout.get("terrain", {}).get("summit")
+            matrix = next((row[2] for row in headers if summit and names[row[10]] == summit["place"] and row[2] != 0), None)
+            if matrix is not None:
+                first_map = next(i for i, row in enumerate(headers) if row[2] == matrix)
+                room = interiors.grid(matrix, first_map)
+                picture = render_world(rom, headers, room, 0, 0, room[0], room[1], set(), quiet=True,
+                                       backdrop=lambda x0, y0, width, height: np.full((height, width, 3), (24, 28, 44), np.uint8))
+                platform = picture.crop(tuple(summit["box"])).convert("RGB")
+                spot = (round(sum(x for x, _ in rock) / len(rock) * side + side / 2 - platform.width / 2),
+                        round(sum(y for _, y in rock) / len(rock) * side + side / 2 - platform.height / 2))
+                world.paste(platform, spot)
+                print(f"The summit of Spear Pillar laid in the middle of the mountain, {platform.width // DETAIL} by {platform.height // DETAIL} tiles")
             # Where Spear Pillar's picture used to sit, so edits made over it are not carried to a map without it.
             cx = round(sum(x for x, _ in rock) / len(rock) * side + side / 2 - side)
             cy = round(sum(y for _, y in rock) / len(rock) * side + side / 2 - side)

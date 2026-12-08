@@ -1,6 +1,11 @@
 {
   "terrain": {
     "_about": "What every square that has no map of its own is, and why. Each region lists its squares ([x, y] or a block [x0, y0, x1, y1], both ends included) and says in `why` what the evidence is: what the game itself puts there (its filler squares come in kinds: 173 forest, 175 rock, 174 and 176 to 179 water of different kinds, 178 snowy cliff), what the game's own Town Map (graphic/tmap_gra.narc) shows, what the square touches, and the owner's decisions. Kinds: sea (nothing drawn); forest, rock, snow (the game's filler squares drawn with the textures of the area in `skin`, or of the nearest named area when there is none: Stark Mountain's textures make rock dark, Route 217's make it snow); snowforest (the game's own snowy trees, copied on the lattice they stand on); own (the filler square the game has at that spot, re-drawn with the nearest area's textures). keepEdits: squares whose editor edit on the site is a thing the owner made (the pond painted next to Canalave), not a fix of the old picture: what was painted is painted again over the new ground. Every square of the 30 by 25 map must be here, on a named area, or in Mt. Coronet's middle (drawn by the builder). The builder stops if one is missing or listed twice. Read docs/terrain-report.md for the whole map, square by square. Forest regions take their trees from the named squares round them (see treeVariants); a region can say `trees` to override.",
+    "summit": {
+      "place": "Spear Pillar",
+      "box": [176, 93, 328, 402],
+      "why": "The middle of Mt. Coronet has no map of its own, but its summit does: the platform of Spear Pillar's own map (the sand floor with its pillars, the emblem and the two stairs; pixels of that map's picture at 8 to the tile) is laid in the middle of the rock. Only the platform, not the flat rock round it (that is a little another pink than the mountain's)."
+    },
     "fillers": {
       "forest": 173,
       "rock": 175,
@@ -1006,7 +1011,7 @@
     },
     "markers": {
       "_about": "Where a part's marker stands (a tile of the pack), where a ring round its parent's marker is not a place that makes sense. A part not listed has the ring. Hall of Origin and Distortion World ring round Spear Pillar, wherever it is put.",
-      "Spear Pillar": {"at": [432, 410], "why": "The summit of Mt. Coronet, in the top middle of the mountain's block, below Celestic Town. (The marker of Mt. Coronet itself is in the middle of the block.)"},
+      "Spear Pillar": {"at": "summit", "why": "The summit of Mt. Coronet: the lower end of the platform laid in the middle of the mountain (see terrain.summit), so the flag stands on the pillar and not on the pin of Mt. Coronet, which is in the middle of the block."},
       "Iceberg Ruins": {"at": [390, 236], "why": "Beside the cave mouth at the east end of Route 216 (Mt. Coronet's north entrance, the door the ruins are one room beyond), on the open snow."},
       "Great Marsh": {"at": [610, 629], "why": "Just north of Pastoria City's Observatory Gate, the building you go through to reach it, on the forest block that stands for the marsh."}
     },
