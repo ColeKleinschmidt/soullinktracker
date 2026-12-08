@@ -8,7 +8,8 @@ import type { GroundItem } from "./mapItems";
 import { pictureUrl, type MapPack } from "./mapPack";
 import { Button, usePreview } from "./parts";
 import { PartnerMarker } from "./PartnerMarker";
-import { PersonFigure } from "./PersonFigure";
+import { PersonSprite } from "./PersonSprite";
+import { useFrameChange } from "./useFrameChange";
 import { itemsIn, landingOf, peopleOf, riseAt, roomById, roomLabel, type Inside } from "./rooms";
 
 const LEAST_ZOOM = 0.3;
@@ -108,11 +109,12 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
     snap(first, view !== null, inside.item?.sub?.map === inside.map);
   }, [size, here, inside]);  // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Moves of the mouse and turns of the wheel come faster than frames: they are made together, once for each frame.
+  const change = useFrameChange(setView);
   const zoomAt = (factor: number, px: number, py: number) => {
     moved.current = true;
     setGlide(false);
-    setView((now) => {
-      if (!now) return now;
+    change((now) => {
       const zoom = Math.max(LEAST_ZOOM, Math.min(MOST_ZOOM, now.zoom * factor));
       return { zoom, x: px - ((px - now.x) / now.zoom) * zoom, y: py - ((py - now.y) / now.zoom) * zoom };
     });
@@ -141,7 +143,7 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
     if (!last || last.id !== event.pointerId) return;
     const dx = event.clientX - last.x, dy = event.clientY - last.y;
     drag.current = { ...last, x: event.clientX, y: event.clientY };
-    setView((now) => now && { ...now, x: now.x + dx, y: now.y + dy });
+    change((now) => ({ ...now, x: now.x + dx, y: now.y + dy }));
   };
   const up = () => { drag.current = null; };
 
@@ -193,9 +195,10 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
         const key = `person-${one.id}`;
         return (
           <div key={key} className="map-spot z-20" style={at(one.sub[1], one.sub[2])}>
-            <span title={`${one.name}: ${one.note}`} aria-label={one.name} role="img"
-              className={`map-person ${view.zoom >= 2 ? "map-person-big" : ""}`}>
-              <PersonFigure kind={one.kind} className="size-full" />
+            {/* As the game draws them: two tiles across, the way they face there. */}
+            <span title={`${one.name}: ${one.note}`} aria-label={one.name} role="img" className="map-person"
+              style={{ width: Math.max(24, 2 * pack.detail * view.zoom), height: Math.max(24, 2 * pack.detail * view.zoom) }}>
+              <PersonSprite pack={pack} person={one} facing={one.facing} className="size-full" />
             </span>
             <span className="map-label map-label-person">{one.name}</span>
           </div>

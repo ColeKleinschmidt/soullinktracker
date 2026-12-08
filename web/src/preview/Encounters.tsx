@@ -27,7 +27,7 @@ import { SubMapView } from "./SubMapView";
 import { shopName } from "./ShopSheet";
 import { groundItems, heldOf, ITEM_KIND_ONE, ITEM_KINDS, itemWords, squash, type GroundItem, type ItemKind } from "./mapItems";
 import { NavIcon, type NavArt } from "./NavIcon";
-import { PersonFigure } from "./PersonFigure";
+import { PersonSprite } from "./PersonSprite";
 import { buildingArt } from "./AreaPlate";
 import { Peek, PetSprite } from "./pokemon";
 import { bondFor } from "./store";
@@ -567,8 +567,8 @@ const ITEM_PICTURES: Partial<Record<ItemChoice, ReactNode>> = {
 
 /** The places a search found: one line of them, then how many more, which opens the rest in place (the same block growing,
     so every line is spaced alike). It floats over the map, so opening it never moves anything. */
-function PlaceList({ places, people = [], placeOf, selected, onSelect, onPerson }: {
-  places: MapArea[]; people?: Person[]; placeOf?: (id: number) => string; selected: number | null; onSelect: (id: number) => void; onPerson?: (person: Person) => void;
+function PlaceList({ pack, places, people = [], placeOf, selected, onSelect, onPerson }: {
+  pack: LoadedMap["pack"]; places: MapArea[]; people?: Person[]; placeOf?: (id: number) => string; selected: number | null; onSelect: (id: number) => void; onPerson?: (person: Person) => void;
 }) {
   const row = useRef<HTMLUListElement>(null);
   const [fit, setFit] = useState(places.length);
@@ -593,7 +593,7 @@ function PlaceList({ places, people = [], placeOf, selected, onSelect, onPerson 
         {people.map((one) => (
           <li key={`person-${one.id}`}>
             <Button className="h-7 py-0!" onClick={() => onPerson?.(one)} title={`${one.name}: ${one.note}`}>
-              <PersonFigure kind={one.kind} className="h-5 w-4 shrink-0" />{one.name}<span className="text-muted">{placeOf?.(one.area)}</span>
+              <PersonSprite pack={pack} person={one} className="size-6 shrink-0" />{one.name}<span className="text-muted">{placeOf?.(one.area)}</span>
             </Button>
           </li>
         ))}
@@ -627,7 +627,7 @@ function PeopleHere({ pack, people, onOpen }: { pack: LoadedMap["pack"]; people:
         return (
           <li key={one.id} className="space-y-1 rounded-lg border-2 border-line bg-white p-1.5">
             <button type="button" onClick={() => onOpen(one)} title="See where they stand" className="flex w-full items-center gap-2 text-left">
-              <PersonFigure kind={one.kind} className="h-8 w-7 shrink-0" />
+              <PersonSprite pack={pack} person={one} className="size-9 shrink-0" />
               <span className="min-w-0 flex-1">
                 <span className="block text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{one.name}</span>
                 {where && <span className="block truncate text-sm text-muted">{where}</span>}
@@ -684,9 +684,11 @@ function ItemsHere({ items, onRoom }: { items: GroundItem[]; onRoom?: (item: Gro
       <ul className="space-y-1">
         {shown.map((one, index) => (
           <li key={index} className="flex items-center gap-1">
+            {/* The card is as wide as every other: the button that shows the item in its room is inside it, at its end, with room kept for it. */}
+            <div className="relative min-w-0 flex-1">
             {/* Each item opens its page as a window over the map (a hidden item of an older pack, with no item number, has nothing to open). */}
             <button type="button" disabled={!one.id} onClick={() => openItemPage(one.id)} title={one.id ? `${one.name}: open its page` : undefined}
-              className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg border-2 px-1.5 py-1 text-left ${one.id ? "hover:border-ink" : "cursor-default"} ${taken.has(one) ? "opacity-55 grayscale" : ""} ${query !== "" && match(one.name) ? "border-[#e0a800] bg-[#fff4cc]" : "border-line bg-white"}`}>
+              className={`flex w-full min-w-0 items-center gap-2 rounded-lg border-2 px-1.5 py-1 text-left ${one.sub && onRoom ? "pr-10" : ""} ${one.id ? "hover:border-ink" : "cursor-default"} ${taken.has(one) ? "opacity-55 grayscale" : ""} ${query !== "" && match(one.name) ? "border-[#e0a800] bg-[#fff4cc]" : "border-line bg-white"}`}>
               <img src={itemUrl(one.picture)} alt="" loading="lazy" className="sprite size-7 shrink-0" />
               {/* The name and what kind it is on one line, the note under them across the whole row, so a long description has room. */}
               <span className="min-w-0 flex-1">
@@ -700,8 +702,9 @@ function ItemsHere({ items, onRoom }: { items: GroundItem[]; onRoom?: (item: Gro
             {/* An item in a cave or building has a room on the sub-map: a button that shows it there. */}
             {one.sub && onRoom && (
               <button type="button" onClick={() => onRoom(one)} title="Show it in its room" aria-label={`${one.name}: show it in its room`}
-                className="grid size-7 shrink-0 place-items-center rounded-lg border-2 border-line bg-white hover:border-ink"><Icon name="map" /></button>
+                className="absolute right-1 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg border-2 border-line bg-white hover:border-ink"><Icon name="map" /></button>
             )}
+            </div>
             {/* A tick for an item you already have, at the end like every other list: the game's own flag does it for items lying on the ground, anything else by hand. */}
             <Tick state={taken.has(one) ? "have" : "empty"} onToggle={taken.byGame(one) ? undefined : () => taken.toggle(one)} label={`${one.name}: got it`}
               title={taken.byGame(one) ? "You have this: the game says it was picked up" : taken.has(one) ? "Got it (click to undo)" : "Tick it when you have it"} />
@@ -933,7 +936,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
         </div>
         {inside && <RoomBar pack={pack} items={everyItem} map={inside.map} partnerMap={partnerInRoom?.map} onRoom={(map) => openRoom(map)} onOut={leave} onPlace={goTo} />}
         <div className="relative min-h-0 flex-1">
-          {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList places={matching} people={folk} placeOf={(id) => pack.areas.find((one) => one.id === id)?.name ?? ""} selected={selected} onSelect={choosePlace} onPerson={pickPerson} /></div>}
+          {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList pack={pack} places={matching} people={folk} placeOf={(id) => pack.areas.find((one) => one.id === id)?.name ?? ""} selected={selected} onSelect={choosePlace} onPerson={pickPerson} /></div>}
           {inside && <SubMapView pack={pack} inside={inside} items={everyItem} partner={partnerInRoom} onRoom={(map, at) => openRoom(map, at)} onOut={leave} />}
           {area && target && targetRoom && offerClosed !== `${area.id}:${target.map}` && (
             <InteriorCard key={`${area.id}:${target.map}`} pack={pack} items={everyItem} title={targetBuilding?.name ?? area.name} place={targetBuilding ? area.name : undefined}
@@ -1029,7 +1032,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               )}
               {!pokemonOnly && !itemsOnly && folkListed.length > 0 && (
                 <div data-section="people">
-                  <Fold key={`people-${area.id}-${scope?.rooms.map((one) => one.id).join(",") ?? ""}`} defaultOpen title="People" count={folkListed.length} icon={<PersonFigure kind={folkListed[0].kind} className="h-5 w-4" />}>
+                  <Fold key={`people-${area.id}-${scope?.rooms.map((one) => one.id).join(",") ?? ""}`} defaultOpen title="People" count={folkListed.length} icon={<PersonSprite pack={pack} person={folkListed[0]} className="size-6" />}>
                     <PeopleHere pack={pack} people={folkListed} onOpen={openPerson} />
                   </Fold>
                 </div>

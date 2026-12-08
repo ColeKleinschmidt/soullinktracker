@@ -587,10 +587,10 @@ input[type="checkbox"]:checked {
 .map-building::after { content: ""; position: absolute; inset: -5px; }
 .map-building:hover { scale: 1.2; background: #fff; }
 .map-building-chosen { box-shadow: 0 0 0 3px #ff9f1c; }
-/* A person worth looking for (a move tutor): a little figure standing on its spot (in a room, on the tile; on the overworld, over the door of their building). */
-.map-person { position: absolute; left: 0; top: 0; width: 20px; height: 24px; translate: -50% -88%; display: block; }
-.map-person-big { width: 26px; height: 31px; }
-.map-person-door { translate: -50% -135%; }
+/* A person worth looking for (a move tutor): their game sprite standing on its spot (in a room, on the tile and two tiles across; on the overworld, 32 pixels, over the
+   door of their building). */
+.map-person { position: absolute; left: 0; top: 0; width: 32px; height: 32px; translate: -50% -90%; display: block; }
+.map-person-door { translate: -50% -125%; }
 .map-person::after { content: ""; position: absolute; inset: -4px; }
 button.map-person:hover { scale: 1.15; }
 .map-person-focused { filter: drop-shadow(0 0 3px #ff9f1c) drop-shadow(0 0 6px #ff9f1c); }
@@ -666,6 +666,8 @@ button.map-person:hover { scale: 1.15; }
 .area-ruins { background: repeating-linear-gradient(90deg, #00000018 0 4px, transparent 4px 14px), linear-gradient(#cdb27a, #8d7444); }
 .area-distortion { background: repeating-conic-gradient(from 0deg at 50% 50%, #6a4ab0 0 20deg, #2a1c52 20deg 40deg); }
 .area-pillar { background: radial-gradient(circle at 50% -10%, #ffd23fcc, transparent 60%), radial-gradient(circle, #ffffff 0 1px, transparent 1.5px) 0 0 / 23px 13px, linear-gradient(#2b2a7a, #7a45c0); }
+/* Rotom's room: the dark of a room full of appliances, with the glow of its plasma and two bolts. */
+.area-rotom { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 24'%3E%3Cpath fill='%23ffd23f' fill-opacity='.5' d='M8 0 1 13h5L4 24l9-15H8Z'/%3E%3C/svg%3E") 97% 50% / auto 85% no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 24'%3E%3Cpath fill='%23ffd23f' fill-opacity='.5' d='M8 0 1 13h5L4 24l9-15H8Z'/%3E%3C/svg%3E") 84% 22% / auto 45% no-repeat, radial-gradient(circle at 8% 50%, #ff9d2e88, transparent 55%), repeating-linear-gradient(0deg, #ffffff12 0 2px, transparent 2px 5px), linear-gradient(#4a2a8c, #1b1040); }
 .area-league { background: repeating-linear-gradient(90deg, #ffd23f33 0 2px, transparent 2px 14px), linear-gradient(#3a5fc4, #1d2f78); }
 /* A gift: a slanted gingham of green, white and pink, drifting slowly. */
 .area-gift {

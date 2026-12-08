@@ -76,7 +76,7 @@ const key = async (k) => {
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, windowsVirtualKeyCode: k === "ArrowRight" ? 39 : k === "ArrowLeft" ? 37 : 0 });
   await sleep(300);
 };
-const go = async (hash) => { await send("Page.navigate", { url: `http://localhost:5180/preview.html#${hash}` }); await sleep(5000); };
+const go = async (hash) => { await send("Page.navigate", { url: `${process.env.PREVIEW_URL ?? "http://localhost:5180"}/preview.html#${hash}` }); await sleep(5000); };
 await send("Page.enable");
 await send("Runtime.enable");
 await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });

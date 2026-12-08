@@ -127,3 +127,22 @@ def pokemon_front(files: list[bytes], number: int, shiny: bool = False, face: in
     image[..., :3] = rgb[frame]
     image[..., 3] = np.where(frame > 0, 255, 0)
     return image
+
+
+# The frames of an overworld character's picture (data/mmodel/mmodel.narc: sixteen of 32 by 32 pixels, four for each way it can face) that stand still, by the way it faces.
+FACING_FRAMES = (1, 5, 9, 13)  # up, down, left, right (the number a map's event file gives for the way a person faces: 0, 1, 2, 3)
+
+
+def overworld_sheet(blob: bytes):
+    """The four standing pictures of an overworld character (a member of data/mmodel/mmodel.narc), side by side as a PIL image of 4 by 32 pixels across: up, down,
+    left and right, in the order of the number an event file gives for the way a person faces."""
+    from nds_models import Textures
+    from PIL import Image
+
+    found = Textures(blob)
+    palette = next(iter(found.palettes))
+    base = next(iter(found.textures)).rsplit(".", 1)[0]
+    sheet = Image.new("RGBA", (32 * len(FACING_FRAMES), 32), (0, 0, 0, 0))
+    for at, frame in enumerate(FACING_FRAMES):
+        sheet.paste(Image.fromarray(found.image(f"{base}.{frame}", palette)), (32 * at, 0))
+    return sheet

@@ -6,7 +6,8 @@ the move tutor's menu, or the move reminder's, is one. The numbers are the comma
 (pret/pokeplatinum, include/data/scripts/scrcmd.h; Platinum, every region). A script that does several of them at once is the developers' test menu
 and is skipped; a script no person on the map runs is skipped too.
 
-Where they stand comes from the zone's event file, as items' do: the person's tile in the map they are in.
+Where they stand comes from the zone's event file, as items' do: the person's tile in the map they are in, the way they face and the kind of person they are
+(a hiker, an old woman: their picture is that kind's, cut out of the game's own overworld sprites by `nds_sprites.overworld_sheet`).
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ class Person(NamedTuple):
     x: int
     z: int
     sprite: int
+    facing: int  # 0 up, 1 down, 2 left, 3 right
 
 
 def _starts(blob: bytes) -> list[int]:
@@ -74,10 +76,10 @@ def read_people(scripts: list[bytes], events: list[bytes], headers: list[tuple])
             continue
         zone = events[row[9]]
         at = 4 + struct.unpack_from("<I", zone, 0)[0] * 20
-        runs: dict[int, tuple[int, int, int]] = {}
+        runs: dict[int, tuple[int, int, int, int]] = {}
         for k in range(struct.unpack_from("<I", zone, at)[0]):
             person = struct.unpack_from("<16H", zone, at + 4 + 32 * k)
-            runs.setdefault(person[5], (person[12], person[13], person[1]))
+            runs.setdefault(person[5], (person[12], person[13], person[1], person[6]))
         for n, start in enumerate(every):
             for kind in does.get(start, ()):
                 spot = next((runs[number] for number in (n + 1, FIRST_LOCAL_SCRIPT + n) if number in runs), None)

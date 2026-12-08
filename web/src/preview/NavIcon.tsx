@@ -1,4 +1,6 @@
 // Pixel art for icons the bag has nothing fitting for.
+import type { ReactNode } from "react";
+import { pixelPaths, pixelsOfRows } from "./pixelPaths";
 
 const COLORS: Record<string, string> = {
   k: "#10182c", w: "#ffffff", e: "#e8e2cf", d: "#a9a18a", b: "#4aa8e8", l: "#bfe6ff",
@@ -388,6 +390,25 @@ const PILLAR = [
   "kcccccccccccccck",
   "kkkkkkkkkkkkkkkk",
 ];
+// Rotom: the plasma that moves into the appliances of its room, a round orange body with big eyes and bolts about it.
+const ROTOM = [
+  "..y..........y..",
+  "..yy..kkkk..yy..",
+  "...yykooookyy...",
+  "....kooooook....",
+  "...kkooooookk...",
+  "..koowwoowwook..",
+  "..koowkookwook..",
+  "..koowwoowwook..",
+  "..kooooooooook..",
+  "..kooryyyyrook..",
+  "...krrrrrrrrk...",
+  "....kkrrrrkk....",
+  "...y.kkrrkk.y...",
+  "..yy..k..k..yy..",
+  "...y..y..y..y...",
+  "......y..y......",
+];
 const LEAGUE = [
   "......knrrrk....",
   "......knrrrk....",
@@ -562,21 +583,23 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 const ART = {
   pc: PC, versus: versus(), heart: HEART, soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
   link: CHAIN, unlink: BROKEN, tick: TICK, exit: EXIT, briefcase: BRIEFCASE,
-  grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, gym: GYM, building: BUILDING, windmill: WINDMILL, ruins: RUINS, distortion: DISTORTION, pillar: PILLAR, league: LEAGUE, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
+  grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, gym: GYM, building: BUILDING, windmill: WINDMILL, ruins: RUINS, distortion: DISTORTION, pillar: PILLAR, rotom: ROTOM, league: LEAGUE, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),
 };
 
 export type NavArt = keyof typeof ART;
 
+/** Each picture's shapes, made once: a path for each colour (see pixelPaths.tsx), not a rect for each pixel. */
+const SHAPES = new Map<NavArt, ReactNode[]>();
+
 export function NavIcon({ name, className }: { name: NavArt; className?: string }) {
   const art = ART[name];
   const width = Math.max(...art.map((row) => row.length));
   const top = (width - art.length) / 2;
+  if (!SHAPES.has(name)) SHAPES.set(name, pixelPaths(pixelsOfRows(art, COLORS)));
   return (
     <svg viewBox={`0 ${-top} ${width} ${width}`} shapeRendering="crispEdges" aria-hidden className={className}>
-      {art.flatMap((row, y) => [...row].map((mark, x) => COLORS[mark] && (
-        <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill={COLORS[mark]} />
-      )))}
+      {SHAPES.get(name)}
     </svg>
   );
 }

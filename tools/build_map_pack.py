@@ -571,6 +571,13 @@ def png(image: Image.Image) -> bytes:
     return out.getvalue()
 
 
+def png_with_alpha(image: Image.Image) -> bytes:
+    """A picture that keeps its see-through pixels (a person's sprite on the map); `png` above flattens them."""
+    out = io.BytesIO()
+    image.convert("RGBA").save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
 def box_all(mask: np.ndarray, radius: int) -> np.ndarray:
     """Pixels whose whole square neighbourhood (radius pixels each way) is set."""
     size = 2 * radius + 1
@@ -1624,6 +1631,9 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     move_named = {re.sub(r"[^a-z0-9]", "", name.lower()): name for name in gd["moves"].values()}
     move_name = lambda const: move_named.get(re.sub(r"[^a-z0-9]", "", const.lower()), const.replace("_", " ").title())
     people = []
+    # Which member of the game's overworld sprite archive is each kind of person's picture (tools/fetch_overworld_sprites.py).
+    sprite_members = (json.loads((Path(__file__).parent / "data" / "object_event_sprites_platinum.json").read_text(encoding="utf-8"))["members"]
+                      if GAME == "platinum" else {})
     room_ids = {one["id"] for one in submaps}
     for who in map_people.read_people(archive(rom.file("fielddata/script/scr_seq.narc")), events, headers):
         if who.map not in room_ids:
@@ -1639,7 +1649,7 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
                 what, moves = TUTOR_NOTES[place_name][0], [[name] for name in TUTOR_NOTES[place_name][1]]
         door = door_of.get(who.map)
         people.append({"id": len(people), "kind": who.kind, "name": label, "area": headers[who.map][10], "note": what, "words": list(words),
-                       "sub": [who.map, *interiors.point(who.map, who.x, who.z)], **({"at": lifted(door)} if door else {}), **({"moves": moves} if moves else {})})
+                       **({"sprite": who.sprite, "facing": who.facing} if str(who.sprite) in sprite_members else {}), "sub": [who.map, *interiors.point(who.map, who.x, who.z)], **({"at": lifted(door)} if door else {}), **({"moves": moves} if moves else {})})
     print(f"People worth looking for: {len(people)} ({', '.join(sorted({one['name'] for one in people}))})")
 
     # Ground the layout adds to an area (the rock that completes Iron Island's block) belongs to it: choosing the area outlines all of it, and a click on any of
@@ -2045,6 +2055,13 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             rows, columns = np.nonzero(solid)
             box[matrix] = [int(columns.min()) // DETAIL, int(rows.min()) // DETAIL, -(-(int(columns.max()) + 1) // DETAIL), -(-(int(rows.max()) + 1) // DETAIL)]
             tiles[f"sub_{matrix}.png"] = png(picture)
+        # The pictures of the people worth looking for: the game's own overworld sprite of their kind (a hiker, an old woman), four sheets of 32 by 32 pixels
+        # for the four ways they can face (`npc_<kind>.png`).
+        from nds_sprites import overworld_sheet
+
+        overworld = archive(rom.file("data/mmodel/mmodel.narc")) if people else []
+        for sprite in sorted({one["sprite"] for one in people if "sprite" in one}):
+            tiles[f"npc_{sprite}.png"] = png_with_alpha(overworld_sheet(overworld[sprite_members[str(sprite)][0]]))
         if blank:
             print(f"Left out {len(blank)} blank sub-map(s): matrix {sorted(blank)}")
             submaps[:] = [one for one in submaps if one["matrix"] not in blank]

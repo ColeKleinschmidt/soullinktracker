@@ -262,6 +262,10 @@ export interface Person {
   note: string;
   /** What else the search finds them by. */
   words: string[];
+  /** The kind of person they are, by the number the game gives it (a hiker, an old woman): their picture is `npc_<sprite>.png` (four standing pictures side by side), and the way they
+      face in their room (0 up, 1 down, 2 left, 3 right). Absent in a pack with no picture of them. */
+  sprite?: number;
+  facing?: number;
   /** Their room, and the tile they stand on in its picture: [map, x, y]. */
   sub: [map: number, x: number, y: number];
   /** The door of their building on the overworld. */

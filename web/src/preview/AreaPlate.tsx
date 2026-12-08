@@ -5,11 +5,12 @@ import { usePreview } from "./parts";
 import { gameProfile } from "./games";
 import { useMapPack } from "./mapPack";
 
-export type AreaKind = "ghost" | "water" | "forest" | "cave" | "gym" | "windmill" | "ruins" | "distortion" | "pillar" | "league" | "factory" | "building" | "route" | "town" | "other";
+export type AreaKind = "rotom" | "ghost" | "water" | "forest" | "cave" | "gym" | "windmill" | "ruins" | "distortion" | "pillar" | "league" | "factory" | "building" | "route" | "town" | "other";
 
 // Judged by the name, so it works for any game or hack. The first match wins.
 const KINDS: [AreaKind, RegExp][] = [
-  ["gym", /\bgym\b/i],
+  ["rotom", /\brotom/i],
+  ["gym",/\bgym\b/i],
   ["distortion", /distortion/i],
   ["pillar", /spear pillar|\bpillar\b/i],
   ["windmill", /windworks|windmill/i],
@@ -30,7 +31,7 @@ export const areaKind = (name: string): AreaKind =>
 
 const ICONS: Record<AreaKind, NavArt> = {
   ghost: "ghost", water: "water", forest: "tree", cave: "rock",
-  gym: "gym", windmill: "windmill", ruins: "ruins", distortion: "distortion", pillar: "pillar", league: "league", factory: "works", building: "building", route: "grass", town: "house", other: "flag",
+  gym: "gym", windmill: "windmill", ruins: "ruins", distortion: "distortion", pillar: "pillar", rotom: "rotom", league: "league", factory: "works", building: "building", route: "grass", town: "house", other: "flag",
 };
 
 /** The picture for a building, judged by its name: a house for a house, a gym's badge for a gym, rock for a cave's entrance, a plain building for the rest
