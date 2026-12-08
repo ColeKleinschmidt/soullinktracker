@@ -68,8 +68,9 @@ tool chosen, every marker is drawn at any zoom (other tools show them only from 
 ## Placing parts by hand in the builder
 
 `tools/build_map_pack.py` reads `tools/data/layout_<game>.json` if it exists: the ground of every square without a map of its own
+
 (`terrain`), the places whose gates are listed as entrances (`multiEntrance`) and the parents of rooms the game reaches by a script
-(`submaps.parents`). Use it when something is wrong for every rebuild, not only this one. The caves, towers and other places that do not fit
+(`submaps.parents`), where parts' markers stand (`submaps.markers`), which parts have none (`submaps.noMarker`) and the labels of rooms (`submaps.labels`). Use it when something is wrong for every rebuild, not only this one. The caves, towers and other places that do not fit
 on the overworld are not drawn on it at all: each room is a sub-map picture the page opens from the area's panel, and the editor does not
 change those.
 

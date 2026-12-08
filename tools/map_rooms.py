@@ -28,7 +28,12 @@ SQUARE = 32  # tiles along each side of one square of a matrix
 
 # How the words of the game's map names read in a label. Anything else is written with a capital letter first.
 WORDS = {"POKECENTER": "Pokémon Center", "POKEMON": "Pokémon", "TV": "TV", "HQ": "HQ", "DP": "DP", "AND": "and", "TO": "to", "OF": "of",
-         "THE": "the", "POKETCH": "Pokétch", "CO": "Co.", "TG": "T.G."}
+         "THE": "the", "POKETCH": "Pokétch", "CO": "Co.", "TG": "T.G.", "DEADEND": "Dead End", "WIFI": "Wi-Fi", "MAIDS": "Maid's", "ROTOMS": "Rotom's"}
+# Words that name whose room or house it is: the game's names leave the apostrophe out (GRANDMA_WILMA_HOUSE), so a label reads "Grandma Wilma's House".
+OWNERS = {"AARON", "BERTHA", "FLINT", "LUCIAN", "CHAMPION", "LEADER", "WILMA", "ELDRITCH", "MAN", "PLAYER", "RIVAL", "COUNTERPART", "GIRATINA"}
+OWNED = {"ROOM", "HOUSE"}
+# Whole labels that read badly word by word (a stage while a contest is on, the corridor of the multi battles).
+PHRASES = {"STAGE NO CONTEST": "Stage (No Contest)", "STAGE ONGOING CONTEST": "Stage (Contest Under Way)", "CORRIDOR MULTI": "Multi Battle Corridor"}
 FLOOR = re.compile(r"^B?\d+F$")
 # A floor at the end of a label ("Pokémon Center 1F"): left off the name of the building the floors make.
 FLOOR_TAIL = re.compile(r"\s+B?\d+F$")
@@ -93,7 +98,15 @@ def _words(text: str) -> list[str]:
 
 
 def _read(words: list[str]) -> str:
-    return " ".join(word if FLOOR.match(word) else WORDS.get(word, word.capitalize()) for word in words)
+    if (phrase := PHRASES.get(" ".join(words))) is not None:
+        return phrase
+    out = []
+    for at, word in enumerate(words):
+        text = word if FLOOR.match(word) else WORDS.get(word, word.capitalize())
+        if word in OWNERS and at + 1 < len(words) and words[at + 1] in OWNED:
+            text += "'s"
+        out.append(text)
+    return " ".join(out)
 
 
 def room_names(consts: dict[int, str], place: str) -> dict[int, str]:

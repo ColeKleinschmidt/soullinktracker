@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 import numpy as np  # noqa: E402
+import map_people  # noqa: E402
 import map_rooms  # noqa: E402
 from nds_models import Canvas, Model, Textures  # noqa: E402
 from nds_rom import Rom, archive  # noqa: E402
@@ -654,6 +655,13 @@ NEVER_GIVEN = {
     (9, 252): "Up-Grade: Professor Oak's visit, left over from Diamond and Pearl (his house in Eterna City is not in Platinum)",
     (9, 331): "TM04: a copy of the Condominiums woman whose speech still says Recycle (Eterna City has no TM04)",
 }
+# What the move tutors that teach one move (or three) say they want, by the place they stand in. (The Shard tutors' moves are in
+# tools/data/move_tutors_platinum.json.) From the decompilation's scripts: Grandma Wilma checks a Dragon type with full friendship; the house on
+# Route 228 a fully evolved starter with full friendship, and teaches the one of the three that is its element.
+TUTOR_NOTES = {
+    "Route 210": ("Teaches Draco Meteor to a Dragon-type Pokémon that is as fond of you as it can be.", ["Draco Meteor"]),
+    "Route 228": ("Teaches a fully evolved starter that is as fond of you as it can be its element's last move.", ["Blast Burn", "Hydro Cannon", "Frenzy Plant"]),
+}
 TEST_MENU_GIVES = 15  # a script that gives this many items is a test menu (the busiest real one, Hearthome's shard trader, gives 11)
 
 
@@ -1266,6 +1274,9 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     # door (a `Warp`) standing at each of those spots, which says the room it opens into and where in it you arrive.
     direct_doors: dict[int, list[tuple[int, int]]] = {}
     leads: dict[tuple[int, int], map_rooms.Warp] = {}
+    # One door can open into the rooms of several places, the game picking one by how far you have got (Route 214's cave: the short and the long
+    # Ruin Maniac Cave and the Maniac Tunnel are three maps behind one door), so each place also keeps the door that opens into it.
+    lead_of: dict[tuple[int, tuple[int, int]], map_rooms.Warp] = {}
     queue = deque()
     for index in sorted(outside):
         for warp in warps.exits(index):
@@ -1274,6 +1285,7 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
                 entrances.setdefault(headers[warp.to][10], []).append(spot)
                 direct_doors.setdefault(headers[warp.to][10], []).append(spot)
                 leads.setdefault(spot, warp)
+                lead_of.setdefault((headers[warp.to][10], spot), warp)
             queue.append((warp.to, spot, index))
     visited = set(outside)
     # Where on the overworld each inside map is entered from (a shop's marker goes there), which map's door it was first reached through,
@@ -1421,6 +1433,10 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             of_place.setdefault(headers[index][10], {})[index] = consts[index]
         for number, group in of_place.items():
             labels.update(map_rooms.room_names(group, name_id[number]))
+        # Where the game's own name for a map says too little (the three stages of the cave on Route 214), the layout words it.
+        for const, text in layout.get("submaps", {}).get("labels", {}).items():
+            for index in (i for i in kept_maps if consts[i] == const):
+                labels[index] = text
     submaps = []
     for index in kept_maps:
         submap = interiors.room(index, labels.get(index))
@@ -1568,7 +1584,7 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
                 continue
             reached.append(spot)
         if reached:
-            entry["entrances"] = [[*spot, *landing(leads[spot])] for spot in reached]
+            entry["entrances"] = [[*spot, *landing(lead_of[number, spot])] for spot in reached]
 
     # The room a place's marker opens into (`enter`, [map, x, y], with the arrival tile): the one its nearest door leads to, where the marker
     # stands (a mountain's marker is in the middle of its doors, so it opens through the door nearest to it).
@@ -1580,8 +1596,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         if not entry or not entry["at"] or (entry["squares"] and not entry.get("entrances")):
             continue
         spot = min(spots, key=lambda one: math.dist(one, home.get(number) or entry["at"]))
-        if leads[spot].to in shown_rooms:
-            entry["enter"] = landing(leads[spot])
+        if lead_of[number, spot].to in shown_rooms:
+            entry["enter"] = landing(lead_of[number, spot])
 
     # The buildings of places with ground on the overworld (towns, routes, Iron Island): each door of one is a marker on the map that opens it. A building
     # is named from its rooms and has the doors you can enter it by (doorways a few tiles wide count once). Places with a marker of their own for their
@@ -1600,6 +1616,31 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             name = map_rooms.building_name([labels[i] for i in sorted(group) if i in labels], holder["name"])
             buildings.append({"id": root, "area": holder["id"], "name": name, "doors": [[*lifted(spot), *landing(leads[spot])] for spot in spots]})
     print(f"Buildings with a door on the overworld: {len(buildings)} ({sum(len(b['doors']) for b in buildings)} doors)")
+
+    # --- people worth looking for: the move tutors, the Move Relearner, the Move Deleter (tools/map_people.py) ---
+    # [{id, kind, name, area, note, words (what else the search finds them by), sub: [map, x, y] in the picture of the room they stand in, at: the
+    # door of the building on the overworld, moves (a tutor's)}]
+    shard_tutors = json.loads((Path(__file__).parent / "data" / "move_tutors_platinum.json").read_text(encoding="utf-8")) if GAME == "platinum" else {}
+    move_named = {re.sub(r"[^a-z0-9]", "", name.lower()): name for name in gd["moves"].values()}
+    move_name = lambda const: move_named.get(re.sub(r"[^a-z0-9]", "", const.lower()), const.replace("_", " ").title())
+    people = []
+    room_ids = {one["id"] for one in submaps}
+    for who in map_people.read_people(archive(rom.file("fielddata/script/scr_seq.narc")), events, headers):
+        if who.map not in room_ids:
+            continue
+        label, what, words = map_people.LABELS[who.kind]
+        place_name = name_id[headers[who.map][10]]
+        moves: list = []
+        if who.kind == "tutor":
+            if place_name in shard_tutors:
+                moves = [[move_name(row[0]), *row[1:]] for row in shard_tutors[place_name]]
+                what = f"Teaches {len(moves)} moves, each for Shards."
+            elif place_name in TUTOR_NOTES:
+                what, moves = TUTOR_NOTES[place_name][0], [[name] for name in TUTOR_NOTES[place_name][1]]
+        door = door_of.get(who.map)
+        people.append({"id": len(people), "kind": who.kind, "name": label, "area": headers[who.map][10], "note": what, "words": list(words),
+                       "sub": [who.map, *interiors.point(who.map, who.x, who.z)], **({"at": lifted(door)} if door else {}), **({"moves": moves} if moves else {})})
+    print(f"People worth looking for: {len(people)} ({', '.join(sorted({one['name'] for one in people}))})")
 
     # Ground the layout adds to an area (the rock that completes Iron Island's block) belongs to it: choosing the area outlines all of it, and a click on any of
     # it chooses the area.
@@ -1635,6 +1676,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         return 1 + depth(parents[number]) if number in parents and parents[number] != number else 0
 
     marks = [tuple(a["at"]) for number, a in areas.items() if a["at"] and number not in parents]
+    placed_parts = layout.get("submaps", {}).get("markers", {})
+    no_marker = layout.get("submaps", {}).get("noMarker", {})
     for child in sorted(parents, key=depth):
         parent = areas.get(parents[child])
         areas[child]["parent"] = parents[child]
@@ -1643,13 +1686,23 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         group = siblings[parents[child]]
         angle = -math.pi / 4 + 2 * math.pi * group.index(child) / len(group)
         reach = PART_RING
-        for _ in range(30):
-            x, y = parent["at"][0] + reach * math.cos(angle), parent["at"][1] + reach * math.sin(angle)
-            if all(math.dist((x, y), mark) >= 9 for mark in marks):
-                break
-            reach += 3
+        if (spot := placed_parts.get(areas[child]["name"])) is not None:
+            # Where the layout says the part stands (see layout_platinum.json: "markers"), not on a ring round its parent.
+            x, y = spot["at"]
+        else:
+            for _ in range(30):
+                x, y = parent["at"][0] + reach * math.cos(angle), parent["at"][1] + reach * math.sin(angle)
+                if all(math.dist((x, y), mark) >= 9 for mark in marks):
+                    break
+                reach += 3
         areas[child]["at"] = [round(min(max(x, 0), cols * SQUARE - 1)), round(min(max(y, 0), lines * SQUARE - 1))]
-        marks.append(tuple(areas[child]["at"]))
+        if areas[child]["name"] in no_marker:
+            # A room of a building that has its marker, a stage of a cave that has one: no marker of its own (its `at` is the parent's, so a search
+            # flies there), found through its parent's card and rooms.
+            areas[child]["at"] = list(parent["at"])
+            areas[child]["pin"] = False
+        else:
+            marks.append(tuple(areas[child]["at"]))
         # It opens the room it is entered by (the first the doors reached, else its first), which has no arrival tile.
         own = [m for m in bfs_order if headers[m][10] == child and m in shown_rooms] or sorted(r["id"] for r in submaps if r["area"] == child)
         if own:
@@ -2048,6 +2101,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         # The buildings of towns and routes: [{id (its lowest room's map number), area, name, doors: [[x, y, the map it opens into, the tile you arrive at]]}],
         # each door a marker on the overworld. A room says which building it is in (`building`).
         "buildings": [one for one in buildings if one["id"] in {room["id"] for room in submaps}],
+        # People worth looking for (see tools/map_people.py): a marker on their building's door, and a figure in their room at `sub`.
+        "people": [one for one in people if one["area"] in {a["id"] for a in kept}],
         # Names and evolution families of every wild species, for search and the duplicate rule.
         "species": {str(n): [game["species"][str(n)]["name"], game["species"][str(n)]["family"], game["species"][str(n)]["types"]]
                     for n in sorted(used) if str(n) in game["species"]},

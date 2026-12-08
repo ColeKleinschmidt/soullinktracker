@@ -587,6 +587,14 @@ input[type="checkbox"]:checked {
 .map-building::after { content: ""; position: absolute; inset: -5px; }
 .map-building:hover { scale: 1.2; background: #fff; }
 .map-building-chosen { box-shadow: 0 0 0 3px #ff9f1c; }
+/* A person worth looking for (a move tutor): a little figure standing on its spot (in a room, on the tile; on the overworld, over the door of their building). */
+.map-person { position: absolute; left: 0; top: 0; width: 20px; height: 24px; translate: -50% -88%; display: block; }
+.map-person-big { width: 26px; height: 31px; }
+.map-person-door { translate: -50% -135%; }
+.map-person::after { content: ""; position: absolute; inset: -4px; }
+button.map-person:hover { scale: 1.15; }
+.map-person-focused { filter: drop-shadow(0 0 3px #ff9f1c) drop-shadow(0 0 6px #ff9f1c); }
+.map-label-person { top: 0.35rem; }
 /* Another of your Pokémon from the same place, beside the first one's disc. */
 .map-extra { position: absolute; top: 0.35rem; z-index: 1; width: 1.7rem; height: 1.7rem; border: 2px solid #10182c; border-radius: 999px; background: #fbf9f1; box-shadow: 0 2px 0 #10182c40; pointer-events: none; }
 .map-label {

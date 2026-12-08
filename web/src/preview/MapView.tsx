@@ -4,7 +4,7 @@ import {
   useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent,
 } from "react";
 import { Button } from "./parts";
-import type { Building, Door, LoadedMap, MapArea, ShopMarker } from "./mapPack";
+import type { Building, Door, LoadedMap, MapArea, Person, ShopMarker } from "./mapPack";
 import { hasEncounters, pictureUrl, spotsOf } from "./mapPack";
 import { PetSprite } from "./pokemon";
 import type { Pokemon } from "../types";
@@ -14,6 +14,7 @@ import { noteLine } from "./ItemNote";
 import { buildingArt } from "./AreaPlate";
 import { NavIcon } from "./NavIcon";
 import { PartnerMarker } from "./PartnerMarker";
+import { PersonFigure } from "./PersonFigure";
 import { ShopIcon } from "./ShopIcon";
 
 export type AreaStatus = "caught" | "open" | "missed" | "fallen" | "none";
@@ -28,6 +29,8 @@ const SHOP_ZOOM = 3;
 const INTERIOR_ZOOM = 2.5;
 /** The buildings of a town or a route show from this zoom up, or at any zoom while their place is chosen, searched for or pointed out. */
 const BUILDING_ZOOM = 3;
+/** The people worth looking for (a move tutor) show from this zoom up, or at any zoom while they are searched for or their place is chosen. */
+const FIGURE_ZOOM = 3;
 /** A shop's badge and a building's door this close (in tiles) are the same door. */
 const SAME_DOOR = 3;
 /** A place's other entrances show from this zoom up, or at any zoom while the place is chosen, searched for or pointed out. */
@@ -42,7 +45,7 @@ function PixelGlyph({ path }: { path: string }) {
 
 interface View { zoom: number; x: number; y: number }
 
-export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], buildings = [], pickedMap, onShop, onItem, people = [], onSelect, onOpen }: {
+export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], buildings = [], pickedMap, onShop, onItem, people = [], figures = [], figureFocus, onFigure, onOpenFigure, onSelect, onOpen }: {
   map: LoadedMap;
   selected: number | null;
   /** False while filtering, so the chosen area doesn't compete with the results. */
@@ -63,6 +66,13 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   onShop?: (id: number) => void;
   /** Clicking an item on the map opens its page as a window over the map. */
   onItem?: (id: number) => void;
+  /** The people worth looking for (a move tutor), each a little figure on the door of their building once the map is close. */
+  figures?: Person[];
+  /** The ones of them to show at any zoom: the ones the search found. */
+  figureFocus?: Set<number>;
+  /** A figure was clicked (its building is chosen) or double-clicked (its room is opened, at their tile). */
+  onFigure?: (person: Person) => void;
+  onOpenFigure?: (person: Person) => void;
   /** Players in the game right now, drawn where they are (a partner's marker). */
   people?: { name: string; avatar: string | null; at: [number, number]; place: string }[];
   /** The buildings of towns and routes, each door a small marker. */
@@ -329,6 +339,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   const zoom = view?.zoom ?? 1;
   /** What gets a marker or a name at this zoom, so the map never gets crowded. */
   const shows = (area: MapArea) => {
+    // A part that is only a room of a building that has its marker has none of its own.
+    if (area.pin === false) return { label: false, marker: false };
     const state = status(area.id);
     const partOf = (id: number) => (showSelected && id === selected) || found.has(id) || !!matches?.has(id);
     const chosen = partOf(area.id) || area.id === hovered || !!parts.get(area.id)?.some(partOf);
@@ -460,6 +472,26 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
             style={{ left: x, top: y }}>
             <ShopIcon className={zoom >= 5 ? "size-[15px]" : "size-2.5"} />
           </button>
+        );
+      })}
+      {/* The people worth looking for: a figure standing over the door of their building, named while the pointer is on them. */}
+      {view && onFigure && figures.map((one) => {
+        const focused = !!figureFocus?.has(one.id) || (showSelected && one.area === selected);
+        if (!one.at || (!focused && zoom < FIGURE_ZOOM)) return null;
+        const x = view.x + (one.at[0] + 0.5) * view.zoom;
+        const y = view.y + (one.at[1] + 0.5) * view.zoom;
+        if (x < -20 || y < -40 || x > size.width + 20 || y > size.height + 40) return null;
+        const key = `person-${one.id}`;
+        return (
+          <div key={key} className={`map-spot ${focused ? "z-[8]" : "z-[6]"}`} style={{ left: x, top: y }}>
+            <button type="button" onClick={() => { pickedHere.current = one.area; onFigure(one); }} onDoubleClick={(event) => { event.stopPropagation(); onOpenFigure?.(one); }}
+              onPointerEnter={() => setHoverDoor(key)} onPointerLeave={() => setHoverDoor(null)}
+              title={`${one.name}: ${one.note} Double-click to see where they stand.`} aria-label={`${one.name}, ${pack.areas.find((area) => area.id === one.area)?.name ?? ""}`}
+              className={`map-person map-person-door ${focused ? "map-person-focused" : ""}`}>
+              <PersonFigure kind={one.kind} className="size-full" />
+            </button>
+            {hoverDoor === key && <span className="map-label map-label-person">{one.name}</span>}
+          </div>
         );
       })}
       {view && people.map((one) => (
