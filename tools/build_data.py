@@ -155,6 +155,10 @@ def build(csv_dir: Path | None) -> dict:
         if r["generation_id"] == str(GEN) and int(r["location_id"]) in location_names
     }
     locations.setdefault(0, "Mystery Zone")
+    # A name in capitals before an 's ("ROTOM's Room") is written with a capital first, as the map pack does (tools/map_rooms.tidy_place).
+    from map_rooms import tidy_place
+
+    locations = {number: tidy_place(name) for number, name in locations.items()}
 
     item_names = english("item_names", "item_id")
     items = {

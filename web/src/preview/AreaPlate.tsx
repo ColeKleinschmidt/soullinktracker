@@ -3,6 +3,7 @@
 import { spriteUrl } from "../lib/sprites";
 import { NavIcon, type NavArt } from "./NavIcon";
 import { wildPicture } from "./wildMon";
+import { squash } from "./mapItems";
 import { usePreview } from "./parts";
 import { gameProfile } from "./games";
 import { useMapPack } from "./mapPack";
@@ -55,7 +56,7 @@ export type Obtained = "gift" | "static" | "starter";
 export function useObtained(place: string, species: number[]): Obtained | undefined {
   const { state } = usePreview();
   const { map } = useMapPack(state.game);
-  const here = map?.pack.areas.find((area) => area.name === place)?.special?.filter((one) => species.includes(one.species));
+  const here = map?.pack.areas.find((area) => squash(area.name) === squash(place))?.special?.filter((one) => species.includes(one.species));
   if (!here?.length) return undefined;
   if (here.some((one) => one.kind === "Static")) return "static";
   return here.some((one) => ["Gift", "Egg", "Trade"].includes(one.kind)) ? "gift" : undefined;

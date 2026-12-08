@@ -74,8 +74,8 @@ export function moveWash(type: string | null | undefined): CSSProperties {
     backgroundSize: `${WASH_WIDTH * WASH_PIXEL}px ${WASH_HEIGHT * WASH_PIXEL}px`,
     backgroundRepeat: "no-repeat",
     imageRendering: "pixelated",
-    // The size again as variables, for the animation under the pointer (`.move-wash` in preview.css), which breathes the wash wider and back.
-    "--wash-w": `${WASH_WIDTH * WASH_PIXEL}px`, "--wash-h": `${WASH_HEIGHT * WASH_PIXEL}px`,
+    // The picture and its size again as variables, for what moves over the wash while the pointer is on its row (`.move-wash` in preview.css).
+    "--wash-url": `url(${washPicture(colour)})`, "--wash-w": `${WASH_WIDTH * WASH_PIXEL}px`, "--wash-h": `${WASH_HEIGHT * WASH_PIXEL}px`,
   } as CSSProperties;
 }
 
