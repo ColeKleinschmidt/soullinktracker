@@ -2,7 +2,7 @@
 // and a button for each place that is found only inside it (Spear Pillar, Old Chateau). It follows the marker that was chosen: a cave's pin, one of
 // its entrance dots, a building's door.
 import type { CSSProperties } from "react";
-import { Icon } from "./icons";
+import { AreaPlate } from "./AreaPlate";
 import type { GroundItem } from "./mapItems";
 import { pictureUrl, type MapArea, type MapPack, type SubMap } from "./mapPack";
 import { Button } from "./parts";
@@ -69,10 +69,15 @@ export function InteriorCard({ pack, items, title, place, rooms, shown, parts, o
         <button type="button" onClick={onClose} aria-label="Dismiss" title="Dismiss" className="-mr-1 -mt-1 self-start rounded-md px-1.5 text-muted hover:bg-white hover:text-ink">×</button>
       </div>
       <Button variant="primary" onClick={onOpen} className="interior-card-go"><DoorGlyph />View interior</Button>
+      {/* The places inside it, each a plate like the place's own (its scenery and name), side by side on one line; more than fit wrap to the next. */}
       {parts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-muted"><Icon name="map" /> Includes</span>
-          {parts.map((one) => <Button key={one.id} className="h-7 py-0!" onClick={() => onPart(one)}>{one.name}</Button>)}
+        <div className="space-y-1">
+          <p className="text-muted">Includes</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {parts.map((one) => (
+              <li key={one.id} className="min-w-[9rem] flex-1"><AreaPlate name={one.name} slim fill title={`${one.name}: open it`} onOpen={() => onPart(one)} /></li>
+            ))}
+          </ul>
         </div>
       )}
     </aside>

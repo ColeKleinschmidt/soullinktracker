@@ -1,0 +1,47 @@
+{
+ "_about": "Each Shard tutor's moves: [the game's name for the move, red, blue, yellow and green Shards]. Written by tools/fetch_move_tutors.py.",
+ "Route 212": [
+  ["DIVE", 2, 4, 2, 0],
+  ["FURY_CUTTER", 0, 8, 0, 0],
+  ["ICY_WIND", 0, 6, 0, 2],
+  ["THUNDER_PUNCH", 2, 6, 0, 0],
+  ["FIRE_PUNCH", 2, 6, 0, 0],
+  ["ICE_PUNCH", 2, 6, 0, 0],
+  ["OMINOUS_WIND", 0, 6, 0, 2],
+  ["AIR_CUTTER", 2, 4, 0, 2],
+  ["ZEN_HEADBUTT", 0, 4, 4, 0],
+  ["VACUUM_WAVE", 2, 4, 0, 2],
+  ["TRICK", 0, 4, 4, 0],
+  ["KNOCK_OFF", 4, 4, 0, 0],
+  ["SUCKER_PUNCH", 0, 6, 2, 0]
+ ],
+ "Survival Area": [
+  ["MUD_SLAP", 4, 4, 0, 0],
+  ["ROLLOUT", 4, 2, 0, 2],
+  ["SUPERPOWER", 8, 0, 0, 0],
+  ["IRON_HEAD", 6, 0, 2, 0],
+  ["AQUA_TAIL", 6, 0, 0, 2],
+  ["GASTRO_ACID", 4, 0, 2, 2],
+  ["ENDEAVOR", 4, 0, 4, 0],
+  ["OUTRAGE", 6, 0, 2, 0],
+  ["ANCIENT_POWER", 6, 0, 0, 2],
+  ["SIGNAL_BEAM", 2, 2, 2, 2],
+  ["EARTH_POWER", 6, 0, 0, 2],
+  ["GUNK_SHOT", 4, 2, 0, 2],
+  ["TWISTER", 6, 0, 0, 2],
+  ["SEED_BOMB", 4, 0, 0, 4],
+  ["IRON_DEFENSE", 4, 2, 2, 0],
+  ["BOUNCE", 4, 0, 2, 2],
+  ["HEAT_WAVE", 4, 2, 0, 2]
+ ],
+ "Snowpoint City": [
+  ["SNORE", 2, 0, 4, 2],
+  ["SPITE", 0, 0, 8, 0],
+  ["HELPING_HAND", 2, 0, 4, 2],
+  ["SYNTHESIS", 0, 0, 2, 6],
+  ["MAGNET_RISE", 0, 2, 4, 2],
+  ["LAST_RESORT", 0, 0, 0, 8],
+  ["SWIFT", 0, 2, 2, 4],
+  ["UPROAR", 0, 0, 6, 2]
+ ]
+}

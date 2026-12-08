@@ -3,7 +3,7 @@
 // says which.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GroundItem } from "./mapItems";
-import type { Building, Door, MapArea, MapPack, SubMap } from "./mapPack";
+import type { Building, Door, MapArea, MapPack, Person, SubMap } from "./mapPack";
 
 /** Where a person is looking inside: the room, the tile to bring into the middle (where the door they took puts them), and the item they came for. */
 export interface Inside {
@@ -58,6 +58,13 @@ export function riseAt(room: SubMap, x: number, y: number): number {
 
 /** The places that are parts of this one (Spear Pillar of Mt. Coronet): found through its rooms, with no marker of their own. */
 export const partsOf = (pack: MapPack, area: number | null): MapArea[] => pack.areas.filter((one) => one.parent === area);
+
+/** The people worth looking for (move tutors and the like) in an area, or in one room of it. */
+export const peopleOf = (pack: MapPack, area: number | null, map?: number): Person[] =>
+  (pack.people ?? []).filter((one) => one.area === area && (map === undefined || one.sub[0] === map));
+
+/** The target that is a person's room, with the tile they stand on in the middle. */
+export const targetOfPerson = (person: Person): Target => ({ area: person.area, map: person.sub[0], at: [person.sub[1], person.sub[2]] });
 
 /** How many of the world's items lie in a room. */
 export const itemsIn = (items: GroundItem[], map: number): GroundItem[] => items.filter((one) => one.sub?.map === map);
@@ -123,9 +130,10 @@ export function useInside(pack: MapPack, items: GroundItem[], selected: number |
   return { inside, open, enter, leave };
 }
 
-/** The room to show on choosing a part of another place, or null for anything with a place of its own on the overworld. */
+/** The room to show on choosing a part of another place, or null for anything with a place of its own on the overworld: the one its own entrance opens (the Old
+    Chateau's front hall, not the back room with the most items in it). */
 function partEntry(pack: MapPack, items: GroundItem[], selected: number | null): Inside | null {
   const area = pack.areas.find((one) => one.id === selected);
-  const first = area?.parent !== undefined ? firstRoom(pack, items, area.id) : undefined;
-  return first ? { map: first.id, at: null, item: null } : null;
+  const way = area?.parent !== undefined ? entryOf(pack, items, area) : null;
+  return way ? { map: way.map, at: way.at, item: null } : null;
 }

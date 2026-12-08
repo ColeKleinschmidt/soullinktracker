@@ -56,10 +56,12 @@ export function useObtained(place: string, species: number[]): Obtained | undefi
   return here.some((one) => ["Gift", "Egg", "Trade"].includes(one.kind)) ? "gift" : undefined;
 }
 
-export function AreaPlate({ name, label, onOpen, small = false, slim = false, fill = false, obtained }: {
+export function AreaPlate({ name, label, title, onOpen, small = false, slim = false, fill = false, obtained }: {
   name: string;
   /** What to write on the plate when it isn't the place's name. */
   label?: string;
+  /** What the pointer resting on it says, when that is not "show on the map". */
+  title?: string;
   onOpen?: () => void;
   /** A gift or a standing Pokémon gets its own, fancier scenery. */
   obtained?: Obtained;
@@ -72,8 +74,8 @@ export function AreaPlate({ name, label, onOpen, small = false, slim = false, fi
 }) {
   const kind = areaKind(name);
   return (
-    <button type="button" onClick={onOpen} title={`${name}: show on the map`}
-      aria-label={`${name}, show on the map`}
+    <button type="button" onClick={onOpen} title={title ?? `${name}: show on the map`}
+      aria-label={title ?? `${name}, show on the map`}
       className={`area-plate area-${obtained ?? kind} ${small ? "area-plate-small" : ""} ${slim ? "area-plate-slim" : ""} ${fill ? "w-full" : ""}`}>
       <NavIcon name={obtained === "starter" ? "briefcase" : ICONS[kind]} className={`${slim ? "size-5" : "size-8"} shrink-0`} />
       <span className="area-name">{label ?? name}</span>

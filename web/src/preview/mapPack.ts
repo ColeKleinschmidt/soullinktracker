@@ -172,6 +172,9 @@ export interface MapArea {
   /** For a part of another place (Spear Pillar in Mt. Coronet, the Battle Frontier's facilities in its hall, Old Chateau in Eterna Forest): that place's
       number. It has no marker of its own on the overworld (`at` is its parent's) and is found in its parent's rooms. */
   parent?: number;
+  /** False for a part that is only a room of a building (or a stage of a cave) that has its marker: it has none of its own (`at` is its parent's), and is found through
+      its parent's card, its rooms and the search. Absent: it has a marker. */
+  pin?: boolean;
   /** The other doors of a place that has several (a mountain, a cave with a door at each end), as small dots that open the room they lead to.
       `at` is where its main marker is: on one door, or in the middle of the place when it has none of its own. */
   entrances?: Door[];
@@ -245,6 +248,28 @@ export interface Building {
   doors: Door[];
 }
 
+/** A person worth looking for (a move tutor, the one who teaches a Pokémon a move it knew before, the one who makes it forget one): the building's door they are behind
+    on the overworld, and where they stand in their room. Found by the search by their name and the other words they go by. */
+export interface Person {
+  id: number;
+  /** What they do: "tutor", "relearner", "deleter". */
+  kind: string;
+  /** What they are called: "Move Tutor". */
+  name: string;
+  /** The place their building is in. */
+  area: number;
+  /** One line on what they do. */
+  note: string;
+  /** What else the search finds them by. */
+  words: string[];
+  /** Their room, and the tile they stand on in its picture: [map, x, y]. */
+  sub: [map: number, x: number, y: number];
+  /** The door of their building on the overworld. */
+  at?: [number, number];
+  /** What a tutor teaches: the move, then (for a tutor of Shards) what it costs in red, blue, yellow and green Shards. */
+  moves?: [name: string, ...shards: number[]][];
+}
+
 /** A place's main marker and every other door it can be entered by, which a search brings into view together. */
 export function spotsOf(area: MapArea): [number, number][] {
   return area.at ? [area.at, ...(area.entrances ?? []).map(([x, y]): [number, number] => [x, y])] : [];
@@ -268,6 +293,8 @@ export interface MapPack {
   submaps?: SubMap[];
   /** The buildings of towns and routes, with the doors that open them on the overworld. */
   buildings?: Building[];
+  /** People worth looking for, each behind a door of a building and standing in a room. */
+  people?: Person[];
   /** Pokémon that roam the region: [species, lowest level, highest level]. */
   roaming: [number, number, number][];
   /** By species number: the items a wild one may hold, and the chance of each. */

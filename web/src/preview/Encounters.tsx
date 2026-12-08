@@ -1,16 +1,16 @@
 // The encounter map: the game's own overworld, with what each player has caught,
 // what's still open, and every area's wild Pokémon.
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
 import { spriteUrl } from "../lib/sprites";
 import type { Pokemon } from "../types";
 import { AreaPlate } from "./AreaPlate";
 import { linkBlock } from "./battle";
 import { PARTNER, ownerOf, type Owner } from "./data";
 import { Icon } from "./icons";
-import { hasEncounters, isSpecialCatch, useMapPack, usePartnerPosition, whereIs, type AreaTable, type Door, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type SubMap } from "./mapPack";
+import { hasEncounters, isSpecialCatch, useMapPack, usePartnerPosition, whereIs, type AreaTable, type Door, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type Person, type SubMap } from "./mapPack";
 import { InteriorCard } from "./InteriorCard";
 import { RoomBar } from "./RoomBar";
-import { buildingById, entryOf, hasInterior, itemsIn, partsOf, roomById, roomLabel, roomsOf, roomsOfBuilding, targetOfDoor, useInside, type Target } from "./rooms";
+import { buildingById, entryOf, hasInterior, itemsIn, partsOf, peopleOf, roomById, roomLabel, roomsOf, roomsOfBuilding, targetOfDoor, targetOfPerson, useInside, type Target } from "./rooms";
 import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
 import { ItemNote } from "./ItemNote";
@@ -27,6 +27,8 @@ import { SubMapView } from "./SubMapView";
 import { shopName } from "./ShopSheet";
 import { groundItems, heldOf, ITEM_KIND_ONE, ITEM_KINDS, itemWords, squash, type GroundItem, type ItemKind } from "./mapItems";
 import { NavIcon, type NavArt } from "./NavIcon";
+import { PersonFigure } from "./PersonFigure";
+import { buildingArt } from "./AreaPlate";
 import { Peek, PetSprite } from "./pokemon";
 import { bondFor } from "./store";
 import { useCap } from "./levelCap";
@@ -565,7 +567,9 @@ const ITEM_PICTURES: Partial<Record<ItemChoice, ReactNode>> = {
 
 /** The places a search found: one line of them, then how many more, which opens the rest in place (the same block growing,
     so every line is spaced alike). It floats over the map, so opening it never moves anything. */
-function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected: number | null; onSelect: (id: number) => void }) {
+function PlaceList({ places, people = [], placeOf, selected, onSelect, onPerson }: {
+  places: MapArea[]; people?: Person[]; placeOf?: (id: number) => string; selected: number | null; onSelect: (id: number) => void; onPerson?: (person: Person) => void;
+}) {
   const row = useRef<HTMLUListElement>(null);
   const [fit, setFit] = useState(places.length);
   const [open, setOpen] = useState(false);
@@ -580,21 +584,75 @@ function PlaceList({ places, selected, onSelect }: { places: MapArea[]; selected
     const watch = new ResizeObserver(measure);
     watch.observe(list);
     return () => watch.disconnect();
-  }, [places]);
-  const more = places.length - fit;
+  }, [places, people]);
+  const more = people.length + places.length - fit;
   return (
     <div className={`relative flex items-start gap-2 border-b-[3px] border-ink p-2 ${open ? "bg-raised shadow-[0_8px_0_#10182c55]" : "bg-raised/95"}`}>
       <ul ref={row} className={`flex min-w-0 flex-1 flex-wrap gap-1.5 ${open ? "max-h-60 overflow-y-auto pb-1" : "h-8 overflow-hidden"}`}>
+        {/* A person the search found: their figure, what they are and where. */}
+        {people.map((one) => (
+          <li key={`person-${one.id}`}>
+            <Button className="h-7 py-0!" onClick={() => onPerson?.(one)} title={`${one.name}: ${one.note}`}>
+              <PersonFigure kind={one.kind} className="h-5 w-4 shrink-0" />{one.name}<span className="text-muted">{placeOf?.(one.area)}</span>
+            </Button>
+          </li>
+        ))}
         {places.map((one) => (
           <li key={one.id}>
             <Button className="h-7 py-0!" aria-pressed={one.id === selected} onClick={() => onSelect(one.id)}>{one.name}</Button>
           </li>
         ))}
-        {!places.length && <li className="leading-7 text-muted">Nothing matches.</li>}
+        {!places.length && !people.length && <li className="leading-7 text-muted">Nothing matches.</li>}
       </ul>
       {(more > 0 || open) && (
         <Button className="h-7 shrink-0 py-0!" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Less" : `+${more}`}</Button>
       )}
+    </div>
+  );
+}
+
+/** The Shards a Shard tutor asks for a move, in words: "2 red, 4 blue and 2 yellow". */
+function shardText(costs: number[]): string {
+  const parts = costs.map((count, index) => [count, ["red", "blue", "yellow", "green"][index]] as const).filter(([count]) => count > 0).map(([count, colour]) => `${count} ${colour}`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0] ?? "";
+}
+
+/** The people worth looking for in an area (or the room chosen): who they are, what they do, what a tutor teaches, and a button to see where they stand. */
+function PeopleHere({ pack, people, onOpen }: { pack: LoadedMap["pack"]; people: Person[]; onOpen: (person: Person) => void }) {
+  return (
+    <ul className="space-y-1.5">
+      {people.map((one) => {
+        const room = roomById(pack, one.sub[0]);
+        const where = buildingById(pack, room?.building)?.name ?? (room ? roomLabel(pack, room) : "");
+        return (
+          <li key={one.id} className="space-y-1 rounded-lg border-2 border-line bg-white p-1.5">
+            <button type="button" onClick={() => onOpen(one)} title="See where they stand" className="flex w-full items-center gap-2 text-left">
+              <PersonFigure kind={one.kind} className="h-8 w-7 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{one.name}</span>
+                {where && <span className="block truncate text-sm text-muted">{where}</span>}
+              </span>
+            </button>
+            <p className="text-muted">{one.note}</p>
+            {one.moves && (
+              <ul className="flex flex-wrap gap-1">
+                {one.moves.map(([name, ...costs]) => (
+                  <li key={name} title={costs.length ? `${name}: ${shardText(costs)} Shards` : name} className="rounded-md border-2 border-line bg-raised px-1.5 text-sm">{name}</li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** What the panel beside the map has, one button for each, to jump to it: Pokémon, items, shops... The one at the top of the panel is on. */
+function JumpBar({ sections, active, onJump }: { sections: readonly (readonly [string, string])[]; active: string; onJump: (id: string) => void }) {
+  return (
+    <div className="shrink-0 border-b-[3px] border-ink bg-raised px-3 py-1.5">
+      <Choices label="Jump to" full tight value={active} options={sections} onChange={onJump} />
     </div>
   );
 }
@@ -694,6 +752,10 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
     if (target) openRoom(target.map, target.at);
     else if (one) enter(one);
   };
+  /** A person was clicked on the map or in the results: their building is chosen and its card is up. A double click (or the button in the panel) opens their room, with the
+      tile they stand on in the middle. */
+  const pickPerson = (person: Person) => { setSelected(person.area); setPicked(targetOfPerson(person)); };
+  const openPerson = (person: Person) => openRoom(person.sub[0], [person.sub[1], person.sub[2]]);
   /** Chooses a place from the bar over a room: one that is a part of another (found only inside it) opens its first room, one with a door of its own
       goes in by it. */
   const goTo = (id: number) => {
@@ -757,17 +819,21 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
     const wanted = new Set([...species.map(([id]) => Number(id)), ...heldBy]);
     const itemsWanted = everyItem.filter((one) => (itemKind !== "none" && fitsChoice(itemKind, one)) || (squashed !== "" && saidItem(one.name)));
     const itemAreas = new Set(itemsWanted.map((one) => one.area));
+    // The people worth looking for are found by what they are called and what else they go by ("forgetter" for the Move Deleter).
+    const folk = query ? (pack.people ?? []).filter((one) => said(one.name) || one.words.some(said)) : [];
+    const folkAreas = new Set(folk.map((one) => one.area));
     const hasKind = (area: MapArea) => kind === "none" || (kind === "any" ? area.tables.length > 0 || !!area.special?.length
       : kind === "Wild" ? area.tables.length > 0 : !!area.special?.some((one) => one.kind === kind));
     const matching = pack.areas.filter((area) => (filter === "none" || (filter === "all" ? status(area.id) !== "none" : status(area.id) === filter)) && hasKind(area)
       && (itemKind === "none" || itemAreas.has(area.id))
-      && (!query || said(area.name) || itemAreas.has(area.id)
+      && (!query || said(area.name) || itemAreas.has(area.id) || folkAreas.has(area.id)
         || area.tables.some((table) => allRows(table).some(([one]) => wanted.has(one)))
         || area.special?.some((one) => wanted.has(one.species))));
-    return { heldBy, itemsWanted, matching, saidItem };
+    return { heldBy, itemsWanted, matching, saidItem, folk };
   };
   const exact = look(false);
-  const { heldBy, itemsWanted, matching, saidItem } = query && !exact.matching.length ? look(true) : exact;
+  const { heldBy, itemsWanted, matching, saidItem, folk } = query && !exact.matching.length ? look(true) : exact;
+  const folkFound = useMemo(() => new Set(folk.map((one) => one.id)), [folk]);
   const taken = useTaken();
   // Items you already have are left off the map (they stay in the lists, ticked and greyed).
   const onMap = itemsWanted.filter((one) => one.at && !taken.has(one));
@@ -807,8 +873,35 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
     : pickedRoom ? { label: buildingById(pack, pickedRoom.building)?.name ?? roomLabel(pack, pickedRoom), rooms: roomsOfBuilding(pack, pickedRoom.building) } : undefined;
   const listedItems = scope ? areaItems.filter((one) => scope.rooms.some((room) => room.id === one.sub?.map)) : areaItems;
   const buildingsHere = (pack.buildings ?? []).filter((one) => one.area === area?.id);
+  // The people worth looking for here (in the room or building chosen, if one is).
+  const folkListed = area ? peopleOf(pack, area.id).filter((one) => !scope || scope.rooms.some((room) => room.id === one.sub[0])) : [];
   // Rooms of a place whose door has a marker of its own (a cave, a tower, a gym), and a place's own rooms that no building lists.
   const looseRooms = roomsHere.filter((one) => !buildingsHere.some((building) => building.id === one.building));
+  const insideFold = !pokemonOnly && !narrowed && !itemsOnly && (buildingsHere.length > 0 || looseRooms.length > 0 || !!parentArea || partsHere.length > 0);
+  // The parts of the panel there are to jump to, in the order they are shown.
+  const sections: readonly (readonly [string, string])[] = [
+    ...(!itemsOnly ? [["pokemon", "Pokémon"] as const] : []),
+    ...(!pokemonOnly && listedItems.length > 0 ? [["items", "Items"] as const] : []),
+    ...(!pokemonOnly && !narrowed && shopsHere.length > 0 ? [["shops", "Shops"] as const] : []),
+    ...(!pokemonOnly && !itemsOnly && folkListed.length > 0 ? [["people", "People"] as const] : []),
+    ...(insideFold ? [["inside", buildingsHere.length ? "Buildings" : "Interior"] as const] : []),
+  ];
+  const panel = useRef<HTMLDivElement>(null);
+  const [jumpActive, setJumpActive] = useState("pokemon");
+  /** Which part of the panel is at its top: the last whose start has been scrolled to (or the last, at the bottom). */
+  const scrolled = (event: UIEvent<HTMLDivElement>) => {
+    const box = event.currentTarget;
+    const at = box.scrollTop + 16, bottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+    const visible = [...box.querySelectorAll<HTMLElement>("[data-section]")];
+    const now = bottom && box.scrollTop > 0 ? visible[visible.length - 1] : [...visible].reverse().find((one) => one.offsetTop <= at) ?? visible[0];
+    if (now && now.dataset.section !== jumpActive) setJumpActive(now.dataset.section!);
+  };
+  const jumpTo = (id: string) => {
+    const box = panel.current, target = box?.querySelector<HTMLElement>(`[data-section=${id}]`);
+    if (!box || !target) return;
+    setJumpActive(id);
+    box.scrollTo({ top: Math.max(target.offsetTop - 8, 0), behavior: "smooth" });
+  };
   const counts = pack.areas.reduce((all, one) => {
     const kind = status(one.id);
     return { ...all, [kind]: (all[kind] ?? 0) + 1 };
@@ -840,7 +933,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
         </div>
         {inside && <RoomBar pack={pack} items={everyItem} map={inside.map} partnerMap={partnerInRoom?.map} onRoom={(map) => openRoom(map)} onOut={leave} onPlace={goTo} />}
         <div className="relative min-h-0 flex-1">
-          {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList places={matching} selected={selected} onSelect={choosePlace} /></div>}
+          {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList places={matching} people={folk} placeOf={(id) => pack.areas.find((one) => one.id === id)?.name ?? ""} selected={selected} onSelect={choosePlace} onPerson={pickPerson} /></div>}
           {inside && <SubMapView pack={pack} inside={inside} items={everyItem} partner={partnerInRoom} onRoom={(map, at) => openRoom(map, at)} onOut={leave} />}
           {area && target && targetRoom && offerClosed !== `${area.id}:${target.map}` && (
             <InteriorCard key={`${area.id}:${target.map}`} pack={pack} items={everyItem} title={targetBuilding?.name ?? area.name} place={targetBuilding ? area.name : undefined}
@@ -850,6 +943,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
           )}
           {/* Kept while a room is shown (hidden): coming back finds the map where it was, with its pictures loaded, instead of building it again each time. */}
           <div className={inside ? "hidden" : "size-full"}><MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} buildings={pack.buildings} pickedMap={picked?.map} onShop={openShop} onItem={openItemPage} people={partnerOnMap ? [partnerOnMap] : undefined}
+            figures={pack.people} figureFocus={folkFound} onFigure={pickPerson} onOpenFigure={openPerson}
             onSelect={pickDoor} onOpen={openDoor} /></div>
         </div>
         {everyItem.length > 0 && (
@@ -898,72 +992,103 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               <AreaPlate name={area.name} />
               {!itemsOnly && <Chip className={`${STATUS[status(area.id)].chip} [text-shadow:none]`}>{STATUS[status(area.id)].label}</Chip>}
             </div>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
-              {!itemsOnly && !narrowed && section("Your run here", <RunHere area={area} focus={focus} />)}
-              {!itemsOnly && (!narrowed || (heldMode && wildHolds(area, heldSet))) && section(scope ? `Wild Pokémon in ${scope.label}` : "Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}-${scope?.rooms.map((one) => one.id).join(",") ?? ""}`} map={map} area={area} scope={scope} />)}
-              {!itemsOnly && (!narrowed || (heldMode && specialHolds(area, heldSet))) && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
-              {!itemsOnly && (!narrowed || heldMode) && <Swarms map={map} area={area} />}
+            {/* One button for each part of the panel that is there (Pokémon, items, shops...) to jump to it, the one in view on. */}
+            {sections.length > 1 && <JumpBar key={`jump-${area.id}`} sections={sections} active={sections.some(([id]) => id === jumpActive) ? jumpActive : sections[0][0]} onJump={jumpTo} />}
+            <div key={`panel-${area.id}`} ref={panel} onScroll={scrolled} className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+              {!itemsOnly && (
+                <div data-section="pokemon" className="space-y-4">
+                  {!narrowed && section("Your run here", <RunHere area={area} focus={focus} />)}
+                  {(!narrowed || (heldMode && wildHolds(area, heldSet))) && section(scope ? `Wild Pokémon in ${scope.label}` : "Wild Pokémon", <Wild key={`${area.id}-${heldMode ? heldBy.join(",") : ""}-${scope?.rooms.map((one) => one.id).join(",") ?? ""}`} map={map} area={area} scope={scope} />)}
+                  {(!narrowed || (heldMode && specialHolds(area, heldSet))) && (area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null)}
+                  {(!narrowed || heldMode) && <Swarms map={map} area={area} />}
+                </div>
+              )}
               {!pokemonOnly && listedItems.length > 0 && (
-                <Fold key={`${area.id}-${scope?.rooms.map((one) => one.id).join(",") ?? ""}`} defaultOpen title={scope ? `Items in ${scope.label}` : "Items here"} count={listedItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
-                  <ItemsHere items={listedItems} onRoom={(one) => openRoom(one.sub!.map, null, one)} />
-                </Fold>
+                <div data-section="items">
+                  <Fold key={`${area.id}-${scope?.rooms.map((one) => one.id).join(",") ?? ""}`} defaultOpen title={scope ? `Items in ${scope.label}` : "Items here"} count={listedItems.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
+                    <ItemsHere items={listedItems} onRoom={(one) => openRoom(one.sub!.map, null, one)} />
+                  </Fold>
+                </div>
               )}
               {!pokemonOnly && !narrowed && shopsHere.length > 0 && (
-                <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-5" />}>
-                  <ul className="space-y-1">
-                    {shopsHere.map((shop) => (
-                      <li key={shop.id}>
-                        <button type="button" onClick={() => openShop(shop.id)} title="See what it sells"
-                          className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1 text-left hover:border-ink">
-                          <ShopIcon className="size-5" />
-                          <span className="min-w-0 flex-1 truncate text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{shopName(pack, shop)}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </Fold>
+                <div data-section="shops">
+                  <Fold key={`shops-${area.id}`} defaultOpen title="Shops here" count={shopsHere.length} icon={<ShopIcon className="size-5" />}>
+                    <ul className="space-y-1">
+                      {shopsHere.map((shop) => (
+                        <li key={shop.id}>
+                          <button type="button" onClick={() => openShop(shop.id)} title="See what it sells"
+                            className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1 text-left hover:border-ink">
+                            <ShopIcon className="size-5" />
+                            <span className="min-w-0 flex-1 truncate text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{shopName(pack, shop)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </Fold>
+                </div>
               )}
-              {!pokemonOnly && !narrowed && !itemsOnly && (buildingsHere.length > 0 || looseRooms.length > 0 || parentArea || partsHere.length > 0) && (
-                <Fold key={`inside-${area.id}`} defaultOpen title={buildingsHere.length ? "Buildings" : "Interior"} count={buildingsHere.length + looseRooms.length + partsHere.length} icon={<Icon name="map" className="size-5" />}>
-                  <div className="space-y-2">
-                    {parentArea && (
-                      <p className="flex flex-wrap items-center gap-1.5">Part of <Button className="h-7 py-0!" onClick={() => choosePlace(parentArea.id)}>{parentArea.name}</Button></p>
-                    )}
-                    {buildingsHere.length > 0 && (
-                      <ul className="flex flex-wrap gap-1.5">
-                        {buildingsHere.map((one) => {
-                          const rooms = roomsOfBuilding(pack, one.id);
-                          const lying = rooms.reduce((all, room) => all + itemsIn(everyItem, room.id).length, 0);
-                          return (
-                            <li key={one.id}>
-                              <Button className="h-7 py-0!" onClick={() => openDoor(area.id, one.doors[0])}
-                                title={`${one.name}: ${rooms.length} room${rooms.length === 1 ? "" : "s"}${lying ? `, ${lying} item${lying === 1 ? "" : "s"}` : ""}`}>
-                                <Icon name="map" />{one.name}{lying > 0 && <span className="text-muted">{lying}</span>}
-                              </Button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                    {looseRooms.length > 0 && (
-                      <ul className="flex flex-wrap gap-1.5">
-                        {looseRooms.map((one) => {
-                          const lying = itemsIn(everyItem, one.id).length;
-                          return (
-                            <li key={one.id}>
-                              <Button className="h-7 py-0!" onClick={() => openRoom(one.id)} title={`${roomLabel(pack, one)}, ${area.name}${lying ? `: ${lying} item${lying === 1 ? "" : "s"}` : ""}`}>
-                                <Icon name="map" />{roomLabel(pack, one)}{lying > 0 && <span className="text-muted">{lying}</span>}
-                              </Button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                    {partsHere.length > 0 && (
-                      <p className="flex flex-wrap items-center gap-1.5">Includes:{partsHere.map((one) => <Button key={one.id} className="h-7 py-0!" onClick={() => choosePlace(one.id)}>{one.name}</Button>)}</p>
-                    )}
-                  </div>
-                </Fold>
+              {!pokemonOnly && !itemsOnly && folkListed.length > 0 && (
+                <div data-section="people">
+                  <Fold key={`people-${area.id}-${scope?.rooms.map((one) => one.id).join(",") ?? ""}`} defaultOpen title="People" count={folkListed.length} icon={<PersonFigure kind={folkListed[0].kind} className="h-5 w-4" />}>
+                    <PeopleHere pack={pack} people={folkListed} onOpen={openPerson} />
+                  </Fold>
+                </div>
+              )}
+              {insideFold && (
+                <div data-section="inside">
+                  <Fold key={`inside-${area.id}`} defaultOpen title={buildingsHere.length ? "Buildings" : "Interior"} count={buildingsHere.length + looseRooms.length + partsHere.length} icon={<Icon name="map" className="size-5" />}>
+                    <div className="space-y-2">
+                      {parentArea && (
+                        <div className="flex items-center gap-2"><span className="shrink-0 text-muted">Part of</span><AreaPlate name={parentArea.name} slim title={`${parentArea.name}: open it`} onOpen={() => choosePlace(parentArea.id)} /></div>
+                      )}
+                      {/* The buildings, one to a row: its kind's picture, its name, how many rooms and items it has. */}
+                      {buildingsHere.length > 0 && (
+                        <ul className="space-y-1">
+                          {buildingsHere.map((one) => {
+                            const rooms = roomsOfBuilding(pack, one.id);
+                            const lying = rooms.reduce((all, room) => all + itemsIn(everyItem, room.id).length, 0);
+                            return (
+                              <li key={one.id}>
+                                <button type="button" onClick={() => openDoor(area.id, one.doors[0])} title={`Open ${one.name}`}
+                                  className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1 text-left hover:border-ink">
+                                  <NavIcon name={buildingArt(one.name)} className="size-5 shrink-0" />
+                                  <span className="min-w-0 flex-1 truncate">{one.name}</span>
+                                  {rooms.length > 1 && <span className="shrink-0 text-sm text-muted">{rooms.length} rooms</span>}
+                                  {lying > 0 && <span className="shrink-0 rounded-full bg-[#ff9d2e] px-1.5 text-sm text-ink" title={`${lying} item${lying === 1 ? "" : "s"}`}>{lying}</span>}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                      {looseRooms.length > 0 && (
+                        <ul className="space-y-1">
+                          {looseRooms.map((one) => {
+                            const lying = itemsIn(everyItem, one.id).length;
+                            return (
+                              <li key={one.id}>
+                                <button type="button" onClick={() => openRoom(one.id)} title={`${roomLabel(pack, one)}, ${area.name}`}
+                                  className="flex w-full items-center gap-2 rounded-lg border-2 border-line bg-white px-1.5 py-1 text-left hover:border-ink">
+                                  <Icon name="map" className="size-5 shrink-0" />
+                                  <span className="min-w-0 flex-1 truncate">{roomLabel(pack, one)}</span>
+                                  {lying > 0 && <span className="shrink-0 rounded-full bg-[#ff9d2e] px-1.5 text-sm text-ink" title={`${lying} item${lying === 1 ? "" : "s"}`}>{lying}</span>}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                      {partsHere.length > 0 && (
+                        <div className="space-y-1">
+                          <p className="text-muted">Includes</p>
+                          <ul className="space-y-1">
+                            {partsHere.map((one) => <li key={one.id}><AreaPlate name={one.name} slim fill title={`${one.name}: open it`} onOpen={() => choosePlace(one.id)} /></li>)}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  </Fold>
+                </div>
               )}
               {itemsOnly && !areaItems.length && <p className="text-muted">None of the chosen kind of item are here.</p>}
             </div>

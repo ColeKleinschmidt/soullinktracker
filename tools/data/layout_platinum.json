@@ -1001,7 +1001,25 @@
     "_about": "Parts of other places that the game's doors never reach (it moves you to them by a script): the place and the place whose sub-maps hold them. Parts the doors do reach are found by themselves.",
     "parents": {
       "Distortion World": "Spear Pillar",
-      "Hall of Origin": "Spear Pillar"
+      "Hall of Origin": "Spear Pillar",
+      "Maniac Tunnel": "Ruin Maniac Cave"
+    },
+    "markers": {
+      "_about": "Where a part's marker stands (a tile of the pack), where a ring round its parent's marker is not a place that makes sense. A part not listed has the ring. Hall of Origin and Distortion World ring round Spear Pillar, wherever it is put.",
+      "Spear Pillar": {"at": [432, 410], "why": "The summit of Mt. Coronet, in the top middle of the mountain's block, below Celestic Town. (The marker of Mt. Coronet itself is in the middle of the block.)"},
+      "Iceberg Ruins": {"at": [390, 236], "why": "Beside the cave mouth at the east end of Route 216 (Mt. Coronet's north entrance, the door the ruins are one room beyond), on the open snow."},
+      "Great Marsh": {"at": [610, 629], "why": "Just north of Pastoria City's Observatory Gate, the building you go through to reach it, on the forest block that stands for the marsh."}
+    },
+    "labels": {
+      "_about": "A room's label where the game's own name for its map says too little: by that name. (Route 214's script picks the cave by how many forms of Unown you have seen: under 10, 10 to 25, 26 or more.)",
+      "RUIN_MANIAC_CAVE_SHORT": "Short (0 to 9 Unown forms seen)",
+      "RUIN_MANIAC_CAVE_LONG": "Long (10 to 25 forms seen)",
+      "MANIAC_TUNNEL": "Maniac Tunnel (26 or more forms seen)"
+    },
+    "noMarker": {
+      "_about": "Parts that are only a room of a building (or a stage of a cave) that already has its marker: they are found through it (its card, its room bar, the search), and have no marker of their own on the overworld.",
+      "ROTOM's Room": "A room of the Team Galactic Eterna Building, through a door on its first floor.",
+      "Maniac Tunnel": "The last stage of the cave on Route 214 that is the Ruin Maniac Cave: one door, and the game lengthens the cave as you see more Unown forms."
     }
   }
 }

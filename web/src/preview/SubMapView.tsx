@@ -8,7 +8,8 @@ import type { GroundItem } from "./mapItems";
 import { pictureUrl, type MapPack } from "./mapPack";
 import { Button, usePreview } from "./parts";
 import { PartnerMarker } from "./PartnerMarker";
-import { itemsIn, landingOf, riseAt, roomById, roomLabel, type Inside } from "./rooms";
+import { PersonFigure } from "./PersonFigure";
+import { itemsIn, landingOf, peopleOf, riseAt, roomById, roomLabel, type Inside } from "./rooms";
 
 const LEAST_ZOOM = 0.3;
 const MOST_ZOOM = 10;
@@ -60,6 +61,8 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
   const room = here?.box ? { x: (here.box[0] - MARGIN) * pack.detail, y: (here.box[1] - MARGIN) * pack.detail, width: (here.box[2] - here.box[0] + 2 * MARGIN) * pack.detail,
     height: (here.box[3] - here.box[1] + 2 * MARGIN) * pack.detail } : { x: 0, y: 0, ...picture };
   const inHere = useMemo(() => itemsIn(items, inside.map), [items, inside.map]);
+  // The people worth looking for who stand in this room (a move tutor).
+  const folks = useMemo(() => peopleOf(pack, here?.area ?? null, inside.map), [pack, here?.area, inside.map]);
   // Where the view was last sent, and whether the person has moved it since: a frame that changes size (the page settling, the window resized)
   // sends it again to the same place, until they have.
   const sentTo = useRef<{ spot?: [number, number]; always: boolean }>({ always: false });
@@ -186,6 +189,18 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
           <img src={itemUrl(one.picture)} alt="" className={`sprite ${view.zoom >= 2 ? "size-7" : "size-5"} rounded-full border-2 bg-[#ff9d2e]/45 p-px ${one.source === "hidden" ? "border-dashed border-white/90" : "border-white/55"}`} />
         </button>
       ))}
+      {view && folks.map((one) => {
+        const key = `person-${one.id}`;
+        return (
+          <div key={key} className="map-spot z-20" style={at(one.sub[1], one.sub[2])}>
+            <span title={`${one.name}: ${one.note}`} aria-label={one.name} role="img"
+              className={`map-person ${view.zoom >= 2 ? "map-person-big" : ""}`}>
+              <PersonFigure kind={one.kind} className="size-full" />
+            </span>
+            <span className="map-label map-label-person">{one.name}</span>
+          </div>
+        );
+      })}
       {here && view && partner?.map === inside.map && (
         <PartnerMarker name={partner.name} avatar={partner.avatar} place={roomLabel(pack, here)} view={{ zoom: view.zoom * pack.detail, x: view.x, y: view.y }} size={size}
           target={[partner.at[0], Math.max(partner.at[1] - riseAt(here, partner.at[0], partner.at[1]), 0)]} />
