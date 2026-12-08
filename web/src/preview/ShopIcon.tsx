@@ -2,6 +2,8 @@
 // 20 px or 30 px so every pixel is a whole number of screen pixels). The Poké Dollar is a P whose stem is crossed by two bars, four pixels
 // across and six high, and sits exactly in the middle of the ball. Every shop (a Poké Mart, the department store, the herb shop) uses it.
 
+import { pixelPaths } from "./pixelPaths";
+
 const SIZE = 10;
 const COLOURS: Record<string, string> = { k: "#10203a", l: "#8cc4ff", b: "#3b82e0", d: "#2456ad", w: "#ffffff" };
 const GLYPH = ["###.", "#..#", "####", "#...", "####", "#..."];
@@ -31,10 +33,13 @@ export const SHOP_PIXELS: [number, number, string][] = (() => {
   return grid.flatMap((row, y) => row.flatMap((mark, x) => (mark === "." ? [] : [[x, y, COLOURS[mark]] as [number, number, string]])));
 })();
 
+/** The badge's shapes, made once: a path for each colour, not a rect for each pixel. */
+const SHAPES = pixelPaths(SHOP_PIXELS);
+
 export function ShopIcon({ className = "size-6" }: { className?: string }) {
   return (
     <svg viewBox={`0 0 ${SIZE} ${SIZE}`} shapeRendering="crispEdges" aria-hidden className={`shrink-0 ${className}`}>
-      {SHOP_PIXELS.map(([x, y, fill]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill={fill} />)}
+      {SHAPES}
     </svg>
   );
 }
