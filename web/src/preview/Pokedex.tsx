@@ -209,7 +209,7 @@ function MoveRow({ dex, move, lead, onOpen }: { dex: Dex; move: number; lead?: R
     <li role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined} title={onOpen ? `${name}: show it on the Moves tab` : undefined}
       onClick={onOpen && (() => onOpen(move))}
       onKeyDown={onOpen && ((event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(move); } })}
-      style={moveWash(type)}
+      {...moveWash(type)}
       className={`move-wash flex items-center gap-2 rounded-lg border-2 border-line px-1.5 py-0.5 ${onOpen ? "cursor-pointer hover:border-[#9db1d6]" : ""}`}>
       {lead !== undefined && <span className="w-12 shrink-0 text-center text-muted">{lead}</span>}
       <span className="min-w-0 flex-1 truncate">{name}</span>

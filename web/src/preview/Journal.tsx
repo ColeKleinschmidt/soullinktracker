@@ -64,7 +64,7 @@ function Fallen({ mon, owner, first }: { mon: Pokemon; owner: Owner; first: Owne
         ].map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-muted">{label}</dt>
-            <dd className="truncate text-right">{value}</dd>
+            <dd className="min-w-0 break-words text-right leading-tight">{value}</dd>
           </div>
         ))}
       </dl>

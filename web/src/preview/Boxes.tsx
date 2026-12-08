@@ -131,8 +131,8 @@ function Profile({ mon, focused, onOpen }: { mon: Pokemon; focused: boolean; onO
       </div>
       <Health mon={mon} />
       <p className="truncate rounded bg-raised px-1 text-center" title="Ability">{mon.ability}</p>
-      <p className="flex items-center justify-center gap-1 truncate rounded bg-raised px-1" title="Held item">
-        {mon.held_item ? <><ItemIcon name={mon.held_item} className="size-[22px]" held />{mon.held_item}</>
+      <p className="flex items-center justify-center gap-1 rounded bg-raised px-1" title="Held item">
+        {mon.held_item ? <><ItemIcon name={mon.held_item} className="size-[22px] shrink-0" held /><span className="min-w-0 text-center leading-tight">{mon.held_item}</span></>
           : <span className="text-muted">No item</span>}
       </p>
       <Line label="Nature">{mon.nature}</Line>

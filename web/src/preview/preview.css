@@ -614,22 +614,21 @@ button.map-person:hover { scale: 1.15; }
 .map-spot:has(.pet) .map-label { top: 1.85rem; }
 .map-label-chosen { background: #ffd23f; }
 
-/* A move's row (the Moves tab, a Pokémon's lists): while the pointer is on it, it comes alive. Its own wash drifts to the left and back while a second copy of it
-   (::before) drifts the other way, each on a sine's own curve, so the bands slide through each other: the colour swells and thins, and the place where it fades away
-   sways. A pale shine (::after) sweeps over the row now and then. The copy and the shine are only moved (transform) and faded (opacity), so the browser does it
-   on the graphics card, smoothly; they sit behind the row's words, over its wash, and the copy never shows an edge (it only ever moves left of where it rests, so its start
-   stays out of sight). Everything is still when motion is turned down. `moveWash` (typeColors.ts) sets the variables they read. */
+/* A move's row (the Moves tab, a Pokémon's lists): while the pointer is on it, its wash swings. The wash is a pixel gradient (typeColors.ts), and
+   `::before` is a row of 128 pictures of it at every moment of a swing: the whole fade slides back and forth and a ripple runs through it, so the bands
+   bunch up and spread out and the seams of dither crawl. Stepping through them at 40 a second (`steps`) moves the gradient itself, a pixel
+   at a time, the way a game would. The swing is made as the row is first drawn (`wakeWash`); until then a row just has its wash at rest. It fades in over the
+   wash at rest and out again, and is only paused (not stopped) between, so that it leaves and returns where it was, without a jump. Still when motion is turned down. */
 .move-wash { position: relative; overflow: hidden; isolation: isolate; }
-.move-wash::before, .move-wash::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.35s ease; }
-.move-wash::before { background: var(--wash-url) 0 0 / var(--wash-w) var(--wash-h) no-repeat; image-rendering: pixelated; }
-.move-wash::after { background: linear-gradient(105deg, transparent 0 41%, #ffffff40 46%, #ffffff99 50%, #ffffff40 54%, transparent 59% 100%); }
-.move-wash:hover, .move-wash:focus-visible { animation: move-wash-drift 3.6s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; }
-.move-wash:hover::before, .move-wash:focus-visible::before { opacity: 1; animation: move-wash-sway 3.6s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate-reverse; }
-.move-wash:hover::after, .move-wash:focus-visible::after { opacity: 1; animation: move-wash-shine 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
-@keyframes move-wash-drift { from { background-position: 0 0; } to { background-position: -110px 0; } }
-@keyframes move-wash-sway { from { transform: translateX(-190px); } to { transform: translateX(0); } }
-@keyframes move-wash-shine { 0% { transform: translateX(-100%); } 58%, 100% { transform: translateX(100%); } }
-@media (prefers-reduced-motion: reduce) { .move-wash:hover, .move-wash:focus-visible, .move-wash:hover::before, .move-wash:hover::after, .move-wash:focus-visible::before, .move-wash:focus-visible::after { animation: none; } .move-wash::before, .move-wash::after { display: none; } }
+.move-wash::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: var(--wash-w); max-width: 100%; z-index: -1; pointer-events: none;
+  background-repeat: no-repeat; background-size: calc(var(--wash-w) * var(--wash-frames)) var(--wash-h); image-rendering: pixelated;
+  opacity: 0; transition: opacity 0.35s ease;
+  animation: move-wash-swing 3.2s steps(var(--wash-frames)) infinite paused;
+}
+.move-wash:hover::before, .move-wash:focus-visible::before { opacity: 1; animation-play-state: running; }
+@keyframes move-wash-swing { to { background-position: calc(var(--wash-w) * var(--wash-frames) * -1) 0; } }
+@media (prefers-reduced-motion: reduce) { .move-wash::before { display: none; } }
 
 /* The card that rises over the map for a place you can go inside, and the room chip that is shown: both glow in the colour of a chosen marker. */
 .interior-card { animation: interior-card-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }

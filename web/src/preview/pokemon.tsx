@@ -134,7 +134,7 @@ function CompactSummary({ mon }: { mon: Pokemon }) {
       </div>
       <div className="space-y-1.5 p-2">
         <Health mon={mon} />
-        <p className="flex justify-between gap-2"><span>{mon.ability}</span><span className="truncate">{mon.held_item ?? "No item"}</span></p>
+        <p className="flex flex-wrap justify-between gap-x-2"><span>{mon.ability}</span><span className="ml-auto text-right leading-tight">{mon.held_item ?? "No item"}</span></p>
         <p className="flex justify-between gap-2">
           <span>{mon.nature}</span>
           {mon.friendship != null && showFriendship && <span className="text-muted">Friendship {mon.friendship}</span>}
