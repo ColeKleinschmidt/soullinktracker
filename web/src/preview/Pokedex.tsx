@@ -210,7 +210,7 @@ function MoveRow({ dex, move, lead, onOpen }: { dex: Dex; move: number; lead?: R
       onClick={onOpen && (() => onOpen(move))}
       onKeyDown={onOpen && ((event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(move); } })}
       style={moveWash(type)}
-      className={`flex items-center gap-2 rounded-lg border-2 border-line px-1.5 py-0.5 ${onOpen ? "cursor-pointer hover:border-[#9db1d6]" : ""}`}>
+      className={`move-wash flex items-center gap-2 rounded-lg border-2 border-line px-1.5 py-0.5 ${onOpen ? "cursor-pointer hover:border-[#9db1d6]" : ""}`}>
       {lead !== undefined && <span className="w-12 shrink-0 text-center text-muted">{lead}</span>}
       <span className="min-w-0 flex-1 truncate">{name}</span>
       <Type type={type} className="h-4 w-12 shrink-0" />

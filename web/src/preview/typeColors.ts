@@ -74,7 +74,9 @@ export function moveWash(type: string | null | undefined): CSSProperties {
     backgroundSize: `${WASH_WIDTH * WASH_PIXEL}px ${WASH_HEIGHT * WASH_PIXEL}px`,
     backgroundRepeat: "no-repeat",
     imageRendering: "pixelated",
-  };
+    // The size again as variables, for the animation under the pointer (`.move-wash` in preview.css), which breathes the wash wider and back.
+    "--wash-w": `${WASH_WIDTH * WASH_PIXEL}px`, "--wash-h": `${WASH_HEIGHT * WASH_PIXEL}px`,
+  } as CSSProperties;
 }
 
 /** The label's own background, both bands. */

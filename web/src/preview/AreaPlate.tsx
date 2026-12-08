@@ -1,6 +1,8 @@
 // A nameplate for the place a Pokémon was caught, with scenery to match the kind
 // of place. Selecting it shows that place on the encounter map.
+import { spriteUrl } from "../lib/sprites";
 import { NavIcon, type NavArt } from "./NavIcon";
+import { wildPicture } from "./wildMon";
 import { usePreview } from "./parts";
 import { gameProfile } from "./games";
 import { useMapPack } from "./mapPack";
@@ -29,9 +31,11 @@ const KINDS: [AreaKind, RegExp][] = [
 export const areaKind = (name: string): AreaKind =>
   KINDS.find(([, pattern]) => pattern.test(name))?.[0] ?? "other";
 
-const ICONS: Record<AreaKind, NavArt> = {
+/** Rotom's number: its room's plate shows its own picture, as the Pokémon pages do. */
+const ROTOM = 479;
+const ICONS: Record<Exclude<AreaKind, "rotom">, NavArt> = {
   ghost: "ghost", water: "water", forest: "tree", cave: "rock",
-  gym: "gym", windmill: "windmill", ruins: "ruins", distortion: "distortion", pillar: "pillar", rotom: "rotom", league: "league", factory: "works", building: "building", route: "grass", town: "house", other: "flag",
+  gym: "gym", windmill: "windmill", ruins: "ruins", distortion: "distortion", pillar: "pillar", league: "league", factory: "works", building: "building", route: "grass", town: "house", other: "flag",
 };
 
 /** The picture for a building, judged by its name: a house for a house, a gym's badge for a gym, rock for a cave's entrance, a plain building for the rest
@@ -78,7 +82,9 @@ export function AreaPlate({ name, label, title, onOpen, small = false, slim = fa
     <button type="button" onClick={onOpen} title={title ?? `${name}: show on the map`}
       aria-label={title ?? `${name}, show on the map`}
       className={`area-plate area-${obtained ?? kind} ${small ? "area-plate-small" : ""} ${slim ? "area-plate-slim" : ""} ${fill ? "w-full" : ""}`}>
-      <NavIcon name={obtained === "starter" ? "briefcase" : ICONS[kind]} className={`${slim ? "size-5" : "size-8"} shrink-0`} />
+      {kind === "rotom" && !obtained
+        ? <img src={spriteUrl(wildPicture(ROTOM))} alt="" className={`sprite ${slim ? "size-9 -my-2" : "size-14 -my-3 -ml-1"} shrink-0`} />
+        : <NavIcon name={obtained === "starter" ? "briefcase" : ICONS[kind === "rotom" ? "other" : kind]} className={`${slim ? "size-5" : "size-8"} shrink-0`} />}
       <span className="area-name">{label ?? name}</span>
     </button>
   );

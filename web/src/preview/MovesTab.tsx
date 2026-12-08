@@ -20,7 +20,7 @@ function MoveRow({ number, move, text, onOpen }: { number: string; move: Dex["mo
     <li style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2.5rem" }}>
       <button type="button" onClick={() => onOpen(Number(number))} title={`${name}: open its page`}
         style={moveWash(type)}
-        className="flex w-full items-center gap-2 rounded-lg border-2 border-line px-2 py-1 text-left hover:border-[#9db1d6]">
+        className="move-wash flex w-full items-center gap-2 rounded-lg border-2 border-line px-2 py-1 text-left hover:border-[#9db1d6]">
         <span className={`${COLUMNS.name} truncate text-lg leading-tight`}>{name}</span>
         <span className={`${COLUMNS.type} flex justify-center`}><Type type={type} className="h-4 w-12 shrink-0" /></span>
         <span className={`${COLUMNS.category} flex justify-center`}><CategoryIcon category={category} className="h-4 w-6 shrink-0" /></span>

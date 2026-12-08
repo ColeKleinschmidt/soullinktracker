@@ -390,25 +390,6 @@ const PILLAR = [
   "kcccccccccccccck",
   "kkkkkkkkkkkkkkkk",
 ];
-// Rotom: the plasma that moves into the appliances of its room, a round orange body with big eyes and bolts about it.
-const ROTOM = [
-  "..y..........y..",
-  "..yy..kkkk..yy..",
-  "...yykooookyy...",
-  "....kooooook....",
-  "...kkooooookk...",
-  "..koowwoowwook..",
-  "..koowkookwook..",
-  "..koowwoowwook..",
-  "..kooooooooook..",
-  "..kooryyyyrook..",
-  "...krrrrrrrrk...",
-  "....kkrrrrkk....",
-  "...y.kkrrkk.y...",
-  "..yy..k..k..yy..",
-  "...y..y..y..y...",
-  "......y..y......",
-];
 const LEAGUE = [
   "......knrrrk....",
   "......knrrrk....",
@@ -583,7 +564,7 @@ function sky(kind: "dawn" | "day" | "night"): string[] {
 const ART = {
   pc: PC, versus: versus(), heart: HEART, soul: SOUL, info: INFO, lock: LOCK, unlock: UNLOCK,
   link: CHAIN, unlink: BROKEN, tick: TICK, exit: EXIT, briefcase: BRIEFCASE,
-  grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, gym: GYM, building: BUILDING, windmill: WINDMILL, ruins: RUINS, distortion: DISTORTION, pillar: PILLAR, rotom: ROTOM, league: LEAGUE, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
+  grass: GRASS, tree: TREE, rock: ROCK, water: WATER, house: HOUSE, works: WORKS, gym: GYM, building: BUILDING, windmill: WINDMILL, ruins: RUINS, distortion: DISTORTION, pillar: PILLAR, league: LEAGUE, ghost: GHOST, flag: FLAG, signal: SIGNAL, nosignal: NO_SIGNAL,
   cable: cable(), dawn: sky("dawn"), day: sky("day"), night: sky("night"),
 };
 

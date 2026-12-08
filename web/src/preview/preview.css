@@ -614,6 +614,15 @@ button.map-person:hover { scale: 1.15; }
 .map-spot:has(.pet) .map-label { top: 1.85rem; }
 .map-label-chosen { background: #ffd23f; }
 
+/* A move's row (the Moves tab, a Pokémon's lists): while the pointer is on it the type's wash breathes, wider and back, so the row feels alive. Stepped, so its pixels
+   stay whole pixels the way the game's gradients are, and still when motion is turned down. */
+.move-wash:hover, .move-wash:focus-visible { animation: move-wash-breathe 1.6s steps(12, jump-none) infinite alternate; }
+@keyframes move-wash-breathe {
+  from { background-size: var(--wash-w) var(--wash-h); }
+  to { background-size: calc(var(--wash-w) * 1.28) var(--wash-h); }
+}
+@media (prefers-reduced-motion: reduce) { .move-wash:hover, .move-wash:focus-visible { animation: none; } }
+
 /* The card that rises over the map for a place you can go inside, and the room chip that is shown: both glow in the colour of a chosen marker. */
 .interior-card { animation: interior-card-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .interior-card-picture { box-shadow: 0 0 0 2px #ff9f1c, 0 0 14px #ff9f1c99; transition: scale 0.15s; }
