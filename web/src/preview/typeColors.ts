@@ -26,12 +26,43 @@ const WASH_HEIGHT = 12;
  *  the 62 the fade took first (the owner: it should take up 30% more of the card and not start fading until later). */
 const WASH_HOLD = 10;
 const WASH_SPAN = 71;
+/** Five clear bands of the colour, the strongest at the left. */
+const WASH_STEPS = 5;
 /** An ordered-dither threshold for each pixel, in a 4 by 4 block. */
 const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+
+/** While the pointer is on a row, its wash swings (the owner: "the gradient oscillating"). The whole fade slides back and forth by SWING of
+ *  its length, and a ripple runs through it (RIPPLE of its length, RIPPLES waves along it) so the bands bunch up and spread out as it goes, each
+ *  seam of dither crawling. One swing takes WASH_FRAMES pictures, 3.2 seconds in preview.css (`.move-wash::before`). */
+const SWING = 0.3;
+const RIPPLE = 0.12;
+const RIPPLES = 1.25;
+const WASH_FRAMES = 128;
+
+/** How strong the wash is at a pixel, 0 to WASH_STEPS: its colour fading to nothing from the left in clear bands, slanted (each row down shifts
+ *  the fade a little), with a checkerboard-like dither where one band gives way to the next. `turn` is how far through its swing it is, 0 to 1;
+ *  without it, the picture at rest. */
+function washLevel(x: number, y: number, turn?: number): number {
+  let along = (x + y * 1.5 - WASH_HOLD) / WASH_SPAN;
+  if (turn !== undefined) {
+    const angle = turn * 2 * Math.PI;
+    along -= SWING * Math.sin(angle) + RIPPLE * Math.sin(angle - 2 * Math.PI * RIPPLES * Math.min(1, Math.max(0, along)));
+  }
+  along = Math.max(0, along) * WASH_STEPS;
+  const band = Math.floor(along);
+  if (band >= WASH_STEPS) return 0;
+  const into = along - band;
+  let level = WASH_STEPS - band;
+  // Near the end of its band, some pixels already belong to the next one (a pixel is kept if its dither threshold is under how far in it is).
+  const edge = 0.34;
+  if (into > 1 - edge && (BAYER[y % 4][x % 4] + 0.5) / 16 < (into - (1 - edge)) / edge) level -= 1;
+  return level;
+}
+
+const colourParts = (colour: string) => [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
 const washPictures = new Map<string, string>();
 
-/** One type's wash as a small picture, drawn pixel by pixel: its colour fading to nothing from the left in six steps, slanted (each row
- *  down shifts the fade a little), with a checkerboard-like dither between the steps. Drawn once per colour. */
+/** One type's wash as a small picture, drawn pixel by pixel. Drawn once per colour. */
 function washPicture(colour: string): string {
   let url = washPictures.get(colour);
   if (url === undefined) {
@@ -39,22 +70,12 @@ function washPicture(colour: string): string {
     canvas.width = WASH_WIDTH;
     canvas.height = WASH_HEIGHT;
     const context = canvas.getContext("2d")!;
-    const [red, green, blue] = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
-    // Five clear bands of the colour, the strongest at the left, each ending in a dithered seam where it gives way to the next, and the
-    // whole fade slanted: every row down moves it a pixel and a half to the left.
-    const steps = 5;
-    const edge = 0.34;
+    const [red, green, blue] = colourParts(colour);
     for (let y = 0; y < WASH_HEIGHT; y++) {
       for (let x = 0; x < WASH_WIDTH; x++) {
-        const along = Math.max(0, (x + y * 1.5 - WASH_HOLD) / WASH_SPAN) * steps;
-        const band = Math.floor(along);
-        if (band >= steps) continue;
-        const into = along - band;
-        let level = steps - band;
-        // Near the end of its band, some pixels already belong to the next one (a pixel is kept if its dither threshold is under how far in it is).
-        if (into > 1 - edge && (BAYER[y % 4][x % 4] + 0.5) / 16 < (into - (1 - edge)) / edge) level -= 1;
+        const level = washLevel(x, y);
         if (level <= 0) continue;
-        context.fillStyle = `rgba(${red}, ${green}, ${blue}, ${(level / steps) * 0.72})`;
+        context.fillStyle = `rgba(${red}, ${green}, ${blue}, ${(level / WASH_STEPS) * 0.72})`;
         context.fillRect(x, y, 1, 1);
       }
     }
@@ -64,19 +85,69 @@ function washPicture(colour: string): string {
   return url;
 }
 
-/** The wash a move's row has (the Moves tab and a Pokémon's move lists): the type's colour fading out from the left in clear, slanted
- *  pixels, dithered like a game's gradient, not a blur. */
-export function moveWash(type: string | null | undefined): CSSProperties {
+/** One type's wash swinging, as a row of WASH_FRAMES pictures side by side, each laid over white (so it covers the wash at rest while it fades in).
+ *  The colour also swells and thins a little as it swings. */
+function washSheet(colour: string): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = WASH_WIDTH * WASH_FRAMES;
+  canvas.height = WASH_HEIGHT;
+  const context = canvas.getContext("2d")!;
+  const image = context.createImageData(canvas.width, canvas.height);
+  const [red, green, blue] = colourParts(colour);
+  for (let frame = 0; frame < WASH_FRAMES; frame++) {
+    const turn = frame / WASH_FRAMES;
+    const swell = 0.9 + 0.1 * Math.sin(turn * 2 * Math.PI + 1.2);
+    for (let y = 0; y < WASH_HEIGHT; y++) {
+      for (let x = 0; x < WASH_WIDTH; x++) {
+        const strength = (washLevel(x, y, turn) / WASH_STEPS) * 0.72 * swell;
+        const at = (y * canvas.width + frame * WASH_WIDTH + x) * 4;
+        image.data[at] = 255 + (red - 255) * strength;
+        image.data[at + 1] = 255 + (green - 255) * strength;
+        image.data[at + 2] = 255 + (blue - 255) * strength;
+        image.data[at + 3] = 255;
+      }
+    }
+  }
+  context.putImageData(image, 0, 0);
+  return canvas.toDataURL();
+}
+
+/** The swinging sheets, one rule each in a sheet of their own (a rule written through the script, which the site's content policy allows). Each
+ *  is made when the browser has nothing better to do, the first time a type's colour is asked for; until it is there, a row only has the wash at rest. */
+const requested = new Set<string>();
+let sheets: CSSStyleSheet | undefined;
+function wakeWash(key: string, colour: string): void {
+  if (requested.has(key) || typeof document === "undefined" || typeof CSSStyleSheet === "undefined" || !("adoptedStyleSheets" in document)) return;
+  requested.add(key);
+  const make = () => {
+    if (sheets === undefined) {
+      sheets = new CSSStyleSheet();
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheets];
+    }
+    sheets.insertRule(`.move-wash[data-wash="${key}"]::before { background-image: url(${washSheet(colour)}); }`, sheets.cssRules.length);
+  };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(make, { timeout: 2000 });
+  else setTimeout(make, 300);
+}
+
+/** What a move's row has (the Moves tab and a Pokémon's move lists), spread onto it with the `move-wash` class: the wash at rest, the type's
+ *  colour fading out from the left in clear, slanted pixels, dithered like a game's gradient, not a blur; and what `.move-wash` in preview.css
+ *  needs to swing it while the pointer is on the row. */
+export function moveWash(type: string | null | undefined): { style: CSSProperties; "data-wash": string } {
   const colour = TYPE_COLORS[type ?? ""] ?? "#8da2c8";
+  const key = colour.slice(1);
+  wakeWash(key, colour);
   return {
-    backgroundColor: "#fff",
-    backgroundImage: `url(${washPicture(colour)})`,
-    backgroundSize: `${WASH_WIDTH * WASH_PIXEL}px ${WASH_HEIGHT * WASH_PIXEL}px`,
-    backgroundRepeat: "no-repeat",
-    imageRendering: "pixelated",
-    // The picture and its size again as variables, for what moves over the wash while the pointer is on its row (`.move-wash` in preview.css).
-    "--wash-url": `url(${washPicture(colour)})`, "--wash-w": `${WASH_WIDTH * WASH_PIXEL}px`, "--wash-h": `${WASH_HEIGHT * WASH_PIXEL}px`,
-  } as CSSProperties;
+    "data-wash": key,
+    style: {
+      backgroundColor: "#fff",
+      backgroundImage: `url(${washPicture(colour)})`,
+      backgroundSize: `${WASH_WIDTH * WASH_PIXEL}px ${WASH_HEIGHT * WASH_PIXEL}px`,
+      backgroundRepeat: "no-repeat",
+      imageRendering: "pixelated",
+      "--wash-w": `${WASH_WIDTH * WASH_PIXEL}px`, "--wash-h": `${WASH_HEIGHT * WASH_PIXEL}px`, "--wash-frames": WASH_FRAMES,
+    } as CSSProperties,
+  };
 }
 
 /** The label's own background, both bands. */

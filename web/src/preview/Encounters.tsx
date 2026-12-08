@@ -51,11 +51,11 @@ function HeldLines({ pack, species, kind, held }: { pack: LoadedMap["pack"]; spe
   if (!list.length) return null;
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5" title={list.map(([item, odds]) => `${item} ${odds}%`).join(", ")}>
-      {/* A long name is cut short, never its chance: that is the part that says how likely it is. */}
+      {/* A name is never cut short (Never-Melt Ice): an item that does not fit beside the one before it goes on a line of its own, and a name longer than the row wraps, its chance staying beside it. */}
       {list.map(([item, odds]) => (
-        <span key={item} className={`inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
+        <span key={item} className={`inline-flex min-w-0 max-w-full items-center gap-1 ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
           <ItemIcon name={item} className="size-5 shrink-0" held />
-          <span className="min-w-0 truncate">{item}</span>
+          <span className="min-w-0 leading-tight">{item}</span>
           <span className="shrink-0 text-sm">{odds}%</span>
         </span>
       ))}
