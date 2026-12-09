@@ -43,7 +43,7 @@ export function InteriorCard({ pack, items, title, place, rooms, shown, parts, o
   /** The places that are found only inside it. */
   parts: MapArea[];
   onOpen: () => void;
-  /** Another place inside this one is chosen, and its room opened. */
+  /** Another place inside this one is chosen (its marker and its own card come up). */
   onPart: (area: MapArea) => void;
   onClose: () => void;
 }) {
@@ -75,7 +75,7 @@ export function InteriorCard({ pack, items, title, place, rooms, shown, parts, o
           <p className="text-muted">Includes</p>
           <ul className="flex flex-wrap gap-1.5">
             {parts.map((one) => (
-              <li key={one.id} className="min-w-[9rem] flex-1"><AreaPlate name={one.name} slim fill title={`${one.name}: open it`} onOpen={() => onPart(one)} /></li>
+              <li key={one.id} className="min-w-[9rem] flex-1"><AreaPlate name={one.name} slim fill title={`${one.name}: show it on the map`} onOpen={() => onPart(one)} /></li>
             ))}
           </ul>
         </div>

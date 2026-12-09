@@ -538,7 +538,7 @@ input[type="checkbox"]:checked {
   line-height: 10px;
   box-shadow: 0 2px 0 #10182c66;
 }
-.map-pin-inside { border-radius: 3px; }
+.map-pin-inside, .map-pin-enter { border-radius: 3px; }
 .map-pin-open { background: #ffd23f; }
 .map-pin-caught { background: #2fd3a6; }
 .map-pin-missed {

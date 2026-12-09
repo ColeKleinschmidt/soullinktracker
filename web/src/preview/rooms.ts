@@ -101,17 +101,16 @@ export function targetOfDoor(pack: MapPack, area: number, door: Door): Target | 
 
 /** The state of being inside: which room the panel shows (null: the overworld), and the ways in and out. `select` chooses a place on the map. */
 export function useInside(pack: MapPack, items: GroundItem[], selected: number | null, select: (id: number) => void, asked: GroundItem | undefined) {
-  const [inside, setInside] = useState<Inside | null>(() => {
-    if (asked?.sub) return { map: asked.sub.map, at: null, item: asked };
-    return partEntry(pack, items, selected);
-  });
-  /** Choosing a place that is only a part of another (Old Chateau, Spear Pillar) shows its first room: there is nothing of it on the overworld. */
+  const [inside, setInside] = useState<Inside | null>(() => (asked?.sub ? { map: asked.sub.map, at: null, item: asked } : null));
+  /** Choosing another place leaves the room, whatever it is. A part of another place (Old Chateau, Spear Pillar) is chosen like any other: its marker and its card come first,
+      and the room opens from there (the card's button, a double click), in two steps like every place with an interior (the owner: "why are spear pillar and distortion world one
+      click to open when other places are 2?"). */
   const lastSelected = useRef(selected);
   useEffect(() => {
     if (lastSelected.current === selected) return;
     lastSelected.current = selected;
-    setInside((now) => (now && roomById(pack, now.map)?.area === selected ? now : partEntry(pack, items, selected)));
-  }, [selected, pack, items]);
+    setInside((now) => (now && roomById(pack, now.map)?.area === selected ? now : null));
+  }, [selected, pack]);
 
   /** Shows a room: its place is chosen too, so the panel beside the map is that place's. */
   const open = useCallback((map: number, at: [number, number] | null = null, item: GroundItem | null = null) => {
@@ -130,10 +129,3 @@ export function useInside(pack: MapPack, items: GroundItem[], selected: number |
   return { inside, open, enter, leave };
 }
 
-/** The room to show on choosing a part of another place, or null for anything with a place of its own on the overworld: the one its own entrance opens (the Old
-    Chateau's front hall, not the back room with the most items in it). */
-function partEntry(pack: MapPack, items: GroundItem[], selected: number | null): Inside | null {
-  const area = pack.areas.find((one) => one.id === selected);
-  const way = area?.parent !== undefined ? entryOf(pack, items, area) : null;
-  return way ? { map: way.map, at: way.at, item: null } : null;
-}

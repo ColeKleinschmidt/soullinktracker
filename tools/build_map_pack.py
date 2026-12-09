@@ -1487,7 +1487,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     for place, found in (json.loads(special_file.read_text(encoding="utf-8")) if special_file.exists() else {}).items():
         for one in found:
             if one["method"].startswith("roaming"):
-                row = [one["id"], one["min"], one["max"]]
+                # What makes it start roaming rides along, so its page can say so (Mesprit: after Team Galactic is beaten on Mt. Coronet).
+                row = [one["id"], one["min"], one["max"], sorted(one["conditions"])]
                 if row not in roaming:
                     roaming.append(row)
                 continue
