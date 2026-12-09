@@ -399,7 +399,7 @@ function Fold({ title, count, icon, defaultOpen = false, children }: {
 const takenKey = (area: number, species: number) => 1_000_000 + area * 1000 + species;
 
 /** A sentence with words that stand for a trainer, a Pokémon or an item, which are links. */
-type Part = string | { trainer: string } | { species: string } | { item: string };
+export type Part = string | { trainer: string } | { species: string } | { item: string };
 
 /** What the data's condition names mean, in proper sentences. */
 const CONDITIONS: Record<string, Part[]> = {
@@ -425,7 +425,7 @@ const CONDITIONS: Record<string, Part[]> = {
   "time-night": ["At night"],
 };
 
-function describe(conditions: string[]): Part[][] {
+export function describe(conditions: string[]): Part[][] {
   return conditions.flatMap((one): Part[][] => {
     if (one.startsWith("honey-tree-group")) return [];
     if (one.startsWith("trade-")) return [["In exchange for a ", { species: one.slice(6) }]];
@@ -434,7 +434,7 @@ function describe(conditions: string[]): Part[][] {
 }
 
 /** One condition: its words, with each trainer, Pokémon and item a button to its own page (the Trainers screen, the Pokémon's page, the map). */
-function Condition({ map, parts }: { map: LoadedMap; parts: Part[] }) {
+export function Condition({ map, parts }: { map: LoadedMap; parts: Part[] }) {
   const { openSpecies, openTrainer, openItem } = usePreview();
   const items = useMemo(() => new Set(groundItems(map.pack).map((one) => squash(one.name))), [map.pack]);
   const link = "rounded-sm text-[#2a4fa3] underline decoration-dotted underline-offset-2 hover:bg-raised";
@@ -760,11 +760,11 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
       tile they stand on in the middle. */
   const pickPerson = (person: Person) => { setSelected(person.area); setPicked(targetOfPerson(person)); };
   const openPerson = (person: Person) => openRoom(person.sub[0], [person.sub[1], person.sub[2]]);
-  /** Chooses a place from the bar over a room: one that is a part of another (found only inside it) opens its first room, one with a door of its own
-      goes in by it. */
+  /** Opens a place from the bar over a room or a list in the panel (a row that says "open it", like a building's): by the door its own marker stands for, the Old Chateau's
+      front hall for the Old Chateau. A place with no room is only chosen. */
   const goTo = (id: number) => {
     const one = pack.areas.find((area) => area.id === id);
-    if (one && one.parent === undefined && roomsOf(pack, id).length) enter(one);
+    if (one && roomsOf(pack, id).length) enter(one);
     else choosePlace(id);
   };
   const [filter, setFilter] = useState<Filter>("none");
@@ -1086,7 +1086,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
                         <div className="space-y-1">
                           <p className="text-muted">Includes</p>
                           <ul className="space-y-1">
-                            {partsHere.map((one) => <li key={one.id}><AreaPlate name={one.name} slim fill title={`${one.name}: open it`} onOpen={() => choosePlace(one.id)} /></li>)}
+                            {partsHere.map((one) => <li key={one.id}><AreaPlate name={one.name} slim fill title={`${one.name}: open it`} onOpen={() => goTo(one.id)} /></li>)}
                           </ul>
                         </div>
                       )}

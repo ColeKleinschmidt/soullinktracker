@@ -20,6 +20,7 @@ import { Button, Chip, Choices, Gender, Health, PetName, Pokeball, type SpeciesF
 import { PetSprite } from "./pokemon";
 import { CategoryIcon, Type } from "./summary";
 import { TYPE_COLORS, moveWash } from "./typeColors";
+import { Condition, describe as describeConditions } from "./Encounters";
 import { wildPicture } from "./wildMon";
 import { bondFor } from "./store";
 import type { Pokemon } from "../types";
@@ -108,6 +109,13 @@ export function wherePokemon(pack: MapPack, species: number): Place[] {
     }
   }
   return found;
+}
+
+/** A Pokémon that roams the region has no place of its own: its levels, and what makes it start roaming (the data's condition names). */
+export function roamingOf(pack: MapPack, species: number): { low: number; high: number; conditions: string[] } | undefined {
+  const rows = pack.roaming?.filter((row) => row[0] === species);
+  if (!rows?.length) return undefined;
+  return { low: Math.min(...rows.map((row) => row[1])), high: Math.max(...rows.map((row) => row[2])), conditions: [...new Set(rows.flatMap((row) => row[3] ?? []))] };
 }
 
 const colorOf = (type: string | undefined) => TYPE_COLORS[type ?? ""] ?? "#8da2c8";
@@ -264,14 +272,18 @@ function EvolutionArrow({ dex, method, param, links }: { dex: Dex; method: numbe
 /** One Pokémon in an evolution line, on one solid colour (its first type's, lightened; never a fade or see-through). Its whole name always
     shows; every card of a line is at least as wide as the longest name in it, so the cards line up. */
 function EvolutionCard({ dex, id, current, chars, onPick }: { dex: Dex; id: number; current: boolean; chars: number; onPick: (id: number) => void }) {
+  const { motion } = usePreview();
+  // It moves while the pointer (or the keyboard) is on its card, like the Pokémon of the tab.
+  const [near, setNear] = useState(false);
   const one = dex.species[String(id)];
   if (!one) return null;
   const first = colorOf(one.types[0]);
   return (
     <button type="button" onClick={() => !current && onPick(id)} aria-current={current} title={`${one.name}${current ? " (this one)" : ""}`}
+      onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)} onFocus={() => setNear(true)} onBlur={() => setNear(false)}
       className={`flex shrink-0 items-center gap-2 overflow-hidden rounded-2xl border-2 py-1.5 pl-1.5 pr-4 text-left shadow-[0_2px_0_#10182c1f] ${current ? "border-[#ff9f1c] ring-2 ring-[#ffd6a0]" : "border-line hover:border-ink"}`}
       style={{ minWidth: `calc(${chars}ch + 5.75rem)`, background: `color-mix(in srgb, ${first} 42%, white)` }}>
-      <SpeciesArt id={id} types={one.types} className="size-14" plain />
+      <SpeciesArt id={id} types={one.types} className="size-14" plain animate={motion && near} />
       <span className="min-w-0">
         <span className="block whitespace-nowrap leading-tight">{one.name}</span>
         <span className="block text-sm text-muted">#{String(id).padStart(3, "0")}</span>
@@ -713,6 +725,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   const one: DexSpecies | undefined = base && form
     ? { ...base, stats: form.stats, types: form.types, abilities: form.abilities, learns: form.learns, machines: form.machines } : base;
   const places = useMemo(() => (pack ? wherePokemon(pack, focus.species) : []), [pack, focus.species]);
+  const roams = useMemo(() => (pack ? roamingOf(pack, focus.species) : undefined), [pack, focus.species]);
   const root = useMemo(() => (dex ? rootOf(dex, focus.species) : focus.species), [dex, focus.species]);
   const [chosen, setTab] = useState<"level" | "tms" | "hms" | "egg">("level");
   // Three places to start with; the rest open on request. A new Pokémon starts closed again.
@@ -898,8 +911,25 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
         </Section>
 
         <Section title="Where to find it">
-          {places.length ? (
+          {places.length || roams ? (
             <ul className="space-y-1">
+              {/* One that roams (Mesprit, Cresselia, the three birds) has no place to open: a row of its own, with when it starts roaming. */}
+              {roams && (
+                <li className="rounded-lg border-2 border-line bg-white px-1.5 py-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-64 shrink-0 max-sm:w-40" title="It has no place of its own: it roams the region, on routes and on water, and is met wherever it turns up.">
+                      <span className="area-plate area-route area-plate-slim pointer-events-none w-full"><NavIcon name="grass" className="size-5 shrink-0" /><span className="area-name">Roams the region</span></span>
+                    </span>
+                    <Chip className="bg-raised text-muted">Roaming</Chip>
+                    <span className="ml-auto min-w-24 shrink-0 whitespace-nowrap text-right tabular-nums text-muted">Lv {roams.low === roams.high ? roams.low : `${roams.low}–${roams.high}`}</span>
+                    <span className="w-12 shrink-0" />
+                  </div>
+                  <ul className="mt-1 border-l-[3px] border-[#9cc3e6] pl-2 text-muted">
+                    <li>It has no place of its own: it roams the routes and the water.</li>
+                    {describeConditions(roams.conditions).map((parts, index) => <li key={index}><Condition map={map!} parts={parts} /></li>)}
+                  </ul>
+                </li>
+              )}
               {(allPlaces ? places : places.slice(0, 3)).map((place, index) => (
                 <li key={`${place.area}-${place.method}-${index}`} className="rounded-lg border-2 border-line bg-white px-1.5 py-1">
                   <div className="flex items-center gap-2">
@@ -1000,7 +1030,7 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
   const found = useMemo(() => {
     const by = new Map<string, string>();
     if (!dex) return by;
-    for (const number of Object.keys(dex.species)) by.set(number, wherePokemon(map.pack, Number(number)).map((place) => place.name).join("\n").toLowerCase());
+    for (const number of Object.keys(dex.species)) by.set(number, [...wherePokemon(map.pack, Number(number)).map((place) => place.name), ...(roamingOf(map.pack, Number(number)) ? ["roaming"] : [])].join("\n").toLowerCase());
     return by;
   }, [map.pack, dex]);
   const words = useMemo(() => {

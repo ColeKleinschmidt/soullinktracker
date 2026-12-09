@@ -533,43 +533,55 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     watcher.observe(header.current!);
     return () => watcher.disconnect();
   }, []);
+  /** Every window over the screen: a pair's sheet, the linker, and a Pokémon's, a move's, an item's or a shop's page (they stack: an item's page opens over a Pokémon's, which stays
+      under it). Going to another screen closes all of them, whichever one it was asked from (the owner: "clicking show on map for a pokemon or item should close any open modal windows"):
+      a page left open over the map would hide it. */
+  const closeSheets = useCallback(() => {
+    setOpen(null);
+    setLinker(null);
+    setSpecies(null);
+    setMoveSheet(null);
+    setItemSheet(null);
+    setShopSheet(null);
+  }, []);
   const openBond = useCallback((id: string) => setOpen(id), []);
   // A place asked for from another screen, which the map opens on.
   const [mapFocus, setMapFocus] = useState<{ place?: string; bond?: string; item?: string; at: number } | null>(null);
   const openArea = useCallback((place: string, bond?: string) => {
+    closeSheets();
     setMapFocus({ place, bond, at: Date.now() });
     history.replaceState(null, "", "#map");
     setTab("map");
     scrollToTop();
-  }, []);
+  }, [closeSheets]);
   const openItem = useCallback((item: string) => {
+    closeSheets();
     setMapFocus({ item, at: Date.now() });
     history.replaceState(null, "", "#map");
     setTab("map");
     scrollToTop();
-  }, []);
+  }, [closeSheets]);
   // The moves an ability named, which the Moves tab shows alone.
   const [movesFocus, setMovesFocus] = useState<{ title: string; moves: number[]; at: number } | null>(null);
   const openMoves = useCallback((title: string, moves: number[]) => {
     setMovesFocus({ title, moves, at: Date.now() });
     setMapFocus(null);
-    // Whatever was open over the old screen (a pair's sheet, a Pokémon's page, the linker) is closed, since a move can be asked for from any of them.
-    setOpen(null);
-    setLinker(null);
-    setSpecies(null);
+    // Whatever was open over the old screen is closed, since a move can be asked for from any of them.
+    closeSheets();
     history.replaceState(null, "", "#moves");
     setTab("moves");
     scrollToTop();
-  }, []);
+  }, [closeSheets]);
   // The items a page named (the one a Pokémon holds), which the Items tab shows alone.
   const [itemsFocus, setItemsFocus] = useState<{ title: string; items: number[]; at: number } | null>(null);
   const openItems = useCallback((title: string, items: number[]) => {
+    closeSheets();
     setItemsFocus({ title, items, at: Date.now() });
     setMapFocus(null);
     history.replaceState(null, "", "#items");
     setTab("items");
     scrollToTop();
-  }, []);
+  }, [closeSheets]);
   // One move's page, a window over the current screen.
   const [moveSheet, setMoveSheet] = useState<number | null>(null);
   const openMove = useCallback((move: number) => setMoveSheet(move), []);
@@ -580,12 +592,13 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const [shopSheet, setShopSheet] = useState<number | null>(null);
   const openShop = useCallback((shop: number) => setShopSheet(shop), []);
   const openTrainer = useCallback((number: number) => {
+    closeSheets();
     showTrainer(number);
     setMapFocus(null);
     history.replaceState(null, "", "#trainers");
     setTab("trainers");
     scrollToTop();
-  }, []);
+  }, [closeSheets]);
   const openLinker = useCallback((start?: string) => setLinker({ start }), []);
   // A Pokémon's page, open over whatever screen asked for it.
   const [species, setSpecies] = useState<SpeciesFocus | null>(null);

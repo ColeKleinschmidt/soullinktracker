@@ -38,7 +38,7 @@ For at least ten areas covering every method and time (a route with day/night di
 
 Gifts, statics, trades, roamers, honey trees and daily slots are not in the wild tables. Today they come from PokeAPI's encounter data, filtered to version `platinum` and region `sinnoh`, written to `tools/data/special_platinum.json` (place name to list of `{species, id, method, min, max, chance, conditions}`). Methods kept: `gift`, `gift-egg`, `static`, `npc-trade`, `roaming-grass`, `roaming-water`, `honey-tree`, `pokeflute`, plus the daily-slot conditions (`great-marsh-daily-slot-`, `backlot-mentioned`).
 
-The map builder attaches them to areas by place name (`kinds`: Gift, Egg, Static, Trade, Honey tree, Daily), merges duplicates per species, puts roamers in the pack's `roaming` list, and moves fossil revivals to the Mining Museum.
+The map builder attaches them to areas by place name (`kinds`: Gift, Egg, Static, Trade, Honey tree, Daily), merges duplicates per species, puts roamers in the pack's `roaming` list (`[species, low, high, conditions]`: what makes it start roaming, as the special encounters' conditions; Mesprit: after Team Galactic is beaten on Mt. Coronet; a pack built before they were kept has the first three only), and moves fossil revivals to the Mining Museum.
 
 For a new game:
 

@@ -299,8 +299,9 @@ export interface MapPack {
   buildings?: Building[];
   /** People worth looking for, each behind a door of a building and standing in a room. */
   people?: Person[];
-  /** Pokémon that roam the region: [species, lowest level, highest level]. */
-  roaming: [number, number, number][];
+  /** Pokémon that roam the region: [species, lowest level, highest level, what makes it start roaming (the data's condition names, as the special encounters have)]. A pack built
+      before the conditions were kept has the first three only. */
+  roaming: [number, number, number, string[]?][];
   /** By species number: the items a wild one may hold, and the chance of each. */
   held: Record<string, [item: string, chance: number][]>;
   /** Absent in packs built before trainers were added. */
