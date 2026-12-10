@@ -5,18 +5,23 @@
 
 There is no sign-in, so it only listens to this computer, only uses the mock
 database, and is not part of the website. Seed it with tools/seed_mock_run.py.
+
+It also holds a simulated partner (see tools/simulate_partner.py): a position the preview shows as the partner's, kept in memory only and gone a few seconds after
+the simulator stops, the way a real reader's position is. Nothing about it is written to the database.
 """
 
 from __future__ import annotations
 
 import sys
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 import uvicorn  # noqa: E402
-from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi import Body, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from seed_mock_run import ME, MOCK_DATABASE  # noqa: E402
 from starlette.middleware.trustedhost import TrustedHostMiddleware  # noqa: E402
@@ -24,10 +29,33 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware  # noqa: E402
 from tracker.accounts import AccountError, Accounts, Player  # noqa: E402
 from tracker.config import setting  # noqa: E402
 from tracker.runview import RunViews, add_run_routes  # noqa: E402
-from tracker.service import Trackers  # noqa: E402
+from tracker.service import POSITION_STALE_AFTER_SECONDS, Trackers, parse_position  # noqa: E402
 from tracker.storage import MongoStore, StorageError  # noqa: E402
 
 PORT = 8790
+
+
+class SimulatedPartner:
+    """Where the simulated partner is, as the reader would report it: kept in memory, and gone when it has been quiet for as long as a real position is
+    kept (`POSITION_STALE_AFTER_SECONDS`), so a simulator that was stopped hard leaves no marker behind."""
+
+    def __init__(self, clock=time.monotonic) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._position: dict | None = None
+        self._at = 0.0
+
+    def set(self, position: dict) -> None:
+        with self._lock:
+            self._position, self._at = position, self._clock()
+
+    def clear(self) -> None:
+        with self._lock:
+            self._position = None
+
+    def current(self) -> dict | None:
+        with self._lock:
+            return self._position if self._position and self._clock() - self._at < POSITION_STALE_AFTER_SECONDS else None
 
 
 def create_app(store: MongoStore) -> FastAPI:
@@ -52,11 +80,20 @@ def create_app(store: MongoStore) -> FastAPI:
             raise HTTPException(404, "No mock run yet. Run tools/seed_mock_run.py.")
         return Player(user, next((one for one in runs if one["_id"] == run), runs[0]))
 
+    simulated = SimulatedPartner()
+
     def own_page(request: Request) -> None:
         if request.headers.get("x-soul-link") != "1":
             raise HTTPException(403, "Missing request header.")
 
     class MockViews(RunViews):
+        def read(self, *args, **kwargs) -> dict:
+            """The run as the page asks for it. The mock partner has no game to read, so its position is the simulated one, if the simulator is running:
+            that is what makes the page ask for the live position at all (it does so only for a partner that has one)."""
+            data = super().read(*args, **kwargs)
+            data["partner"]["location"] = simulated.current()
+            return data
+
         def summaries(self, player: Player) -> list[dict]:
             return [{"id": one["_id"], "name": one["name"], "game": one["game"],
                      "partner": (store.user(next((m for m in one["members"] if m != ME), "")) or {}).get("name", "No partner yet")}
@@ -65,6 +102,24 @@ def create_app(store: MongoStore) -> FastAPI:
     # This server only runs on your own computer, so the one viewer may edit the map.
     add_run_routes(app, MockViews(store, Accounts(store), Trackers(store), live_status=False), "/preview-api", viewer, own_page,
                    lambda request: None)
+
+    @app.get("/preview-api/partner/position")
+    def partner_position():
+        """What the live site's /api/partner/position answers: where the partner is, asked for about once a second while the map is open."""
+        return JSONResponse({"location": simulated.current()}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/preview-api/simulate/partner")
+    def simulate_partner(request: Request, body: dict = Body()):
+        """tools/simulate_partner.py sends the simulated partner's position here a couple of times a second, and {"stop": true} when it ends."""
+        own_page(request)
+        if body.get("stop"):
+            simulated.clear()
+            return {"ok": True}
+        try:
+            simulated.set(parse_position(body))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise HTTPException(400, "Not a position.") from None
+        return {"ok": True}
 
     return app
 

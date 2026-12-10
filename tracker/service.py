@@ -21,6 +21,16 @@ CONTACT_STALE_AFTER_SECONDS = 20
 POSITION_STALE_AFTER_SECONDS = 10
 
 
+def parse_position(data: object) -> dict:
+    """A player's live position, {map, x, z, facing}, from what the reader's page sends. Raises ValueError (or KeyError, TypeError) if it is not one:
+    a map number below 1024 and tiles below 4096, as the game's own locations are. The real server and the design preview's partner simulator both use it,
+    so they cannot disagree about what a position is."""
+    position = {"map": int(data["map"]), "x": int(data["x"]), "z": int(data["z"]), "facing": int(data.get("facing", 0))}  # type: ignore[index, attr-defined]
+    if not (0 <= position["map"] < 1024 and 0 <= position["x"] < 4096 and 0 <= position["z"] < 4096):
+        raise ValueError("Not a position.")
+    return position
+
+
 class TrackerService:
     def __init__(self, store: Store, owner: str,
                  clock: Callable[[], float] = time.time,

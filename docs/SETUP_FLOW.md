@@ -51,7 +51,9 @@ The partner is drawn on the map as a pulsing pink-ringed avatar that **glides** 
 
 **Owner steps to see it on the site:** both players need the newest `soullink_reader.lua`, and the pack needs `maps` and `origin` (`tools/update_trainers.py <ROM> --database soullink`).
 
-**Not yet:** the speed-up button with the new script (hold the key and compare), and a try with two real players on the site. Other regions: the offsets from the save pointer onward are struct layouts, so they should hold, but the base pointer address is US-specific like the rest of the reader.
+**A made-up partner for the preview** (2026-12-10): `tools/simulate_partner.py` walks the mock partner along a tour of places and rooms (`--tour "Route 204; Oreburgh City:Pokémon Center 1F"`, `--list` names them), sending a position twice a second to `tools/preview_server.py`, which keeps it in memory for 10 s like the real server does and answers the page's `GET /preview-api/partner/position` poll (the page asks `apiBase()`, so the live site's `/api/partner/position` is unchanged) and puts it in the run's own reply, which is what makes the page poll at all. It shows the glide, a door into a room and out, the panel changing place, the "is here" row and the find buttons with no second player, and checks that the map number follows the ground (the panel goes by it). It does **not** test the Lua reader, DeSmuME, the page that forwards the position, sign-in, or `TrackerService.location()` (a game that is not being read leaves no marker). `parse_position` in `tracker/service.py` is the one check of a position both the real `/api/position` and the simulator use.
+
+**Not yet:** the speed-up button with the new script (hold the key and compare), and a try with two real players on the site (a second Discord account, a second browser profile and a second DeSmuME with its own folder is enough: no virtual machine). Other regions: the offsets from the save pointer onward are struct layouts, so they should hold, but the base pointer address is US-specific like the rest of the reader.
 
 ## Not done, and why
 
