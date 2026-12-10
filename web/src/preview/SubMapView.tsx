@@ -7,10 +7,11 @@ import { itemUrl } from "../lib/sprites";
 import type { GroundItem } from "./mapItems";
 import { pictureUrl, type MapPack } from "./mapPack";
 import { Button, usePreview } from "./parts";
+import { FloorRail } from "./FloorRail";
 import { PartnerMarker } from "./PartnerMarker";
 import { PersonSprite } from "./PersonSprite";
 import { useFrameChange } from "./useFrameChange";
-import { itemsIn, landingOf, peopleOf, riseAt, roomById, roomLabel, type Inside } from "./rooms";
+import { itemsIn, landingOf, peopleOf, riseAt, roomById, roomLabel, siblingsOf, type Inside } from "./rooms";
 
 const LEAST_ZOOM = 0.3;
 const MOST_ZOOM = 10;
@@ -62,6 +63,8 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
   const room = here?.box ? { x: (here.box[0] - MARGIN) * pack.detail, y: (here.box[1] - MARGIN) * pack.detail, width: (here.box[2] - here.box[0] + 2 * MARGIN) * pack.detail,
     height: (here.box[3] - here.box[1] + 2 * MARGIN) * pack.detail } : { x: 0, y: 0, ...picture };
   const inHere = useMemo(() => itemsIn(items, inside.map), [items, inside.map]);
+  // The rooms of the same building, for the column that goes between the floors.
+  const rooms = useMemo(() => (here ? siblingsOf(pack, here) : []), [pack, here]);
   // The people worth looking for who stand in this room (a move tutor).
   const folks = useMemo(() => peopleOf(pack, here?.area ?? null, inside.map), [pack, here?.area, inside.map]);
   // Where the view was last sent, and whether the person has moved it since: a frame that changes size (the page settling, the window resized)
@@ -122,6 +125,8 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
   useEffect(() => {
     const element = frame.current!;
     const onWheel = (event: WheelEvent) => {
+      // The floor column scrolls with the wheel, as it does anywhere; it does not zoom the map under it.
+      if ((event.target as Element).closest("[data-rail]")) return;
       event.preventDefault();
       const box = element.getBoundingClientRect();
       zoomAt(Math.exp(-event.deltaY * 0.0016), event.clientX - box.left, event.clientY - box.top);
@@ -132,7 +137,7 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
 
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const down = (event: PointerEvent) => {
-    if ((event.target as Element).closest("button")) return;
+    if ((event.target as Element).closest("button, [data-rail]")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
     moved.current = true;
@@ -211,6 +216,8 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
       {here && inHere.length === 0 && (
         <p className="pointer-events-none absolute bottom-2 left-2 z-30 rounded-lg border-2 border-ink bg-raised/95 px-2 py-0.5 text-muted">No items lie in this room.</p>
       )}
+      {/* The way between the floors: always in view, instead of a menu in the bar above. */}
+      {here && <FloorRail pack={pack} rooms={rooms} map={inside.map} items={items} partnerMap={partner?.map} onPick={(map) => onRoom(map, null)} />}
       <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">
         <Button aria-label="Zoom in" className="size-10 p-0!" onClick={() => zoomAt(1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M3 0h1v7H3zM0 3h7v1H0z" /></Button>
         <Button aria-label="Zoom out" className="size-10 p-0!" onClick={() => zoomAt(1 / 1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M0 3h7v1H0z" /></Button>

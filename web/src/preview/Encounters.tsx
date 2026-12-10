@@ -935,7 +935,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
             placeholder="Search…" aria-label="Search the map"
             className="min-w-28 flex-1 rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-ink [text-shadow:none] placeholder:text-muted/60" />
         </div>
-        {inside && <RoomBar pack={pack} items={everyItem} map={inside.map} partnerMap={partnerInRoom?.map} onRoom={(map) => openRoom(map)} onOut={leave} onPlace={goTo} />}
+        {inside && <RoomBar pack={pack} map={inside.map} onOut={leave} onPlace={goTo} />}
         <div className="relative min-h-0 flex-1">
           {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList pack={pack} places={matching} people={folk} placeOf={(id) => pack.areas.find((one) => one.id === id)?.name ?? ""} selected={selected} onSelect={choosePlace} onPerson={pickPerson} /></div>}
           {inside && <SubMapView pack={pack} inside={inside} items={everyItem} partner={partnerInRoom} onRoom={(map, at) => openRoom(map, at)} onOut={leave} />}
