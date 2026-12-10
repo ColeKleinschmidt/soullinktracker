@@ -3,10 +3,13 @@
 // A Poké Mart's choices are its badge steps: "At the start" is what it sells with no badge (its own special stock included, which is always
 // sold), and each step after it lists EVERYTHING sold with that many badges, not only what is new. The department store's choices are its
 // floors. A Poké Mart is dressed blue and white; the department store red and gold; a prize counter violet and gold. Every window is a little shop (the owner:
-// "make the design more welcoming and fancier like an actual store"): a striped awning with a scalloped fringe, a hanging sign, the clerk's greeting, wallpaper,
-// price tags on the shelves, a wooden counter along the bottom and, behind it all, a big pale Poké Ball turning slowly in the corner (still when motion is off).
+// "make the design more welcoming and fancier like an actual store"): a striped awning with a scalloped fringe, a hanging sign (no clerk's greeting: the owner
+// did not want it), wallpaper, price tags on the shelves, a wooden counter along the bottom and, behind it all, a soft, very faint Poké Ball turning slowly in
+// the corner under a warm glow (still when motion is off).
+// A long stock never scrolls where the window is wide enough: a list that does not fit the window's height is split into two columns (`fitColumns`).
 // Shops are markers on the doors of the buildings they are in (the pack's `shops`); the stock itself is the game's (dex.shops).
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { Icon } from "./icons";
@@ -41,39 +44,51 @@ interface Group { key: string; name: string; items: number[]; unit?: string; cos
 const ROW = 25;
 /** The list is at least this many rows tall, so a shop with only a few things still has a realistic window (the owner likes the spare room). */
 const MIN_ROWS = 12;
+/** A window needs this much width (screen pixels) for two columns of items; narrower than that, a long list scrolls. */
+const TWO_COLUMNS_FROM = 860;
 
 /** The ways a shop is dressed: a Poké Mart blue and white, the department store red and gold, a prize counter (coins, Battle Points) violet and gold. `a` and
-    `b` are the awning's two stripes, `wall` the wallpaper's two tones, `ball` the Poké Ball turning in the corner (a plain one, a Luxury Ball, a Master Ball). */
+    `b` are the awning's two stripes, `wall` the wallpaper's two tones, `ball` the Poké Ball turning in the corner as [its top, its bottom, its outline, the
+    warm light behind it] (a plain ball in coral, a Luxury Ball in wine, a Master Ball in lilac: soft colours, since it is only a faint picture). */
 const LOOKS = {
   mart: {
     a: "#2f6fd4", b: "#ffffff", sign: "linear-gradient(#4a97e8 0 48%, #2f6fd4 48% 100%)", signEdge: "#b6e2ff", signText: "#fff",
-    wall: ["#f4f9ff", "#dfeaf8"], ball: ["#e5453a", "#ffffff"], hello: "Welcome! How may I serve you?",
+    wall: ["#f4f9ff", "#dfeaf8"], ball: ["#ff7b6b", "#fff3e4", "#8a4540", "#ffd9a0"],
   },
   department: {
     a: "#9c2433", b: "#ffd98a", sign: "linear-gradient(#c8404f 0 48%, #9c2433 48% 100%)", signEdge: "#ffd98a", signText: "#fff1c8",
-    wall: ["#fff8ea", "#f3e2bd"], ball: ["#3a2a2e", "#f3e3c0"], hello: "Welcome! Take your time and look around.",
+    wall: ["#fff8ea", "#f3e2bd"], ball: ["#a8465a", "#ffeab9", "#6a3a2c", "#ffc978"],
   },
   prize: {
     a: "#6a3fb5", b: "#ffd98a", sign: "linear-gradient(#8a5fd6 0 48%, #6a3fb5 48% 100%)", signEdge: "#ffd98a", signText: "#fff1c8",
-    wall: ["#fbf6ff", "#e6dbf6"], ball: ["#7b4bd0", "#efe4ff"], hello: "Welcome! Which prize would you like?",
+    wall: ["#fbf6ff", "#e6dbf6"], ball: ["#9c7ae6", "#f6efff", "#58408f", "#ffd9a0"],
   },
 };
 
-/** What a counter that sells for coins or Battle Points is paid in, written out for the line under the shop's sign. */
-const PAID_IN: Record<string, string> = { coins: "Paid in Game Corner coins", BP: "Paid in Battle Points" };
-
-/** The big pale Poké Ball in the window's corner: it turns slowly while motion is on. */
-function ShopBall({ top, bottom, spin }: { top: string; bottom: string; spin: boolean }) {
+/** The Poké Ball in the window's corner, drawn softly (shaded halves, a rim of light, a pale belt, a glossy button) so that at a low opacity it is a quiet
+    picture on the wall rather than a logo: it turns slowly while motion is on, under a warm light. */
+function ShopBall({ colors, spin }: { colors: readonly string[]; spin: boolean }) {
+  const [top, bottom, line, glow] = colors;
+  const id = useId().replace(/:/g, "");
   return (
-    <svg viewBox="0 0 100 100" aria-hidden className={`shop-ball ${spin ? "shop-ball-spin" : ""}`}>
-      <path d="M2 50a48 48 0 0 1 96 0z" fill={top} />
-      <path d="M2 50a48 48 0 0 0 96 0z" fill={bottom} />
-      <path d="M17 36a36 36 0 0 1 22-17" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" opacity=".55" />
-      <path d="M2 50h31M67 50h31" stroke="#10203a" strokeWidth="6" />
-      <circle cx="50" cy="50" r="48" fill="none" stroke="#10203a" strokeWidth="5" />
-      <circle cx="50" cy="50" r="15" fill={bottom} stroke="#10203a" strokeWidth="6" />
-      <circle cx="50" cy="50" r="6" fill="#fff" stroke="#10203a" strokeWidth="3" />
-    </svg>
+    <div className="shop-ball-wrap">
+      <span className="shop-glow" style={{ background: `radial-gradient(closest-side, ${glow}cc, ${glow}00)` }} />
+      <svg viewBox="0 0 100 100" aria-hidden className={`shop-ball ${spin ? "shop-ball-spin" : ""}`}>
+        <defs>
+          <radialGradient id={`${id}t`} cx="34%" cy="24%" r="85%"><stop offset="0" stopColor="#fff" stopOpacity=".85" /><stop offset=".35" stopColor={top} /><stop offset="1" stopColor={top} stopOpacity=".78" /></radialGradient>
+          <radialGradient id={`${id}b`} cx="40%" cy="62%" r="80%"><stop offset="0" stopColor="#fff" /><stop offset=".6" stopColor={bottom} /><stop offset="1" stopColor={line} stopOpacity=".45" /></radialGradient>
+        </defs>
+        <path d="M3 50a47 47 0 0 1 94 0z" fill={`url(#${id}t)`} />
+        <path d="M3 50a47 47 0 0 0 94 0z" fill={`url(#${id}b)`} />
+        <path d="M14 38a38 38 0 0 1 24-19" fill="none" stroke="#fff" strokeWidth="5.5" strokeLinecap="round" opacity=".7" />
+        <path d="M3 46h94v8H3z" fill={line} opacity=".85" />
+        <circle cx="50" cy="50" r="47" fill="none" stroke={line} strokeWidth="3.5" />
+        <circle cx="50" cy="50" r="42.5" fill="none" stroke="#fff" strokeWidth="1.6" opacity=".55" />
+        <circle cx="50" cy="50" r="15" fill={line} />
+        <circle cx="50" cy="50" r="10.5" fill={`url(#${id}b)`} />
+        <circle cx="46.5" cy="46.5" r="3" fill="#fff" opacity=".85" />
+      </svg>
+    </div>
   );
 }
 
@@ -130,16 +145,46 @@ export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: Map
   }, [groups]);
   // Never shorter than a shop's menu looks right at, however few things a shop sells.
   const tallest = Math.max(MIN_ROWS, ...groups.map((group) => group.items.length));
+  // A stock too long for the window's height is laid out in two columns instead of a list that scrolls (the owner: "the shop menu is scrollable now"). What is not
+  // the list (awning, sign, choices, counter) is as tall as it is however the list is laid out, so it is measured once and the fullest choice is tried against what is left.
+  const interior = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(1);
+  useLayoutEffect(() => {
+    const fitColumns = (sync = true) => {
+      const box = interior.current, list = body.current;
+      // The dialog opens a moment after it is drawn (`showModal` runs in an effect), and has no size until then: the window's own size change fits it again.
+      if (!box || !list || !box.clientHeight) return;
+      const cap = parseFloat(getComputedStyle(box).maxHeight);
+      const room = (Number.isFinite(cap) ? cap : window.innerHeight - 40) - (box.scrollHeight - list.getBoundingClientRect().height);
+      const wanted = tallest * ROW > room && window.innerWidth >= TWO_COLUMNS_FROM ? 2 : 1;
+      // From a resize it is made before the next picture is drawn (no frame of one column); from this effect React does it before drawing anyway.
+      if (sync) flushSync(() => setColumns(wanted)); else setColumns(wanted);
+    };
+    fitColumns(false);
+    const refit = () => fitColumns();
+    const watcher = new ResizeObserver(refit);
+    watcher.observe(interior.current!);
+    window.addEventListener("resize", refit);
+    return () => { watcher.disconnect(); window.removeEventListener("resize", refit); };
+  }, [tallest, groups.length]);
+  const shownRows = columns === 2 ? Math.ceil(tallest / 2) : tallest;
+  const per = Math.ceil((open?.items.length ?? 0) / columns);
+  const stacks = Array.from({ length: columns }, (_, at) => (open?.items ?? []).slice(at * per, (at + 1) * per));
+  // A row is its own small grid on the list's two columns (the item, the price), so every price tag in a column is as wide as the widest price there
+  // ("20,000 coins") and never runs into the hole of its string.
   const row = (item: number) => {
     const { name, picture } = itemLook(pack, item);
     return (
-      <li key={item}>
+      <li key={item} className="col-span-2 grid grid-cols-subgrid">
         <button type="button" onClick={() => openItemPage(item)} title={`${name}: open its page`}
-          className="shop-row flex h-6 w-full items-center gap-2 overflow-hidden rounded-lg border-2 pl-1.5 pr-0 text-left">
-          <ItemIcon name={picture} className="size-5 shrink-0" />
-          <span className="min-w-0 flex-1"><span className="inline-block max-w-full truncate align-bottom text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{name}</span></span>
+          className="shop-row col-span-2 grid h-6 grid-cols-subgrid items-center overflow-hidden rounded-lg border-2 pl-1.5 pr-0 text-left">
+          <span className="flex min-w-0 items-center gap-2">
+            <ItemIcon name={picture} className="size-5 shrink-0" />
+            <span className="min-w-0 truncate text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{name}</span>
+          </span>
           {/* The price on a tag hung on the shelf. */}
-          <span className={`shop-tag tabular-nums ${open?.cost ? "w-[9rem]" : "w-[6rem]"}`}>
+          <span className="shop-tag tabular-nums">
             {open?.cost ? `${(open.cost.get(item) ?? 0).toLocaleString()} ${open.unit}` : price(item) ? `₽${price(item).toLocaleString()}` : "—"}
           </span>
         </button>
@@ -148,8 +193,8 @@ export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: Map
   };
   return (
     <Dialog label={shopName(pack, shop)} onClose={onClose}
-      className="m-auto max-h-none w-[min(46rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
-      <div className="shop-interior no-scrollbar relative max-h-[calc(100dvh-2.5rem)] overflow-y-auto overflow-x-hidden"
+      className={`m-auto max-h-none ${columns === 2 ? "w-[min(62rem,calc(100vw-1.5rem))]" : "w-[min(46rem,calc(100vw-1.5rem))]"} max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!`}>
+      <div ref={interior} className="shop-interior no-scrollbar relative max-h-[calc(100dvh-2.5rem)] overflow-y-auto overflow-x-hidden"
         style={{ "--a": look.a, "--b": look.b, "--wall-a": look.wall[0], "--wall-b": look.wall[1] } as CSSProperties}>
         {/* The awning over the window: stripes with a scalloped fringe. */}
         <div aria-hidden className="shop-awning"><div className="shop-awning-top" /><div className="shop-awning-fringe" /></div>
@@ -162,20 +207,17 @@ export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: Map
             style={{ background: look.sign, color: look.signText, boxShadow: `inset 0 0 0 2px ${look.signEdge}` }}>
             {department || prizes ? <ShopIcon className="size-5" /> : <Pokeball className="size-6" />}<span className="min-w-0 truncate">{shopName(pack, shop)}</span>
           </h2>
-          <p className="shop-hello">
-            <span>{look.hello}{prizes?.unit ? ` ${PAID_IN[prizes.unit] ?? `Paid in ${prizes.unit}`}.` : ""}</span>
-          </p>
           {/* The choices in one row, exactly as on the Pickup page (a prize counter with only one has nothing to choose). */}
           {(groups.length > 1 || !prizes) && <Choices label={prizes ? "Counter" : department ? "Floor" : "Badges"} value={open?.key ?? ""} onChange={setChosen} options={groups.map((group) => [group.key, group.name] as const)} full tight compact />}
-          <ul className="space-y-px" style={{ minHeight: tallest * ROW }}>
-            {open?.items.map((item) => row(item))}
-          </ul>
+          <div ref={body} className="grid items-start gap-x-3" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, minHeight: shownRows * ROW }}>
+            {stacks.map((stack, at) => <ul key={at} className="grid grid-cols-[minmax(0,1fr)_max-content] content-start gap-y-px">{stack.map((item) => row(item))}</ul>)}
+          </div>
         </div>
         {/* The counter along the bottom. */}
         <div aria-hidden className="shop-counter" />
         {/* The Poké Ball behind it all, in the corner of what can be seen (it stays there as the list scrolls). */}
         <div aria-hidden className="pointer-events-none sticky bottom-0 z-0 h-0">
-          <ShopBall top={look.ball[0]} bottom={look.ball[1]} spin={motion} />
+          <ShopBall colors={look.ball} spin={motion} />
         </div>
       </div>
     </Dialog>
