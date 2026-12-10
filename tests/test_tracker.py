@@ -1208,6 +1208,22 @@ class LocationTests(unittest.TestCase):
         now[0] += 11  # the game is still being read, but the live position has gone quiet
         self.assertEqual(service.location()["x"], 240)
 
+    def test_a_live_position_says_how_old_it_is_and_the_snapshots_does_not(self):
+        # The page plays a partner's steps back at the times they were taken, so the server says how long ago the reader sent the position it holds.
+        now = [1000.0]
+        service = TrackerService(MemoryStore(), "local", clock=lambda: now[0])
+        snapshot = json.loads(make_snapshot([], {}))
+        snapshot["location"] = struct.pack("<5i", 344, -1, 240, 750, 3).hex()
+        service.upload(json.dumps(snapshot), "one", 1.0)
+        self.assertEqual(service.locate(), ({"map": 344, "x": 240, "z": 750, "facing": 3}, None))
+        service.set_position({"map": 45, "x": 300, "z": 736, "facing": 1})
+        now[0] += 0.25
+        location, age = service.locate()
+        self.assertEqual(location["x"], 300)
+        self.assertAlmostEqual(age, 0.25)
+        now[0] += 11
+        self.assertEqual(service.locate()[1], None)
+
     def test_picked_up_items_are_read_from_the_games_flags(self):
         snapshot = json.loads(make_snapshot([], {}, defeated=(0,)))
         flags = bytearray(bytes.fromhex(snapshot["trainer_flags"]))

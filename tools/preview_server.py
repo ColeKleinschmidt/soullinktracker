@@ -54,8 +54,13 @@ class SimulatedPartner:
             self._position = None
 
     def current(self) -> dict | None:
+        return self.locate()[0]
+
+    def locate(self) -> tuple[dict | None, float | None]:
+        """The position and how many seconds ago it was sent, as the real server's `/api/partner/position` says them."""
         with self._lock:
-            return self._position if self._position and self._clock() - self._at < POSITION_STALE_AFTER_SECONDS else None
+            age = self._clock() - self._at
+            return (self._position, age) if self._position and age < POSITION_STALE_AFTER_SECONDS else (None, None)
 
 
 def create_app(store: MongoStore) -> FastAPI:
@@ -106,7 +111,8 @@ def create_app(store: MongoStore) -> FastAPI:
     @app.get("/preview-api/partner/position")
     def partner_position():
         """What the live site's /api/partner/position answers: where the partner is, asked for about once a second while the map is open."""
-        return JSONResponse({"location": simulated.current()}, headers={"Cache-Control": "no-store"})
+        location, age = simulated.locate()
+        return JSONResponse({"location": location, "age": None if age is None else round(age, 3)}, headers={"Cache-Control": "no-store"})
 
     @app.post("/preview-api/simulate/partner")
     def simulate_partner(request: Request, body: dict = Body()):
