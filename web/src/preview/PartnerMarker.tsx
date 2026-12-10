@@ -35,6 +35,13 @@ function useGlide(target: [number, number]): [number, number] {
   return shown;
 }
 
+/** The partner's face in a pink ring, the same on the map, in the button that finds them and in the panel: their Discord picture, or their initial. */
+export function PartnerFace({ name, avatar, className = "size-8" }: { name: string; avatar: string | null; className?: string }) {
+  return avatar
+    ? <img src={avatar} alt={name} className={`rounded-full border-[3px] border-[#ff5d8f] bg-white ${className}`} />
+    : <span className={`grid place-items-center rounded-full border-[3px] border-[#ff5d8f] bg-white font-bold ${className}`}>{name.slice(0, 1)}</span>;
+}
+
 export function PartnerMarker({ name, avatar, place, target, view, size }: {
   name: string;
   avatar: string | null;
@@ -51,9 +58,7 @@ export function PartnerMarker({ name, avatar, place, target, view, size }: {
   return (
     <div title={`${name} is at ${place}`} className="pointer-events-none absolute z-[8] -translate-x-1/2 -translate-y-1/2" style={{ left: x, top: y }}>
       <span className="absolute -inset-1.5 animate-ping rounded-full bg-[#ff5d8f]/50" />
-      {avatar
-        ? <img src={avatar} alt={name} className="relative size-8 rounded-full border-[3px] border-[#ff5d8f] bg-white shadow-[0_2px_0_#10182c80]" />
-        : <span className="relative grid size-8 place-items-center rounded-full border-[3px] border-[#ff5d8f] bg-white font-bold shadow-[0_2px_0_#10182c80]">{name.slice(0, 1)}</span>}
+      <PartnerFace name={name} avatar={avatar} className="relative size-8 shadow-[0_2px_0_#10182c80]" />
     </div>
   );
 }

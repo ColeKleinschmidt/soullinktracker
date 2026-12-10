@@ -8,7 +8,7 @@ import type { GroundItem } from "./mapItems";
 import { pictureUrl, type MapPack } from "./mapPack";
 import { Button, usePreview } from "./parts";
 import { FloorRail } from "./FloorRail";
-import { PartnerMarker } from "./PartnerMarker";
+import { PartnerFace, PartnerMarker } from "./PartnerMarker";
 import { PersonSprite } from "./PersonSprite";
 import { useFrameChange } from "./useFrameChange";
 import { itemsIn, landingOf, peopleOf, riseAt, roomById, roomLabel, siblingsOf, type Inside } from "./rooms";
@@ -219,6 +219,11 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
       {/* The way between the floors: always in view, instead of a menu in the bar above. */}
       {here && <FloorRail pack={pack} rooms={rooms} map={inside.map} items={items} partnerMap={partner?.map} onPick={(map) => onRoom(map, null)} />}
       <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">
+        {partner?.map === inside.map && (
+          <Button aria-label={`Find ${partner.name}`} title={`${partner.name} is in this room: centre the map on them`} className="size-10 p-0!" onClick={() => snap(partner.at, true, true)}>
+            <PartnerFace name={partner.name} avatar={partner.avatar} className="size-7 border-2!" />
+          </Button>
+        )}
         <Button aria-label="Zoom in" className="size-10 p-0!" onClick={() => zoomAt(1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M3 0h1v7H3zM0 3h7v1H0z" /></Button>
         <Button aria-label="Zoom out" className="size-10 p-0!" onClick={() => zoomAt(1 / 1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M0 3h7v1H0z" /></Button>
         <Button aria-label="Show the whole room" className="h-10 px-1.5! py-0!" onClick={() => snap(undefined, true)}>All</Button>
