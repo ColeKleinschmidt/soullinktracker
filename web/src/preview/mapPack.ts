@@ -320,6 +320,8 @@ export interface MapPack {
   itemNames?: Record<string, string>;
   /** Items nobody can get in this game, by item number: why (an event that ended, a story item, one the game never gives out). */
   noSource?: Record<string, string>;
+  /** How to get items the game's own data says nothing about (the fossils from the Underground, a berry from the Berry Master), by item number; from Bulbapedia. */
+  itemWays?: Record<string, string>;
   /** The shops on the map (their stock is in dex.shops). */
   shops?: ShopMarker[];
   /** For each of the game's maps, by its number: [its area's number, 1 if it lies in the overworld]. Absent in older packs. */

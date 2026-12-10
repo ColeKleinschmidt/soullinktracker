@@ -50,6 +50,8 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
   const costText = shops.some((one) => one.money) && info?.[1] ? `₽${info[1].toLocaleString()}` : prize ? prize.note : "---";
   // Why nobody can get it, when that is known (an event that ended, a story item).
   const whyNot = pack.noSource?.[String(item)];
+  // How to get it where the game's data says nothing (the Underground, the Berry Master): Bulbapedia's words, from the pack.
+  const ways = pack.itemWays?.[String(item)];
   return (
     <Dialog label={name} onClose={onClose}
       className="m-auto max-h-none w-[min(44rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
@@ -78,6 +80,13 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
           )}
 
           <WhereBlocks search={dex.items[String(item)] ?? name} where={where} onClose={onClose} />
+
+          {ways && (
+            <Block title="How to get it">
+              <p className="rounded-lg border-2 border-line bg-white px-2 py-1">{ways}</p>
+              <p className="text-muted">The game's own data does not say where: this is from Bulbapedia.</p>
+            </Block>
+          )}
 
           {holders.length > 0 && (
             <Block title="Held by wild Pokémon" count={holders.length}>
@@ -132,7 +141,7 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
             </Block>
           )}
 
-          {!shops.length && !lying.length && !holders.length && !traded.length && !evolvers.length && !taught && !whyNot && (
+          {!shops.length && !lying.length && !holders.length && !traded.length && !evolvers.length && !taught && !whyNot && !ways && (
             <p className="text-muted">Nothing in this game's data says where this item can be had.</p>
           )}
         </div>

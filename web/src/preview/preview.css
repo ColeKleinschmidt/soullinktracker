@@ -231,7 +231,10 @@ html { scrollbar-gutter: stable; }
   background: #8c9ccb3d;
 }
 .menu-tile img, .menu-tile svg { filter: drop-shadow(0 2px 0 #0b122688); transition: transform 120ms; }
-.menu-tile:hover img, .menu-tile:hover svg { transform: translateY(-1px) scale(1.04); }
+@media (hover: hover) { .menu-tile:hover img, .menu-tile:hover svg { transform: translateY(-1px) scale(1.04); } }
+/* Pressed: the picture sinks a little (every button-like control gives feedback; docs/ART_DIRECTION.md). */
+.menu-tile:active { background: #ffffff26; }
+.menu-tile:active img, .menu-tile:active svg { transform: translateY(1px) scale(0.96); }
 .menu-tile[aria-current] {
   border-color: #10182c;
   background: linear-gradient(#ffffff, #dcebfa);
@@ -257,6 +260,7 @@ html { scrollbar-gutter: stable; }
   text-shadow: 2px 2px 0 rgb(16 32 58 / 0.65);
   transition: transform 120ms, box-shadow 120ms;
 }
+.slot:active { transform: scale(0.985); }
 .slot-fainted { background: linear-gradient(#c97a72 0 48%, #ae5a56 48% 100%); box-shadow: inset 0 0 0 2px #f1bdb6; }
 /* The slot the pointer is on (or a selected tab): a thin orange rim, no growing. */
 .slot-lit { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px #ff9f1c; }
@@ -554,10 +558,13 @@ input[type="checkbox"]:checked {
 .map-pin:has(.pet) { width: 2.9rem; height: 2.9rem; border: 0; border-radius: 999px; background: none; box-shadow: 0 3px 0 #10182c40; }
 .map-pin-fallen .pet { filter: grayscale(1); opacity: 0.8; }
 .map-pin-chosen { box-shadow: 0 0 0 3px #ff9f1c; }
+/* Pressed: a pin gives a little under the finger or the click (docs/ART_DIRECTION.md: every button-like control). */
+.map-pin { transition: scale 120ms ease-out; }
+.map-pin:active { scale: 0.88; }
 /* One of a place's other entrances: a small square dot in the colour of the place's own marker, with a wider reach for the pointer. */
 .map-pin.map-door { min-width: 10px; min-height: 10px; width: 10px; height: 10px; box-shadow: 0 1px 0 #10182c66; }
 .map-pin.map-door::after { content: ""; position: absolute; inset: -6px; }
-.map-pin.map-door:hover { scale: 1.3; }
+@media (hover: hover) { .map-pin.map-door:hover { scale: 1.3; } }
 .map-pin.map-door.map-pin-missed { background: #cf4a42; }
 /* A shop on a place's own door (the Veilstone Store, the Game Corner): its badge is the corner of the place's marker, ringed in the page's cream so it reads as
    part of it, and above the pin's own ring and growth. */
@@ -572,7 +579,8 @@ input[type="checkbox"]:checked {
   border-radius: 999px;
   box-shadow: 0 0 0 2px #fbf9f1, 0 2px 0 2px #10182c66;
 }
-.map-pin-shop:hover { scale: 1.15; }
+@media (hover: hover) { .map-pin-shop:hover { scale: 1.15; } }
+.map-pin-shop:active { scale: 0.92; }
 /* A place that can be gone inside: a larger square pin with a doorway drawn in it (not on the red cross of a missed place or a Pokémon's disc). */
 .map-pin-enter:not(.map-pin-missed, :has(.pet)) { min-width: 18px; min-height: 18px; }
 .map-pin-enter:not(.map-pin-missed, :has(.pet))::before {
@@ -599,14 +607,17 @@ input[type="checkbox"]:checked {
   box-shadow: 0 2px 0 #10182c66;
 }
 .map-building::after { content: ""; position: absolute; inset: -5px; }
-.map-building:hover { scale: 1.2; background: #fff; }
+.map-building:hover { background: #fff; }
+@media (hover: hover) { .map-building:hover { scale: 1.2; } }
+.map-building:active { scale: 0.92; }
 .map-building-chosen { box-shadow: 0 0 0 3px #ff9f1c; }
 /* A person worth looking for (a move tutor): their game sprite standing on its spot (in a room, on the tile and two tiles across; on the overworld, 32 pixels, over the
    door of their building). */
 .map-person { position: absolute; left: 0; top: 0; width: 32px; height: 32px; translate: -50% -90%; display: block; }
 .map-person-door { translate: -50% -125%; }
 .map-person::after { content: ""; position: absolute; inset: -4px; }
-button.map-person:hover { scale: 1.15; }
+@media (hover: hover) { button.map-person:hover { scale: 1.15; } }
+button.map-person:active { scale: 0.95; }
 .map-person-focused { filter: drop-shadow(0 0 3px #ff9f1c) drop-shadow(0 0 6px #ff9f1c); }
 .map-label-person { top: 0.35rem; }
 /* Another of your Pokémon from the same place, beside the first one's disc. */
@@ -652,7 +663,9 @@ button.map-person:hover { scale: 1.15; }
 }
 .shop-banner-badge { background: #fffdf6; box-shadow: 0 0 0 2px color-mix(in srgb, var(--edge) 70%, transparent), 0 1px 3px rgb(16 24 44 / 0.3); text-shadow: none; }
 .shop-row { border-color: rgb(16 32 58 / 0.14); background: rgb(255 255 255 / 0.72); transition: translate 0.08s, border-color 0.08s, background 0.08s; }
-.shop-row:hover { translate: 0 -1px; border-color: rgb(42 79 163 / 0.5); background: #fff; box-shadow: 0 2px 5px rgb(16 24 44 / 0.14); }
+.shop-row:hover { border-color: rgb(42 79 163 / 0.5); background: #fff; box-shadow: 0 2px 5px rgb(16 24 44 / 0.14); }
+@media (hover: hover) { .shop-row:hover { translate: 0 -1px; } }
+.shop-row:active { translate: 0 1px; box-shadow: none; }
 /* A price tag: gold, with a notched left end and a hole for its string. It is as wide as its column's longest price (the row is a grid on the list's columns)
    and has room of its own for the hole: the left padding is wider than the hole and the notch, so the number never reaches either. */
 .shop-tag {
@@ -692,7 +705,7 @@ button.map-person:hover { scale: 1.15; }
 /* The card that rises over the map for a place you can go inside, and the room chip that is shown: both glow in the colour of a chosen marker. */
 .interior-card { animation: interior-card-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .interior-card-picture { box-shadow: 0 0 0 2px #ff9f1c, 0 0 14px #ff9f1c99; transition: scale 0.15s; }
-.interior-card-picture:hover { scale: 1.05; }
+@media (hover: hover) { .interior-card-picture:hover { scale: 1.05; } }
 /* Three pulses to catch the eye, then still: an animation that never ends repaints next to the map's canvas for as long as the card is up. */
 .interior-card-go { animation: interior-card-pulse 1.8s ease-in-out 3; }
 @keyframes interior-card-in { from { opacity: 0; translate: 0 14px; } to { opacity: 1; translate: 0 0; } }
@@ -964,3 +977,10 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 @keyframes twinkle { 0%, 100% { opacity: 0.2; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.25); } }
 .twinkle { animation: twinkle 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .twinkle { animation: none; opacity: 0.7; } }
+
+/* A row of choices stretched across its container (`Choices` with `full`, parts.tsx) that is wider than the container is made snugger a step at a time, which the
+   component sets in `data-squeeze` after measuring: 1 less padding and room round the picture, 2 a smaller number as well, 3 a second line rather than running out of
+   the row (the owner: "when there are many items in a route the item finder things goes out of the container, we do not want that"). */
+.choices[data-squeeze="1"] > button, .choices[data-squeeze="2"] > button, .choices[data-squeeze="3"] > button { padding-inline: 0.125rem; gap: 0.25rem; }
+.choices[data-squeeze="2"] > button, .choices[data-squeeze="3"] > button { padding-inline: 0; gap: 0.125rem; font-size: 0.875em; }
+.choices[data-squeeze="3"] { flex-wrap: wrap; }

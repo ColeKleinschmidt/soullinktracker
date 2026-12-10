@@ -1,5 +1,5 @@
 // Pieces used on more than one screen.
-import { createContext, useContext, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import type { Pokemon } from "../types";
 import type { Settings } from "./settings";
 import { bondFor, type Action, type BondMood, type State } from "./store";
@@ -117,9 +117,32 @@ export function Choices<Id extends string>({ label, value, options, onChange, ic
     onChange(next[0]);
     event.currentTarget.querySelectorAll("button")[options.findIndex(([id]) => id === next[0])]?.focus();
   }
+  // A row stretched across its container must never run out of it (Route 210's seven kinds of item did, in the panel beside the map): if its choices are
+  // wider than the row, it is made snugger a step at a time (`.choices[data-squeeze]` in preview.css: less padding, less room round the picture, a smaller
+  // number, and as a last resort a second line), measured again whenever the row, or what is in it, changes size. The steps are set on the element itself and
+  // measured at once, so there is no frame drawn with the row too wide.
+  const row = useRef<HTMLDivElement>(null);
+  const sign = options.map(([id, text]) => `${id}:${text}`).join("|");
+  useLayoutEffect(() => {
+    const box = row.current;
+    if (!full || !box) return;
+    const fit = () => {
+      for (let step = 0; step <= 3; step++) {
+        box.dataset.squeeze = String(step);
+        if (box.scrollWidth <= box.clientWidth + 1) break;
+      }
+    };
+    fit();
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(box);
+    for (const child of Array.from(box.children)) watcher.observe(child);
+    // The pixel font arrives after the first draw and changes every width.
+    void document.fonts?.ready.then(fit);
+    return () => watcher.disconnect();
+  }, [full, sign]);
   return (
-    <div role="group" aria-label={label} onKeyDown={step}
-      className={`flex max-w-full gap-1 rounded-lg border-2 border-ink bg-white p-0.5 ${full ? "w-full" : "w-fit flex-wrap"}`}>
+    <div ref={row} role="group" aria-label={label} onKeyDown={step}
+      className={`flex max-w-full gap-1 rounded-lg border-2 border-ink bg-white p-0.5 ${full ? "choices w-full" : "w-fit flex-wrap"}`}>
       {options.map(([id, text]) => {
         const off = disabled.includes(id);
         return (

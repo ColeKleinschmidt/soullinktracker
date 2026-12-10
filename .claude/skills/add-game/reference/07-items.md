@@ -61,6 +61,14 @@ A TM or HM is shown as "TM27 - Return", with a disc coloured by the move's type 
 - **A marker's number must not move**: the map editor saves where it put each marker by its number (`shop-<number>`), so the prize counters are numbered after the others (`FIRST_PRIZE_SHOP`); numbering them in the middle shifted every later marker onto the wrong door (found by the first build).
 - The page: the shop's window is violet and gold, its price tags say what it is paid in ("6,000 coins", "48 BP"; no greeting line), and it has a choice of counters for the Frontier (Items, TMs; two columns when 26 items do not fit the window's height); the item's page lists it under Where to buy with its price in coins or BP, and costs show "6,000 coins" where the Poké Dollar price would be.
 
+## Items nothing explains: how to get them
+
+- After the scripts, shops, wild holders, trades and evolutions are read, a few dozen items still have no source in the game's data (Platinum: 55: the fossils, mulch, the rarer berries, the belts, the rocks, the flutes, Soul Dew, Safari and Premier Balls...). Their page used to say "Nothing in this game's data says where this item can be had". **`tools/fetch_item_ways.py --database <db>`** finds them (the same checks as `ItemSheet.tsx`: `without_source`), reads each one's Bulbapedia page (the table "ItemAvailability", the row for the game: `GAME_ROWS`) and writes `tools/data/item_ways.json`: `ways` (a place the game gives it out: "Underground (after obtaining the National Pokédex)", "Route 208 (Berry Master's house)") and `unavailable` (a sentence: only trade, an event, a transfer through Pal Park, or nothing).
+- **Reading the table:** the first table on a page (where a fossil is revived) is not the one; cells in *italics* are ways round (a traded Pokémon, Pal Park) and are not places; numbers are prices or catch rates; "(DP only)" places are not Platinum's; `{{rt|208|Sinnoh}}` is Route 208. Pages that are disambiguations have a name in `PAGES` (Black Belt, Storage Key).
+- **Review it by eye** and write what it gets wrong in `tools/data/item_sources_<game>.json` (`noSource` and `ways` there win): the Storage Key (Looker uses it in a scene), the Cherish Ball and the Enigma Berry were written by hand. `build_map_pack.py` merges both into `pack.itemWays` and `pack.noSource`; `update_trainers.py` writes them to a database without redrawing.
+- **Shown:** the item's page has "How to get it" with a line that it is from Bulbapedia, an item that cannot be had has the amber note and a "Can't be had" chip, an item's card has a chip with the way, and the search finds items by it ("underground" finds the fossils and the rocks).
+- For a new game: change `GAME_ROWS` (the games' tags in Bulbapedia's tables), run it, read the list, and add by hand what it misses.
+
 ## Gate
 
 - Ground, hidden, berry and given counts recorded in the notes and matching the decompilation (or Bulbapedia's per-area item lists for a sample of areas).
