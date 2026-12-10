@@ -21,7 +21,7 @@ from .discord import DiscordSignIn, SignInError
 from .kit import FILENAME as KIT_FILENAME, build_kit
 from .links import Links
 from .runview import RunViews, add_run_routes
-from .service import TrackerService, Trackers
+from .service import TrackerService, Trackers, parse_position
 from .storage import StorageError
 
 # Created by `npm run build` in the web folder.
@@ -430,12 +430,9 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         require_own_page(request)
         tracker = own_tracker(request, request.headers.get("x-player", ""))
         try:
-            data = json.loads(body)
-            position = {"map": int(data["map"]), "x": int(data["x"]), "z": int(data["z"]), "facing": int(data.get("facing", 0))}
-        except (ValueError, KeyError, TypeError, RecursionError):
+            position = parse_position(json.loads(body))
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             raise HTTPException(400, "Not a position.") from None
-        if not (0 <= position["map"] < 1024 and 0 <= position["x"] < 4096 and 0 <= position["z"] < 4096):
-            raise HTTPException(400, "Not a position.")
         tracker.set_position(position)
         return {"ok": True}
 

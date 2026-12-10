@@ -9,7 +9,7 @@ Copy into the notes file and tick each with a date and what was checked:
 - [ ] Notes file complete: every section verified or listed under "Known gaps"
 - [ ] Reader: snapshots from a real save, region(s) tested, speed-up unaffected (owner confirmed)
 - [ ] Player location: `location` decodes to the map you stood on; `pack.maps` and `pack.origin` published (`update_trainers.py`, mock then live)
-- [ ] Live position: the pointer chain found (`tools/find_player_position.py`) and watched for a minute through doors; `position.json` follows every step
+- [ ] Live position: the pointer chain found (`tools/find_player_position.py`) and watched for a minute through doors; `position.json` follows every step; the partner's side seen in the preview with `tools/simulate_partner.py`
 - [ ] Pokémon decode matches summary screens, including shiny, egg, form, traded, item holder
 - [ ] Game data: vanilla extraction equals the baseline; locations named right
 - [ ] Encounters: 10+ areas match the oracle for every method and time

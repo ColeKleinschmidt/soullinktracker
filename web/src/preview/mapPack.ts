@@ -401,7 +401,7 @@ export function whereIs(pack: MapPack, location?: { map: number; x: number; z: n
 export interface GameLocation { map: number; x: number; z: number; facing: number }
 
 /** The partner's live position, asked for about once a second while this is on screen and the tab is visible: a few dozen
- *  bytes each time. `fallback` (from the run's own refresh) shows until the first answer. */
+ *  bytes each time (from the site's own server, or the design preview's, which has a simulated partner: tools/simulate_partner.py). `fallback` (from the run's own refresh) shows until the first answer. */
 export function usePartnerPosition(enabled: boolean, fallback?: GameLocation | null): GameLocation | null | undefined {
   const [live, setLive] = useState<GameLocation | null | undefined>(undefined);
   useEffect(() => {
@@ -410,7 +410,7 @@ export function usePartnerPosition(enabled: boolean, fallback?: GameLocation | n
     const ask = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const answer = await get<{ location: GameLocation | null }>("/api/partner/position");
+        const answer = await get<{ location: GameLocation | null }>(`${apiBase()}/partner/position`);
         if (!stopped) setLive(answer.location);
       } catch { /* the run's own refresh still carries a coarse position */ }
     };
