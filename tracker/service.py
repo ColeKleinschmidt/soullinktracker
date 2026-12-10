@@ -19,6 +19,10 @@ GAME_STALE_AFTER_SECONDS = 15
 CONTACT_STALE_AFTER_SECONDS = 20
 # The reader sends the player's position about twice a second while they move; older than this and it is not trusted.
 POSITION_STALE_AFTER_SECONDS = 10
+# While a helper (a program that reads the game from outside DeSmuME) is sending, a browser page that is also sending for the same player is told its
+# data is not needed and changes nothing. Two senders would hash the same game differently, each telling the other its data was unknown, and the
+# 150 KB snapshot would go back and forth.
+HELPER_QUIET_SECONDS = 30
 
 
 def parse_position(data: object) -> dict:
@@ -29,6 +33,44 @@ def parse_position(data: object) -> dict:
     if not (0 <= position["map"] < 1024 and 0 <= position["x"] < 4096 and 0 <= position["z"] < 4096):
         raise ValueError("Not a position.")
     return position
+
+
+class PositionTrail:
+    """The last few seconds of where a player was, each position with the time it was written (in memory only, like the position itself). The page that draws the partner
+    asks for these and not just the latest: a poll that came late, or two positions that arrived together, then cost it no step, and it can play them back at the times
+    they were taken. A position that is the same as the one before is not a new step; it only shows the game is still being played."""
+
+    #: How many steps are kept, and how far back they are offered.
+    LENGTH = 12
+    SPAN_SECONDS = 4.0
+
+    def __init__(self) -> None:
+        self._steps: list[tuple[float, dict]] = []
+        self._heard = -float("inf")
+
+    def add(self, position: dict, at: float) -> None:
+        """A position written at time `at` (the server's clock). One that is not later than the last step is put just after it, so the steps stay in order."""
+        self._heard = max(self._heard, at)
+        if self._steps and self._steps[-1][1] == position:
+            return
+        if self._steps and at <= self._steps[-1][0]:
+            at = self._steps[-1][0] + 0.001
+        self._steps.append((at, position))
+        del self._steps[:-self.LENGTH]
+
+    @property
+    def latest(self) -> dict | None:
+        return self._steps[-1][1] if self._steps else None
+
+    @property
+    def heard(self) -> float:
+        """When the game last wrote a position (even the same one again): a position that has not been renewed for a few seconds is stale."""
+        return self._heard
+
+    def recent(self, now: float) -> list[tuple[dict, float]]:
+        """The steps of the last few seconds, oldest first, each with how many seconds ago it was written; the newest is always there."""
+        kept = [(position, round(now - at, 3)) for at, position in self._steps if now - at <= self.SPAN_SECONDS]
+        return kept or ([(self._steps[-1][1], round(now - self._steps[-1][0], 3))] if self._steps else [])
 
 
 class TrackerService:
@@ -52,13 +94,29 @@ class TrackerService:
         self._contact_at: float | None = None
         self._game_seen_at: float | None = None
         self._location: dict | None = None  # where the player is, from the snapshot: in memory only
-        self._position: dict | None = None  # the live position, from the reader's small file: in memory only
-        self._position_at = 0.0
+        self._trail = PositionTrail()  # the live position and the last few steps before it, from the reader's small file: in memory only
+        self._source: str | None = None  # who sent the last thing: "helper" or "page" (the browser reading the Lua script's folder)
+        self._helper_at = -float("inf")  # when a helper last sent anything
 
-    def set_position(self, position: dict) -> None:
-        """The player's live position ({map, x, z, facing}), sent a couple of times a second. Never stored: it is gone in seconds."""
+    def _yields(self, source: str, now: float) -> bool:
+        """Notes who is sending, and says whether this sender should be ignored: a page, while a helper has sent lately. The lock is held."""
+        if source == "helper":
+            self._helper_at = now
+            self._source = "helper"
+            return False
+        if now - self._helper_at < HELPER_QUIET_SECONDS:
+            return True
+        self._source = "page"
+        return False
+
+    def set_position(self, position: dict, age: float = 0.0, source: str = "page") -> None:
+        """The player's live position ({map, x, z, facing}), sent a couple of times a second, and how many seconds ago the game wrote it (the page that forwards it
+        knows from the file's own time, so a slow request or a late look at the file does not move the step in time). Never stored: it is gone in seconds."""
         with self._lock:
-            self._position, self._position_at = position, self._clock()
+            now = self._clock()
+            if self._yields(source, now):
+                return
+            self._trail.add(position, now - min(max(age, 0.0), POSITION_STALE_AFTER_SECONDS))
 
     def locate(self) -> tuple[dict | None, float | None]:
         """Where the player is, while their game is being read (None otherwise, so a closed game leaves no marker behind), and how many seconds ago the reader sent
@@ -67,10 +125,18 @@ class TrackerService:
         with self._lock:
             if self._status()[0] != "ok":
                 return None, None
-            age = self._clock() - self._position_at
-            if self._position and age < POSITION_STALE_AFTER_SECONDS:
-                return self._position, age
+            age = self._clock() - self._trail.heard
+            if self._trail.latest and age < POSITION_STALE_AFTER_SECONDS:
+                return self._trail.latest, age
             return self._location, None
+
+    def trail(self) -> list[tuple[dict, float]]:
+        """The steps of the last few seconds that the live position took, oldest first, each with how many seconds ago it was written (empty when there is no live
+        position: a closed game, or only the snapshot's)."""
+        with self._lock:
+            if self._status()[0] != "ok" or self._clock() - self._trail.heard >= POSITION_STALE_AFTER_SECONDS:
+                return []
+            return self._trail.recent(self._clock())
 
     def location(self) -> dict | None:
         """Where the player is (see `locate`)."""
@@ -82,10 +148,12 @@ class TrackerService:
             self._document = self._store.latest(self._owner)
             self._revision += 1
 
-    def upload(self, text: str, content_id: str, age_seconds: float) -> dict:
+    def upload(self, text: str, content_id: str, age_seconds: float, source: str = "page") -> dict:
         """Apply a snapshot. Raises StorageError if it could not be saved."""
         with self._lock:
             now = self._clock()
+            if self._yields(source, now):
+                return {"accepted": True, "helper": True}
             self._contact_at = now
             self._saw_game(now - age_seconds)
             if age_seconds > GAME_STALE_AFTER_SECONDS:
@@ -105,10 +173,12 @@ class TrackerService:
             self._content_id = content_id
             return {"accepted": True}
 
-    def heartbeat(self, content_id: str, age_seconds: float) -> dict:
-        """The browser has nothing new. `resend` asks for the data again."""
+    def heartbeat(self, content_id: str, age_seconds: float, source: str = "page") -> dict:
+        """The sender has nothing new. `resend` asks for the data again."""
         with self._lock:
             now = self._clock()
+            if self._yields(source, now):
+                return {"resend": False, "helper": True}
             self._contact_at = now
             known = content_id == self._content_id
             self._saw_game(now - age_seconds)
@@ -174,6 +244,13 @@ class TrackerService:
         if state.item_flags is not None and document.get("item_flags") != state.item_flags:
             document["item_flags"] = state.item_flags
             changed = True
+        # The items this save has ever had, in the bag or held by one of its Pokémon, and only ever added to: a key item or a TM stays "had" after it is used up or
+        # given away, which the bag alone could not say. A reader without the bag adds nothing.
+        if state.bag is not None:
+            seen = set(document.get("items_seen", ())) | set(state.bag) | {slot.pokemon.held_item for slot in state.slots if slot.pokemon.held_item}
+            if sorted(seen) != document.get("items_seen"):
+                document["items_seen"] = sorted(seen)
+                changed = True
         if not state.unreadable:
             changed |= settle(document["pokemon"], now)
 
@@ -198,12 +275,14 @@ class TrackerService:
 
     def _status(self) -> tuple[str, str]:
         now = self._clock()
+        helper = self._source == "helper"
         if self._contact_at is None:
             return "waiting", "Connect your game folder to start."
         if now - self._contact_at > CONTACT_STALE_AFTER_SECONDS:
-            return "stale", "Lost contact with the page that reads your game."
+            return "stale", "Lost contact with the helper. Is it running?" if helper else "Lost contact with the page that reads your game."
         if self._game_seen_at is None or now - self._game_seen_at > GAME_STALE_AFTER_SECONDS:
-            return "stale", "The game data is old. Is DeSmuME running with the Lua script?"
+            return "stale", ("The helper can't read your game. Is DeSmuME open with your game loaded?" if helper
+                             else "The game data is old. Is DeSmuME running with the Lua script?")
         return self._game_status, self._game_message
 
     def knows(self, pokemon_key: str) -> bool:
@@ -228,6 +307,8 @@ class TrackerService:
                 "status": status,
                 "message": message,
                 "revision": revision,
+                # How the game is being read: "helper", "page" (the browser and the Lua script's folder), or None before anything has been sent.
+                "via": self._source,
                 "trainer": document.get("trainer"),
                 "unreadable": list(self._unreadable),
             }

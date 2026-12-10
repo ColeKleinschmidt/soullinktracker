@@ -102,6 +102,8 @@ export interface PlayerData {
   location?: { map: number; x: number; z: number; facing: number } | null;
   /** The numbers of the game's flags for items picked up off the ground (a ball's own flag is in the pack's item row). */
   item_flags?: number[] | null;
+  /** The numbers of the items this player has ever had in their bag or held by a Pokémon (only added to, so a key item stays "had" after it is handed over). Absent for a reader that doesn't send the bag. */
+  items_seen?: number[] | null;
   /** For each trainer beaten while the tracker was watching, by the game's trainer number: the party that won. */
   beaten_with?: Record<string, WonWith[]> | null;
   pokemon: Pokemon[];

@@ -345,6 +345,10 @@ export function pictureUrl(pack: MapPack, name: string) {
 
 // A game's map never changes while the page is open, so each is fetched once.
 const loaded = new Map<string, Promise<LoadedMap>>();
+const resolved = new Map<string, LoadedMap>();
+
+/** The game's pack if it has arrived, else undefined: for what only needs the pack when it is there, and cannot wait for it. */
+export const loadedPack = (game: string): MapPack | undefined => resolved.get(game)?.pack;
 
 function fetchMap(game: string): Promise<LoadedMap> {
   let pending = loaded.get(game);
@@ -359,6 +363,7 @@ function fetchMap(game: string): Promise<LoadedMap> {
       return { pack: reply as MapPack };
     });
     // A failure isn't remembered, so opening the screen again retries.
+    pending.then((map) => { resolved.set(game, map); }, () => undefined);
     pending.catch(() => loaded.delete(game));
     loaded.set(game, pending);
   }
@@ -398,36 +403,49 @@ export function whereIs(pack: MapPack, location?: { map: number; x: number; z: n
 }
 
 /** Where a player is in the game (see whereIs). */
-export interface GameLocation {
-  map: number;
-  x: number;
-  z: number;
-  facing: number;
-  /** When the game wrote it, on this page's own clock (`performance.now()`): the time of the answer less the age the server gave. The marker plays the steps back at these times. */
-  sampledAt?: number;
-}
+export interface GameLocation { map: number; x: number; z: number; facing: number }
 
 /** How often the partner's position is asked for: as often as the reader writes it (twice a second), so every sample is seen and the marker can walk steadily
  *  (partnerPlayback.ts plays them back in a line). A few dozen bytes each time, from the server's memory. */
 const POSITION_POLL_MS = 500;
 
-/** Where the partner is, from the last answer: kept outside React so that a position that changes twice a second redraws the marker (which subscribes to it) and nothing else.
+/** The positions the partner's game wrote lately, kept outside React so that a position that changes twice a second redraws the marker (which subscribes to it) and nothing else.
  *  The page used to hold it in its own state, and the whole map screen, with its lists, was built again for every step: that is the cost the marker's smoothness would have
- *  doubled (the owner: "smoother without lagging anything"). What the rest of the screen needs, which map they are in, changes only when they go through a door. */
-let spot: GameLocation | null | undefined;
+ *  doubled (the owner: "smoother without lagging anything"). What the rest of the screen needs, which map they are in, changes only when they go through a door. Each position
+ *  has the time the game wrote it and the time this page heard of it, so the marker can play them back at the pace they were taken and measure how late they arrive. */
+export interface HeardPosition extends GameLocation { sampledAt: number; heardAt: number }
+const MOST_KEPT = 40;
+let log: HeardPosition[] = [];
+let spot: HeardPosition | null | undefined;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
-const sameSpot = (a: GameLocation | null | undefined, b: GameLocation | null | undefined) =>
-  a === b || (!!a && !!b && a.map === b.map && a.x === b.x && a.z === b.z && a.facing === b.facing);
+const tell = () => listeners.forEach((listener) => listener());
+const sameSpot = (a: GameLocation, b: GameLocation) => a.map === b.map && a.x === b.x && a.z === b.z && a.facing === b.facing;
 
 export const partnerFeed = {
   /** The latest position, or null if the game says there is none, or undefined if nothing is known. */
-  get: (): GameLocation | null | undefined => spot,
-  set(next: GameLocation | null | undefined) {
-    // The same position again is not news: nothing is told, nothing draws.
-    if (sameSpot(spot, next)) return;
+  get: (): HeardPosition | null | undefined => spot,
+  /** The positions written after the time `after` (this page's clock), oldest first. */
+  since: (after: number): HeardPosition[] => log.filter((one) => one.sampledAt > after),
+  /** Positions the server named, oldest first. Those already known (or older than what is) are left out, and so is one that is only the same place again: nothing is told, nothing draws. */
+  add(positions: HeardPosition[]) {
+    let changed = false;
+    for (const one of positions) {
+      const last = log[log.length - 1];
+      if (last && (one.sampledAt <= last.sampledAt || sameSpot(last, one))) continue;
+      log = [...log, one].slice(-MOST_KEPT);
+      spot = one;
+      changed = true;
+    }
+    if (changed) tell();
+  },
+  /** The game has no position (null), or nothing is known (undefined): the marker goes. */
+  set(next: HeardPosition | null | undefined) {
+    if (next) { partnerFeed.add([next]); return; }
+    if (spot === next && log.length === 0) return;
+    log = [];
     spot = next;
-    listeners.forEach((listener) => listener());
+    tell();
   },
   subscribe,
 };
@@ -436,9 +454,9 @@ export const partnerFeed = {
 export const usePartnerSpot = () => useSyncExternalStore(subscribe, partnerFeed.get);
 
 /** The partner's live position, asked for twice a second while this is on screen and the tab is visible: a few dozen bytes each time (from the site's own server, or the
- *  design preview's, which has a simulated partner: tools/simulate_partner.py). `fallback` (from the run's own refresh) is used until the first answer. Returns only the
- *  number of the map they are in (null: no position; undefined: not known), so that the screen is built again when they go through a door and not for each step; what
- *  draws them takes the position itself from `usePartnerSpot`. */
+ *  design preview's, which has a simulated partner: tools/simulate_partner.py). The answer names the last few steps with how long ago each was written, so a late answer
+ *  loses none. `fallback` (from the run's own refresh) is used until the first answer. Returns only the number of the map they are in (null: no position; undefined: not
+ *  known), so that the screen is built again when they go through a door and not for each step; what draws them takes the positions from `usePartnerSpot` and `partnerFeed`. */
 export function usePartnerPosition(enabled: boolean, fallback?: GameLocation | null): number | null | undefined {
   const heard = useRef(false);
   useEffect(() => {
@@ -448,10 +466,16 @@ export function usePartnerPosition(enabled: boolean, fallback?: GameLocation | n
     const ask = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const answer = await get<{ location: GameLocation | null; age?: number | null }>(`${apiBase()}/partner/position`);
+        const answer = await get<{ location: GameLocation | null; age?: number | null; recent?: [number, number, number, number, number][] }>(`${apiBase()}/partner/position`);
         if (stopped) return;
+        const now = performance.now();
         heard.current = true;
-        partnerFeed.set(answer.location && { ...answer.location, sampledAt: performance.now() - (answer.age ?? 0) * 1000 });
+        if (!answer.location) { partnerFeed.set(null); return; }
+        // The steps with their ages, or just the latest if the server is an older one.
+        const steps: HeardPosition[] = answer.recent?.length
+          ? answer.recent.map(([age, map, x, z, facing]) => ({ map, x, z, facing, sampledAt: now - age * 1000, heardAt: now }))
+          : [{ ...answer.location, sampledAt: now - (answer.age ?? 0) * 1000, heardAt: now }];
+        partnerFeed.add(steps);
       } catch { /* the run's own refresh still carries a coarse position */ }
     };
     void ask();
@@ -460,7 +484,10 @@ export function usePartnerPosition(enabled: boolean, fallback?: GameLocation | n
   }, [enabled]);
   // Until the first answer, the run's own (coarse) position stands in.
   useEffect(() => {
-    if (enabled && !heard.current) partnerFeed.set(fallback ?? undefined);
+    if (enabled && !heard.current) {
+      const now = performance.now();
+      partnerFeed.set(fallback ? { ...fallback, sampledAt: now, heardAt: now } : undefined);
+    }
   }, [enabled, fallback?.map, fallback?.x, fallback?.z, fallback?.facing]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = useSyncExternalStore(subscribe, () => (spot === undefined ? undefined : spot === null ? null : spot.map));
   return enabled ? live : undefined;

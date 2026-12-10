@@ -15,9 +15,19 @@
 export type Spot = [number, number];
 export interface Sample { at: number; pos: Spot }
 
-/** How far behind the newest position the partner is drawn: a position written at time t is on the page by t + 0.5 s (twice a second asked for) + the trip, so this
- *  is the least that always has the next one in hand. It is part of the lateness of the marker, so it is no more than that. */
-export const DELAY_MS = 700;
+/** How far behind the newest position the partner is drawn, to begin with and at the least. To walk from one position to the next the marker has to know the next when it sets
+ *  off, so it is drawn at least the half second between two positions behind, and the time the next takes to reach the page (a quarter of a second asked for, and the trips)
+ *  on top of that: this is that, and more, on a quick connection; a slow one is measured and the delay grows to fit (see `Playback.wantedDelay`). It is part of the lateness
+ *  of the marker, so it is no more than it must be. */
+export const START_DELAY_MS = 1100;
+export const MIN_DELAY_MS = 800;
+/** The most it grows to: a partner on a slow connection is later still, but never more than this behind. */
+export const MAX_DELAY_MS = 2800;
+/** How long after the position before it was written the page heard of a position, at the most counted: a page that was in the background and catches up all at once is not a
+ *  slow connection. */
+const LONGEST_NEED_MS = 3500;
+/** How many of the latest positions' needs the delay is made to cover. */
+const NEEDS_KEPT = 16;
 /** A move from one position to the next takes at most this long: after standing still, the first step starts when its position arrives, not at the old time of the one before. */
 export const MAX_SEGMENT_MS = 1000;
 /** A jump farther than this (a door, a warp, a fly) snaps instead of sweeping across the map. */
@@ -49,12 +59,20 @@ export function positionAt(samples: Sample[], t: number): Spot {
 export class Playback {
   /** What is to be played, oldest first: the averaged positions, each at the time its newest raw position was written. */
   readonly samples: Sample[];
+  /** How far behind the newest position the marker is drawn now (moved a little at a time toward what is wanted, so the marker slows down or hurries a little and never jumps). */
+  delay = START_DELAY_MS;
+  /** For each of the last few positions (`NEEDS_KEPT`), how long after the position before it was written the page first heard of it: the least delay at which the marker, when
+   *  it sets off from that earlier position, already knows where it is going. (How late it arrived, and how far apart the two were written.) */
+  private needs: number[] = [];
+  /** When the last position the game wrote was written (not the settling steps that are added when it stops). */
+  private wrote = -Infinity;
   /** The last few positions the game wrote, as it wrote them (a run of them is averaged; a jump starts the run again). */
   private recent: Spot[];
 
   constructor(start: Spot, at: number) {
     this.samples = [{ at, pos: start }];
     this.recent = [start];
+    this.wrote = at;
   }
 
   /** The newest position the game wrote. */
@@ -66,11 +84,32 @@ export class Playback {
     return [this.recent.reduce((sum, one) => sum + one[0], 0) / this.recent.length, this.recent.reduce((sum, one) => sum + one[1], 0) / this.recent.length];
   }
 
-  /** The game wrote a new position at `at`. A time not after the last is moved just after it, so the samples stay in order. */
-  push(raw: Spot, at: number): void {
+  /** The game wrote a new position at `at`; `heardAt` is when the page first heard of it (on the same clock), if known. A time not after the last is moved just after it, so the
+   *  samples stay in order. */
+  push(raw: Spot, at: number, heardAt?: number): void {
     if (far(raw, this.newest)) this.recent = [raw];
     else this.recent = [...this.recent, raw].slice(-SMOOTH);
     this.samples.push({ at: Math.max(at, this.ends + 1), pos: this.average() });
+    if (heardAt !== undefined && Number.isFinite(this.wrote)) {
+      const need = heardAt - this.wrote;
+      if (need >= 0 && need <= LONGEST_NEED_MS) this.needs = [...this.needs, need].slice(-NEEDS_KEPT);
+    }
+    this.wrote = at;
+  }
+
+  /** How far behind the newest position the marker has to be so that it never reaches the end of what it knows: to set off from one position toward the next, it must already
+   *  have heard of the next, so the delay is at least how long that took after the earlier one was written. The worst of the last few, with some to spare: a quick connection
+   *  gives the least, a slow one more. */
+  get wantedDelay(): number {
+    if (!this.needs.length) return START_DELAY_MS;
+    return Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, Math.max(...this.needs) * 1.2 + 150));
+  }
+
+  /** `elapsed` milliseconds have passed: the delay moves toward what is wanted, at most half as fast as time passes when it must grow (the marker slows down, never jumps) and a
+   *  tenth when it can shrink (it hurries a little). */
+  tick(elapsed: number): void {
+    const gap = this.wantedDelay - this.delay;
+    this.delay += gap > 0 ? Math.min(gap, elapsed * 0.5) : Math.max(gap, -elapsed * 0.1);
   }
 
   /** Not a new position: the partner has stopped, and the average is still behind where they stand. Adds the step that brings it a sample closer, and says whether it

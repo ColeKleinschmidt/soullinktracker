@@ -36,6 +36,7 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-4 pb-16 pt-10 text-ink max-sm:px-3">
       <section className="panel p-8 text-center max-sm:p-5">
+        <img src="/logo.svg" alt="" width={96} height={96} className="mx-auto mb-3 [image-rendering:pixelated]" />
         <h1 className="text-5xl max-sm:text-4xl">Soul Link Tracker</h1>
         <p className="mx-auto mt-3 max-w-xl text-xl">
           A tracker for two people playing a Pokémon Soul Link together.

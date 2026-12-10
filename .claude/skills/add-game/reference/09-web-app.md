@@ -55,6 +55,10 @@ They read the map pack (`useMapPack(state.game)` fetches `/api/map?game=<id>`), 
 
 `DEFAULT_RULES` in `tracker/runview.py`, the `Rules` type in `web/src/preview/data.ts` and the `RULES` list in `RulesPage.tsx`. Rules are game-agnostic today. If a game needs one (Gen 5 has no Poké Radar, HeartGold/SoulSilver has following Pokémon and the Bug-Catching Contest), add it in all three places with a sensible default.
 
+## Pairing a helper (how a player's game reaches the site without the Lua script)
+
+The helper (`tools/helper/`) is not the page, so it has no cookie: the signed-in page asks for a six-letter code (`POST /api/helper/code`, one run, ten minutes, once), the helper trades it for a token (`POST /api/helper/pair`) and sends `Authorization: Bearer <token>` with the same uploads the page's worker sends. The token is tied to one player in one run, ends when they leave or delete it, is listed and removed in Settings (`/api/helper/devices`, `/api/helper/revoke`), and opens nothing but the three uploads and `/api/helper/me`. `/api/state` carries `via` (`"helper"` or `"page"`): the screens that say how a player is connected read it. While a helper is sending, the page's folder worker is told `{"helper": true}` and changes nothing. A new game needs nothing here, only its reader table (reference 02).
+
 ## Gate
 
 - A run of the new game can be created from the site, and its dashboard, boxes, map, trainers and team builder show the new game's data.

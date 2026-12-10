@@ -1,5 +1,6 @@
 // Reads the snapshot and uploads it from a background worker, which browsers
 // slow down less than timers on a hidden page.
+import { POSITION_POLL_MS, PositionQueue } from "../lib/position";
 import { createSync, type Report, type SyncStatus } from "../lib/sync";
 
 export interface StartMessage {
@@ -21,25 +22,38 @@ let timer: number | undefined;
 let generation = 0;
 // The file as it was last read whole. Looking at it is cheap; reading 150 KB twice a second is not, so it is read only when it changes.
 let readModified = -1;
-// The player's position has its own tiny file (position.json, a few dozen bytes), forwarded the moment it changes.
+// The player's position has its own tiny file (position.json, a few dozen bytes), forwarded the moment it changes, on a loop of its own that looks more often than the
+// snapshot's (see lib/position.ts): the reader writes it twice a second, and each position goes with when the file was written so the partner's marker can walk steadily.
 let positionModified = -1;
-let sendingPosition = false;
+let positionTimer: number | undefined;
+const positions = new PositionQueue();
 
-async function sendPosition(text: string) {
-  if (sendingPosition) return;
-  sendingPosition = true;
+async function sendPosition(text: string, age: string) {
   try {
     await fetch("/api/position", {
       method: "POST",
-      headers: { "X-Soul-Link": "1", "X-Player": player, "Content-Type": "application/json" },
+      headers: { "X-Soul-Link": "1", "X-Player": player, "X-Position-Age": age, "Content-Type": "application/json" },
       body: text,
       signal: AbortSignal.timeout(5000),
     });
   } catch {
     // The next position replaces this one.
-  } finally {
-    sendingPosition = false;
   }
+}
+
+async function pollPosition(run: number) {
+  try {
+    // An older script has no position file, and it is briefly missing while the script replaces it.
+    const file = await (await folder.getFileHandle("position.json")).getFile();
+    if (file.lastModified !== positionModified) {
+      positionModified = file.lastModified;
+      positions.add(await file.text(), file.lastModified);
+      void positions.flush(sendPosition);
+    }
+  } catch {
+    // Nothing to forward this time.
+  }
+  if (run === generation) positionTimer = self.setTimeout(pollPosition, POSITION_POLL_MS, run);
 }
 
 async function hash(text: string) {
@@ -88,16 +102,6 @@ async function poll(run: number) {
     const name = (error as Error).name;
     if (name !== "NotFoundError" && name !== "NotReadableError") fileError = name;
   }
-  try {
-    // An older script has no position file, and it is briefly missing while the script replaces it.
-    const file = await (await folder.getFileHandle("position.json")).getFile();
-    if (file.lastModified !== positionModified) {
-      positionModified = file.lastModified;
-      void sendPosition(await file.text());
-    }
-  } catch {
-    // Nothing to forward this time.
-  }
   await current.tick(Date.now());
   if (run !== generation) return;
   postMessage({ ...current.status(Date.now()), fileError } satisfies WorkerReport);
@@ -106,10 +110,13 @@ async function poll(run: number) {
 
 onmessage = ({ data }: MessageEvent<StartMessage>) => {
   self.clearTimeout(timer);
+  self.clearTimeout(positionTimer);
   generation += 1;
   readModified = -1;
   positionModified = -1;
+  positions.clear();
   ({ folder, player } = data);
   sync = createSync({ send, hash });
   void poll(generation);
+  void pollPosition(generation);
 };

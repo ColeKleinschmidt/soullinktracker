@@ -1,51 +1,78 @@
 // The partner on the map: where their game says they are, gliding between the few samples a second the server has.
 import { useEffect, useRef, useState } from "react";
-import { pictureUrl, usePartnerSpot, type GameLocation, type MapPack } from "./mapPack";
-import { DELAY_MS, Playback, SAMPLE_MS, type Spot } from "./partnerPlayback";
+import { partnerFeed, pictureUrl, usePartnerSpot, type GameLocation, type MapPack } from "./mapPack";
+import { Playback, SAMPLE_MS, type Spot } from "./partnerPlayback";
 
-/** The spot to draw, in tiles (so panning and zooming stay exact: they only change how tiles are drawn): the positions the game wrote, played back a little late and
- *  smoothed (partnerPlayback.ts has the reasons and the arithmetic). It draws only while it has something left to play, so a partner standing still costs nothing, and only
- *  this small component re-renders. */
-function useGlide(target: Spot, sampledAt?: number): Spot {
-  const [shown, setShown] = useState(target);
+/** The spot to draw, in tiles (so panning and zooming stay exact: they only change how tiles are drawn), or null when the partner is not in this view: the positions the game
+ *  wrote, taken from the feed as they come, played back a little late and smoothed (partnerPlayback.ts has the reasons and the arithmetic). It draws only while it has
+ *  something left to play, so a partner standing still costs nothing, and only this small component re-renders. */
+function useGlide(locate: (spot: GameLocation) => Spot | null): Spot | null {
+  const latest = usePartnerSpot();
+  const [shown, setShown] = useState<Spot | null>(null);
   const playback = useRef<Playback | null>(null);
-  if (!playback.current) playback.current = new Playback(target, performance.now());
-  const drawn = useRef(target);
+  const seen = useRef(0);
+  const drawn = useRef<Spot | null>(null);
   const frame = useRef(0);
+  const last = useRef(0);
   const settling = useRef(0);
   const play = useRef<() => void>(() => {});
+  // Whatever `locate` is when it is called (it changes with every drawing of the view).
+  const where = useRef(locate);
+  where.current = locate;
   useEffect(() => {
     const step = () => {
       frame.current = 0;
-      const now = performance.now() - DELAY_MS;
-      const pos = playback.current!.at(now);
-      if (pos[0] !== drawn.current[0] || pos[1] !== drawn.current[1]) { drawn.current = pos; setShown(pos); }
-      playback.current!.prune(now);
-      if (now < playback.current!.ends) frame.current = requestAnimationFrame(step);
+      const now = performance.now();
+      const list = playback.current;
+      if (!list) return;
+      list.tick(now - last.current);
+      last.current = now;
+      const moment = now - list.delay;
+      const pos = list.at(moment);
+      if (!drawn.current || pos[0] !== drawn.current[0] || pos[1] !== drawn.current[1]) { drawn.current = pos; setShown(pos); }
+      list.prune(moment);
+      if (moment < list.ends) frame.current = requestAnimationFrame(step);
     };
-    play.current = () => { if (!frame.current) frame.current = requestAnimationFrame(step); };
+    play.current = () => {
+      if (frame.current) return;
+      last.current = performance.now();
+      frame.current = requestAnimationFrame(step);
+    };
     return () => { cancelAnimationFrame(frame.current); frame.current = 0; window.clearTimeout(settling.current); };
   }, []);
   useEffect(() => {
-    const now = playback.current!;
-    if (now.newest[0] === target[0] && now.newest[1] === target[1]) return;
     window.clearTimeout(settling.current);
-    if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      playback.current = new Playback(target, performance.now());
-      drawn.current = target;
-      setShown(target);
+    const here = latest ? where.current(latest) : null;
+    if (!latest || !here) {
+      // Gone, or in another room: nothing to draw, and the next position that is here starts the line again.
+      playback.current = null;
+      drawn.current = null;
+      setShown(null);
       return;
     }
-    now.push(target, sampledAt ?? performance.now());
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!playback.current || reduced) {
+      // The first position (or a view that does not move things): where they are now, at once.
+      playback.current = new Playback(here, latest.sampledAt);
+      seen.current = latest.sampledAt;
+      drawn.current = here;
+      setShown(here);
+      return;
+    }
+    for (const one of partnerFeed.since(seen.current)) {
+      seen.current = one.sampledAt;
+      const spot = where.current(one);
+      if (spot) playback.current.push(spot, one.sampledAt, one.heardAt);
+    }
     play.current();
     // When no new position comes the partner has stopped: the average is brought up to where they stand, a step at a time.
     const settle = () => {
-      const more = playback.current!.settle();
+      const more = playback.current?.settle();
       play.current();
       if (more) settling.current = window.setTimeout(settle, SAMPLE_MS);
     };
     settling.current = window.setTimeout(settle, SAMPLE_MS + 200);
-  }, [target[0], target[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [latest]);
   return shown;
 }
 
@@ -86,13 +113,9 @@ export function PartnerMarker({ pack, name, avatar, gender, place, locate, view,
   view: { zoom: number; x: number; y: number };
   size: { width: number; height: number };
 }) {
-  // The position comes straight from the feed, so a step redraws this marker and nothing around it.
-  const spot = usePartnerSpot();
-  const found = spot ? locate(spot) : null;
-  const last = useRef<Spot>(found ?? [0, 0]);
-  if (found) last.current = found;
-  const at = useGlide(last.current, spot?.sampledAt);
-  if (!found) return null;
+  // The positions come straight from the feed, so a step redraws this marker and nothing around it.
+  const at = useGlide(locate);
+  if (!at) return null;
   const x = view.x + (at[0] + 0.5) * view.zoom;
   const y = view.y + (at[1] + 0.5) * view.zoom;
   if (x < -20 || y < -20 || x > size.width + 20 || y > size.height + 20) return null;

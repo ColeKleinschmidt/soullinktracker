@@ -29,7 +29,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware  # noqa: E402
 from tracker.accounts import AccountError, Accounts, Player  # noqa: E402
 from tracker.config import setting  # noqa: E402
 from tracker.runview import RunViews, add_run_routes  # noqa: E402
-from tracker.service import POSITION_STALE_AFTER_SECONDS, Trackers, parse_position  # noqa: E402
+from tracker.service import POSITION_STALE_AFTER_SECONDS, PositionTrail, Trackers, parse_position  # noqa: E402
 from tracker.storage import MongoStore, StorageError  # noqa: E402
 
 PORT = 8790
@@ -42,16 +42,19 @@ class SimulatedPartner:
     def __init__(self, clock=time.monotonic) -> None:
         self._clock = clock
         self._lock = threading.Lock()
-        self._position: dict | None = None
-        self._at = 0.0
+        self._trail = PositionTrail()
+        self._on = False
 
-    def set(self, position: dict) -> None:
+    def set(self, position: dict, age: float = 0.0) -> None:
+        """A position sent now that was written `age` seconds ago (a simulator that is sending late says so, as the page that forwards a real game's file does)."""
         with self._lock:
-            self._position, self._at = position, self._clock()
+            self._trail.add(position, self._clock() - min(max(age, 0.0), POSITION_STALE_AFTER_SECONDS))
+            self._on = True
 
     def clear(self) -> None:
         with self._lock:
-            self._position = None
+            self._trail = PositionTrail()
+            self._on = False
 
     def current(self) -> dict | None:
         return self.locate()[0]
@@ -59,8 +62,15 @@ class SimulatedPartner:
     def locate(self) -> tuple[dict | None, float | None]:
         """The position and how many seconds ago it was sent, as the real server's `/api/partner/position` says them."""
         with self._lock:
-            age = self._clock() - self._at
-            return (self._position, age) if self._position and age < POSITION_STALE_AFTER_SECONDS else (None, None)
+            age = self._clock() - self._trail.heard
+            return (self._trail.latest, age) if self._on and self._trail.latest and age < POSITION_STALE_AFTER_SECONDS else (None, None)
+
+    def trail(self) -> list[tuple[dict, float]]:
+        """The steps of the last few seconds, oldest first, each with how many seconds ago it was sent (as `TrackerService.trail`)."""
+        with self._lock:
+            if not self._on or self._clock() - self._trail.heard >= POSITION_STALE_AFTER_SECONDS:
+                return []
+            return self._trail.recent(self._clock())
 
 
 def create_app(store: MongoStore) -> FastAPI:
@@ -112,7 +122,8 @@ def create_app(store: MongoStore) -> FastAPI:
     def partner_position():
         """What the live site's /api/partner/position answers: where the partner is, asked for about once a second while the map is open."""
         location, age = simulated.locate()
-        return JSONResponse({"location": location, "age": None if age is None else round(age, 3)}, headers={"Cache-Control": "no-store"})
+        recent = [[age_of, step["map"], step["x"], step["z"], step["facing"]] for step, age_of in simulated.trail()]
+        return JSONResponse({"location": location, "age": None if age is None else round(age, 3), "recent": recent}, headers={"Cache-Control": "no-store"})
 
     @app.post("/preview-api/simulate/partner")
     def simulate_partner(request: Request, body: dict = Body()):
@@ -122,7 +133,8 @@ def create_app(store: MongoStore) -> FastAPI:
             simulated.clear()
             return {"ok": True}
         try:
-            simulated.set(parse_position(body))
+            age = body.get("age", 0)
+            simulated.set(parse_position(body), float(age) if isinstance(age, (int, float)) and age == age else 0.0)
         except (ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(400, "Not a position.") from None
         return {"ok": True}

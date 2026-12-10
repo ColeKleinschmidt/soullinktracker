@@ -984,3 +984,17 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 .choices[data-squeeze="1"] > button, .choices[data-squeeze="2"] > button, .choices[data-squeeze="3"] > button { padding-inline: 0.125rem; gap: 0.25rem; }
 .choices[data-squeeze="2"] > button, .choices[data-squeeze="3"] > button { padding-inline: 0; gap: 0.125rem; font-size: 0.875em; }
 .choices[data-squeeze="3"] { flex-wrap: wrap; }
+
+/* What a Pokémon may hold, on one line (`HeldLines`, Encounters.tsx). It is measured and set to the first of these that fits: 0 as it is, 1 closer together, 2 a smaller name
+   and picture, 3 no picture, 4 (the last resort) names cut short with an ellipsis; the whole line is in the tooltip. */
+.held-line { display: flex; flex-wrap: nowrap; align-items: center; column-gap: 0.75rem; overflow: hidden; white-space: nowrap; }
+.held-item { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.25rem; }
+.held-name { line-height: 1.1; }
+.held-odds { font-size: 0.875rem; }
+.held-line[data-fit="1"], .held-line[data-fit="2"], .held-line[data-fit="3"], .held-line[data-fit="4"] { column-gap: 0.5rem; }
+.held-line[data-fit="2"] .held-icon, .held-line[data-fit="3"] .held-icon, .held-line[data-fit="4"] .held-icon { width: 1rem; height: 1rem; }
+.held-line[data-fit="2"] .held-name, .held-line[data-fit="3"] .held-name, .held-line[data-fit="4"] .held-name { font-size: 0.875rem; }
+.held-line[data-fit="2"] .held-odds, .held-line[data-fit="3"] .held-odds, .held-line[data-fit="4"] .held-odds { font-size: 0.75rem; }
+.held-line[data-fit="3"] .held-icon, .held-line[data-fit="4"] .held-icon { display: none; }
+.held-line[data-fit="4"] .held-item { flex-shrink: 1; min-width: 0; }
+.held-line[data-fit="4"] .held-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

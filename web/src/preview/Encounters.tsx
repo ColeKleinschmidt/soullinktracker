@@ -42,23 +42,42 @@ export interface MapFocus { place?: string; bond?: string; item?: string }
 /** What is typed in the map's search, and the Pokémon that may hold an item it names (to Thief it from them). */
 const Searching = createContext<{ query: string; held: ReadonlySet<number> | null; match: (item: string) => boolean }>({ query: "", held: null, match: () => false });
 
-/** What a Pokémon may hold, with the chance of each, all on one line; the one that was searched for is marked yellow. A wild Pokémon
- *  (and a static one) holds what its kind may: half the time the first, a twentieth the second. A traded one holds exactly the item the
- *  game gives it (`held`, 100%, or nothing). A gift holds nothing the game's data says, so it shows no line. */
-function HeldLines({ pack, species, kind, held }: { pack: LoadedMap["pack"]; species: number; kind?: SpecialEncounter["kind"]; held?: number }) {
+/** What a Pokémon may hold, with the chance of each, always on one line (the owner: "items with long names like Never-Melt Ice are on two lines now, should always be one
+ *  line, maybe just shorter text"; Clefairy's Leppa Berry and Moon Stone). Written in full when they fit; when they do not, the line is made snugger a step at a time
+ *  (`.held-line[data-fit]` in preview.css: closer together, a smaller name, a smaller picture, no picture) and only as a last resort is a name cut short with an ellipsis (the
+ *  whole line is in its tooltip). The one that was searched for is marked yellow. A wild Pokémon (and a static one) holds what its kind may: half the time the first, a
+ *  twentieth the second. A traded one holds exactly the item the game gives it (`held`, 100%, or nothing). A gift holds nothing the game's data says, so it shows no line. */
+function HeldLines({ pack, species, kind, held, className = "" }: { pack: LoadedMap["pack"]; species: number; kind?: SpecialEncounter["kind"]; held?: number; className?: string }) {
   const { match } = useContext(Searching);
   const name = (item: number) => itemWords(pack.dex?.items[String(item)] ?? pack.itemNames?.[String(item)] ?? "");
   const list: [string, number][] = kind === "Trade" ? (held ? [[name(held), 100]] : [])
     : kind === "Gift" || kind === "Egg" ? [] : heldOf(pack, species);
+  const line = useRef<HTMLSpanElement>(null);
+  const sign = list.map(([item, odds]) => `${item}:${odds}`).join("|");
+  // Measured before the first drawing, and again whenever the line, or what is in it, changes size (the panel's width, the pixel font arriving).
+  useLayoutEffect(() => {
+    const box = line.current;
+    if (!box) return;
+    const fit = () => {
+      for (let step = 0; step <= 4; step++) {
+        box.dataset.fit = String(step);
+        if (box.scrollWidth <= box.clientWidth + 1) break;
+      }
+    };
+    fit();
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(box);
+    void document.fonts?.ready.then(fit);
+    return () => watcher.disconnect();
+  }, [sign]);
   if (!list.length) return null;
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5" title={list.map(([item, odds]) => `${item} ${odds}%`).join(", ")}>
-      {/* A name is never cut short (Never-Melt Ice): an item that does not fit beside the one before it goes on a line of its own, and a name longer than the row wraps, its chance staying beside it. */}
+    <span ref={line} className={`held-line ${className}`} title={list.map(([item, odds]) => `${item} ${odds}%`).join(", ")}>
       {list.map(([item, odds]) => (
-        <span key={item} className={`inline-flex min-w-0 max-w-full items-center gap-1 ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
-          <ItemIcon name={item} className="size-5 shrink-0" held />
-          <span className="min-w-0 leading-tight">{item}</span>
-          <span className="shrink-0 text-sm">{odds}%</span>
+        <span key={item} className={`held-item ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
+          <ItemIcon name={item} className="held-icon size-5 shrink-0" held />
+          <span className="held-name">{item}</span>
+          <span className="held-odds">{odds}%</span>
         </span>
       ))}
     </span>
@@ -203,9 +222,9 @@ function EncounterList({ map, rows, area, seen, parts }: {
         return (
           <li key={species} role="button" tabIndex={0} title={`${name}: open its page`} onClick={() => openSpecies({ species })}
             onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openSpecies({ species }); } }}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg border-2 px-1.5 hover:border-ink ${here ? "border-soul bg-soul-soft" : holds.has(species) ? "border-[#e0a800] bg-[#fff4cc]" : "border-line bg-white"}`}>
-            <img src={spriteUrl(wildPicture(species))} alt="" loading="lazy" className={`sprite -my-1 size-12 shrink-0 ${dupe ? "opacity-40 grayscale" : ""}`} />
-            <span className="min-w-0 flex-1">
+            className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg border-2 px-1.5 hover:border-ink ${here ? "border-soul bg-soul-soft" : holds.has(species) ? "border-[#e0a800] bg-[#fff4cc]" : "border-line bg-white"}`}>
+            <img src={spriteUrl(wildPicture(species))} alt="" loading="lazy" className={`sprite -my-1 row-span-2 size-12 shrink-0 ${dupe ? "opacity-40 grayscale" : ""}`} />
+            <span className="min-w-0">
               <span className={`flex items-center gap-1.5 truncate ${dupe ? "text-muted" : ""}`}>
                 {name}
                 {here && <Icon name="check" className="size-4 text-good" />}
@@ -215,9 +234,10 @@ function EncounterList({ map, rows, area, seen, parts }: {
                 Lv {low === high ? low : `${low}–${high}`}
                 {seen && parts && seen.get(species)! < parts && ` · ${seen.get(species)} of ${parts} parts`}
               </span>
-              <HeldLines pack={map.pack} species={species} />
             </span>
             <Odds chance={chance} />
+            {/* What it holds goes under the name and the chance, across both, so two items with long names have the row's whole width. */}
+            <HeldLines pack={map.pack} species={species} className="col-span-2 col-start-2 pb-0.5" />
           </li>
         );
       })}
@@ -711,7 +731,9 @@ function ItemsHere({ items, onRoom }: { items: GroundItem[]; onRoom?: (item: Gro
             </div>
             {/* A tick for an item you already have, at the end like every other list: the game's own flag does it for items lying on the ground, anything else by hand. */}
             <Tick state={taken.has(one) ? "have" : "empty"} onToggle={taken.byGame(one) ? undefined : () => taken.toggle(one)} label={`${one.name}: got it`}
-              title={taken.byGame(one) ? "You have this: the game says it was picked up" : taken.has(one) ? "Got it (click to undo)" : "Tick it when you have it"} />
+              title={taken.why(one) === "game" ? "You have this: the game says it was picked up"
+                : taken.why(one) === "bag" ? "You have this: it has been in your bag, or a Pokémon of yours holds it"
+                  : taken.has(one) ? "Got it (click to undo)" : "Tick it when you have it"} />
           </li>
         ))}
       </ul>

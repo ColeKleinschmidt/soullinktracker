@@ -25,7 +25,7 @@ from io import BytesIO
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "tests")]
 
 from fake_snapshot import encode_string, make_pokemon, make_snapshot  # noqa: E402
 
@@ -33,7 +33,8 @@ import uvicorn  # noqa: E402
 
 from tracker import pk4, platinum  # noqa: E402
 from tracker.accounts import (  # noqa: E402
-    CACHE_SECONDS, INVITE_LENGTH, JOIN_ATTEMPTS, MAX_RUNS, SESSION_SECONDS, AccountError, Accounts, clean_invite)
+    CACHE_SECONDS, INVITE_LENGTH, JOIN_ATTEMPTS, MAX_DEVICES, MAX_RUNS, PAIR_ATTEMPTS, PAIR_ATTEMPTS_ALL, PAIR_WINDOW_SECONDS,
+    PAIRING_LENGTH, PAIRING_SECONDS, SESSION_SECONDS, AccountError, Accounts, clean_invite)
 from tracker.config import (  # noqa: E402
     ConfigError, Serving, public_address, read_env_file, serving)
 from tracker.diagnostics import log_failures  # noqa: E402
@@ -43,7 +44,7 @@ from tracker.links import Links  # noqa: E402
 from tracker.roster import MISSING_AFTER_SECONDS  # noqa: E402
 from tracker.server import MAX_SNAPSHOT_BYTES, create_app  # noqa: E402
 from tracker.service import (  # noqa: E402
-    CONTACT_STALE_AFTER_SECONDS, TrackerService, Trackers)
+    CONTACT_STALE_AFTER_SECONDS, HELPER_QUIET_SECONDS, PositionTrail, TrackerService, Trackers)
 from tracker.storage import MemoryStore, StorageError  # noqa: E402
 
 
@@ -185,6 +186,37 @@ class TrainerFlagTests(unittest.TestCase):
         self.assertEqual(platinum.parse_snapshot(json.dumps(data)).defeated, [5])
 
 
+class BagTests(unittest.TestCase):
+    """The bag: the eight pockets one after another, each slot an item number and a count."""
+
+    def test_every_pocket_is_read_and_the_counts_add_up(self):
+        raw = bytearray(platinum.BAG_BYTES)
+        # An item number in two pockets (a Potion in the items pocket and in medicine) is one entry with both counts; an empty slot is all zeros.
+        for offset, item, count in ((0x000, 17, 2), (0x294, 428, 1), (0x35C, 328, 1), (0x51C, 17, 3), (0x6F8 + 4 * 29, 55, 9)):
+            struct.pack_into("<HH", raw, offset, item, count)
+        self.assertEqual(platinum.decode_bag(bytes(raw)), {17: 5, 428: 1, 328: 1, 55: 9})
+        self.assertEqual(platinum.decode_bag(bytes(platinum.BAG_BYTES)), {})
+
+    def test_bytes_that_cannot_be_a_bag_are_not_one(self):
+        for slot in ((900, 1), (5, 0), (0, 3), (5, 1000)):
+            raw = bytearray(platinum.BAG_BYTES)
+            struct.pack_into("<HH", raw, 8, *slot)
+            self.assertIsNone(platinum.decode_bag(bytes(raw)), slot)
+        self.assertIsNone(platinum.decode_bag(bytes([255]) * platinum.BAG_BYTES))
+
+    def test_a_snapshot_carries_the_bag_or_not(self):
+        party = [sample(party=(5, 20, 20))]
+        self.assertEqual(platinum.parse_snapshot(make_snapshot(party, {}, bag={428: 1, 17: 3})).bag, {428: 1, 17: 3})
+        self.assertIsNone(platinum.parse_snapshot(make_snapshot(party, {})).bag)  # an older reader sends none
+        broken = json.loads(make_snapshot(party, {}, bag={428: 1}))
+        broken["bag"] = "ff" * platinum.BAG_BYTES
+        state = platinum.parse_snapshot(json.dumps(broken))
+        self.assertIsNone(state.bag)
+        self.assertEqual(len(state.slots), 1)  # the rest is still read
+        broken["bag"] = "00"
+        self.assertIsNone(platinum.parse_snapshot(json.dumps(broken)).bag)
+
+
 class SnapshotTests(unittest.TestCase):
     def test_party_and_box_positions(self):
         text = make_snapshot([sample(1, party=(5, 20, 20))], {(18, 30): sample(2)})
@@ -264,6 +296,36 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(sorted(saved["trainer"]), ["id", "name"])
         self.service.upload(make_snapshot([], {}, gender=0), "id-boy", 1.0)
         self.assertEqual(self.store.latest("local")["gender"], 0)
+
+    def upload_bag(self, bag, party=(), trainer_ids=(12345, 54321)):
+        self.uploads += 1
+        return self.service.upload(make_snapshot(list(party), {}, bag=bag, trainer_ids=trainer_ids), f"bag-{self.uploads}", 1.0)
+
+    def test_items_the_save_has_had_are_remembered_after_they_are_used_up(self):
+        self.upload_bag({428: 1, 17: 3})
+        self.assertEqual(self.store.latest("local")["items_seen"], [17, 428])
+        self.upload_bag({17: 2})  # the key item is handed over and is gone from the bag, the Potions are fewer
+        self.assertEqual(self.store.latest("local")["items_seen"], [17, 428])
+        self.upload_bag({17: 2, 437: 1})
+        self.assertEqual(self.store.latest("local")["items_seen"], [17, 428, 437])
+
+    def test_an_item_a_pokemon_holds_counts_as_had(self):
+        self.upload_bag({}, party=[sample(party=(5, 20, 20), held_item=234)])
+        self.assertEqual(self.store.latest("local")["items_seen"], [234])
+
+    def test_a_reader_without_the_bag_adds_nothing(self):
+        self.upload([sample(party=(5, 20, 20), held_item=234)])
+        self.assertNotIn("items_seen", self.store.latest("local"))
+        self.upload_bag({428: 1})
+        self.upload([sample(party=(5, 20, 20), held_item=234)])  # and takes nothing away (nor adds the held item: only a reader that sends the bag adds anything)
+        self.assertEqual(self.store.latest("local")["items_seen"], [428])
+
+    def test_another_save_does_not_inherit_what_the_first_had(self):
+        self.upload_bag({428: 1})
+        self.upload_bag({17: 1}, trainer_ids=(1, 2))
+        self.assertEqual(self.store.latest("local")["items_seen"], [17])
+        self.upload_bag({17: 1}, trainer_ids=(12345, 54321))  # back to the first
+        self.assertEqual(self.store.latest("local")["items_seen"], [17, 428])
 
     def test_missing_after_a_delay_with_the_game_running(self):
         self.upload([sample(party=(5, 20, 20))])
@@ -544,6 +606,187 @@ class AccountTests(unittest.TestCase):
                 self.accounts.create_run(player, name)
 
 
+class HelperPairingTests(unittest.TestCase):
+    """Pairing a helper (a program that reads the game from outside DeSmuME) and what its token may do."""
+
+    def setUp(self):
+        self.now = 1_000_000.0
+        self.store = MemoryStore()
+        self.accounts = Accounts(self.store, clock=lambda: self.now)
+
+    def player(self, number, name="Player"):
+        token = self.accounts.sign_in(Identity(str(number), name, None))
+        return self.accounts.player(token)
+
+    def in_a_run(self, number=1, name="Ash"):
+        player = self.player(number, name)
+        self.accounts.create_run(player, "Run")
+        return self.accounts.player(self.accounts.sign_in(Identity(str(number), name, None)))
+
+    def paired(self, player, name="My PC", source="1.2.3.4"):
+        code = self.accounts.start_pairing(player)["code"]
+        return self.accounts.pair(code, name, source)
+
+    def test_a_code_is_traded_for_a_token_once(self):
+        player = self.in_a_run()
+        asked = self.accounts.start_pairing(player)
+        self.assertEqual((len(asked["code"]), asked["expires_in"]), (PAIRING_LENGTH, PAIRING_SECONDS))
+        # Typed in lower case with a dash and spaces, as a person would.
+        typed = f" {asked['code'][:3].lower()}-{asked['code'][3:].lower()} "
+        paired = self.accounts.pair(typed, "  My   PC ", "1.2.3.4")
+        self.assertEqual((paired["player"], paired["run"]), ("Ash", "Run"))
+        found = self.accounts.device_player(paired["token"])
+        self.assertEqual((found.user["_id"], found.tracking_key), (player.user["_id"], player.tracking_key))
+        self.assertEqual([d["name"] for d in self.accounts.devices(player)], ["My PC"])
+        with self.assertRaises(AccountError) as error:
+            self.accounts.pair(asked["code"], "again", "1.2.3.4")
+        self.assertEqual(error.exception.status, 404)
+
+    def test_only_a_hash_of_the_token_or_the_code_is_stored(self):
+        player = self.in_a_run()
+        asked = self.accounts.start_pairing(player)
+        self.assertNotIn(asked["code"], repr(self.store.pairings))
+        paired = self.accounts.pair(asked["code"], "PC", "1.2.3.4")
+        self.assertNotIn(paired["token"], repr(self.store.device_documents))
+        self.assertIsNone(self.accounts.device_player(paired["token"] + "x"))
+        self.assertIsNone(self.accounts.device_player(""))
+
+    def test_a_code_runs_out_and_a_new_one_replaces_the_old(self):
+        player = self.in_a_run()
+        old = self.accounts.start_pairing(player)["code"]
+        new = self.accounts.start_pairing(player)["code"]
+        with self.assertRaises(AccountError):
+            self.accounts.pair(old, "PC", "1.2.3.4")
+        self.now += PAIRING_SECONDS + 1
+        with self.assertRaises(AccountError):
+            self.accounts.pair(new, "PC", "1.2.3.4")
+        self.assertEqual(self.accounts.devices(player), [])
+
+    def test_a_player_without_a_run_cannot_ask_for_a_code(self):
+        with self.assertRaises(AccountError) as error:
+            self.accounts.start_pairing(self.player(1))
+        self.assertEqual(error.exception.status, 409)
+
+    def test_a_helper_is_for_the_run_it_was_paired_with(self):
+        player = self.in_a_run()
+        first_run = player.run["_id"]
+        self.now += 60  # the newest run is the one the clock says is newest
+        self.accounts.create_run(player, "Second")
+        newest = self.accounts.player(self.accounts.sign_in(Identity("1", "Ash", None)))
+        self.assertNotEqual(newest.run["_id"], first_run)
+        # Pairing names the run the player is looking at, here the first.
+        looking = self.accounts.player(self.accounts.sign_in(Identity("1", "Ash", None)), first_run)
+        paired = self.paired(looking)
+        self.assertEqual(self.accounts.device_player(paired["token"]).run["_id"], first_run)
+
+    def test_leaving_or_deleting_the_run_ends_the_helpers_access(self):
+        first = self.in_a_run(1, "Ash")
+        invite = first.run["invite"]
+        second = self.player(2, "Misty")
+        self.accounts.join_run(second, invite)
+        second = self.accounts.player(self.accounts.sign_in(Identity("2", "Misty", None)))
+        helper_one, helper_two = self.paired(first), self.paired(second)
+        self.accounts.leave_run(second)
+        self.assertIsNone(self.accounts.device_player(helper_two["token"]))
+        self.assertIsNotNone(self.accounts.device_player(helper_one["token"]))
+        self.accounts.delete_run(first)
+        self.assertIsNone(self.accounts.device_player(helper_one["token"]))
+        self.assertEqual(self.store.device_documents, {})
+
+    def test_a_removed_helper_stops_at_once(self):
+        player = self.in_a_run()
+        paired = self.paired(player)
+        self.assertIsNotNone(self.accounts.device_player(paired["token"]))  # now remembered
+        (device,) = self.accounts.devices(player)
+        self.accounts.revoke_device(self.player(2), device["id"])  # someone else's attempt changes nothing
+        self.assertIsNotNone(self.accounts.device_player(paired["token"]))
+        self.accounts.revoke_device(player, device["id"])
+        self.assertIsNone(self.accounts.device_player(paired["token"]))
+
+    def test_a_player_has_a_few_helpers_at_most(self):
+        player = self.in_a_run()
+        for number in range(MAX_DEVICES):
+            self.paired(player, f"PC {number}", source=f"10.0.0.{number}")
+        with self.assertRaises(AccountError) as error:
+            self.paired(player, "one too many", source="10.0.1.1")
+        self.assertEqual(error.exception.status, 409)
+
+    def test_guessing_codes_is_slowed_by_where_it_comes_from_and_overall(self):
+        player = self.in_a_run()
+        for _ in range(PAIR_ATTEMPTS):
+            with self.assertRaises(AccountError) as error:
+                self.accounts.pair("ABCDEF", "PC", "6.6.6.6")
+            self.assertEqual(error.exception.status, 404)
+        with self.assertRaises(AccountError) as error:
+            self.accounts.pair("ABCDEF", "PC", "6.6.6.6")
+        self.assertEqual(error.exception.status, 429)
+        # The real code, from somewhere else, still works; and after the window the guesser may try again.
+        self.assertTrue(self.paired(player, source="7.7.7.7")["token"])
+        self.now += PAIR_WINDOW_SECONDS + 1
+        with self.assertRaises(AccountError) as error:
+            self.accounts.pair("ABCDEF", "PC", "6.6.6.6")
+        self.assertEqual(error.exception.status, 404)
+
+    def test_many_sources_together_are_limited_too(self):
+        for number in range(PAIR_ATTEMPTS_ALL):
+            with self.assertRaises(AccountError) as error:
+                self.accounts.pair("ABCDEF", "PC", f"9.9.{number // 200}.{number % 200}")
+            self.assertEqual(error.exception.status, 404)
+        with self.assertRaises(AccountError) as error:
+            self.accounts.pair("ABCDEF", "PC", "1.1.1.1")
+        self.assertEqual(error.exception.status, 429)
+
+
+class HelperSourceTests(unittest.TestCase):
+    """While a helper sends for a player, a browser page that also sends for them is told it is not needed."""
+
+    def setUp(self):
+        self.now = 1000.0
+        self.service = TrackerService(MemoryStore(), "local", clock=lambda: self.now)
+        self.text = make_snapshot([sample(party=(5, 20, 20))], {})
+
+    def test_a_page_changes_nothing_while_a_helper_has_sent_lately(self):
+        self.assertEqual(self.service.upload(self.text, "helper-id", 0.5, "helper"), {"accepted": True})
+        self.assertEqual(self.service.state()["via"], "helper")
+        other = make_snapshot([sample(pid=0x2222, nickname="Other", party=(7, 30, 30))], {})
+        self.assertEqual(self.service.upload(other, "page-id", 0.5, "page"), {"accepted": True, "helper": True})
+        self.assertEqual([p["nickname"] for p in self.service.state()["pokemon"]], ["Sprout"])
+        # Its heartbeat does not say "resend", so the two never trade snapshots back and forth.
+        self.assertEqual(self.service.heartbeat("page-id", 0.5, "page"), {"resend": False, "helper": True})
+        self.assertEqual(self.service.heartbeat("helper-id", 0.5, "helper"), {"resend": False})
+        # A position from the page is dropped as well, so the helper's stays.
+        self.service.set_position({"map": 9, "x": 5, "z": 6, "facing": 0}, 0.0, "helper")
+        self.service.set_position({"map": 9, "x": 1, "z": 2, "facing": 0}, 0.0, "page")
+        self.assertEqual(self.service.locate()[0]["x"], 5)
+
+    def test_the_page_is_listened_to_again_when_the_helper_goes_quiet(self):
+        self.service.upload(self.text, "helper-id", 0.5, "helper")
+        self.now += HELPER_QUIET_SECONDS + 1
+        other = make_snapshot([sample(pid=0x2222, nickname="Other", party=(7, 30, 30))], {})
+        self.assertEqual(self.service.upload(other, "page-id", 0.5, "page"), {"accepted": True})
+        self.assertEqual(self.service.state()["via"], "page")
+
+    def test_a_helper_with_no_game_to_read_is_not_reported_lost(self):
+        # The helper is running but DeSmuME is not open: its heartbeats say so (no content, a very old age).
+        self.assertEqual(self.service.heartbeat("none", 3600.0, "helper"), {"resend": True})
+        state = self.service.state()
+        self.assertEqual((state["status"], state["via"]), ("stale", "helper"))
+        self.assertIn("can't read your game", state["message"])
+        self.now += CONTACT_STALE_AFTER_SECONDS - 5
+        self.service.heartbeat("none", 3600.0, "helper")
+        self.now += CONTACT_STALE_AFTER_SECONDS - 5
+        self.assertIn("can't read your game", self.service.state()["message"])
+
+    def test_the_messages_name_what_is_missing(self):
+        self.service.upload(self.text, "helper-id", 0.5, "helper")
+        self.now += CONTACT_STALE_AFTER_SECONDS + 1
+        self.assertIn("helper", self.service.state()["message"])
+        page = TrackerService(MemoryStore(), "page", clock=lambda: self.now)
+        page.upload(self.text, "page-id", 0.5)
+        self.now += CONTACT_STALE_AFTER_SECONDS + 1
+        self.assertIn("page", page.state()["message"])
+
+
 class FakeDiscord:
     """Stands in for Discord. The code "user-2" signs in as player 2."""
 
@@ -797,6 +1040,24 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(sent("not json"), 400)
         self.assertEqual(self.request("/api/position", b'{"map": 45, "x": 1, "z": 1}', self.headers(second[0], first[1]))[0], 409)
         self.assertEqual(json.loads(self.request("/api/partner/position", headers={"Cookie": second[0]})[1])["location"]["x"], 300)
+
+    def test_a_partner_gets_the_last_few_steps_with_the_time_each_was_written(self):
+        first, second = self.pair()
+        self.send(first)
+        # The page that forwards the position says how long ago the game wrote it (the file's own time), so a late look at the file moves nothing.
+        for x, ago in ((300, "0.9"), (302, "0.4"), (304, "0.0")):
+            body = f'{{"map": 45, "x": {x}, "z": 736, "facing": 1}}'.encode()
+            self.assertEqual(self.request("/api/position", body, self.headers(*first, **{"X-Position-Age": ago}))[0], 200)
+        answer = json.loads(self.request("/api/partner/position", headers={"Cookie": second[0]})[1])
+        self.assertEqual(answer["location"]["x"], 304)
+        self.assertEqual([step[2] for step in answer["recent"]], [300, 302, 304])
+        ages = [step[0] for step in answer["recent"]]
+        self.assertEqual(ages, sorted(ages, reverse=True))
+        self.assertGreaterEqual(ages[0], 0.9)
+        # A made-up age (not a number, or less than nothing) is taken as now.
+        for ago in ("soon", "-5", "nan"):
+            self.assertEqual(self.request("/api/position", b'{"map": 45, "x": 310, "z": 736}', self.headers(*first, **{"X-Position-Age": ago}))[0], 200)
+        self.assertLess(json.loads(self.request("/api/partner/position", headers={"Cookie": second[0]})[1])["recent"][-1][0], 1.0)
 
     def test_partners_see_each_others_game(self):
         first, second = self.pair()
@@ -1091,6 +1352,193 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertIn("MongoDB", json.loads(body)["detail"])
 
+    # The helper ------------------------------------------------------------
+
+    def ask_for_code(self, cookie, expect=200):
+        status, body, _ = self.post("/api/helper/code", cookie)
+        self.assertEqual(status, expect)
+        return json.loads(body)
+
+    def pair_helper(self, code, name="My PC"):
+        return self.request("/api/helper/pair", json.dumps({"code": code, "name": name}).encode(), {"Content-Type": "application/json"})
+
+    def helper_headers(self, token, **extra):
+        return {"Authorization": f"Bearer {token}", "X-Content-Id": "helper-1", "X-Snapshot-Age": "0.5", **extra}
+
+    def helper_for(self, cookie):
+        """A paired helper's token for the player behind this cookie."""
+        status, body, _ = self.pair_helper(self.ask_for_code(cookie)["code"])
+        self.assertEqual(status, 200)
+        return json.loads(body)["token"]
+
+    def helper_sends(self, token, text=None, **extra):
+        text = text or make_snapshot([sample(party=(5, 20, 20))], {})
+        return self.request("/api/snapshot", gzip.compress(text.encode()), self.helper_headers(token, **{"Content-Encoding": "gzip", **extra}))
+
+    def test_a_helper_uploads_with_its_token_and_nothing_else(self):
+        cookie, key = self.player(1)
+        token = self.helper_for(cookie)
+        # No cookie, no page header: only the token.
+        status, body, _ = self.helper_sends(token)
+        self.assertEqual((status, json.loads(body)), (200, {"accepted": True}))
+        state = self.state(cookie)
+        self.assertEqual((state["status"], state["via"], state["pokemon"][0]["nickname"]), ("ok", "helper", "Sprout"))
+        self.assertEqual([d["owner"] for d in self.store.documents.values()], [key])
+        self.assertEqual(json.loads(self.request("/api/heartbeat", b"", self.helper_headers(token))[1]), {"resend": False})
+        position = b'{"map": 45, "x": 300, "z": 736, "facing": 1}'
+        self.assertEqual(self.request("/api/position", position, self.helper_headers(token, **{"X-Position-Age": "0.2"}))[0], 200)
+        # It can say who it is working for.
+        status, body, _ = self.request("/api/helper/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual((status, json.loads(body)), (200, {"player": "Player 1", "run": "Run", "partner": None}))
+
+    def test_a_token_opens_nothing_but_uploads(self):
+        cookie, _ = self.player(1)
+        token = self.helper_for(cookie)
+        bearer = {"Authorization": f"Bearer {token}"}
+        for path in ("/api/state", "/api/me", "/api/links", "/api/partner/state", "/api/helper/devices"):
+            status, body, _ = self.request(path, headers=bearer)
+            self.assertIn(status, (401, 200), path)
+            if path != "/api/me":
+                self.assertEqual(status, 401, path)
+            else:
+                self.assertEqual(json.loads(body), {"user": None})
+        self.assertEqual(self.request("/auth/logout", b"", bearer)[0], 403)
+
+    def test_a_helper_uploads_for_its_player_only(self):
+        first, second = self.pair()
+        token = self.helper_for(first[0])
+        # A made-up claim in the page's header does nothing: the token decides.
+        self.assertEqual(self.helper_sends(token, **{"X-Player": second[1]})[0], 200)
+        self.assertEqual(sorted(d["owner"] for d in self.store.documents.values()), [first[1]])
+        self.assertEqual(self.state(second[0])["pokemon"], [])
+        self.assertEqual(self.partner(second[0])[1]["pokemon"][0]["nickname"], "Sprout")
+
+    def test_bad_tokens_are_refused(self):
+        cookie, _ = self.player(1)
+        token = self.helper_for(cookie)
+        for header in ("Bearer nonsense", f"Basic {token}", "Bearer ", "nonsense"):
+            self.assertEqual(self.request("/api/snapshot", b"{}", {"Authorization": header, "X-Content-Id": "x", "X-Snapshot-Age": "1"})[0], 401, header)
+        self.assertEqual(self.request("/api/position", b'{"map": 1, "x": 1, "z": 1}', {"Authorization": "Bearer nonsense"})[0], 401)
+        self.assertEqual(self.request("/api/helper/me", headers={"Authorization": "Bearer nonsense"})[0], 401)
+        self.assertEqual(self.request("/api/helper/me")[0], 401)
+        # A bad token is not turned into the page's cookie path: the cookie is not tried.
+        self.assertEqual(self.request("/api/snapshot", b"{}", self.headers(*self.pair_cookie_player(cookie), Authorization="Bearer nonsense"))[0], 401)
+
+    def pair_cookie_player(self, cookie):
+        return cookie, self.me(cookie)["player"]
+
+    def test_a_removed_helper_is_refused_at_once(self):
+        cookie, _ = self.player(1)
+        token = self.helper_for(cookie)
+        self.assertEqual(self.helper_sends(token)[0], 200)
+        (device,) = json.loads(self.request("/api/helper/devices", headers={"Cookie": cookie})[1])["devices"]
+        self.assertEqual(device["name"], "My PC")
+        self.assertNotIn("token", device)
+        self.assertEqual(self.post("/api/helper/revoke", cookie, id=device["id"])[0], 200)
+        self.assertEqual(self.helper_sends(token)[0], 401)
+        self.assertEqual(json.loads(self.request("/api/helper/devices", headers={"Cookie": cookie})[1])["devices"], [])
+        # Removing needs the page's own header, as everything that changes things does.
+        self.assertEqual(self.request("/api/helper/revoke", b'{"id": "x"}', {"Cookie": cookie})[0], 403)
+
+    def test_leaving_the_run_ends_the_helper(self):
+        first, second = self.pair()
+        token = self.helper_for(second[0])
+        self.assertEqual(self.helper_sends(token)[0], 200)
+        self.assertEqual(self.post("/api/runs/leave", second[0])[0], 200)
+        self.assertEqual(self.helper_sends(token)[0], 401)
+
+    def test_a_code_needs_a_signed_in_player_in_a_run_and_the_pages_header(self):
+        self.assertEqual(self.request("/api/helper/code", b"{}", {"X-Soul-Link": "1"})[0], 401)
+        cookie = self.sign_in(1)
+        self.assertEqual(self.ask_for_code(cookie, 409)["detail"], "Create or join a run first.")
+        self.assertEqual(self.post("/api/runs", cookie, name="Run")[0], 200)
+        self.assertEqual(self.request("/api/helper/code", b"{}", {"Cookie": cookie})[0], 403)
+        self.assertEqual(len(self.ask_for_code(cookie)["code"]), PAIRING_LENGTH)
+
+    def test_a_player_in_several_runs_pairs_the_one_they_name(self):
+        cookie = self.sign_in(1)
+        ids = []
+        for name in ("One", "Two"):
+            self.post("/api/runs", cookie, name=name)
+            ids.append(self.me(cookie)["run"]["id"])
+        # Without saying which, it is refused, as everything that changes a run is.
+        self.assertEqual(self.post("/api/helper/code", cookie)[0], 400)
+        status, body, _ = self.request(f"/api/helper/code?run={ids[0]}", b"{}", {"X-Soul-Link": "1", "Cookie": cookie})
+        self.assertEqual(status, 200)
+        token = json.loads(self.pair_helper(json.loads(body)["code"])[1])["token"]
+        self.assertEqual(json.loads(self.request("/api/helper/me", headers={"Authorization": f"Bearer {token}"})[1])["run"], "One")
+
+    def test_a_wrong_code_is_refused_and_guessing_is_slowed(self):
+        cookie, _ = self.player(1)
+        code = self.ask_for_code(cookie)["code"]
+        wrong = "AAAAAA" if code != "AAAAAA" else "BBBBBB"
+        statuses = [self.pair_helper(wrong)[0] for _ in range(PAIR_ATTEMPTS + 1)]
+        self.assertEqual(statuses, [404] * PAIR_ATTEMPTS + [429])
+        # Even the right code is held back for a minute from the same place.
+        self.assertEqual(self.pair_helper(code)[0], 429)
+
+    def test_a_page_is_ignored_while_a_helper_is_reading_the_game(self):
+        cookie, key = self.player(1)
+        token = self.helper_for(cookie)
+        self.assertEqual(self.helper_sends(token)[0], 200)
+        # The browser still has the old folder script open: it is told it is not needed, and changes nothing.
+        other = make_snapshot([sample(pid=0x2222, nickname="Other", party=(7, 30, 30))], {})
+        status, body, _ = self.send((cookie, key), other)
+        self.assertEqual((status, json.loads(body)), (200, {"accepted": True, "helper": True}))
+        self.assertEqual(json.loads(self.request("/api/heartbeat", b"", self.headers(cookie, key))[1]), {"resend": False, "helper": True})
+        self.assertEqual([p["nickname"] for p in self.state(cookie)["pokemon"]], ["Sprout"])
+
+    def test_the_helper_reads_a_made_up_game_and_the_site_shows_it(self):
+        """The whole way, with only the emulator made up: pair with a code, read the memory, upload with the token, and see it from the other player."""
+        from helper_fakes import FakeEmulator, put_position, put_save
+        from tools.helper import uplink as helper_uplink
+        from tools.helper.app import Helper
+        from tools.helper.reader import Reader
+
+        first, second = self.pair()
+        with self.assertRaises(helper_uplink.UplinkError) as refused:
+            helper_uplink.pair(self.url, "ZZZZZZ", "My PC")
+        self.assertEqual(refused.exception.status, 404)
+        code = self.ask_for_code(first[0])["code"]
+        paired = helper_uplink.pair(self.url, code[:3].lower() + " " + code[3:], "My PC")
+        up = helper_uplink.Uplink(self.url, paired["token"])
+        self.assertEqual(up.me()["partner"], "Player 2")
+
+        emulator = FakeEmulator()
+        put_save(emulator, make_snapshot([sample(party=(5, 20, 20))], {(1, 1): sample(pid=0x2222, nickname="Boxed")}, trainer_name="Dawn"))
+        put_position(emulator, 45, 300, 736, 1)
+        now = [100.0]
+        clock = lambda: now[0]
+        positions = helper_uplink.PositionSender(up, clock=clock)
+        helper = Helper(Reader(emulator, clock=clock, sleep=lambda _s: None), helper_uplink.Sync(up, clock=clock), positions, clock=clock)
+        for _ in range(8):
+            helper.step()
+            now[0] += 0.25
+        positions.flush()
+        self.assertEqual(helper.status(), "Reading Dawn's game.")
+
+        state = self.state(first[0])
+        self.assertEqual((state["status"], state["via"]), ("ok", "helper"))
+        self.assertEqual(sorted(p["nickname"] for p in state["pokemon"]), ["Boxed", "Sprout"])
+        # The other player sees it all, and where the helper's player is standing.
+        self.assertEqual(sorted(p["nickname"] for p in self.partner(second[0])[1]["pokemon"]), ["Boxed", "Sprout"])
+        located = json.loads(self.request("/api/partner/position", headers={"Cookie": second[0]})[1])
+        self.assertEqual(located["location"], {"map": 45, "x": 300, "z": 736, "facing": 1})
+        # Moving in the game moves the marker; the old folder script's page, still open, changes nothing.
+        put_position(emulator, 45, 301, 736, 3)
+        for _ in range(4):
+            helper.step()
+            now[0] += 0.25
+        positions.flush()
+        located = json.loads(self.request("/api/partner/position", headers={"Cookie": second[0]})[1])
+        self.assertEqual((located["location"]["x"], located["location"]["facing"]), (301, 3))
+        self.assertEqual(json.loads(self.send(first)[1]), {"accepted": True, "helper": True})
+        # Removed in Settings: the helper is told at once.
+        (device,) = json.loads(self.request("/api/helper/devices", headers={"Cookie": first[0]})[1])["devices"]
+        self.post("/api/helper/revoke", first[0], id=device["id"])
+        with self.assertRaises(helper_uplink.Unpaired):
+            up.me()
+
 
 class ServingTests(unittest.TestCase):
     def settings(self, **values):
@@ -1207,6 +1655,29 @@ class LocationTests(unittest.TestCase):
         self.assertEqual(service.location()["x"], 300)
         now[0] += 11  # the game is still being read, but the live position has gone quiet
         self.assertEqual(service.location()["x"], 240)
+
+    def test_the_trail_keeps_the_steps_in_order_and_forgets_the_old_ones(self):
+        trail = PositionTrail()
+        at = lambda x: {"map": 1, "x": x, "z": 0, "facing": 0}
+        for time_, x in ((10.0, 1), (10.5, 3), (11.0, 5)):
+            trail.add(at(x), time_)
+        self.assertEqual([(step["x"], age) for step, age in trail.recent(11.2)], [(1, 1.2), (3, 0.7), (5, 0.2)])
+        # The same position again is not a step, but it shows the game is still being played.
+        trail.add(at(5), 14.0)
+        self.assertEqual(trail.heard, 14.0)
+        self.assertEqual([step["x"] for step, _ in trail.recent(14.1)], [3, 5])
+        # Steps from long ago go, the newest never does.
+        self.assertEqual([step["x"] for step, _ in trail.recent(60.0)], [5])
+        # One said to be written before the last is put just after it, so they never run backwards.
+        trail.add(at(7), 10.0)
+        times = [age for _, age in trail.recent(11.5)]
+        self.assertEqual(times, sorted(times, reverse=True))
+        self.assertEqual(trail.latest["x"], 7)
+        # Only so many are kept.
+        for number in range(50):
+            trail.add(at(100 + number), 20.0 + number * 0.01)
+        self.assertLessEqual(len(trail.recent(20.6)), PositionTrail.LENGTH)
+        self.assertEqual(PositionTrail().recent(5.0), [])
 
     def test_a_live_position_says_how_old_it_is_and_the_snapshots_does_not(self):
         # The page plays a partner's steps back at the times they were taken, so the server says how long ago the reader sent the position it holds.
