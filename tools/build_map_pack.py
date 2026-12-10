@@ -710,6 +710,13 @@ def item_notes() -> dict[str, str]:
     return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
 
 
+def item_ways() -> dict:
+    """tools/data/item_ways.json: how to get the items the game's own data says nothing about, from Bulbapedia, written by tools/fetch_item_ways.py (`ways`:
+    where the game gives it out; `unavailable`: why nobody can get it, as a sentence). Empty if not made."""
+    file = Path(__file__).parent / "data" / "item_ways.json"
+    return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+
+
 def item_sources() -> dict:
     """tools/data/item_sources_<game>.json: what the game's scripts cannot say about where items come from. `gifts`: hand-overs whose script cannot be read
     (an area, an item and how many; no spot). `noSource`: items nobody can get in this game, by name, with why (from Bulbapedia's list of unobtainable
@@ -2240,6 +2247,14 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         if place and canon(one["item"]) in by_item and one.get("note"):
             notes.setdefault(f"{place['id']}:{by_item[canon(one['item'])]}:-:-", one["note"])
     no_source = {by_item[canon(name)]: why for name, why in sources.get("noSource", {}).items() if canon(name) in by_item}
+    # What tools/fetch_item_ways.py read from Bulbapedia for the items nothing else explains (tools/data/item_ways.json): where the game gives them out, or why it
+    # cannot be had. What is written by hand in the sources file (`noSource`, `ways`) wins over it.
+    found_ways = item_ways()
+    for name, why in found_ways.get("unavailable", {}).items():
+        if canon(name) in by_item:
+            no_source.setdefault(by_item[canon(name)], why)
+    item_ways_text = {by_item[canon(name)]: text for name, text in {**found_ways.get("ways", {}), **sources.get("ways", {})}.items()
+                      if canon(name) in by_item and by_item[canon(name)] not in no_source}
     pack = {
         "format": PACK_FORMAT,
         "look": LOOK,
@@ -2264,6 +2279,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         "itemNames": found_items,
         # Items nobody can get in this game, by item number: why (an event that ended, a story item, one the game never gives out).
         "noSource": no_source,
+        # Items the game's data says nothing about but that can be had, by item number: how (Underground, the Berry Master's house...), from Bulbapedia.
+        "itemWays": item_ways_text,
         # By item number: [the move a TM or HM teaches, its type].
         "machines": machines,
         # Every Pokémon's stats, types, abilities, learnset, TMs and evolutions, and every move, from the game (tools/build_dex.py).

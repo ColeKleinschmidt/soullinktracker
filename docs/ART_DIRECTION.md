@@ -69,7 +69,4 @@ A dark SaaS dashboard; a violet gradient; frosted glass; cards with pastel blobs
 
 ## Known loose ends (found while writing this)
 
-- `web/src/styles.css`, `web/src/App.tsx` and parts of `web/src/components/` are an older dark violet interface that nothing imports any more. They contradict this page; remove them when convenient.
-- `web/index.html` still declares `color-scheme: dark`; the site is light.
-- The shared button has a pressed state; menu tiles, slots and map pins may not. The motion rules above ask for one on every button-like control.
-- Hover-only motion is not gated to devices that can hover (`@media (hover: hover)`).
+- Done 2026-12-10: the older dark violet interface (`web/src/styles.css`, `App.tsx`, the unused `components/` and the old links and partner libraries with their tests) is deleted (checked by walking every import from `index.html` and `preview.html`: nothing reached it); `web/index.html` declares `color-scheme: light`; menu tiles, slots, map pins, buildings, people and shop rows have a pressed state (`:active`); the hover rules that move or grow something (`scale`, `translate`, `transform`) are inside `@media (hover: hover)`. Still open: colour-only hovers are not gated (they do no harm on touch), and the site and admin pages (`web/src/site`, `web/src/admin`) were not checked for the same two rules.

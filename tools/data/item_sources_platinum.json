@@ -19,6 +19,11 @@
     "S.S. Ticket": "Not obtainable in Platinum. It is a HeartGold and SoulSilver item.",
     "Contest Pass": "Not obtainable. Contests in this generation need no pass.",
     "Magma Stone": "A story item at Stark Mountain: the player never gets it.",
-    "Secret Key": "An event item: a Poké Mart delivery from the Wi-Fi giveaway of 2008 and 2009 (it opens Rotom's Room). The giveaway is over."
+    "Secret Key": "An event item: a Poké Mart delivery from the Wi-Fi giveaway of 2008 and 2009 (it opens Rotom's Room). The giveaway is over.",
+    "Storage Key": "A story item: after you meet Jupiter at Lake Acuity, Looker takes the key and opens the Galactic Warehouse in a scene of his own; the player never has it (Bulbapedia).",
+    "Cherish Ball": "Only event Pokémon come in one: the game never gives the ball itself out (Bulbapedia).",
+    "Enigma Berry": "Not given out by Platinum: only a Pokémon from the Game Boy Advance games that holds one, sent through Pal Park, brings it (Bulbapedia)."
+  },
+  "ways": {
   }
 }

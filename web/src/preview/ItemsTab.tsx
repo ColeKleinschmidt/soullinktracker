@@ -22,6 +22,8 @@ interface Card {
   shops: number;
   /** Nobody can get it in this game (an event that ended, a story item). */
   unobtainable: boolean;
+  /** How to get it where the game's data says nothing (the Underground, the Berry Master), from Bulbapedia. */
+  ways: string;
   /** Everything a search can find it by, in lower case. */
   words: string;
 }
@@ -41,9 +43,10 @@ function ItemCard({ card }: { card: Card }) {
           </span>
         </span>
         <span className="block flex-1 text-sm leading-snug">{card.text || <span className="text-muted">No description.</span>}</span>
-        {(card.places > 0 || card.holders.length > 0 || card.shops > 0 || card.unobtainable) && (
+        {(card.places > 0 || card.holders.length > 0 || card.shops > 0 || card.unobtainable || card.ways) && (
           <span className="flex min-w-0 flex-wrap gap-1 text-sm">
             {card.unobtainable && <Chip className="bg-raised text-muted">Can't be had</Chip>}
+            {card.ways && <Chip className="min-w-0 max-w-full bg-raised text-ink"><span className="truncate" title={card.ways}>{card.ways}</span></Chip>}
             {card.shops > 0 &&<Chip className="bg-[#e3f0ff] text-ink">{card.shops === 1 ? "Sold in 1 shop" : `Sold in ${card.shops} shops`}</Chip>}
             {card.places > 0 && <Chip className="bg-soul-soft text-soul">{card.places === 1 ? "1 place on the map" : `${card.places} places on the map`}</Chip>}
             {/* However long the names, the chip stays inside the card: the names are cut short, and all of them are in the tooltip. */}
@@ -94,12 +97,12 @@ export function ItemsTab({ map, only: asked }: { map: LoadedMap; /** Show just t
       const prize = shops?.special.find((shop) => shop.unit && shop.prices && shop.items.includes(id));
       const cost = forMoney.has(id) && info?.[1] ? `₽${info[1].toLocaleString()}` : prize ? `${prize.prices![prize.items.indexOf(id)].toLocaleString()} ${prize.unit}` : "---";
       return {
-        id, name, kind: kindOf, text: info?.[0] ?? "", cost, places: places.get(id) ?? 0, holders: held, shops: at.length, unobtainable: !!pack.noSource?.[number],
+        id, name, kind: kindOf, text: info?.[0] ?? "", cost, places: places.get(id) ?? 0, holders: held, shops: at.length, unobtainable: !!pack.noSource?.[number], ways: pack.itemWays?.[number] ?? "",
         picture: machine ? `${base.startsWith("HM") ? "hm" : "tm"}-${machine[1].toLowerCase()}` : base,
-        words: [name, raw, info?.[0] ?? "", ITEM_KIND_ONE[kindOf], machine?.[1] ?? "", pack.noSource?.[number] ? "can't be had, unobtainable" : "", ...held.map((holder) => `held by ${holder}`), ...[...new Set(at)].map((place) => `sold in ${place}`)].join("\n").toLowerCase(),
+        words: [name, raw, info?.[0] ?? "", ITEM_KIND_ONE[kindOf], machine?.[1] ?? "", pack.noSource?.[number] ? "can't be had, unobtainable" : "", pack.itemWays?.[number] ?? "", ...held.map((holder) => `held by ${holder}`), ...[...new Set(at)].map((place) => `sold in ${place}`)].join("\n").toLowerCase(),
       };
     }).sort((a, b) => a.id - b.id);
-  }, [dex, pack.items, pack.machines, pack.noSource]);
+  }, [dex, pack.items, pack.machines, pack.noSource, pack.itemWays]);
 
   if (!dex?.itemInfo) return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">This game's data doesn't have the item pages yet. Rebuild its map pack.</p>;
   const query = search.trim().toLowerCase();

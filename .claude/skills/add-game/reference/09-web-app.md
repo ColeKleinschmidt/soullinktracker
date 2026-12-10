@@ -30,7 +30,7 @@ interface GameProfile {
 | File | What | What to do |
 |---|---|---|
 | `tracker/accounts.py` `create_run` | every run is created as `"platinum"` | take the game from the new-run request and check it against the supported list |
-| `web/src/site/NewRun.tsx`, `components/StartRun.tsx` | no game picker | add one (only games with a published map pack and reader support) |
+| `web/src/site/NewRun.tsx` | no game picker | add one (only games with a published map pack and reader support) |
 | `web/src/preview/AreaPlate.tsx` | `STARTERS` (Platinum only); place-name regexes for plate scenery (Sinnoh and Kanto/Johto names) | add the game's starters; add its place names to the regexes (caves, ghost places, water, special places) and new kinds where it has a landmark like Spear Pillar |
 | `web/src/preview/themes.tsx` | banner theme groups per game (Diamond, Pearl, Platinum exist) | add a group for the game (colours and scenery) |
 | `web/src/preview/SettingsMenu.tsx`, `settings.ts`, `pokemon.tsx` | a "Platinum DS" still-sprite option | name it after the run's game and use the profile's `sprites` folder |
