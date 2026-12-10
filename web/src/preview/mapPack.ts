@@ -3,7 +3,7 @@
 // itself is pictures drawn from the game's own models, fetched as they're needed.
 import { useEffect, useState } from "react";
 import { get } from "../api";
-import { setOwnPictures } from "../lib/sprites";
+import { setFormPictures, setOwnPictures } from "../lib/sprites";
 import { apiBase } from "./api";
 
 /** One Pokémon of the game's own data (tools/build_dex.py): what the Pokémon page shows. */
@@ -89,7 +89,8 @@ export interface Dex {
     common: [item: number, step: number][];
     commonPlaces: string[];
     stepBadges: number[];
-    special: { place: string; label: string; items: number[] }[];
+    /** `unit` and `prices` (one for each of `items`): a shop that sells for something other than money, such as the Game Corner's prizes (coins) and the Battle Frontier's exchange (BP). */
+    special: { place: string; label: string; items: number[]; unit?: string; prices?: number[] }[];
   };
   /** Pictures of the Pokémon a hack redrew, by species number, as data addresses (empty for the vanilla game). */
   ownSprites?: Record<string, string>;
@@ -317,6 +318,8 @@ export interface MapPack {
   itemNotes?: Record<string, string>;
   /** The names of those items, by item number. */
   itemNames?: Record<string, string>;
+  /** Items nobody can get in this game, by item number: why (an event that ended, a story item, one the game never gives out). */
+  noSource?: Record<string, string>;
   /** The shops on the map (their stock is in dex.shops). */
   shops?: ShopMarker[];
   /** For each of the game's maps, by its number: [its area's number, 1 if it lies in the overworld]. Absent in older packs. */
@@ -349,6 +352,8 @@ function fetchMap(game: string): Promise<LoadedMap> {
       if (!response.ok || !reply) throw new Error(reply?.detail ?? "The map couldn't be loaded.");
       // The pictures of Pokémon the game redrew are drawn instead of the vanilla ones (nothing, in the vanilla game).
       setOwnPictures((reply as MapPack).dex?.ownSprites);
+      // A Pokémon in another form (Wash Rotom, Origin Giratina) is drawn as that form: the dex knows their pictures' numbers.
+      setFormPictures((reply as MapPack).dex?.forms);
       return { pack: reply as MapPack };
     });
     // A failure isn't remembered, so opening the screen again retries.

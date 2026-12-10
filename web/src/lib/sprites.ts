@@ -15,17 +15,39 @@ export const setOwnPictures = (pictures: Record<string, string> | undefined) => 
 /** The game's own picture of a species, if a hack redrew it. */
 export const ownPicture = (species: number): string | undefined => own[String(species)];
 
+// Forms that have their own entry in the game's data (Deoxys, Wormadam, Giratina, Shaymin, Rotom) have a picture with a number of its own
+// (PokeAPI numbers them from 10001): "species:form" to that number. Set when the game's data loads, from the dex's forms.
+let formArt: Record<string, number> = {};
+export const setFormPictures = (forms: Record<string, { forms: { art: number }[] }> | undefined) => {
+  formArt = {};
+  for (const [species, entry] of Object.entries(forms ?? {})) entry.forms.forEach((one, index) => { formArt[`${species}:${index + 1}`] = one.art; });
+};
+
+// Forms that only change how a Pokémon looks have no entry of their own: PokeAPI names their pictures after the species and the form
+// ("201-b.png"), in the order the game numbers the forms (the first, empty, is the picture with no suffix).
+const LOOKS: Record<number, string[]> = {
+  201: ["", ...[..."bcdefghijklmnopqrstuvwxyz"].map((letter) => `-${letter}`), "-exclamation", "-question"], // Unown
+  412: ["", "-sandy", "-trash"], // Burmy
+  421: ["", "-sunshine"], // Cherrim
+  422: ["", "-east"], // Shellos
+  423: ["", "-east"], // Gastrodon
+};
+
+/** What names a Pokémon's picture: its number, or the form's own number or name, when it is in a form that looks different. */
+export const pictureName = (species: number, form?: number): string =>
+  !form ? String(species) : formArt[`${species}:${form}`]?.toString() ?? (LOOKS[species]?.[form] ? `${species}${LOOKS[species][form]}` : String(species));
+
 export const spriteUrl = (mon: Pokemon) =>
   // An egg looks the same whether or not what's inside is shiny.
   (!mon.is_egg && ownPicture(mon.species_id))
-  || `${SPRITES}pokemon/${mon.is_egg ? "egg" : `${shiny(mon)}${mon.species_id}`}.png`;
+  || `${SPRITES}pokemon/${mon.is_egg ? "egg" : `${shiny(mon)}${pictureName(mon.species_id, mon.form)}`}.png`;
 
 // A form's picture has a number of its own (PokeAPI numbers them from 10001), and it is animated too.
 const FIRST_FORM = 10000;
 
 export const animatedUrl = (mon: Pokemon): string | null =>
   mon.is_egg || (mon.species_id > LAST_ANIMATED && mon.species_id < FIRST_FORM) || ownPicture(mon.species_id)
-    ? null : `${SPRITES}${ANIMATED}${shiny(mon)}${mon.species_id}.gif`;
+    ? null : `${SPRITES}${ANIMATED}${shiny(mon)}${pictureName(mon.species_id, mon.form)}.gif`;
 
 // Still sprites are drawn on a square canvas this many pixels wide.
 const CANVAS = 96;

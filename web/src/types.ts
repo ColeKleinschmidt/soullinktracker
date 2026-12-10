@@ -54,6 +54,8 @@ export interface Pokemon {
   nickname: string;
   is_egg: boolean;
   is_shiny: boolean;
+  /** Which form it is in, as the game numbers them within the species (Rotom's Wash is 2, Giratina's Origin 1). Missing or 0: the first. */
+  form?: number;
   gender?: "male" | "female" | "none";
   types: string[];
   level: number;

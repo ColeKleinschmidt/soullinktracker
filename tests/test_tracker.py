@@ -1193,10 +1193,10 @@ class LocationTests(unittest.TestCase):
     def test_picked_up_items_are_read_from_the_games_flags(self):
         snapshot = json.loads(make_snapshot([], {}, defeated=(0,)))
         flags = bytearray(bytes.fromhex(snapshot["trainer_flags"]))
-        for number in (1014, 1339, 1500, 5):  # two item balls, a trainer flag, and one before the range
+        for number in (730, 1013, 1014, 1339, 1500, 729, 5):  # a hidden item's flags and two item balls', a trainer flag, and two before the range
             flags[number // 8] |= 1 << number % 8
         snapshot["trainer_flags"] = flags.hex()
-        self.assertEqual(platinum.parse_snapshot(json.dumps(snapshot)).item_flags, [1014, 1339])
+        self.assertEqual(platinum.parse_snapshot(json.dumps(snapshot)).item_flags, [730, 1013, 1014, 1339])
 
     def test_a_snapshot_with_a_location_carries_it(self):
         snapshot = json.loads(make_snapshot([], {}))

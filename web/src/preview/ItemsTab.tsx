@@ -14,11 +14,14 @@ interface Card {
   picture: string;
   kind: ItemKind;
   text: string;
-  price: number;
+  /** What it costs where it is sold ("₽200", "6,000 coins", "48 BP"), "---" where it is not. */
+  cost: string;
   /** How many places in the world have it, the Pokémon that hold it, and how many shops sell it. */
   places: number;
   holders: string[];
   shops: number;
+  /** Nobody can get it in this game (an event that ended, a story item). */
+  unobtainable: boolean;
   /** Everything a search can find it by, in lower case. */
   words: string;
 }
@@ -34,13 +37,14 @@ function ItemCard({ card }: { card: Card }) {
           <ItemIcon name={card.picture} className="size-9" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-lg leading-tight">{card.name}</span>
-            <span className="block text-sm text-muted">{ITEM_KIND_ONE[card.kind]}{` · ${card.shops > 0 && card.price ? `₽${card.price.toLocaleString()}` : "---"}`}</span>
+            <span className="block text-sm text-muted">{ITEM_KIND_ONE[card.kind]}{` · ${card.cost}`}</span>
           </span>
         </span>
         <span className="block flex-1 text-sm leading-snug">{card.text || <span className="text-muted">No description.</span>}</span>
-        {(card.places > 0 || card.holders.length > 0 || card.shops > 0) && (
+        {(card.places > 0 || card.holders.length > 0 || card.shops > 0 || card.unobtainable) && (
           <span className="flex min-w-0 flex-wrap gap-1 text-sm">
-            {card.shops > 0 && <Chip className="bg-[#e3f0ff] text-ink">{card.shops === 1 ? "Sold in 1 shop" : `Sold in ${card.shops} shops`}</Chip>}
+            {card.unobtainable && <Chip className="bg-raised text-muted">Can't be had</Chip>}
+            {card.shops > 0 &&<Chip className="bg-[#e3f0ff] text-ink">{card.shops === 1 ? "Sold in 1 shop" : `Sold in ${card.shops} shops`}</Chip>}
             {card.places > 0 && <Chip className="bg-soul-soft text-soul">{card.places === 1 ? "1 place on the map" : `${card.places} places on the map`}</Chip>}
             {/* However long the names, the chip stays inside the card: the names are cut short, and all of them are in the tooltip. */}
             {card.holders.length > 0 && (
@@ -71,10 +75,12 @@ export function ItemsTab({ map, only: asked }: { map: LoadedMap; /** Show just t
     for (const [, , , item] of pack.items ?? []) places.set(item, (places.get(item) ?? 0) + 1);
     // The shops that sell each item: the common stock is sold in every common shop, each special stock in its own.
     const sold = new Map<number, string[]>();
+    // Which of them are sold for money: a prize counter's price is in coins or Battle Points, not the item's price in Poké Dollars.
+    const forMoney = new Set<number>();
     const shops = dex.shops;
     if (shops) {
-      for (const [item] of shops.common) sold.set(item, [...shops.commonPlaces]);
-      for (const shop of shops.special) for (const item of shop.items) sold.set(item, [...(sold.get(item) ?? []), shop.place]);
+      for (const [item] of shops.common) { sold.set(item, [...shops.commonPlaces]); forMoney.add(item); }
+      for (const shop of shops.special) for (const item of shop.items) { sold.set(item, [...(sold.get(item) ?? []), shop.place]); if (!shop.unit) forMoney.add(item); }
     }
     return Object.entries(dex.items).map(([number, raw]) => {
       const id = Number(number);
@@ -85,13 +91,15 @@ export function ItemsTab({ map, only: asked }: { map: LoadedMap; /** Show just t
       const kindOf = kindOfItem(id);
       const held = holders.get(id) ?? [];
       const at = sold.get(id) ?? [];
+      const prize = shops?.special.find((shop) => shop.unit && shop.prices && shop.items.includes(id));
+      const cost = forMoney.has(id) && info?.[1] ? `₽${info[1].toLocaleString()}` : prize ? `${prize.prices![prize.items.indexOf(id)].toLocaleString()} ${prize.unit}` : "---";
       return {
-        id, name, kind: kindOf, text: info?.[0] ?? "", price: info?.[1] ?? 0, places: places.get(id) ?? 0, holders: held, shops: at.length,
+        id, name, kind: kindOf, text: info?.[0] ?? "", cost, places: places.get(id) ?? 0, holders: held, shops: at.length, unobtainable: !!pack.noSource?.[number],
         picture: machine ? `${base.startsWith("HM") ? "hm" : "tm"}-${machine[1].toLowerCase()}` : base,
-        words: [name, raw, info?.[0] ?? "", ITEM_KIND_ONE[kindOf], machine?.[1] ?? "", ...held.map((holder) => `held by ${holder}`), ...[...new Set(at)].map((place) => `sold in ${place}`)].join("\n").toLowerCase(),
+        words: [name, raw, info?.[0] ?? "", ITEM_KIND_ONE[kindOf], machine?.[1] ?? "", pack.noSource?.[number] ? "can't be had, unobtainable" : "", ...held.map((holder) => `held by ${holder}`), ...[...new Set(at)].map((place) => `sold in ${place}`)].join("\n").toLowerCase(),
       };
     }).sort((a, b) => a.id - b.id);
-  }, [dex, pack.items, pack.machines]);
+  }, [dex, pack.items, pack.machines, pack.noSource]);
 
   if (!dex?.itemInfo) return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">This game's data doesn't have the item pages yet. Rebuild its map pack.</p>;
   const query = search.trim().toLowerCase();

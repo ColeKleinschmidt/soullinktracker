@@ -4,7 +4,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ItemIcon } from "../components/PokemonVisuals";
-import { animatedUrl, ownPicture, spriteUrl } from "../lib/sprites";
+import { animatedUrl, ownPicture, pictureName, spriteUrl } from "../lib/sprites";
 import { FittedArt } from "./art";
 import { appWidth } from "./emu";
 import { gameProfile } from "./games";
@@ -33,14 +33,14 @@ export function PetSprite({ mon, className, animate, itemClass = "size-6", bare 
   const [first, second = first] = mon.types;
   const { sprites: ownSprites } = gameProfile(usePreview().state.game);
   const still = settings.sprites === "platinum" && ownSprites && !mon.is_egg && !ownPicture(mon.species_id)
-    ? `${SPRITE_SITE}${ownSprites}${mon.is_shiny ? "shiny/" : ""}${mon.species_id}.png` : spriteUrl(mon);
+    ? `${SPRITE_SITE}${ownSprites}${mon.is_shiny ? "shiny/" : ""}${pictureName(mon.species_id, mon.form)}.png` : spriteUrl(mon);
   const moving = animate && settings.sprites === "animated" ? animatedUrl(mon) : null;
   return (
     <span className={`pet relative inline-grid shrink-0 ${className}`}
       style={{ "--tint": TYPE_COLORS[first], "--tint2": TYPE_COLORS[second] } as CSSProperties}>
       <span className="pet-art relative block size-full">
         {/* The still picture stands in if the moving one can't load. */}
-        <FittedArt urls={moving ? [moving, still] : [still]} reach={REACH_IN_DISC} identity={`${mon.species_id}:${mon.is_shiny ? 1 : 0}:${mon.is_egg ? 1 : 0}`} />
+        <FittedArt urls={moving ? [moving, still] : [still]} reach={REACH_IN_DISC} identity={`${mon.species_id}:${mon.form ?? 0}:${mon.is_shiny ? 1 : 0}:${mon.is_egg ? 1 : 0}`} />
       </span>
       {mon.held_item && settings.showItems && !bare && (
         // Kept inside the picture's box, so it never spills over a neighbor.

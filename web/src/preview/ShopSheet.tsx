@@ -16,7 +16,11 @@ import { ShopIcon } from "./ShopIcon";
 /** What to call a shop: the place, then what kind of shop it is. */
 export function shopName(pack: MapPack, shop: ShopMarker): string {
   const place = pack.areas.find((area) => area.id === shop.area)?.name ?? "Shop";
-  const labels = (pack.dex?.shops?.special ?? []).filter((_, index) => shop.special.includes(index)).map((one) => one.label);
+  const own = (pack.dex?.shops?.special ?? []).filter((_, index) => shop.special.includes(index));
+  const labels = own.map((one) => one.label);
+  // A shop that sells for coins or Battle Points is named for what it is (its label before the comma), in its own place (the Frontier's, not the Fight Area's).
+  const prize = own.find((one) => one.unit);
+  if (prize) return `${prize.place} ${prize.label.split(",")[0]}`;
   if (labels.some((label) => /department store/i.test(label))) return `${place} Department Store`;
   if (!shop.common && labels.some((label) => /herb/i.test(label))) return `${place} Herb Shop`;
   return `${place} Poké Mart`;
@@ -28,18 +32,23 @@ const counterName = (label: string) => {
   return short.charAt(0).toUpperCase() + short.slice(1);
 };
 
-interface Group { key: string; name: string; items: number[] }
+/** `unit` and `cost` (what each item costs, in that unit) for a counter that sells for coins or Battle Points. */
+interface Group { key: string; name: string; items: number[]; unit?: string; cost?: Map<number, number> }
 
 /** One row is this tall (24 px and a 2 px gap): the window reserves room for its fullest list, so it does not jump between choices. */
 const ROW = 25;
 /** The list is at least this many rows tall, so a shop with only a few things still has a realistic window (the owner likes the spare room). */
 const MIN_ROWS = 12;
 
-/** The two ways a shop is dressed: a Poké Mart blue and white, the department store red and gold. */
+/** The ways a shop is dressed: a Poké Mart blue and white, the department store red and gold, a prize counter (coins, Battle Points) violet and gold. */
 const LOOKS = {
   mart: { awning: "repeating-linear-gradient(90deg, #2f6fd4 0 26px, #fff 26px 52px)", sign: "linear-gradient(#4a97e8 0 48%, #2f6fd4 48% 100%)", signEdge: "#b6e2ff", signText: "#fff" },
   department: { awning: "repeating-linear-gradient(90deg, #9c2433 0 26px, #ffd98a 26px 52px)", sign: "linear-gradient(#c8404f 0 48%, #9c2433 48% 100%)", signEdge: "#ffd98a", signText: "#fff1c8" },
+  prize: { awning: "repeating-linear-gradient(90deg, #6a3fb5 0 26px, #ffd98a 26px 52px)", sign: "linear-gradient(#8a5fd6 0 48%, #6a3fb5 48% 100%)", signEdge: "#ffd98a", signText: "#fff1c8" },
 };
+
+/** What a counter that sells for coins or Battle Points is paid in, written out for the line under the shop's sign. */
+const PAID_IN: Record<string, string> = { coins: "Paid in Game Corner coins", BP: "Paid in Battle Points" };
 
 export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: MapPack; onClose: () => void }) {
   const { openItemPage } = usePreview();
@@ -47,11 +56,22 @@ export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: Map
   const stock = dex.shops!;
   const price = (item: number) => dex.itemInfo?.[String(item)]?.[1] ?? 0;
   const department = !shop.common && stock.special.some((one, index) => shop.special.includes(index) && /department store/i.test(one.label));
-  const look = department ? LOOKS.department : LOOKS.mart;
+  const prizes = stock.special.find((one, index) => shop.special.includes(index) && one.unit);
+  const look = prizes ? LOOKS.prize : department ? LOOKS.department : LOOKS.mart;
   const groups = useMemo<Group[]>(() => {
     const own = stock.special.filter((_, index) => shop.special.includes(index));
     const cheapestFirst = (items: number[]) => [...new Set(items)].sort((a, b) => (price(a) || Infinity) - (price(b) || Infinity) || itemLook(pack, a).name.localeCompare(itemLook(pack, b).name));
-    if (!shop.common) return own.map((one, index) => ({ key: `s${index}`, name: counterName(one.label), items: cheapestFirst(one.items) }));
+    if (!shop.common) {
+      return own.map((one, index) => {
+        if (!one.unit || !one.prices) return { key: `s${index}`, name: counterName(one.label), items: cheapestFirst(one.items) };
+        // A counter that sells for coins or Battle Points: its own prices, cheapest first, the game's order among the same.
+        const cost = new Map(one.items.map((item, at) => [item, one.prices![at]] as const));
+        const items = [...new Set(one.items)].sort((a, b) => (cost.get(a) ?? 0) - (cost.get(b) ?? 0));
+        // "Exchange Service Corner, Items": the counter is what follows the comma; a shop with one counter has just its prizes.
+        const name = one.label.includes(",") ? counterName(one.label.slice(one.label.indexOf(",") + 1).trim()) : "Prizes";
+        return { key: `s${index}`, name, items, unit: one.unit, cost };
+      });
+    }
     // Its own special stock is sold from the first, whatever the badges, so it is in every step.
     const always = own.flatMap((one) => one.items);
     return [...new Set(stock.common.map(([, step]) => step))].sort((a, b) => a - b).map((step, index) => {
@@ -91,7 +111,9 @@ export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: Map
           className="flex h-6 w-full items-center gap-2 overflow-hidden rounded-lg border-2 border-line bg-white pl-2 pr-0 text-left hover:border-[#9db1d6]">
           <ItemIcon name={picture} className="size-5 shrink-0" />
           <span className="min-w-0 flex-1"><span className="inline-block max-w-full truncate align-bottom text-[#2a4fa3] underline decoration-dotted decoration-2 underline-offset-4">{name}</span></span>
-          <span className="flex h-full w-[5.25rem] shrink-0 items-center justify-end bg-[#fff1b8] px-2 tabular-nums">{price(item) ? `₽${price(item).toLocaleString()}` : "—"}</span>
+          {open?.cost
+            ? <span className="flex h-full w-[8.5rem] shrink-0 items-center justify-end whitespace-nowrap bg-[#fff1b8] px-2 tabular-nums">{`${(open.cost.get(item) ?? 0).toLocaleString()} ${open.unit}`}</span>
+            : <span className="flex h-full w-[5.25rem] shrink-0 items-center justify-end bg-[#fff1b8] px-2 tabular-nums">{price(item) ? `₽${price(item).toLocaleString()}` : "—"}</span>}
         </button>
       </li>
     );
@@ -106,12 +128,13 @@ export function ShopSheet({ shop, pack, onClose }: { shop: ShopMarker; pack: Map
         </div>
         <div className="space-y-2 px-4 pb-3 pt-2">
           {/* The shop's sign over its door. */}
-          <h2 className="flex w-fit max-w-full items-center gap-2 rounded-xl border-[3px] border-ink px-3 text-2xl leading-tight [text-shadow:2px_2px_0_#10203a]"
+          <h2 className="flex w-fit max-w-[calc(100%-2.5rem)] items-center gap-2 rounded-xl border-[3px] border-ink px-3 text-2xl leading-tight [text-shadow:2px_2px_0_#10203a]"
             style={{ background: look.sign, color: look.signText, boxShadow: `inset 0 0 0 2px ${look.signEdge}` }}>
-            {department ? <ShopIcon className="size-5" /> : <Pokeball className="size-6" />}<span className="min-w-0 truncate">{shopName(pack, shop)}</span>
+            {department || prizes ? <ShopIcon className="size-5" /> : <Pokeball className="size-6" />}<span className="min-w-0 truncate">{shopName(pack, shop)}</span>
           </h2>
-          {/* The choices in one row, exactly as on the Pickup page. */}
-          <Choices label={department ? "Floor" : "Badges"} value={open?.key ?? ""} onChange={setChosen} options={groups.map((group) => [group.key, group.name] as const)} full tight compact />
+          {prizes?.unit && <p className="text-muted">{PAID_IN[prizes.unit] ?? `Paid in ${prizes.unit}`}</p>}
+          {/* The choices in one row, exactly as on the Pickup page (a prize counter with only one has nothing to choose). */}
+          {(groups.length > 1 || !prizes) && <Choices label={prizes ? "Counter" : department ? "Floor" : "Badges"} value={open?.key ?? ""} onChange={setChosen} options={groups.map((group) => [group.key, group.name] as const)} full tight compact />}
           <ul className="space-y-px" style={{ minHeight: tallest * ROW }}>
             {open?.items.map((item) => row(item))}
           </ul>

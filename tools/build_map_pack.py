@@ -632,7 +632,12 @@ SHOP_MAPS = {
     # copy of its side rooms (483 and 496 are identical) but no clerk of its own, and gave the League two markers.
     175: ("Pokémon League", True, [18]),
     419: ("Sandgem Town", True, []), 191: ("Fight Area", True, []), 451: ("Survival Area", True, []),
+    # The shops that sell for something other than money (the stocks after the department store's in dex.shops.special, see build_dex.prize_shops): the
+    # Game Corner's prize exchange (coins) in Veilstone City, and the exchange service corner of the Battle Frontier (Battle Points), two counters. The
+    # last is the place whose door of the building the marker stands on (the Frontier has one from the Fight Area and one from the Survival Area).
+    144: ("Veilstone City", False, [20], "Veilstone City"), 559: ("Battle Frontier", False, [21, 22], "Fight Area"),
 }
+FIRST_PRIZE_SHOP = 20  # the first of those stocks in dex.shops.special (the twenty before it are Poké Marts' and the department store's)
 # Places inside a building, a cave or another world have no marker of their own on the overworld:
 # each is marked beside the place that holds it (the name of that place, then a nudge in pixels).
 EXTRA_MARKERS = {"Oreburgh Gym": ("Oreburgh City", 14, -10), "Eterna Gym": ("Eterna City", 14, -10),
@@ -670,6 +675,15 @@ TUTOR_NOTES = {
     "Route 228": ("Teaches Blast Burn, Hydro Cannon or Frenzy Plant to a fully evolved starter at max friendship.", ["Blast Burn", "Hydro Cannon", "Frenzy Plant"]),
 }
 TEST_MENU_GIVES = 15  # a script that gives this many items is a test menu (the busiest real one, Hearthome's shard trader, gives 11)
+FIRST_HIDDEN_FLAG = 730  # the event flag the game sets when hidden item number 0 is picked up; the flags run on in the order of the table (pokeplatinum: HIDDEN_ITEM_FLAGS_START)
+# A person's hand-over sets two variables, `SetVar 0x8004 <item>` and `SetVar 0x8005 <count>`, then puts the item in the bag by calling a common script.
+SET_ITEM = bytes.fromhex("28000480")
+SET_COUNT = bytes.fromhex("28000580")
+# The common scripts that put the item in the bag: AddItemQuantity (number 2044) and AddItemQuantityNoLineFeed (2016). The same two variables also carry an
+# accessory, a trap, a sphere or a backdrop to the common scripts that give those (a Contest Hall's accessory 49 was shown as the item Calcium), so a hand-over
+# that calls any other common script is not an item.
+ADD_ITEM_CALLS = (bytes.fromhex("1400fc07"), bytes.fromhex("1400e007"))
+GIVER_DEPTH = 10  # how many jumps back to look for the person, sign or trigger tile that starts a hand-over script
 
 
 def gift_notes() -> dict[str, str]:
@@ -682,6 +696,86 @@ def item_notes() -> dict[str, str]:
     """tools/data/item_notes.json: the notes for items, taken from Bulbapedia by tools/fetch_item_notes.py (empty if not made)."""
     file = Path(__file__).parent / "data" / "item_notes.json"
     return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+
+
+def item_sources() -> dict:
+    """tools/data/item_sources_<game>.json: what the game's scripts cannot say about where items come from. `gifts`: hand-overs whose script cannot be read
+    (an area, an item and how many; no spot). `noSource`: items nobody can get in this game, by name, with why (from Bulbapedia's list of unobtainable
+    items and the pages of the event items). Empty if the game has none."""
+    file = Path(__file__).parent / "data" / f"item_sources_{GAME}.json"
+    return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+
+
+def script_starters(zone: bytes) -> tuple[dict[int, tuple[int, int]], dict[int, tuple[int, int]]]:
+    """Where each script of a zone is started from, by the script's number, in the map's own tiles: the people who run them, and (second) the trigger
+    tiles (the middle of them) and signs, or other background events but a hidden item, that do. A person is the more natural giver, so they are
+    looked at first."""
+    by_person: dict[int, tuple[int, int]] = {}
+    by_place: dict[int, tuple[int, int]] = {}
+    signs = struct.unpack_from("<I", zone, 0)[0]
+    at = 4 + signs * 20
+    people = struct.unpack_from("<I", zone, at)[0]
+    for k in range(people):
+        person = struct.unpack_from("<16H", zone, at + 4 + 32 * k)
+        by_person.setdefault(person[5], (person[12], person[13]))
+    at += 4 + people * 32
+    at += 4 + struct.unpack_from("<I", zone, at)[0] * 12  # the doors
+    triggers = struct.unpack_from("<I", zone, at)[0] if at + 4 <= len(zone) else 0
+    for k in range(triggers):
+        if at + 4 + 16 * (k + 1) > len(zone):
+            break
+        # script, x, z, width, height, ...: the tiles it covers
+        trigger = struct.unpack_from("<8H", zone, at + 4 + 16 * k)
+        by_place.setdefault(trigger[0], (trigger[1] + trigger[3] // 2, trigger[2] + trigger[4] // 2))
+    for k in range(signs):
+        script, kind, bx, bz = struct.unpack_from("<HHii", zone, 4 + 20 * k)
+        if kind != HIDDEN_ITEM_EVENT:
+            by_place.setdefault(script, (bx, bz))
+    return by_person, by_place
+
+
+def jumps_into(blob: bytes, starts: set[int]) -> dict[int, set[int]]:
+    """For each script of a file (by where it starts), the places in the file that jump or call into it: a GoTo or Call (command 0x16 or 0x1a, then a
+    32-bit distance counted from the end of it) or one of the conditional ones (0x1c or 0x1d, a condition byte, then the distance)."""
+    found: dict[int, set[int]] = {}
+    for at in range(2, len(blob) - 4):
+        for back, commands in ((2, (0x16, 0x1a)), (3, (0x1c, 0x1d))):
+            if at >= back and struct.unpack_from("<H", blob, at - back)[0] in commands:
+                target = at + 4 + struct.unpack_from("<i", blob, at)[0]
+                if target in starts:
+                    found.setdefault(target, set()).add(at)
+    return found
+
+
+def starter_of(blob: bytes, every: list[int], starts: list[int], runs: tuple[dict, dict], owner: int | None, jumps: dict) -> tuple[int, int] | None:
+    """Where the script that begins at `owner` is run from, in the map's own tiles. A person, sign or trigger tile names the script it runs by its
+    number (its place in the file, from 1; a few from 10000). A script nobody names is one that another script jumps or calls into, so those are looked
+    at next, GIVER_DEPTH steps back at most. `jumps` keeps what was found about the file. None for a script that starts when a map loads or a cutscene
+    plays, which no tile names."""
+    if owner is None:
+        return None
+    frontier, looked = [owner], {owner}
+    for _ in range(GIVER_DEPTH):
+        for start in frontier:
+            for known in runs:  # people first, then trigger tiles and signs
+                for n, s in enumerate(every):
+                    if s == start:
+                        for number in (n + 1, FIRST_LOCAL_SCRIPT + n):
+                            if number in known:
+                                return known[number]
+        if "into" not in jumps:
+            jumps["into"] = jumps_into(blob, set(starts))
+        ahead = []
+        for start in frontier:
+            for at in jumps["into"].get(start, ()):
+                caller = max((s for s in starts if s <= at), default=None)
+                if caller is not None and caller not in looked:
+                    looked.add(caller)
+                    ahead.append(caller)
+        if not ahead:
+            break
+        frontier = ahead
+    return None
 
 
 def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set[int], left: int, top: int,
@@ -775,45 +869,56 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
             spot = (row[10], x, y, item) if out else (row[10], index, x, y, item)
             if spot not in seen:
                 seen.add(spot)
-                found.append(inside([row[10], x if out else None, y if out else None, item, count, 1], index, bx, bz))
+                # The seventh number is the item's own flag, set when it is picked up (the table's order is the flags' order).
+                found.append(inside([row[10], x if out else None, y if out else None, item, count, 1, FIRST_HIDDEN_FLAG + script - FIRST_HIDDEN_SCRIPT], index, bx, bz))
 
-    # Items people hand over: their script sets item and count in two variables, then calls the common
-    # give-item routine. The script belongs to the zone's script file, so the area is known, and the
-    # person standing on the map who runs that script (when there is one) gives the spot.
-    gift = re.compile(re.escape(bytes.fromhex("28000480")) + b"(..)" + re.escape(bytes.fromhex("28000580")) + b"(..)", re.S)
+    # Items people hand over: their script sets item and count in two variables, then calls the common give-item routine (`SetVar 0x8004 <item>`,
+    # `SetVar 0x8005 <count>`, then AddItemQuantity). Usually the two sit side by side; a script that talks in between (the Old Rod's) is found by
+    # the call that ends it. The script belongs to the zone's script file, so the area is known, and the spot is where the script is run from: a
+    # person, a sign or a trigger tile of the zone (a script that another script jumps to is followed back to the one that starts it).
+    gift = re.compile(re.escape(SET_ITEM) + b"(..)((?:(?!" + re.escape(SET_ITEM) + b").){0,160}?)" + re.escape(SET_COUNT) + b"(..)(....)", re.S)
     done: set[tuple] = set()
     for index, row in enumerate(headers):
         number = row[3]
         if number >= len(scripts) or scripts[number] is file:
             continue
         blob = scripts[number]
-        spots: dict[int, tuple[int, int]] = {}
-        zone = events[row[9]]
-        at = 4 + struct.unpack_from("<I", zone, 0)[0] * 20
-        for k in range(struct.unpack_from("<I", zone, at)[0]):
-            person = struct.unpack_from("<16H", zone, at + 4 + 32 * k)
-            spots.setdefault(person[5], (person[12] - left * SQUARE, person[13] - top * SQUARE))
-        starts = sorted(set(table(blob)))
         every = table(blob)
+        starts = sorted(set(every))
+        runs = script_starters(events[row[9]])
+        jumps: dict = {}
         # One script that gives out many different items is the developers' test menu, not a person's gift: Eterna City's
         # script 10000 gives the Explorer Kit, then Master Ball, Full Restore, fossils, stones and more. Only its first give is real.
-        owners = [max((s for s in starts if s <= m.start()), default=None) for m in gift.finditer(blob)]
+        gives = list(gift.finditer(blob))
+        owners = [max((s for s in starts if s <= m.start()), default=None) for m in gives]
         crowded = {owner for owner in owners if owners.count(owner) >= TEST_MENU_GIVES}
         first_give: dict[int, int] = {}
-        for found_at in gift.finditer(blob):
-            item, count = struct.unpack("<HH", found_at.group(1) + found_at.group(2))
+        for found_at in gives:
+            item, count = struct.unpack("<HH", found_at.group(1) + found_at.group(3))
+            # A hand-over is the two variables set side by side with anything but another common script after them, or set apart with the call that
+            # puts the item in the bag after them.
+            if (found_at.group(2) or found_at.group(4)[:2] == b"\x14\x00") and found_at.group(4) not in ADD_ITEM_CALLS:
+                continue
             if not (1 <= item <= 467 and 1 <= count <= 99) or (row[10], item) in done or (row[10], item) in NEVER_GIVEN:
                 continue
             owner = max((s for s in starts if s <= found_at.start()), default=None)
             if owner in crowded and first_give.setdefault(owner, found_at.start()) != found_at.start():
                 continue
             done.add((row[10], item))
-            # A person runs one of their zone's own scripts, numbered from 1 in the order of the file (a few, Cynthia's outdoors, from 10000).
-            where = next((spots[number] for n, s in enumerate(every) if s == owner
-                          for number in (n + 1, FIRST_LOCAL_SCRIPT + n) if number in spots), None)
-            out = where is not None and index in outside and 0 <= where[0] < width and 0 <= where[1] < height
-            found.append(inside([row[10], where[0] if out else None, where[1] if out else None, item, count, 2], index,
-                                where[0] + left * SQUARE if where else None, where[1] + top * SQUARE if where else None))
+            where = starter_of(blob, every, starts, runs, owner, jumps)
+            x, y = (where[0] - left * SQUARE, where[1] - top * SQUARE) if where else (None, None)
+            out = where is not None and index in outside and 0 <= x < width and 0 <= y < height
+            found.append(inside([row[10], x if out else None, y if out else None, item, count, 2], index, *(where or (None, None))))
+
+    # Gifts no script of the game hands over in a way that can be read (the Pal Pad comes from a script every Pokémon Center's basement shares), from
+    # tools/data/item_sources_platinum.json: an area and no spot.
+    if extra := item_sources().get("gifts"):
+        area_of = {name: number for number, name in enumerate(location_names(banks))}
+        item_of = {name: number for number, name in enumerate(item_names)}
+        for one in extra:
+            if one["area"] in area_of and one["item"] in item_of and (area_of[one["area"]], item_of[one["item"]]) not in done:
+                done.add((area_of[one["area"]], item_of[one["item"]]))
+                found.append([area_of[one["area"]], None, None, item_of[one["item"]], one.get("count", 1), 2])
 
     # The game's unused item numbers are named "???" (Eterna City has a script that mentions one). Not a real item.
     found = [e for e in found if not (0 < e[3] < len(item_names) and set(item_names[e[3]]) <= {"?"})]
@@ -1538,8 +1643,14 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     # --- shops: a marker on each shop building's door ---------------------------------------
     shop_markers: list[dict] = []
     by_door: dict[tuple[int, int], dict] = {}
-    for index, (name, common, special) in SHOP_MAPS.items():
+    for index, (name, common, special, *via) in SHOP_MAPS.items():
         door = door_of.get(index)
+        if via and index in building_of:
+            # A building with several ways in (the Battle Frontier is entered from the Fight Area and the Survival Area), or one that the first door found
+            # does not belong to: its own door on the overworld, in the place named.
+            root = building_of[index]
+            door = next((spot for spot in sorted((s for s, warp in leads.items() if building_of.get(warp.to) == root), key=lambda s: (s[1], s[0]))
+                         if (at := owner.get((spot[0] // SQUARE + left, spot[1] // SQUARE + top))) is not None and names[headers[at][10]] == via[0]), None)
         if door is None or index >= len(headers) or names[headers[index][10]] != name:
             continue
         square = owner.get((door[0] // SQUARE + left, door[1] // SQUARE + top))
@@ -1547,11 +1658,14 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
             continue
         marker = by_door.get(door)
         if marker is None:
-            marker = by_door[door] = {"at": [door[0], door[1]], "area": headers[square][10], "common": False, "special": []}
+            # (A prize counter inside a place of its own, the Battle Frontier, belongs to that place, though its marker stands on a door in the Fight Area.)
+            marker = by_door[door] = {"at": [door[0], door[1]], "area": headers[index][10] if via else headers[square][10], "common": False, "special": []}
             shop_markers.append(marker)
         marker["common"] = marker["common"] or common
         marker["special"] = sorted(set(marker["special"]) | set(special))
-    for number, marker in enumerate(sorted(shop_markers, key=lambda m: (m["area"], m["at"]))):
+    # A marker's number is its place in this order, and the map editor saves where it put each marker by that number: the prize counters come last, so
+    # adding them moves none of the others.
+    for number, marker in enumerate(sorted(shop_markers, key=lambda m: (any(one >= FIRST_PRIZE_SHOP for one in m["special"]), m["area"], m["at"]))):
         marker["id"] = number
     for marker in shop_markers:
         marker["at"] = lifted(marker["at"])
@@ -2104,6 +2218,15 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
     for row in items:
         if note_key(row) not in notes and first_key[id(row)] in notes:
             notes[note_key(row)] = notes[first_key[id(row)]]
+    # What tools/data/item_sources_<game>.json says (see item_sources()): a note for each hand-over it adds, and why some items have no source at all.
+    sources = item_sources()
+    canon = lambda text: text.replace("’", "'")
+    by_item = {canon(name): number for number, name in dex["items"].items()}
+    for one in sources.get("gifts", []):
+        place = next((a for a in areas.values() if a["name"] == one["area"]), None)
+        if place and canon(one["item"]) in by_item and one.get("note"):
+            notes.setdefault(f"{place['id']}:{by_item[canon(one['item'])]}:-:-", one["note"])
+    no_source = {by_item[canon(name)]: why for name, why in sources.get("noSource", {}).items() if canon(name) in by_item}
     pack = {
         "format": PACK_FORMAT,
         "look": LOOK,
@@ -2126,6 +2249,8 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         # A line of text for items that need one (who gives it, where it lies), by "area:item:x:y"; see tools/fetch_item_notes.py.
         "itemNotes": notes,
         "itemNames": found_items,
+        # Items nobody can get in this game, by item number: why (an event that ended, a story item, one the game never gives out).
+        "noSource": no_source,
         # By item number: [the move a TM or HM teaches, its type].
         "machines": machines,
         # Every Pokémon's stats, types, abilities, learnset, TMs and evolutions, and every move, from the game (tools/build_dex.py).

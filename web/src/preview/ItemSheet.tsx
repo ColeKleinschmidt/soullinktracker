@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { spriteUrl } from "../lib/sprites";
+import { AreaPlate } from "./AreaPlate";
 import { Icon } from "./icons";
 import { ITEM_KIND_ONE, itemLook, kindOfItem } from "./mapItems";
 import { type MapPack, useMapPack } from "./mapPack";
@@ -15,7 +16,7 @@ import { machineLabel } from "./MoveSheet";
 import { wildPicture } from "./wildMon";
 
 export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack; onClose: () => void }) {
-  const { openSpecies, openMove } = usePreview();
+  const { openSpecies, openMove, openArea } = usePreview();
   const dex = pack.dex!;
   const { name, picture } = itemLook(pack, item);
   const info = dex.itemInfo?.[String(item)];
@@ -38,8 +39,17 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
   const taught = machine ? dex.machines[machine - 1] : 0;
   const learners = useMemo(() => machine ? Object.values(dex.species).filter((one) => one.machines.includes(machine)).length : 0, [dex, machine]);
 
+  // The Pokémon people trade you come holding what the game says (an NPC's Abra holds an Oran Berry): a way to get the item.
+  const traded = useMemo(() => pack.areas.flatMap((area) => (area.special ?? []).filter((one) => one.kind === "Trade" && one.held === item)
+    .map((one) => ({ area: area.name, species: one.species }))), [pack, item]);
+
   const where = useWhere(pack, item);
   const { shops, lying } = where;
+  // What it costs: the item's price where money buys it, else what the prize counter asks in coins or Battle Points, else nothing ("---").
+  const prize = shops.find((one) => !one.money);
+  const costText = shops.some((one) => one.money) && info?.[1] ? `₽${info[1].toLocaleString()}` : prize ? prize.note : "---";
+  // Why nobody can get it, when that is known (an event that ended, a story item).
+  const whyNot = pack.noSource?.[String(item)];
   return (
     <Dialog label={name} onClose={onClose}
       className="m-auto max-h-none w-[min(44rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border-[3px]! border-ink! bg-surface! text-ink!">
@@ -52,10 +62,11 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
             <ItemIcon name={picture} className="size-14 shrink-0" />
             <div className="min-w-0">
               <h2 className="text-3xl leading-tight">{name}</h2>
-              <p className="text-muted">{ITEM_KIND_ONE[kind]}{` · costs ${shops.length && info?.[1] ? `₽${info[1].toLocaleString()}` : "---"}`}{info?.[1] ? `, sells for ₽${Math.floor(info[1] / 2).toLocaleString()}` : ""}</p>
+              <p className="text-muted">{ITEM_KIND_ONE[kind]}{` · costs ${costText}`}{info?.[1] ? `, sells for ₽${Math.floor(info[1] / 2).toLocaleString()}` : ""}</p>
             </div>
           </div>
           {info?.[0] && <p className="text-lg leading-snug">{info[0]}</p>}
+          {whyNot && <p className="rounded-lg border-2 border-[#e0a800] bg-warn-soft px-2 py-1">{whyNot}</p>}
           {taught > 0 && dex.moves[String(taught)] && (
             <p className="flex flex-wrap items-center gap-2">
               <span className="rounded-lg border-2 border-line bg-white px-2 py-0.5">{machineLabel(machine)}</span>
@@ -85,6 +96,21 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
             </Block>
           )}
 
+          {traded.length > 0 && (
+            <Block title="Held by a Pokémon you trade for" count={traded.length}>
+              <ul className="space-y-1">
+                {traded.map((one) => (
+                  <li key={`${one.area}-${one.species}`} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-1 py-0.5">
+                    <button type="button" onClick={() => { onClose(); openSpecies({ species: one.species }); }} className="flex items-center gap-1 rounded-md pr-1 hover:bg-raised">
+                      <img src={spriteUrl(wildPicture(one.species))} alt="" loading="lazy" className="sprite size-8 shrink-0" />{dex.species[String(one.species)]?.name}
+                    </button>
+                    <span className="ml-auto flex w-48 shrink-0 max-sm:w-40"><AreaPlate name={one.area} small slim fill onOpen={() => { onClose(); openArea(one.area); }} /></span>
+                  </li>
+                ))}
+              </ul>
+            </Block>
+          )}
+
           {evolvers.length > 0 && (
             <Block title="Evolves with it" count={evolvers.length}>
               <ul className="space-y-1">
@@ -106,7 +132,7 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
             </Block>
           )}
 
-          {!shops.length && !lying.length && !holders.length && !evolvers.length && !taught && (
+          {!shops.length && !lying.length && !holders.length && !traded.length && !evolvers.length && !taught && !whyNot && (
             <p className="text-muted">Nothing in this game's data says where this item can be had.</p>
           )}
         </div>
