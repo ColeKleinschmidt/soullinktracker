@@ -140,8 +140,77 @@ def read_shops(rom: Rom, item_names: list[str]) -> dict:
     special = best[-len(SPECIAL_SHOPS):] if best else []
     if not common or len(special) != len(SPECIAL_SHOPS):
         return {}
-    return {"common": common, "commonPlaces": COMMON_SHOPS, "stepBadges": COMMON_STEP_BADGES,
-            "special": [{"place": place, "label": label, "items": items} for (place, label), items in zip(SPECIAL_SHOPS, special)]}
+    shops = [{"place": place, "label": label, "items": items} for (place, label), items in zip(SPECIAL_SHOPS, special)]
+    shops += prize_shops(program, item_names)
+    return {"common": common, "commonPlaces": COMMON_SHOPS, "stepBadges": COMMON_STEP_BADGES, "special": shops}
+
+
+def prize_shops(program: bytes, item_names: list[str]) -> list[dict]:
+    """The shops that sell for something other than money, found by their shape in the main program. Each is a stock like the others with a price for
+    every item and the unit it is paid in (`unit`, `prices` in the order of `items`).
+
+    The Game Corner's prizes (coins) are rows of (item, price): prices that are whole thousands or half thousands, from one to twenty thousand, never
+    falling, with several TMs among the items (Platinum: 19 rows, from the Silk Scarf for 1,000 to TM68 for 20,000). The Battle Frontier's exchange
+    (Battle Points) has a table of (item, price) rows that starts with the six vitamins at 1, and two stocks (lists of items ending in 0xFFFF), one of
+    the vitamins, held items and the Rare Candy, one of TMs, whose items all have a row in the table."""
+    count = len(item_names)
+    is_tm = lambda item: re.fullmatch(r"TM\d+", item_names[item]) is not None
+    shops: list[dict] = []
+    # The Game Corner's prizes.
+    best: list[tuple[int, int]] = []
+
+    def keep(run: list[tuple[int, int]]) -> None:
+        nonlocal best
+        if len(run) > len(best) and len(run) >= 10 and sum(1 for one, _ in run if is_tm(one)) >= 5:
+            best = run
+
+    for start in range(2):  # the table may sit on either half of a 4-byte word
+        at = start * 2
+        run: list[tuple[int, int]] = []
+        while at + 4 <= len(program):
+            item, price = struct.unpack_from("<HH", program, at)
+            if 1 <= item < count and 500 <= price <= 50000 and price % 500 == 0:
+                if run and price < run[-1][1]:  # a fall in price: another table begins here
+                    keep(run)
+                    run = []
+                run.append((item, price))
+            else:
+                keep(run)
+                run = []
+            at += 4
+        keep(run)
+    if best:
+        shops.append({"place": "Veilstone City", "label": "Game Corner Prizes", "items": [item for item, _ in best],
+                      "unit": "coins", "prices": [price for _, price in best]})
+    # The Battle Frontier's exchange.
+    vitamins = [item_names.index(name) for name in ("Protein", "Calcium", "Iron", "Zinc", "Carbos", "HP Up") if name in item_names]
+    if len(vitamins) == 6:
+        wanted = b"".join(struct.pack("<HH", item, 1) for item in vitamins)
+        found = program.find(wanted)
+        if found >= 0:
+            rows: dict[int, int] = {}
+            at = found
+            while at + 4 <= len(program):
+                item, price = struct.unpack_from("<HH", program, at)
+                if not (1 <= item < count and 1 <= price <= 200):
+                    break
+                rows[item] = price
+                at += 4
+            stocks = []
+            at = 0
+            while at + 2 <= len(program):
+                end = at
+                while end + 2 <= len(program) and struct.unpack_from("<H", program, end)[0] in rows:
+                    end += 2
+                if end - at >= 20 and end + 2 <= len(program) and struct.unpack_from("<H", program, end)[0] == 0xFFFF:
+                    stocks.append([struct.unpack_from("<H", program, k)[0] for k in range(at, end, 2)])
+                at = max(end, at) + 2
+            # The counter of items first, then the one of TMs.
+            for items in sorted(stocks, key=lambda one: all(is_tm(item) for item in one)):
+                kind = "TMs" if all(is_tm(item) for item in items) else "Items"
+                shops.append({"place": "Battle Frontier", "label": f"Exchange Service Corner, {kind}", "items": items,
+                              "unit": "BP", "prices": [rows[item] for item in items]})
+    return shops
 
 
 def png_of(picture) -> bytes:

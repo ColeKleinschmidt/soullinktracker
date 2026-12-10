@@ -26,7 +26,8 @@ export function Block({ title, count, children }: { title: string; count?: numbe
 
 export interface Where {
   lying: { area: string; count: number; how: Set<number>; notes: string[]; things: GroundItem[] }[];
-  shops: { place: string; label: string; note: string }[];
+  /** `money`: sold for Poké Dollars (its page shows the price); false for a prize counter, whose note is the price in coins or Battle Points. */
+  shops: { place: string; label: string; note: string; money: boolean }[];
   soldBy: { key: string; label: string; note: string; places: string[] }[];
 }
 
@@ -50,14 +51,18 @@ export function useWhere(pack: MapPack, item: number): Where {
 
   // Where it is sold: the common stock (with the badges each shop needs) and the shops with a stock of their own.
   const shops = useMemo(() => {
-    const found: { place: string; label: string; note: string }[] = [];
+    const found: Where["shops"] = [];
     const sold = dex.shops?.common.find(([id]) => id === item);
     if (sold && dex.shops) {
       const badges = dex.shops.stepBadges[sold[1] - 1] ?? 0;
-      for (const place of dex.shops.commonPlaces) found.push({ place, label: "Poké Mart", note: needs(badges) });
+      for (const place of dex.shops.commonPlaces) found.push({ place, label: "Poké Mart", note: needs(badges), money: true });
     }
     for (const shop of dex.shops?.special ?? []) {
-      if (shop.items.includes(item)) found.push({ place: shop.place, label: shop.label || "Poké Mart", note: "always" });
+      const at = shop.items.indexOf(item);
+      if (at < 0) continue;
+      // A prize counter says what it takes in its own money ("6,000 coins"); the shop's kind is its label before any counter's name.
+      if (shop.unit && shop.prices) found.push({ place: shop.place, label: shop.label.split(",")[0], note: `${shop.prices[at].toLocaleString()} ${shop.unit}`, money: false });
+      else found.push({ place: shop.place, label: shop.label || "Poké Mart", note: "always", money: true });
     }
     return found;
   }, [dex, item]);

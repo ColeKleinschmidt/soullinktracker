@@ -1,0 +1,24 @@
+{
+  "gifts": [
+    {
+      "area": "Oreburgh City",
+      "item": "Pal Pad",
+      "count": 1,
+      "note": "Given by Teala in a Pokémon Center's basement, the first time you go down after entering Oreburgh City (Bulbapedia; the game's script is shared by every Pokémon Center's basement, so it has no spot of its own)."
+    }
+  ],
+  "noSource": {
+    "Loot Sack": "The game has it, but nothing gives it out. The Underground menu took its place.",
+    "Rule Book": "The game has it, but nothing gives it out.",
+    "Point Card": "Not in Platinum: Diamond and Pearl give it at the Battle Park, and Platinum keeps Battle Points on the Vs. Recorder.",
+    "Seal Bag": "The game has it, but nothing gives it out. The Seal Case holds the seals.",
+    "Red Chain": "A story item: Team Galactic makes it, and the player never gets it.",
+    "Oak’s Letter": "An event item: a Poké Mart delivery from the Wi-Fi giveaway of 2009 (for Shaymin). The giveaway is over.",
+    "Member Card": "An event item: a Poké Mart delivery from the Wi-Fi giveaway of 2008 and 2009 (for Darkrai). The giveaway is over.",
+    "Azure Flute": "Never given out in the Generation IV games (for Arceus).",
+    "S.S. Ticket": "Not obtainable in Platinum. It is a HeartGold and SoulSilver item.",
+    "Contest Pass": "Not obtainable. Contests in this generation need no pass.",
+    "Magma Stone": "A story item at Stark Mountain: the player never gets it.",
+    "Secret Key": "An event item: a Poké Mart delivery from the Wi-Fi giveaway of 2008 and 2009 (it opens Rotom's Room). The giveaway is over."
+  }
+}

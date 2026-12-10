@@ -179,10 +179,10 @@ function Sparkles({ kind }: { kind: RarityKind }) {
 
 /** A Pokémon in a circle of its types' colours, glowing behind it: fitted and centered, so none is too big or off to one side.
     With `animate` it moves (where the game's art has a moving version). */
-function SpeciesArt({ id, types, className, animate = false, rarity, plain = false }: { id: number; types: string[]; className: string; animate?: boolean; rarity?: RarityKind; /** No soft glow behind it, for a card that is one solid colour. */ plain?: boolean }) {
+function SpeciesArt({ id, form, types, className, animate = false, rarity, plain = false }: { id: number; /** Which form of the species, when it only changes how it looks (an Unown's letter). */ form?: number; types: string[]; className: string; animate?: boolean; rarity?: RarityKind; /** No soft glow behind it, for a card that is one solid colour. */ plain?: boolean }) {
   // Its first type only, so a whole evolution line glows the same colour.
   const first = colorOf(types[0]);
-  const mon = wildPicture(id);
+  const mon = wildPicture(id, form);
   const still = spriteUrl(mon);
   const moving = animate ? animatedUrl(mon) : null;
   const glow: CSSProperties = {
@@ -194,7 +194,7 @@ function SpeciesArt({ id, types, className, animate = false, rarity, plain = fal
       {!plain && <span aria-hidden className="absolute inset-[4%] rounded-full blur-[3px]" style={glow} />}
       {rarity && <Sparkles kind={rarity} />}
       <span className="relative block size-full">
-        <FittedArt urls={moving ? [moving, still] : [still]} reach={0.44} identity={String(id)} />
+        <FittedArt urls={moving ? [moving, still] : [still]} reach={0.44} identity={`${id}:${form ?? 0}`} />
       </span>
     </span>
   );
@@ -719,8 +719,10 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
   // Deoxys, Wormadam, Giratina, Shaymin and Rotom have forms with their own stats, types, abilities and moves: one is chosen at a time,
   // and a new Pokémon starts on its first.
   const formsOf = dex?.forms?.[String(focus.species)];
-  const [formAt, setFormAt] = useState(0);
-  useEffect(() => setFormAt(0), [focus.species]);
+  // One of your Pokémon opens on the form it is in (the game numbers them the way this list does: Rotom's Wash is 2, Giratina's Origin 1).
+  const startForm = formsOf && focus.mon?.form && focus.mon.form <= formsOf.forms.length ? focus.mon.form : 0;
+  const [formAt, setFormAt] = useState(startForm);
+  useEffect(() => setFormAt(startForm), [focus.species, focus.mon?.key, startForm]);
   const form = formsOf && formAt > 0 ? formsOf.forms[formAt - 1] : undefined;
   const one: DexSpecies | undefined = base && form
     ? { ...base, stats: form.stats, types: form.types, abilities: form.abilities, learns: form.learns, machines: form.machines } : base;
@@ -781,7 +783,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
         <div className={`flex items-center gap-5 pr-8 max-sm:flex-col max-sm:pr-0 ${flair ? `rounded-2xl border-2 p-3 ${RARITY[flair].head}` : ""}`}>
           <div className="flex shrink-0 flex-col items-center gap-1">
             {/* It moves as soon as the page opens. */}
-            <SpeciesArt id={form?.art ?? focus.species} types={one.types} className="size-44" animate={motion} rarity={flair} />
+            <SpeciesArt id={form?.art ?? focus.species} form={formsOf ? undefined : focus.mon?.form} types={one.types} className="size-44" animate={motion} rarity={flair} />
             <p className="flex items-center gap-2 text-muted">
               {[before, after].map((target, index) => (
                 <button key={target} type="button" onClick={() => openSpecies({ species: target })} style={{ order: index ? 2 : 0 }}
