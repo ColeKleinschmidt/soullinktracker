@@ -9,7 +9,7 @@ import { pictureUrl, spotsOf } from "./mapPack";
 import type { Pokemon } from "../types";
 import type { GroundItem } from "./mapItems";
 import { AreaPins, MapMarkers, type AreaStatus } from "./MapMarkers";
-import { PartnerMarker } from "./PartnerMarker";
+import { PartnerFace, PartnerMarker } from "./PartnerMarker";
 import { useFrameChange } from "./useFrameChange";
 
 export type { AreaStatus };
@@ -20,6 +20,8 @@ const MOST_ZOOM = 16;
 const CLICK_SLOP = 6;
 /** Fitting a place's entrances in view never goes closer than this many tiles across (a few doors in one corner stay in context). */
 const FIT_LEAST = 40;
+/** Finding the partner brings them at least this close (screen pixels for each tile of the map). */
+const FIND_ZOOM = 5;
 
 /** A symbol made of whole pixels, so it matches the rest of the game's lettering. */
 function PixelGlyph({ path }: { path: string }) {
@@ -31,7 +33,7 @@ interface View { zoom: number; x: number; y: number }
 /** One number for a square of the overworld (columns and lines are far fewer than 1000). */
 const squareKey = (column: number, line: number) => line * 1000 + column;
 
-export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], buildings = [], pickedMap, onShop, onItem, people = [], figures = [], figureFocus, onFigure, onOpenFigure, onSelect, onOpen }: {
+export function MapView({ map, selected, showSelected = true, found, matches, status, catches, items = [], focusItems = [], shops = [], buildings = [], pickedMap, onShop, onItem, people = [], findPartner, figures = [], figureFocus, onFigure, onOpenFigure, onSelect, onOpen }: {
   map: LoadedMap;
   selected: number | null;
   /** False while filtering, so the chosen area doesn't compete with the results. */
@@ -61,6 +63,8 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   onOpenFigure?: (person: Person) => void;
   /** Players in the game right now, drawn where they are (a partner's marker). */
   people?: { name: string; avatar: string | null; at: [number, number]; place: string }[];
+  /** Counts up each time the person asks to be shown where the partner is (from the panel beside the map): the map centres on them. */
+  findPartner?: number;
   /** The buildings of towns and routes, each door a small marker. */
   buildings?: Building[];
   /** The room the door that was chosen opens into: that door's marker is outlined. */
@@ -124,6 +128,22 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
     if (!area.at) return;
     setView(settle({ zoom, x: size.width / 2 - (area.at[0] + 0.5) * zoom, y: size.height / 2 - (area.at[1] + 0.5) * zoom }));
   }, [settle, size]);
+
+  /** Centres the view on the first of the players in the game (the partner), at least this close. */
+  const findThem = useCallback(() => {
+    const spot = people[0]?.at;
+    if (!spot || !size.width) return;
+    const zoom = Math.max(view?.zoom ?? 0, FIND_ZOOM);
+    setView(settle({ zoom, x: size.width / 2 - (spot[0] + 0.5) * zoom, y: size.height / 2 - (spot[1] + 0.5) * zoom }));
+  }, [people, view?.zoom, settle, size]);
+  // Asked from outside (the panel's button): done at once, or as soon as the map has a size (it is hidden while a room is shown).
+  const asked = useRef(0);
+  useEffect(() => {
+    if (findPartner) asked.current = findPartner;
+    if (!asked.current || !size.width || !people[0]) return;
+    asked.current = 0;
+    findThem();
+  }, [findPartner, size.width]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Brings a place's main marker and every other entrance into view together, with room round them. A single spot is shown at `alone`. */
   const fitSpots = useCallback((spots: [number, number][], alone: number) => {
@@ -349,6 +369,11 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         <PartnerMarker key={one.name} name={one.name} avatar={one.avatar} place={one.place} target={one.at} view={view} size={size} />
       ))}
       <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">
+        {people[0] && (
+          <Button aria-label={`Find ${people[0].name}`} title={`${people[0].name} is at ${people[0].place}: centre the map on them`} className="size-10 p-0!" onClick={findThem}>
+            <PartnerFace name={people[0].name} avatar={people[0].avatar} className="size-7 border-2!" />
+          </Button>
+        )}
         <Button aria-label="Zoom in" className="size-10 p-0!" onClick={() => zoomAt(1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M3 0h1v7H3zM0 3h7v1H0z" /></Button>
         <Button aria-label="Zoom out" className="size-10 p-0!" onClick={() => zoomAt(1 / 1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M0 3h7v1H0z" /></Button>
         <Button aria-label="Show the whole map" className="h-10 px-1.5! py-0!" onClick={() => setView(settle({ zoom: leastZoom, x: 0, y: 0 }))}>All</Button>

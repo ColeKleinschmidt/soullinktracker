@@ -13,6 +13,7 @@ import { RoomBar } from "./RoomBar";
 import { buildingById, entryOf, hasInterior, itemsIn, partsOf, peopleOf, roomById, roomLabel, roomsOf, roomsOfBuilding, targetOfDoor, targetOfPerson, useInside, type Target } from "./rooms";
 import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
+import { PartnerFace } from "./PartnerMarker";
 import { ItemNote } from "./ItemNote";
 import { gameProfile } from "./games";
 import { Tick } from "./Tick";
@@ -715,6 +716,17 @@ function ItemsHere({ items, onRoom }: { items: GroundItem[]; onRoom?: (item: Gro
   );
 }
 
+/** "Your partner is here" at the top of the panel of the place they are in, with a button that takes you to them: their room, or their spot on the map. */
+function PartnerHere({ name, avatar, room, onShow }: { name: string; avatar: string | null; room?: string; onShow: () => void }) {
+  return (
+    <div className="flex items-center gap-2 rounded-lg border-2 border-[#ff5d8f] bg-[#fff0f5] py-1 pl-1.5 pr-1">
+      <PartnerFace name={name} avatar={avatar} className="size-7 shrink-0 border-2!" />
+      <span className="min-w-0 flex-1 leading-tight">{name} is here{room ? <span className="block text-muted">{room}</span> : null}</span>
+      <Button className="h-7 shrink-0 py-0!" onClick={onShow} title={room ? `Open ${room}, where ${name} is` : `Centre the map on ${name}`}>{room ? "Go to them" : "Show on map"}</Button>
+    </div>
+  );
+}
+
 function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const { state, openShop, openItemPage } = usePreview();
   const { pack } = map;
@@ -726,6 +738,10 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   // In a room, their tile in it: drawn on that room's picture, and their chip in the bar marked.
   const partnerInRoom = partnerLocation && roomById(pack, partnerLocation.map)
     ? { name: partner.name, avatar: partner.avatar_url, map: partnerLocation.map, at: [partnerLocation.x, partnerLocation.z] as [number, number] } : null;
+  // The place they are in (the room's own place, or where they stand on the overworld), for the line "your partner is here" in that place's panel; and the
+  // counter the panel's button raises to have the map centre on them.
+  const partnerPlace = (partnerInRoom && roomById(pack, partnerInRoom.map)?.area) ?? partnerAt?.area.id;
+  const [findPartner, setFindPartner] = useState(0);
   // (Compared without capitals or marks: an older saved run may have a place's name as an older build wrote it, "ROTOM's Room" for "Rotom's Room".)
   const byName = (name: string) => pack.areas.find((area) => squash(area.name) === squash(name))?.id;
   const mons = Object.values(state.mons);
@@ -946,7 +962,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               onOpen={() => openRoom(target.map, target.at)} onPart={(part) => choosePlace(part.id)} onClose={() => setOfferClosed(`${area.id}:${target.map}`)} />
           )}
           {/* Kept while a room is shown (hidden): coming back finds the map where it was, with its pictures loaded, instead of building it again each time. */}
-          <div className={inside ? "hidden" : "size-full"}><MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} buildings={pack.buildings} pickedMap={picked?.map} onShop={openShop} onItem={openItemPage} people={partnerOnMap ? [partnerOnMap] : undefined}
+          <div className={inside ? "hidden" : "size-full"}><MapView map={map} selected={selected} showSelected={!matches} found={found} matches={matches} status={status} catches={shownCatches} items={onMap} focusItems={pokemonOnly ? [] : areaItems.filter((one) => !taken.has(one))} shops={pack.dex?.shops ? pack.shops : undefined} buildings={pack.buildings} pickedMap={picked?.map} onShop={openShop} onItem={openItemPage} people={partnerOnMap ? [partnerOnMap] : undefined} findPartner={findPartner}
             figures={pack.people} figureFocus={folkFound} onFigure={pickPerson} onOpenFigure={openPerson}
             onSelect={pickDoor} onOpen={openDoor} /></div>
         </div>
@@ -999,6 +1015,10 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
             {/* One button for each part of the panel that is there (Pokémon, items, shops...) to jump to it, the one in view on. */}
             {sections.length > 1 && <JumpBar key={`jump-${area.id}`} sections={sections} active={sections.some(([id]) => id === jumpActive) ? jumpActive : sections[0][0]} onJump={jumpTo} />}
             <div key={`panel-${area.id}`} ref={panel} onScroll={scrolled} className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+              {partnerPlace === area.id && (
+                <PartnerHere name={partner.name} avatar={partner.avatar_url} room={partnerInRoom ? roomLabel(pack, roomById(pack, partnerInRoom.map)!) : undefined}
+                  onShow={() => { if (partnerInRoom) openRoom(partnerInRoom.map, partnerInRoom.at); else { if (inside) leave(); setFindPartner((count) => count + 1); } }} />
+              )}
               {!itemsOnly && (
                 <div data-section="pokemon" className="space-y-4">
                   {!narrowed && section("Your run here", <RunHere area={area} focus={focus} />)}
