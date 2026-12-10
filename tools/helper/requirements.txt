@@ -1,0 +1,5 @@
+# The helper's own packages (not the server's requirements.txt, which the Dockerfile installs).
+# The reading and uploading need nothing but the standard library; these are for the tray icon and the double-clickable program.
+pystray
+Pillow
+pyinstaller

@@ -34,6 +34,14 @@ TRAINER_FLAG_BASE = 1360
 TRAINER_COUNT = 928
 FLAG_BYTES = 286  # flags 0 to 2287, one bit each
 
+# The bag, the eight pockets one after another in the save (PKHeX's SAV4Pt, checked against dumps of a real run): each slot is an item number and a count (two bytes
+# each), packed from the start of its pocket, an empty slot all zeros. Offsets are from the start of the bag (save + 0x630), then how many slots the pocket has: items,
+# key items, TMs and HMs, mail, medicine, berries, balls, battle items.
+BAG_BYTES = 0x770
+BAG_POCKETS = ((0x000, 165), (0x294, 50), (0x35C, 100), (0x4EC, 12), (0x51C, 40), (0x5BC, 64), (0x6BC, 15), (0x6F8, 30))
+MAX_ITEM_NUMBER = 700  # Platinum has 467 items; a number far past that means these bytes are not a bag
+MAX_ITEM_COUNT = 999
+
 
 class SnapshotError(ValueError):
     """The snapshot cannot be used. The message is shown to the player."""
@@ -75,6 +83,23 @@ class GameState:
     location: dict | None = None
     # The numbers of the item flags that are set (items picked up off the ground), or None without the game's flags.
     item_flags: list[int] | None = None
+    # What is in the bag, item number to how many (every pocket together), or None if the snapshot has no bag (an older reader) or the bytes are not one.
+    bag: dict[int, int] | None = None
+
+
+def decode_bag(raw: bytes) -> dict[int, int] | None:
+    """What the bag holds, item number to how many in all, or None if the bytes cannot be a bag (a slot with a count and no item, an item that does not exist, too many of one):
+    reading the wrong memory, or a read that landed in the middle of a change."""
+    bag: dict[int, int] = {}
+    for offset, slots in BAG_POCKETS:
+        for index in range(slots):
+            item, count = struct.unpack_from("<HH", raw, offset + 4 * index)
+            if item == 0 and count == 0:
+                continue
+            if not 1 <= item <= MAX_ITEM_NUMBER or not 1 <= count <= MAX_ITEM_COUNT:
+                return None
+            bag[item] = bag.get(item, 0) + count
+    return bag
 
 
 def decode_location(raw: bytes) -> dict | None:
@@ -140,6 +165,11 @@ def parse_snapshot(text: str) -> GameState:
         flags = _field(snapshot, "trainer_flags", FLAG_BYTES)
         state.defeated = defeated_trainers(flags)
         state.item_flags = [n for n in ITEM_FLAGS if flags[n // 8] >> (n % 8) & 1]
+    if "bag" in snapshot:
+        try:
+            state.bag = decode_bag(_field(snapshot, "bag", BAG_BYTES))
+        except SnapshotError:
+            state.bag = None  # a bag that cannot be read must not spoil the rest of the snapshot
     if "rival" in snapshot:
         state.rival = pk4.decode_string(_field(snapshot, "rival", RIVAL_BYTES)) or None
     if "location" in snapshot:

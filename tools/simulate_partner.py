@@ -4,6 +4,7 @@
     .venv/Scripts/python -X utf8 tools/simulate_partner.py                       the default tour (Jubilife City, its Pokémon Center, Route 218)
     .venv/Scripts/python -X utf8 tools/simulate_partner.py --tour "Route 204; Oreburgh City:Pokémon Center 1F; Route 207" --speed 8 --loop
     .venv/Scripts/python -X utf8 tools/simulate_partner.py --list                the places and rooms a tour can name
+    .venv/Scripts/python -X utf8 tools/simulate_partner.py --jitter 600          each position sent up to 0.6 s late, in a queue, saying how late (a bad connection)
     .venv/Scripts/python -X utf8 tools/simulate_partner.py --stop                clears the partner's position (also done when this ends)
 
 Start tools/preview_server.py and the preview first (vite on :5180). The page asks for the partner's position twice a second (`usePartnerPosition`) and the run
@@ -27,6 +28,7 @@ import argparse
 import bisect
 import difflib
 import json
+import random
 import sys
 import time
 import unicodedata
@@ -292,6 +294,8 @@ def main() -> None:
     parser.add_argument("--speed", type=float, default=5.0, help="tiles a second (the game walks 4, a bicycle goes 8; default %(default)s)")
     parser.add_argument("--hold", type=float, default=4.0, help="seconds to stay at each stop (default %(default)s)")
     parser.add_argument("--rate", type=float, default=2.0, help="positions sent a second, as the reader does (default %(default)s)")
+    parser.add_argument("--jitter", type=float, default=0, metavar="MS", help="send each position up to this many milliseconds late (and say how late), the way a slow or bunched "
+                        "connection does, to see the marker cope (default: not at all)")
     parser.add_argument("--loop", action="store_true", help="start the tour again when it ends, until Ctrl+C")
     parser.add_argument("--list", action="store_true", help="print the places and rooms a tour can name, and stop")
     parser.add_argument("--stop", action="store_true", help="clear the simulated partner's position, and stop")
@@ -318,20 +322,26 @@ def main() -> None:
     try:
         while True:
             began, shown = time.monotonic(), -1
-            while (elapsed := time.monotonic() - began) < total:
+            due = began
+            while (elapsed := due - began) < total:
                 index = at_time(steps, starts, elapsed)
                 # Every step passed since the last sample that has something to say says it (a sample can skip a short one).
                 for passed in range(shown + 1, index + 1):
                     if steps[passed].note:
                         print(steps[passed].note)
                 shown = index
+                # The position is the one at the moment it is due; a late send says how long after that it goes (everything it waited for: a delay of its own, and the sends
+                # before it), as the page that forwards the game's file does with the file's own time.
                 try:
-                    send(server, steps[index].position())
+                    if args.jitter:
+                        time.sleep(random.uniform(0, args.jitter / 1000))
+                    send(server, {**steps[index].position(), **({"age": round(time.monotonic() - due, 3)} if args.jitter else {})})
                 except urllib.error.HTTPError as error:
                     raise SystemExit(f"The preview server at {server} refused the position ({error.code}). Is it the newest tools/preview_server.py?")
                 except (urllib.error.URLError, TimeoutError) as error:
                     raise SystemExit(f"Can't reach the preview server at {server}: {error}. Start it with tools/preview_server.py.")
-                time.sleep(1 / args.rate)
+                due += 1 / args.rate
+                time.sleep(max(0.0, due - time.monotonic()))
             if not args.loop:
                 break
     except KeyboardInterrupt:

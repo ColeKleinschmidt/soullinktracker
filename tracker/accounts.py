@@ -30,6 +30,17 @@ JOIN_WINDOW_SECONDS = 10 * 60
 # run from the database every time. Changes made here clear the cache at once.
 # This assumes a single server process.
 CACHE_SECONDS = 10
+# Pairing a helper (a program that reads the game from outside DeSmuME): the player asks the site for a short code, types it into the helper
+# within ten minutes, and the helper gets a long-lived token of its own. The token is shown once and only its hash is kept, as with sessions.
+PAIRING_SECONDS = 10 * 60
+PAIRING_LENGTH = 6
+# Most helpers one player may have paired at once (a laptop, a desktop, a second drive...).
+MAX_DEVICES = 5
+MAX_DEVICE_NAME = 40
+# Guessing a code: it takes 31^6 tries to hit one, but nobody is signed in when a helper pairs, so the limit is on where the tries come from, and on all of them.
+PAIR_ATTEMPTS = 10
+PAIR_ATTEMPTS_ALL = 60
+PAIR_WINDOW_SECONDS = 60
 
 
 class AccountError(ValueError):
@@ -92,6 +103,9 @@ class Accounts:
         self._extended: set[str] = set()
         self._generation = 0
         self._join_attempts: dict[str, list[float]] = {}
+        self._pair_attempts: dict[str, list[float]] = {}
+        # Helpers' tokens, remembered for a few seconds as the sessions are: a helper uploads every second.
+        self._device_cache: dict[str, tuple[float, Player]] = {}
 
     @property
     def store(self) -> Store:
@@ -104,6 +118,7 @@ class Accounts:
         with self._lock:
             self._generation += 1
             self._cache.clear()
+            self._device_cache.clear()
 
     # Sessions -----------------------------------------------------------
 
@@ -245,6 +260,8 @@ class Accounts:
             raise AccountError("You're not in a run.", 404)
         # A new code stops whoever left from using the old one to return.
         self._store.leave_run(player.user["_id"], player.run["_id"], new_invite())
+        # A helper paired for this run can no longer upload for it.
+        self._store.delete_devices(player.run["_id"], player.user["_id"])
         self._forget_cached()
 
     def rename_run(self, player: Player, name: str) -> None:
@@ -262,7 +279,82 @@ class Accounts:
         if not player.run:
             raise AccountError("You're not in a run.", 404)
         self._store.delete_run(player.run["_id"])
+        self._store.delete_devices(player.run["_id"])
         self._forget_cached()
+
+    # Helpers ------------------------------------------------------------
+
+    def start_pairing(self, player: Player) -> dict:
+        """A code for pairing a helper with the run the player is looking at. It works once, for ten minutes, and a new one replaces the old."""
+        if not player.run:
+            raise AccountError("Create or join a run first.", 409)
+        code = "".join(secrets.choice(INVITE_ALPHABET) for _ in range(PAIRING_LENGTH))
+        self._store.create_pairing(_digest(code), player.user["_id"], player.run["_id"], self._time() + timedelta(seconds=PAIRING_SECONDS))
+        return {"code": code, "expires_in": PAIRING_SECONDS}
+
+    def pair(self, code: str, name: str, source: str) -> dict:
+        """Trades a pairing code for the helper's token (shown once). `source` is where the request came from, for the limit on guessing."""
+        self._count_pair_attempt(source)
+        code = re.sub(r"[\s-]", "", code).upper()
+        pairing = self._store.take_pairing(_digest(code), self._time()) if len(code) == PAIRING_LENGTH else None
+        if not pairing:
+            raise AccountError("That code doesn't work. It may have run out: get a new one on the site.", 404)
+        run, user = self._store.run_by_id(pairing["run_id"]), self._store.user(pairing["user_id"])
+        if not run or not user or user["_id"] not in run["members"]:
+            raise AccountError("That run is gone. Get a new code on the site.", 404)
+        if len(self._store.devices_for(user["_id"])) >= MAX_DEVICES:
+            raise AccountError(f"{MAX_DEVICES} helpers are paired already. Remove one in Settings, then get a new code.", 409)
+        token = secrets.token_urlsafe(32)
+        self._store.create_device({
+            "_id": _digest(token), "device_id": secrets.token_hex(6), "user_id": user["_id"], "run_id": run["_id"],
+            "name": " ".join(name.split())[:MAX_DEVICE_NAME] or "Helper", "created_at": self._time(),
+        })
+        return {"token": token, "player": user["name"], "run": run["name"]}
+
+    def device_player(self, token: str) -> Player | None:
+        """The player a helper's token belongs to, looking at the run it was paired with. None if the token is not one, was removed, or the
+        player has left that run (so leaving a run ends the helper's access to it at once)."""
+        key = _digest(token)
+        now = self._clock()
+        with self._lock:
+            cached = self._device_cache.get(key)
+            generation = self._generation
+        if cached and now - cached[0] < CACHE_SECONDS:
+            return cached[1]
+        device = self._store.device(key)
+        run = self._store.run_by_id(device["run_id"]) if device else None
+        user = self._store.user(device["user_id"]) if device else None
+        if not run or not user or user["_id"] not in run["members"]:
+            return None
+        player = Player(user, run, (run,))
+        with self._lock:
+            if generation == self._generation:
+                self._device_cache[key] = (now, player)
+        return player
+
+    def devices(self, player: Player) -> list[dict]:
+        """The helpers paired with the player, for the list in Settings."""
+        listed = []
+        for device in self._store.devices_for(player.user["_id"]):
+            run = self._store.run_by_id(device["run_id"])
+            listed.append({"id": device["device_id"], "name": device["name"], "run": run["name"] if run else None,
+                           "created": device["created_at"].isoformat()})
+        return listed
+
+    def revoke_device(self, player: Player, device_id: str) -> None:
+        self._store.delete_device(player.user["_id"], device_id)
+        self._forget_cached()
+
+    def _count_pair_attempt(self, source: str) -> None:
+        """Slow down anyone guessing pairing codes, by where they come from and overall."""
+        now = self._clock()
+        with self._lock:
+            recent = {where: [t for t in times if now - t < PAIR_WINDOW_SECONDS] for where, times in self._pair_attempts.items()}
+            recent = {where: times for where, times in recent.items() if times}
+            if len(recent.get(source, [])) >= PAIR_ATTEMPTS or sum(len(times) for times in recent.values()) >= PAIR_ATTEMPTS_ALL:
+                self._pair_attempts = recent
+                raise AccountError("Too many attempts. Wait a minute.", 429)
+            self._pair_attempts = {**recent, source: [*recent.get(source, []), now]}
 
     def _count_join_attempt(self, user_id: str) -> None:
         """Slow down anyone guessing invite codes."""

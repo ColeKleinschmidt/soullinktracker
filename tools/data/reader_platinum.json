@@ -1,0 +1,29 @@
+{
+  "_about": "Where Pokemon Platinum (US) keeps what the tracker reads, in the DS's main memory (4 MB starting at 0x02000000). One table for every reader: the helper (tools/helper) reads this file, and tests/test_helper.py checks it against lua/soullink_reader.lua, which still has its own copy until the Lua is generated from here (phase 2 of docs/HELPER_AND_INSTALL_PLAN.md). Every number is hex text, so it can be compared with the Lua's.",
+  "game_code": "CPUE",
+  "name": "Pokemon Platinum (US)",
+  "ram_start": "0x02000000",
+  "ram_bytes": "0x400000",
+  "game_code_address": "0x023FFE0C",
+  "base_pointer": "0x02101D2C",
+  "save_from_pointer": "0xCFF4",
+  "fields": {
+    "trainer": ["0x68", "0x20"],
+    "party_header": ["0x98", "0x8"],
+    "party": ["0xA0", "0x588"],
+    "pc": ["0xCF30", "0x11EE0"],
+    "flags": ["0xFEC", "0x11E"],
+    "rival": ["0x27E8", "0x10"],
+    "location": ["0x1280", "0x14"],
+    "bag": ["0x630", "0x770"]
+  },
+  "position": {
+    "field_system": "0x1C",
+    "location": "0x1C",
+    "avatar": "0x3C",
+    "map_object": "0x30",
+    "x": "0x64",
+    "z": "0x6C",
+    "facing": "0x28"
+  }
+}

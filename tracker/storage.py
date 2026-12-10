@@ -51,6 +51,15 @@ class Store(Protocol):
     def add_link(self, link: dict) -> None: ...
     def remove_link(self, run_id: str, link_id: str) -> None: ...
 
+    # Helpers: programs on a player's computer that read the game from outside the emulator (see accounts.py).
+    def create_pairing(self, code_hash: str, user_id: str, run_id: str, expires_at: datetime) -> None: ...
+    def take_pairing(self, code_hash: str, now: datetime) -> dict | None: ...
+    def create_device(self, device: dict) -> None: ...
+    def device(self, token_hash: str) -> dict | None: ...
+    def devices_for(self, user_id: str) -> list[dict]: ...
+    def delete_device(self, user_id: str, device_id: str) -> None: ...
+    def delete_devices(self, run_id: str, user_id: str | None = None) -> None: ...
+
 
 class MemoryStore:
     """Forgets everything on exit. For tests and previews."""
@@ -61,6 +70,8 @@ class MemoryStore:
         self.sessions: dict[str, tuple[str, datetime]] = {}
         self.runs: dict[str, dict] = {}
         self.link_documents: dict[str, dict] = {}
+        self.pairings: dict[str, dict] = {}
+        self.device_documents: dict[str, dict] = {}
         self._links_lock = threading.Lock()
         self._runs_lock = threading.Lock()
 
@@ -173,6 +184,35 @@ class MemoryStore:
                 del self.link_documents[link_id]
 
 
+    def create_pairing(self, code_hash: str, user_id: str, run_id: str, expires_at: datetime) -> None:
+        # One code waiting at a time for a player: a new one replaces the old.
+        self.pairings = {key: one for key, one in self.pairings.items() if one["user_id"] != user_id}
+        self.pairings[code_hash] = {"_id": code_hash, "user_id": user_id, "run_id": run_id, "expires_at": expires_at}
+
+    def take_pairing(self, code_hash: str, now: datetime) -> dict | None:
+        """The pairing for this code, which can only be used once."""
+        pairing = self.pairings.pop(code_hash, None)
+        return copy.deepcopy(pairing) if pairing and pairing["expires_at"] > now else None
+
+    def create_device(self, device: dict) -> None:
+        self.device_documents[device["_id"]] = copy.deepcopy(device)
+
+    def device(self, token_hash: str) -> dict | None:
+        return copy.deepcopy(self.device_documents.get(token_hash))
+
+    def devices_for(self, user_id: str) -> list[dict]:
+        mine = [one for one in self.device_documents.values() if one["user_id"] == user_id]
+        return copy.deepcopy(sorted(mine, key=lambda one: one["created_at"]))
+
+    def delete_device(self, user_id: str, device_id: str) -> None:
+        self.device_documents = {key: one for key, one in self.device_documents.items()
+                                 if not (one["user_id"] == user_id and one["device_id"] == device_id)}
+
+    def delete_devices(self, run_id: str, user_id: str | None = None) -> None:
+        self.device_documents = {key: one for key, one in self.device_documents.items()
+                                 if not (one["run_id"] == run_id and (user_id is None or one["user_id"] == user_id))}
+
+
 class MongoStore:
     def __init__(self, uri: str, database: str, timeout_ms: int = 8000) -> None:
         from pymongo import MongoClient
@@ -186,6 +226,8 @@ class MongoStore:
             self._sessions = db["sessions"]
             self._runs = db["runs"]
             self._links = db["links"]
+            self._pairings = db["pairings"]
+            self._devices = db["devices"]
             # Rules, fallen pairs and missed areas, which no game holds (see runview.py).
             self.extras = db["run_extras"]
             self._free_members_index()
@@ -194,9 +236,20 @@ class MongoStore:
             # Unique over every entry in the list: one link per Pokémon.
             self._links.create_index("refs", unique=True)
             self._links.create_index("run_id")
+            self._helper_indexes()
         except Exception as error:
             # The driver's message can contain the host or login, so drop it.
             raise StorageError(f"Could not connect to MongoDB ({type(error).__name__}).") from None
+
+    def _helper_indexes(self) -> None:
+        """Indexes for pairing codes and helpers. Neither is needed for the site to work (a code's time is checked when it is used, and a player has a handful of
+        helpers), so a login that may not make them must not stop the site from starting."""
+        try:
+            # A pairing code only lives ten minutes; the database removes it after that.
+            self._pairings.create_index("expires_at", expireAfterSeconds=0)
+            self._devices.create_index("user_id")
+        except Exception:
+            print("WARNING: could not create the indexes for helper pairing (the site works without them).", flush=True)
 
     def _free_members_index(self) -> None:
         """A player may be in several runs now. The database used to refuse that with a unique index on `members`; this removes it
@@ -314,6 +367,29 @@ class MongoStore:
 
     def remove_link(self, run_id: str, link_id: str) -> None:
         self._run(self._links.delete_one, {"_id": link_id, "run_id": run_id})
+
+    def create_pairing(self, code_hash: str, user_id: str, run_id: str, expires_at: datetime) -> None:
+        self._run(self._pairings.delete_many, {"user_id": user_id})
+        self._run(self._pairings.insert_one, {"_id": code_hash, "user_id": user_id, "run_id": run_id, "expires_at": expires_at})
+
+    def take_pairing(self, code_hash: str, now: datetime) -> dict | None:
+        # One atomic step, so a code cannot be used twice. The database removes expired ones late, so the time is checked here too.
+        return self._run(self._pairings.find_one_and_delete, {"_id": code_hash, "expires_at": {"$gt": now}})
+
+    def create_device(self, device: dict) -> None:
+        self._run(self._devices.insert_one, dict(device))
+
+    def device(self, token_hash: str) -> dict | None:
+        return self._run(self._devices.find_one, {"_id": token_hash})
+
+    def devices_for(self, user_id: str) -> list[dict]:
+        return self._run(lambda: list(self._devices.find({"user_id": user_id}).sort("created_at", 1)))
+
+    def delete_device(self, user_id: str, device_id: str) -> None:
+        self._run(self._devices.delete_one, {"user_id": user_id, "device_id": device_id})
+
+    def delete_devices(self, run_id: str, user_id: str | None = None) -> None:
+        self._run(self._devices.delete_many, {"run_id": run_id, **({"user_id": user_id} if user_id else {})})
 
     def close(self) -> None:
         self.client.close()

@@ -58,7 +58,7 @@ Region matters here more than anywhere: two regions can share a layout but not a
 
 ## The snapshot and the server
 
-The snapshot is JSON: `format` (1), `sequence`, `game_code`, `state` (`ok`, `wrong_game`, `no_save`) and, when ok, hex strings `trainer`, `party_header`, `trainer_flags`, `party`, optionally `rival` (the rival's name, 16 bytes), and `pc`. New optional fields never need a new `format`: the server accepts snapshots without them.
+The snapshot is JSON: `format` (1), `sequence`, `game_code`, `state` (`ok`, `wrong_game`, `no_save`) and, when ok, hex strings `trainer`, `party_header`, `trainer_flags`, `party`, optionally `rival` (the rival's name, 16 bytes), `location`, `bag` (the eight pockets, 1904 bytes at save + 0x630 in Platinum: each slot an item number and a count, 2 bytes each; `platinum.decode_bag`) and `pc`. The server keeps `items_seen` (every item the save has had in the bag or on a Pokémon, only ever added to) so the map can tick key items and the other single-source hand-overs (see the items entry in 11-ui-conventions.md); a new game needs its bag offsets in the reader table and its pocket layout in the decoder. New optional fields never need a new `format`: the server accepts snapshots without them.
 
 `tracker/platinum.py` parses it: it checks `format` and the game code (`SUPPORTED_GAME_CODE`), checks the field sizes, decodes the trainer (name 16 bytes, TID u16 at 0x10, SID u16 at 0x12), every party and box slot, and the defeated trainers from the flags (`TRAINER_FLAG_BASE` 1360, `TRAINER_COUNT` 928, `FLAG_BYTES` 286).
 
@@ -91,6 +91,8 @@ The saved Location lags (x and z only update on a battle or menu), so the reader
 ## The other way: reading from outside
 
 `tools/direct_read_test.py` reads DeSmuME's memory from a separate Windows process (`ReadProcessMemory`, read-only) and compares with the Lua snapshot. It is the fallback if a game's reader cannot be made light enough in Lua: DeSmuME never knows it exists, so it cannot touch the speed-up button. It is Windows-only and must find the RAM block again when DeSmuME restarts.
+
+**This is now the helper** (`tools/helper/`, started 2026-12-10): the player runs one program instead of the Lua script. It reads from `tools/data/reader_<game>.json`, a table per game (game code, the code's address, the base pointer, the save offsets and the position pointer chain), which is the one place to add a game's offsets for the helper. `tests/test_helper.py::TableTests` compares the table with the Lua script's own numbers, so the two cannot drift while the Lua still has its copy; a new game needs its entry in both (and in `tracker/`'s decoder). Its reading must be the Lua's, key for key: `python -m tools.helper compare --lua lua/snapshot.json` on a real save checks it. The emulator's process holds the game code in several places: only the block whose whole 4 MB is readable is the emulated memory, and if old copies with saves exist (savestates, rewind) the live one is the one that changes (`Reader.attach`, `_pick_live`); a new game's reader gets this for free if it keeps the code address in the table. Rules it keeps: read twice and use only what agrees, find the memory once and search again only when a read fails, never write, run below normal priority, wake a few times a second.
 
 ## Gate
 

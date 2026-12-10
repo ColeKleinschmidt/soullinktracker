@@ -78,6 +78,8 @@ class RunViews:
                 "gender": save.get("gender"),
                 # The flags of the items picked up off the ground (see platinum.ITEM_FLAGS), to tick them off on the map.
                 "item_flags": save.get("item_flags"),
+                # The numbers of the items this save has ever had in its bag or held by a Pokémon (see TrackerService._apply), so the map can tick what is handed over.
+                "items_seen": save.get("items_seen"),
                 # Where the player is in the game, {map, x, z, facing}, while the game is being read (kept in memory, never stored).
                 "location": self.trackers.get(owner).location() if write and self.live_status and owner else None,
                 # For each trainer beaten while the tracker was watching: the party that won.

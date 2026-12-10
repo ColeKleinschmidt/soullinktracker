@@ -112,6 +112,13 @@ def decompress(body: bytes) -> bytes:
     return result
 
 
+def client_source(request: Request) -> str:
+    """Where a request came from, for limiting guesses at a pairing code. Behind the host's proxy the real address is the last one it added to
+    X-Forwarded-For (anything before it was written by the sender); with no proxy it is the connection's own."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+    return forwarded or (request.client.host if request.client else "unknown")
+
+
 def report_fields(headers) -> tuple[str, float]:
     content_id = headers.get("x-content-id", "")
     try:
@@ -207,6 +214,27 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         if claimed is not None and claimed != player.tracking_key:
             raise HTTPException(409, "Your account or run changed. Reload the page.")
         return trackers.get(player.tracking_key)
+
+    def helper_player(request: Request) -> Player | None:
+        """The player a paired helper uploads for, when the request carries its token (`Authorization: Bearer`), else None (a browser's cookie).
+        A token is not a cookie: a page on another website cannot make the browser add it, so it needs none of the page checks."""
+        header = request.headers.get("authorization", "")
+        if not header:
+            return None
+        scheme, _, token = header.partition(" ")
+        player = accounts.device_player(token.strip()) if scheme.lower() == "bearer" and token.strip() else None
+        if not player or not player.tracking_key:
+            raise HTTPException(401, "This helper is not paired (any more). Pair it again from the site.")
+        return player
+
+    def upload_target(request: Request) -> tuple[TrackerService, str]:
+        """Whose game an upload is for, and who is sending it: a helper's token decides both (it is tied to one player and run), else the
+        session and the run in the page's key."""
+        player = helper_player(request)
+        if player:
+            return trackers.get(player.tracking_key), "helper"
+        require_own_page(request)
+        return own_tracker(request, request.headers.get("x-player", "")), "page"
 
     # Leaves the database alone, so a database problem can't cause restarts.
     @app.get(HEALTH_PATH)
@@ -344,8 +372,11 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         player = current_player(request)
         if not player.run or not player.partner_key:
             return JSONResponse({"location": None}, headers={"Cache-Control": "no-store"})
-        location, age = trackers.get(player.partner_key).locate()
-        return JSONResponse({"location": location, "age": None if age is None else round(age, 3)}, headers={"Cache-Control": "no-store"})
+        tracker = trackers.get(player.partner_key)
+        location, age = tracker.locate()
+        # `recent`: the last few steps with their ages, [age, map, x, z, facing] oldest first, so the page loses none when a poll comes late.
+        recent = [[age_of, step["map"], step["x"], step["z"], step["facing"]] for step, age_of in tracker.trail()]
+        return JSONResponse({"location": location, "age": None if age is None else round(age, 3), "recent": recent}, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/partner/state")
     def get_partner_state(request: Request, since: str | None = None):
@@ -404,6 +435,41 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
                 shown.update(at=time.monotonic(), data=views.read(Player(user, run), write=False))
             return shown["data"]
 
+    # The helper: a program on the player's computer that reads the game from outside DeSmuME (tools/helper) --------
+    # The player asks for a code on the site; the helper trades it for a token of its own and uploads with that instead of a cookie.
+
+    @app.post("/api/helper/code")
+    def helper_code(request: Request):
+        require_own_page(request)
+        return accounts.start_pairing(named_run(request))
+
+    @app.post("/api/helper/pair")
+    async def helper_pair(request: Request):
+        # No one is signed in here: the code is the proof, and the limit on tries is by where they come from.
+        code, name = await read_fields(request, "code", "name")
+        return await run_in_threadpool(accounts.pair, code, name, client_source(request))
+
+    @app.get("/api/helper/devices")
+    def helper_devices(request: Request):
+        return {"devices": accounts.devices(current_player(request))}
+
+    @app.post("/api/helper/revoke")
+    async def helper_revoke(request: Request):
+        [device_id] = await read_fields(request, "id")
+        require_own_page(request)
+        player = await run_in_threadpool(current_player, request)
+        await run_in_threadpool(accounts.revoke_device, player, device_id)
+        return {}
+
+    @app.get("/api/helper/me")
+    def helper_me(request: Request):
+        """Who a helper is uploading for, so it can say so (and so it learns at once if it has been removed)."""
+        player = helper_player(request)
+        if not player:
+            raise HTTPException(401, "Pair this helper first.")
+        others = [(accounts.store.user(member) or {}).get("name", "Player") for member in player.run["members"] if member != player.user["_id"]]
+        return {"player": player.user["name"], "run": player.run["name"], "partner": others[0] if others else None}
+
     # Uploads, only ever to the player's own game -------------------------
 
     @app.post("/api/snapshot")
@@ -411,9 +477,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         # Read first (the size is capped). Replying with the body unread can reset
         # the connection before the sender sees why it was refused.
         body = await read_body(request)
-        require_own_page(request)
-        tracker = await run_in_threadpool(
-            own_tracker, request, request.headers.get("x-player", ""))
+        tracker, source = await run_in_threadpool(upload_target, request)
         content_id, age = report_fields(request.headers)
         if request.headers.get("content-encoding") == "gzip":
             body = decompress(body)
@@ -422,26 +486,29 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
             json.loads(text)
         except (UnicodeDecodeError, ValueError, RecursionError):
             raise HTTPException(400, "Snapshot is not valid JSON.") from None
-        return await run_in_threadpool(tracker.upload, text, content_id, age)
+        return await run_in_threadpool(tracker.upload, text, content_id, age, source)
 
     @app.post("/api/position")
     async def post_position(request: Request):
         """The reader's small position file, forwarded by the page: {map, x, z, facing}. Kept in memory only."""
         body = await read_body(request, 256)
-        require_own_page(request)
-        tracker = own_tracker(request, request.headers.get("x-player", ""))
+        tracker, source = upload_target(request)
         try:
             position = parse_position(json.loads(body))
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             raise HTTPException(400, "Not a position.") from None
-        tracker.set_position(position)
+        # How long ago the game wrote it, which only the page that forwards it can know (from the file's own time).
+        try:
+            age = float(request.headers.get("x-position-age", "0"))
+        except ValueError:
+            age = 0.0
+        tracker.set_position(position, age if age == age else 0.0, source)
         return {"ok": True}
 
     @app.post("/api/heartbeat")
     def post_heartbeat(request: Request):
-        require_own_page(request)
-        tracker = own_tracker(request, request.headers.get("x-player", ""))
-        return tracker.heartbeat(*report_fields(request.headers))
+        tracker, source = upload_target(request)
+        return tracker.heartbeat(*report_fields(request.headers), source)
 
     # Only the script and its instructions, so no sign-in is needed.
     kit = build_kit()

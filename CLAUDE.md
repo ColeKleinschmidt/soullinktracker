@@ -6,6 +6,7 @@ A Nintendo DS Pokémon soul-link tracker: a Lua reader in DeSmuME, a FastAPI ser
 
 - **The website's look:** read `docs/ART_DIRECTION.md` (the direction), then `.claude/skills/add-game/reference/11-ui-conventions.md` (the owner's individual decisions). Record new owner decisions in that file and in `TODO.md`.
 - **A new game or hack:** the `add-game` and `add-rom-hack` skills.
+- **How a player's game reaches the site (the helper that replaces the Lua script):** `docs/HELPER_AND_INSTALL_PLAN.md` (read its Status first) and `tools/helper/`.
 - **Finding data in a ROM or its RAM:** the `find-rom-data` skill.
 - **What a map square is, or the ground (trees, rock, snow, sea) looks wrong:** the `map-terrain` skill and `docs/terrain-report.md` (every square, with its reason).
 - **Map and trainer data:** `docs/MAP_EDITOR.md`; the live site can show an older map than the preview (see "When the site's map looks different").
@@ -20,5 +21,5 @@ A Nintendo DS Pokémon soul-link tracker: a Lua reader in DeSmuME, a FastAPI ser
 ## Running things (Windows)
 
 - Python: `.venv/Scripts/python -X utf8 ...` (the bare `python` is not the project's).
-- Web: `cd web && npx tsc --noEmit -p .` to type-check; `npx vite --port 5180` and `tools/preview_server.py` for the preview (`tools/simulate_partner.py` moves a made-up partner in it); Python tests: `.venv/Scripts/python -X utf8 -m unittest tests.test_tracker tests.test_simulate_partner`; web tests: `cd web && npx vitest run --pool=vmThreads`.
+- Web: `cd web && npx tsc --noEmit -p .` to type-check; `npx vite --port 5180` and `tools/preview_server.py` for the preview (`tools/simulate_partner.py` moves a made-up partner in it); Python tests: `.venv/Scripts/python -X utf8 -m unittest tests.test_tracker tests.test_simulate_partner tests.test_helper`; web tests: `cd web && npx vitest run --pool=vmThreads`.
 - Files use CRLF; keep each file's line endings when patching.

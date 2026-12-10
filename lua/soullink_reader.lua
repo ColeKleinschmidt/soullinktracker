@@ -33,6 +33,9 @@ local GAMES = {
         -- number is kept up to date on every map change; x and z only when the game leaves the field (a battle, a menu).
         -- From pokeplatinum (FieldOverworldState.player) and PKHeX SAV4Pt; checked against a real save's dumps.
         location = {0x1280, 20},
+        -- The bag: its eight pockets one after another (items, key items, TMs and HMs, mail, medicine, berries, balls, battle items), each slot an item number
+        -- and a count of two bytes each. From PKHeX's SAV4Pt; checked against dumps of a real run (Journal, Town Map, TM27, Potions and Poke Balls where they should be).
+        bag = {0x630, 0x770},
         -- Where the player is RIGHT NOW (every step), by following pointers from the same fixed address as the save:
         -- save pointer -> +0x1C FieldSystem -> +0x3C PlayerAvatar -> +0x30 the player's MapObject (x at +0x64, z at +0x6C,
         -- facing at +0x28); the map number is the first number of the Location the FieldSystem points to (+0x1C).
@@ -120,6 +123,7 @@ local function start_snapshot(sequence)
         ',"party":"', party, '"',
         game.rival and (',"rival":"' .. read_hex(save + game.rival[1], game.rival[2]) .. '"') or "",
         game.location and (',"location":"' .. read_hex(save + game.location[1], game.location[2]) .. '"') or "",
+        game.bag and (',"bag":"' .. read_hex(save + game.bag[1], game.bag[2]) .. '"') or "",
         ',"pc":"',
     }
     -- Nothing in the party changed and the last full copy of the PC is recent: send that copy again.
