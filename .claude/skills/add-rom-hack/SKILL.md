@@ -56,7 +56,8 @@ Typical changes and where they land (Gen 4 names):
 | Type chart, Fairy type | battle overlay | `chart` on the profile, type colours and icons |
 | Wild encounters | `pl_enc_data.narc` | map pack (rebuild) |
 | Trainers | `trdata.narc`, `trpoke.narc` | Trainers screen, level caps |
-| Items on the map | scripts, the hidden item table, events | map pack items |
+| Items on the map | scripts, the hidden item table, events | map pack items; run `tools/find_gift.py HACK --all` and `tools/find_gift.py BASE --all` and compare: a moved or new hand-over shows as a different place or giver |
+| Shops and prizes | the main program's shop tables, the Game Corner's and Battle Frontier's prize tables | `dex.shops` (`read_shops`, `prize_shops`): a hack that changes a stock or a price is read; check the prize shops against the hack's documentation |
 | Gifts and statics | zone scripts | specials (PokeAPI does not know hacks: extract or write by hand from the docs) |
 | Text (names) | message banks | names of anything renamed |
 | New species | personal count grows | `pk4.decode`'s species cap, sprites (PokeAPI has none for fakemon) |

@@ -15,7 +15,9 @@ Copy into the notes file and tick each with a date and what was checked:
 - [ ] Encounters: 10+ areas match the oracle for every method and time
 - [ ] Specials: every gift, static, trade, egg, roamer listed at its place; starters in `STARTERS`
 - [ ] Map: every area with encounters placed; overview checked edge to edge
-- [ ] Items: counts match; every item has a picture; ball flags checked against a save; notes fetched (`tools/fetch_item_notes.py`) and the coverage written in the notes file
+- [ ] Items: counts match; every item has a picture; ball and hidden-item flags checked against a save; notes fetched (`tools/fetch_item_notes.py`) and the coverage written in the notes file
+- [ ] Gifts: `tools/find_gift.py ROM --all --pack DB` run; every "NOT in the pack" explained (a dead script in `NEVER_GIVEN`, a test menu, a shared script added by hand to `tools/data/item_sources_<game>.json`); every gift's giver confirmed by name in the decompilation for a sample
+- [ ] Prizes and unobtainable items: prize shops (Game Corner coins, Battle Points or the game's equivalent) read and checked against the decompilation; each key item with no source has its reason in `noSource` (Bulbapedia's unobtainable list, the item's own page)
 - [ ] Trainers: key teams match; milestones in story order; defeated flags verified in game; review list explained
 - [ ] Web: profile added; run creation offers the game; no screen assumes Platinum
 - [ ] Mock run seeded for the game and opens in the preview

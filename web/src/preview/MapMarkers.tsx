@@ -22,6 +22,7 @@ import { NavIcon } from "./NavIcon";
 import { PersonSprite } from "./PersonSprite";
 import { PetSprite } from "./pokemon";
 import { ShopIcon } from "./ShopIcon";
+import { shopName } from "./ShopSheet";
 
 export type AreaStatus = "caught" | "open" | "missed" | "fallen" | "none";
 
@@ -239,14 +240,21 @@ export const MapMarkers = memo(function MapMarkers(props: RestProps) {
   if (onShop && zoom >= SHOP_ZOOM) {
     for (const shop of shops) {
       if (!inside(props, shop.at[0], shop.at[1])) continue;
+      // A place's marker on the same door (a shop that is also a place with an interior, the Veilstone Store or the Game Corner) would hide under the
+      // badge, so the badge stands beside it.
+      const pin = pack.areas.find((area) => area.at && Math.hypot(area.at[0] - shop.at[0], area.at[1] - shop.at[1]) < SAME_DOOR
+        && shows(area, { zoom, selected, showSelected, found, matches, status, hovered: null }, NO_PARTS).marker);
+      // Beside it, level with it, so the two read as one door.
+      const [x, y] = pin?.at ? [place(pin.at[0], zoom) + (zoom >= 5 ? 17 : 15), place(pin.at[1], zoom)] : [place(shop.at[0], zoom), place(shop.at[1], zoom)];
+      const name = shopName(pack, shop);
       out.push(
-        <button key={`shop-${shop.id}`} type="button" onClick={() => onShop(shop.id)} title="Shop: click for what it sells, double-click for its interior" aria-label="Shop, see what it sells"
+        <button key={`shop-${shop.id}`} type="button" onClick={() => onShop(shop.id)} title={`${name}: click for what it sells, double-click for its interior`} aria-label={`${name}, see what it sells`}
           onDoubleClick={(event) => {
             const door = buildings.flatMap((building) => building.doors.map((one) => [building, one] as const)).find(([, one]) => Math.hypot(one[0] - shop.at[0], one[1] - shop.at[1]) < SAME_DOOR);
             if (door) opensWith(onOpen, door[0].area, door[1])(event);
           }}
           className="absolute z-[6] -translate-x-1/2 -translate-y-1/2 rounded-full hover:scale-110"
-          style={{ left: place(shop.at[0], zoom), top: place(shop.at[1], zoom) }}>
+          style={{ left: x, top: y }}>
           <ShopIcon className={zoom >= 5 ? "size-[15px]" : "size-2.5"} />
         </button>,
       );

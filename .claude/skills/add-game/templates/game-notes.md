@@ -63,6 +63,10 @@ Matrices used, special drawing, hand-placed areas (and why), squares left for th
 
 Ground, hidden, berry and given counts; how each was found; missing pictures fixed.
 
+Gifts: how many are placed by a person, a trigger tile or a sign, how many have no spot and why (`tools/find_gift.py ROM --all --pack DB`); the script file shared by several maps, if any (Platinum's Pal Pad); the hand-written file `tools/data/item_sources_<game>.json` (gifts, `noSource` with each reason and where it was checked).
+
+Prizes: the stores that sell for something other than money (coins, Battle Points) and where their tables are; the hidden items' flag base and how it was proven.
+
 ## Trainers
 
 Key classes, scripted places, double battles, milestone order, defeated flag base and how it was found, rivals decision.
@@ -81,6 +85,7 @@ What is unverified or not done, in plain words.
 - [ ] Reader works, region(s) tested, speed-up unaffected
 - [ ] Player location found and proved with a dump (or listed under Known gaps)
 - [ ] Item pickup flags (balls, hidden items) found and checked against a save; item notes fetched
+- [ ] Gifts placed (`tools/find_gift.py`); prize shops read; unobtainable items explained
 - [ ] Live position chain found and watched through doors (or listed under Known gaps)
 - [ ] Pokémon decode matches summary screens
 - [ ] Game data equals baseline on vanilla

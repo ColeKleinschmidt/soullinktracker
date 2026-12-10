@@ -31,7 +31,7 @@ The owner prefers not to have routine test suites or browser checks run after ev
 | 4 | Game data: species (base stats, types, abilities, learnsets, TM/HM, evolutions), moves, items, type chart. Feeds the Pokémon pages | [04-game-data.md](reference/04-game-data.md) | The extractor on the vanilla ROM equals the baseline (PokeAPI) exactly, per game, and the app reads it instead of `gen4.json` |
 | 5 | Wild and special encounters | [05-encounters.md](reference/05-encounters.md) | Sampled areas match a wiki for every method and time; specials listed; starters known |
 | 6 | Map pack: areas, pictures, markers | [06-map-pack.md](reference/06-map-pack.md) | Every area with encounters has a marker in the right place; `maps` and `origin` put a known location in the right area; whole overview checked by eye |
-| 7 | Items: ground, hidden, berries, gifts | [07-items.md](reference/07-items.md) | Counts match the decompilation or a wiki; every item has a picture |
+| 7 | Items: ground, hidden, berries, gifts | [07-items.md](reference/07-items.md) | Counts match the decompilation or a wiki; every item has a picture; every gift stands where its script starts or the list says why not (`tools/find_gift.py ROM --all --pack DB` explains each miss); prize shops (coins, Battle Points) read; the hidden items' pickup flag base found; items nobody can get have a reason (`item_sources_<game>.json`) |
 | 8 | Trainers, key battles, level caps, defeated flags | [08-trainers.md](reference/08-trainers.md) | Key trainers in story order with correct teams; beating one in game moves the cap |
 | 9 | Web app profile and the places that still say Platinum | [09-web-app.md](reference/09-web-app.md) | A run of the new game can be created and every screen uses the profile |
 | 10 | Verify, publish, ship | [10-verify-and-ship.md](reference/10-verify-and-ship.md) | Checklist done, mock and live databases updated, pushed, TODO updated |
@@ -56,7 +56,8 @@ All run from the repo root with `.venv/Scripts/python -X utf8` (plain `python3` 
 | `lua/save_dump.lua` + `tools/request_dump.py` + `tools/diff_save_dumps.py` | Find where the save keeps something (flags, badges) by diffing before and after |
 | `tools/direct_read_test.py` | Find the DS RAM inside the DeSmuME process from outside |
 | `tools/build_map_pack.py ROM [--no-pictures] [--publish]` | Build the map pack (areas, encounters, trainers, items, pictures) |
-| `tools/update_trainers.py ROM --database DB` | Refresh trainers, items and species in the newest pack without redrawing |
+| `tools/update_trainers.py ROM --database DB` | Refresh trainers, items, shops, notes and species in the newest pack without redrawing (about a minute) |
+| `tools/find_gift.py ROM "item" [--all] [--pack DB]` | Who hands an item out, from which script, and what starts that script (a person, a trigger tile, a sign, or nothing); with `--pack`, whether the map has it |
 | `tools/publish_map.py [--with-edits]` / `tools/use_map_pack.py` | Copy packs to the site's database / choose which pack the site shows |
 | `tools/seed_mock_run.py`, `tools/preview_server.py` | The mock two-player run and the local preview (Vite on port 5180) |
 | `tools/build_data.py` | Rebuild the baseline game data from PokeAPI |

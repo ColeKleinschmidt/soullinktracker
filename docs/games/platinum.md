@@ -78,7 +78,7 @@
 - On the ground: 324 (168 outdoors) via script file 404.
 - Hidden: 262 spots (143 outdoors) via the ARM9 table.
 - Berry patches: 118 (all outdoors).
-- Given by people: 124 (4 with an overworld spot), including key items and HMs. Old Rod and Good Rod not found by the current pattern.
+- Given by people: 107 rows of the pack. A hand-over is `SetVar 0x8004/0x8005` then an add-item call, side by side or with a message between (the Old Rod and Good Rod). `tools/find_gift.py ROM --all --pack DB` lists the 120 the scripts hold and explains what the pack leaves out: two dead scripts (`NEVER_GIVEN`), Eterna's test menu, repeats of one item in one place; the Pal Pad's script is shared by every Pokémon Center's basement and is added by hand (`tools/data/item_sources_platinum.json`). Of the 13 that had no spot, 11 are placed by the person, trigger tile or sign that starts their script; Calcium at the Contest Hall was an accessory's number, not a gift, and Sandgem's TM27 (a cutscene) has no tile.
 - Missing pictures fixed in `ITEM_FILES`: Parlyz Heal, Thunderstone, X Defend, X Special, Itemfinder, plus the camel-case names. X Special's `x-sp-atk` file was not confirmed to exist.
 
 ## Trainers
@@ -97,7 +97,7 @@ Home screen uses the Pokémon Center sprite (`web/src/preview/assets/pokemon-cen
 
 - Only `CPUE` tested; other regions' save pointer unknown.
 - Game data comes from PokeAPI, not the ROM (fine for vanilla; needed for hacks and for the planned Pokémon pages; see `TODO.md`).
-- Old Rod and Good Rod gifts not on the map.
+- Sandgem's TM27 (given by a cutscene script that no tile starts) and the Pal Pad have no marker.
 - Berry patch counts not understood.
 - Some trainer places need review.
 
