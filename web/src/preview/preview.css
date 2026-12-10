@@ -636,7 +636,7 @@ button.map-person:hover { scale: 1.15; }
     radial-gradient(circle at 1px 1px, rgb(16 32 58 / 0.07) 1px, transparent 1.6px) 0 0 / 14px 14px,
     linear-gradient(var(--wall-a), var(--wall-b));
 }
-.shop-awning { position: relative; z-index: 2; filter: drop-shadow(0 3px 0 #10182c); }
+.shop-awning { position: relative; z-index: 2; filter: drop-shadow(0 3px 4px rgb(16 24 44 / 0.28)); }
 .shop-awning-top { height: 0.9rem; background: repeating-linear-gradient(90deg, var(--a) 0 26px, var(--b) 26px 52px); }
 .shop-awning-fringe {
   height: 14px;
@@ -644,12 +644,15 @@ button.map-person:hover { scale: 1.15; }
     radial-gradient(circle at 13px 0, var(--a) 12.5px, transparent 13px) 0 0 / 52px 14px repeat-x,
     radial-gradient(circle at 39px 0, var(--b) 12.5px, transparent 13px) 0 0 / 52px 14px repeat-x;
 }
-.shop-sign { position: relative; margin-top: 0.5rem; }
-.shop-sign::before, .shop-sign::after { content: ""; position: absolute; top: -0.65rem; width: 3px; height: 0.65rem; background: #10182c; }
-.shop-sign::before { left: 18%; }
-.shop-sign::after { right: 18%; }
+/* The shop's banner under the awning (the owner: no black lines that make it a hanging sign; "make the top banner thing look better"): a band in the shop's colour,
+   lit from above, with a fine light trim, a soft shadow, and the kind of shop in a round white badge. */
+.shop-banner {
+  position: relative; margin-top: 0.35rem; text-shadow: 0 1px 0 rgb(0 0 0 / 0.28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), inset 0 0 0 1.5px color-mix(in srgb, var(--edge) 55%, transparent), 0 3px 8px rgb(16 24 44 / 0.22);
+}
+.shop-banner-badge { background: #fffdf6; box-shadow: 0 0 0 2px color-mix(in srgb, var(--edge) 70%, transparent), 0 1px 3px rgb(16 24 44 / 0.3); text-shadow: none; }
 .shop-row { border-color: rgb(16 32 58 / 0.14); background: rgb(255 255 255 / 0.72); transition: translate 0.08s, border-color 0.08s, background 0.08s; }
-.shop-row:hover { translate: 0 -1px; border-color: #10182c; background: #fff; box-shadow: 0 2px 0 #10182c33; }
+.shop-row:hover { translate: 0 -1px; border-color: rgb(42 79 163 / 0.5); background: #fff; box-shadow: 0 2px 5px rgb(16 24 44 / 0.14); }
 /* A price tag: gold, with a notched left end and a hole for its string. It is as wide as its column's longest price (the row is a grid on the list's columns)
    and has room of its own for the hole: the left padding is wider than the hole and the notch, so the number never reaches either. */
 .shop-tag {
@@ -658,14 +661,14 @@ button.map-person:hover { scale: 1.15; }
 }
 .shop-tag::before { content: ""; position: absolute; left: 0.7rem; top: 50%; width: 0.32rem; height: 0.32rem; margin-top: -0.16rem; border-radius: 999px; background: #fbf9f1; box-shadow: inset 0 1px 0 rgb(16 32 58 / 0.35); }
 .shop-counter {
-  position: relative; z-index: 1; height: 0.9rem; border-top: 3px solid #10182c;
+  position: relative; z-index: 1; height: 0.9rem;
   background: repeating-linear-gradient(90deg, #c68a4c 0 22px, #b57a3e 22px 24px), linear-gradient(#d29a5c, #b57a3e);
-  background-blend-mode: normal; box-shadow: inset 0 3px 0 rgb(255 255 255 / 0.25);
+  background-blend-mode: normal; box-shadow: inset 0 3px 0 rgb(255 255 255 / 0.25), 0 -3px 6px rgb(16 24 44 / 0.12);
 }
 /* The Poké Ball in the corner and the warm light behind it: a faint picture on the wall (the owner: "more transparent ... more cozy"), turning once a minute and a half. */
 .shop-ball-wrap { position: absolute; right: -4.5rem; bottom: -4.5rem; width: 17rem; height: 17rem; }
 .shop-glow { position: absolute; inset: -30%; opacity: 0.55; }
-.shop-ball { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.22; filter: drop-shadow(0 6px 10px rgb(60 30 20 / 0.5)); }
+.shop-ball { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.22; filter: drop-shadow(0 6px 10px rgb(40 40 60 / 0.4)); }
 .shop-ball-spin { animation: shop-ball-spin 90s linear infinite; }
 @keyframes shop-ball-spin { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .shop-ball-spin { animation: none; } }
@@ -694,13 +697,22 @@ button.map-person:hover { scale: 1.15; }
 .interior-card-go { animation: interior-card-pulse 1.8s ease-in-out 3; }
 @keyframes interior-card-in { from { opacity: 0; translate: 0 14px; } to { opacity: 1; translate: 0 0; } }
 @keyframes interior-card-pulse { 0%, 100% { box-shadow: 0 3px 0 #1c2947, 0 0 0 0 #ff9f1c00; } 50% { box-shadow: 0 3px 0 #1c2947, 0 0 12px 2px #ff9f1caa; } }
-/* The floor column on a room's map (FloorRail.tsx): the floor shown is dark with an orange edge; the arrows at its ends light up under the pointer. */
-.floor-pick { transition: background 0.1s, border-color 0.1s; }
-.floor-pick:hover { border-color: #10182c; }
-.floor-pick[aria-pressed="true"] { background: #10182c; color: #fff; border-color: #ff9f1c; }
-.floor-step { transition: background 0.1s; }
-.floor-step:not(:disabled):hover { background: #ffe9b8; }
-.floor-step:disabled { opacity: 0.3; }
+/* The floor column on a room's map (FloorRail.tsx): a clean card (a fine edge, a soft shadow, no heavy outline) with a row for each floor. The floor shown is dark
+   with an orange mark on its left edge, the item count a pill in a column of its own, and the arrows at the ends light up under the pointer. */
+.floor-rail {
+  width: max-content; max-width: 18rem; border: 1px solid rgb(28 41 71 / 0.35); background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  box-shadow: 0 10px 24px rgb(6 10 24 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.7); backdrop-filter: blur(6px);
+}
+.floor-pick { color: var(--color-ink); transition: background 0.1s, color 0.1s; }
+.floor-pick:hover { background: rgb(28 41 71 / 0.08); }
+.floor-pick[aria-pressed="true"] { background: var(--color-ink); color: #fff; box-shadow: inset 3px 0 0 #ff9f1c; }
+.floor-count { min-width: 1.6rem; padding: 0 0.4rem; border-radius: 999px; background: #ff9d2e; color: var(--color-ink); font-size: 0.875rem; line-height: 1.25rem; text-align: center; }
+.floor-divider { height: 1px; margin: 0.2rem 0.4rem; border: 0; background: rgb(28 41 71 / 0.18); }
+.floor-step { color: var(--color-muted); transition: background 0.1s, color 0.1s; }
+.floor-step:first-child { border-bottom: 1px solid rgb(28 41 71 / 0.12); }
+.floor-step:last-child { border-top: 1px solid rgb(28 41 71 / 0.12); }
+.floor-step:not(:disabled):hover { background: rgb(255 157 46 / 0.2); color: var(--color-ink); }
+.floor-step:disabled { opacity: 0.35; }
 /* Where a door puts you in a room: a ring that pulses a few times. */
 .room-arrival { position: absolute; width: 22px; height: 22px; translate: -50% -50%; border: 3px solid #ff9f1c; border-radius: 999px; pointer-events: none; animation: room-arrival 1.1s ease-out 4; }
 @keyframes room-arrival { from { scale: 0.4; opacity: 1; } to { scale: 2.4; opacity: 0; } }
