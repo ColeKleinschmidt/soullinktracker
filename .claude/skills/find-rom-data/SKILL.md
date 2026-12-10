@@ -18,7 +18,7 @@ The loop that found Platinum's map table, item scripts, berry patches, people's 
 
 ## Step 2: where to look it up
 
-- **pret decompilations** (pokeplatinum, pokediamond, pokeheartgold). Browse one directory at a time with the GitHub contents API: `https://api.github.com/repos/pret/pokeplatinum/contents/<dir>`; read files from `https://raw.githubusercontent.com/pret/pokeplatinum/main/<path>`. Do not fetch the recursive tree (several MB, gets cut off). GitHub code search needs a sign-in and returns nothing to tools.
+- **pret decompilations** (pokeplatinum, pokediamond, pokeheartgold). Browse one directory at a time with the GitHub contents API: `https://api.github.com/repos/pret/pokeplatinum/contents/<dir>`; read files from `https://raw.githubusercontent.com/pret/pokeplatinum/main/<path>`. The recursive tree (`git/trees/main?recursive=1`) of pokeplatinum worked on 2026-12-09 (30,654 entries, `truncated: false`) and is the quickest way to list every `res/field/maps/<map>/scripts.s` (481 of them, one raw request each, into a temp folder); on a bigger repository check the `truncated` flag and fall back to one directory at a time. GitHub code search needs a sign-in and returns nothing to tools.
   - Structs: `include/struct_defs/`, data tables: `include/data/`, constants: `include/constants/` (for example `field/script_ranges.h`: 3000 trainers, 7000 visible items, 8000 hidden items, 10000 zone scripts), scripts: `res/field/scripts/*.s`, generated enums: `generated/`, build steps that turn data into ROM files: `meson.build` files and `tools/`.
   - A `.s` script that `#include`s a generated header (`res/items/hidden_item_scripts.h`) means the data is produced at build time from somewhere else; follow the generator (`tools/dataproc/...`) to the real source (`include/data/field/hidden_items.h`).
 - **The full list of public sources** (decompilations, Kingdom of DS docs, Project Pokémon RawDB, Bulbapedia pages, tools, sprites, hack documentation) is in `.claude/skills/add-game/reference/13-sources.md`, every link checked. Bulbapedia refuses some fetchers but its API works: `https://bulbapedia.bulbagarden.net/w/api.php?action=parse&page=<Title>&prop=wikitext&format=json` with a browser-style User-Agent.
@@ -63,10 +63,21 @@ Scripts are u16 opcodes with u16 arguments, little-endian. Values from 0x4000 ar
 | `13 FD` | end of a script file's offset table | each entry before it is a u32: target = entry position + 4 + value |
 | `02 00` | End | |
 | `e5 00 TT TT 00 00` | Start a trainer battle against trainer TTTT (opcode 0xE5 in Platinum) | `rom_probe.py ROM find e500<trainer number, 2 bytes little-endian>` finds the script file that fights them; the file number matches a map header's field 3, which gives the place. This located every scripted Barry fight. |
-| `16 00 xx xx xx xx` | Jump (relative) | |
-| `1A 00 xx xx xx xx` | Call (relative) | |
+| `16 00 xx xx xx xx` | GoTo (the i32 is counted from its own end) | `jumps_into()` in `build_map_pack.py` finds who jumps to a script |
+| `1A 00 xx xx xx xx` | Call (same) | |
+| `1C 00 cc xx xx xx xx`, `1D 00 cc ...` | Conditional jump or call (a condition byte, then the i32) | the same |
+| `14 00 xx xx` | CallCommonScript n (a script every map shares: 2044 `fc 07` is AddItemQuantity, 2016 `e0 07` AddItemQuantityNoLineFeed) | tells an item hand-over from an accessory, a trap or a backdrop that sets the same two variables |
+| `7B 00 item count var` | AddItem (literals, or variables as 0x8004 0x8005 0x800C) | few scripts use it with a literal (the Fuego Ironworks' shards) |
+| `7D 00 04 80 05 80 0C 80` | GoToIfCannotFitItem 0x8004 0x8005 (an add follows) | most hand-overs have it right after the two SetVars |
+| `7E 00 item count var` | **CheckItem, not a give** (the doors that need a Galactic Key, the Coin Case's check) | do not read it as a hand-over (a first audit did) |
 
 Check opcodes against `asm/macros/scrcmd.inc` (or the equivalent) in the decompilation; numbers differ between games.
+
+### The zone event files (`fielddata/eventdata/zone_event.narc`, one per map; header field 9)
+
+Four lists, each a u32 count then rows: signs and hidden items (20 bytes: `u16 script, u16 kind, i32 x, i32 z, i32 y`; kind 2 is a hidden item), people (32 bytes, 16 u16: `[1]` picture, `[4]` hide flag, `[5]` script, `[12]` x, `[13]` z), doors (12 bytes: x, z, map, door number) and **trigger tiles** (16 bytes, 8 u16: `script, x, z, width, height, ...`, a script that starts when you step on the tiles). A script is started by one of these naming its number: the order in the map's script file counted from 1 (a few people, from 10000 + the order). A script no tile names is reached by a jump from one that is, or starts when the map loads or a cutscene plays.
+
+**To find where something is handed over, run `tools/find_gift.py ROM "<item>"`** (add `--all` for every hand-over and `--pack DB` to see what the map has); it prints the place, the script file and number and the person, trigger tile or sign that starts it, and says when nothing does. Then confirm the giver by name in the decompilation (`res/field/maps/<map>/scripts.s`, for example `Route209_Fisherman` with `SetVar VAR_0x8004, ITEM_GOOD_ROD`). A script file that no map's header uses (the Pal Pad's) is shared by several maps: read it in `res/field/scripts/`.
 
 ## Step 4: reading a candidate (the lesson that cost a day)
 

@@ -636,6 +636,9 @@ SHOP_MAPS = {
     # Game Corner's prize exchange (coins) in Veilstone City, and the exchange service corner of the Battle Frontier (Battle Points), two counters. The
     # last is the place whose door of the building the marker stands on (the Frontier has one from the Fight Area and one from the Survival Area).
     144: ("Veilstone City", False, [20], "Veilstone City"), 559: ("Battle Frontier", False, [21, 22], "Fight Area"),
+    # The prizes are also on the Game Corner's own door (the owner: "there is no shop icon for the game corner"): the exchange is the house beside it, but
+    # the Game Corner is where a player thinks of them. This marker belongs to the Game Corner (its panel lists the shop).
+    136: ("Game Corner", False, [20], "Veilstone City"),
 }
 FIRST_PRIZE_SHOP = 20  # the first of those stocks in dex.shops.special (the twenty before it are Poké Marts' and the department store's)
 # Places inside a building, a cave or another world have no marker of their own on the overworld:
@@ -684,6 +687,15 @@ SET_COUNT = bytes.fromhex("28000580")
 # that calls any other common script is not an item.
 ADD_ITEM_CALLS = (bytes.fromhex("1400fc07"), bytes.fromhex("1400e007"))
 GIVER_DEPTH = 10  # how many jumps back to look for the person, sign or trigger tile that starts a hand-over script
+# A hand-over: SetVar 0x8004 <item>, then within 160 bytes (and no other SetVar 0x8004) SetVar 0x8005 <count> and the four bytes after it. Groups: item, what lies
+# between, count, the four bytes after. tools/find_gift.py uses the same pattern, so what it lists is what the builder reads.
+GIVE = re.compile(re.escape(SET_ITEM) + b"(..)((?:(?!" + re.escape(SET_ITEM) + b").){0,160}?)" + re.escape(SET_COUNT) + b"(..)(....)", re.S)
+
+
+def puts_item_in_bag(found: re.Match) -> bool:
+    """Whether a match of GIVE is an item handed over: the two variables side by side with anything but another common script after them, or set apart
+    with the call that puts the item in the bag (ADD_ITEM_CALLS) right after them."""
+    return not ((found.group(2) or found.group(4)[:2] == b"\x14\x00") and found.group(4) not in ADD_ITEM_CALLS)
 
 
 def gift_notes() -> dict[str, str]:
@@ -704,6 +716,15 @@ def item_sources() -> dict:
     items and the pages of the event items). Empty if the game has none."""
     file = Path(__file__).parent / "data" / f"item_sources_{GAME}.json"
     return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+
+
+def script_table(blob: bytes) -> list[int]:
+    """Where each script of a script file begins: a table of offsets (each counted from its own place in the table) that ends at 0xFD13."""
+    found, at = [], 0
+    while at + 4 <= len(blob) and struct.unpack_from("<H", blob, at)[0] != 0xFD13:
+        found.append(at + 4 + struct.unpack_from("<I", blob, at)[0])
+        at += 4
+    return found
 
 
 def script_starters(zone: bytes) -> tuple[dict[int, tuple[int, int]], dict[int, tuple[int, int]]]:
@@ -794,12 +815,7 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
                        if len(lines) > 213 and lines[1] == "Master Ball"), [])
     scripts = archive(rom.file("fielddata/script/scr_seq.narc"))
 
-    def table(blob: bytes) -> list[int]:
-        found, at = [], 0
-        while at + 4 <= len(blob) and struct.unpack_from("<H", blob, at)[0] != 0xFD13:
-            found.append(at + 4 + struct.unpack_from("<I", blob, at)[0])
-            at += 4
-        return found
+    table = script_table
 
     def gives(blob: bytes, start: int) -> tuple[int, int] | None:
         # SetVar 0x8008 <item>; SetVar 0x8009 <count>
@@ -876,7 +892,6 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
     # `SetVar 0x8005 <count>`, then AddItemQuantity). Usually the two sit side by side; a script that talks in between (the Old Rod's) is found by
     # the call that ends it. The script belongs to the zone's script file, so the area is known, and the spot is where the script is run from: a
     # person, a sign or a trigger tile of the zone (a script that another script jumps to is followed back to the one that starts it).
-    gift = re.compile(re.escape(SET_ITEM) + b"(..)((?:(?!" + re.escape(SET_ITEM) + b").){0,160}?)" + re.escape(SET_COUNT) + b"(..)(....)", re.S)
     done: set[tuple] = set()
     for index, row in enumerate(headers):
         number = row[3]
@@ -889,15 +904,13 @@ def read_items(rom: Rom, headers: list[tuple], events: list[bytes], outside: set
         jumps: dict = {}
         # One script that gives out many different items is the developers' test menu, not a person's gift: Eterna City's
         # script 10000 gives the Explorer Kit, then Master Ball, Full Restore, fossils, stones and more. Only its first give is real.
-        gives = list(gift.finditer(blob))
+        gives = list(GIVE.finditer(blob))
         owners = [max((s for s in starts if s <= m.start()), default=None) for m in gives]
         crowded = {owner for owner in owners if owners.count(owner) >= TEST_MENU_GIVES}
         first_give: dict[int, int] = {}
         for found_at in gives:
             item, count = struct.unpack("<HH", found_at.group(1) + found_at.group(3))
-            # A hand-over is the two variables set side by side with anything but another common script after them, or set apart with the call that
-            # puts the item in the bag after them.
-            if (found_at.group(2) or found_at.group(4)[:2] == b"\x14\x00") and found_at.group(4) not in ADD_ITEM_CALLS:
+            if not puts_item_in_bag(found_at):
                 continue
             if not (1 <= item <= 467 and 1 <= count <= 99) or (row[10], item) in done or (row[10], item) in NEVER_GIVEN:
                 continue
