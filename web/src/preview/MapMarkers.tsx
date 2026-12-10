@@ -36,6 +36,16 @@ const BUILDING_ZOOM = 3;
 const FIGURE_ZOOM = 3;
 /** A shop's badge and a building's door this close (in tiles) are the same door. */
 const SAME_DOOR = 3;
+/** The shop that is part of a place's marker: one on the same door as a place that can be entered (the Veilstone Store, the Game Corner, the Battle Frontier),
+    from the zoom shops show at. Its badge is fixed to the corner of the place's marker, so the two are one marker and one cannot cover the other (a place's
+    pin has a ring and grows under the pointer). Both layers use this to agree on who draws it: the place's marker only shows from INTERIOR_ZOOM, which is
+    below SHOP_ZOOM, so whenever a shop is shown its place's marker is. */
+export function shopOfPin(area: MapArea, shops: ShopMarker[] | undefined, zoom: number): ShopMarker | undefined {
+  if (!area.enter || area.pin === false || !area.at || zoom < SHOP_ZOOM) return undefined;
+  const [x, y] = area.at;
+  return shops?.find((shop) => Math.hypot(shop.at[0] - x, shop.at[1] - y) < SAME_DOOR);
+}
+
 /** A place's other entrances show from this zoom up, or at any zoom while the place is chosen, searched for or pointed out. */
 const DOOR_ZOOM = 2;
 /** Where a tile is in the layer, in pixels: its middle. */
@@ -62,6 +72,9 @@ interface AreaProps extends Box {
   /** A marker was clicked: the place, and the door if it was one. */
   onChoose: (id: number, door?: Door) => void;
   onOpen?: (id: number, door?: Door) => void;
+  /** The shops, and what a click on a badge fixed to a place's marker does (see shopOfPin). */
+  shops?: ShopMarker[];
+  onShop?: (id: number) => void;
 }
 
 interface RestProps extends Box {
@@ -100,7 +113,7 @@ function Named({ className, style, name, nameClass = "map-label", children }: { 
 
 /** The places' own markers and names, which also follow the pointer over the map. */
 export const AreaPins = memo(function AreaPins(props: AreaProps) {
-  const { pack, zoom, selected, showSelected, found, status, catches, hovered, onHover, onChoose, onOpen } = props;
+  const { pack, zoom, selected, showSelected, found, status, catches, hovered, onHover, onChoose, onOpen, shops, onShop } = props;
   // The parts of a place (Spear Pillar in Mt. Coronet, the Battle Frontier's facilities...) have no marker of their own or an outlying one: their top
   // place's marker answers for them, so it shows when one of them is chosen, searched for or pointed out.
   const parts = useMemo(() => {
@@ -134,6 +147,18 @@ export const AreaPins = memo(function AreaPins(props: AreaProps) {
               : state === "missed" ? "×" : null}
           </button>
         )}
+        {/* A shop on this door: its badge is the pin's corner, a button of its own (a button cannot hold one). */}
+        {marker && onShop && (() => {
+          const shop = shopOfPin(area, shops, zoom);
+          if (!shop) return null;
+          const name = shopName(pack, shop);
+          return (
+            <button type="button" className="map-pin-shop" onClick={() => onShop(shop.id)} onDoubleClick={area.enter ? opensWith(onOpen, area.id) : undefined}
+              onPointerEnter={() => onHover(area.id)} title={`${name}: click for what it sells`} aria-label={`${name}, see what it sells`}>
+              <ShopIcon className={zoom >= 5 ? "size-[15px]" : "size-3"} />
+            </button>
+          );
+        })()}
         {/* More than one from here (a wild one and a gift, say): the others sit beside the first in small discs. */}
         {marker && zoom >= 1.6 && mine.slice(1, 3).map((extra, i) => (
           <span key={extra.key} aria-hidden className="map-extra" style={{ left: `${1.25 + i * 1.15}rem` }}>
@@ -238,14 +263,10 @@ export const MapMarkers = memo(function MapMarkers(props: RestProps) {
 
   // Shops, only once the map is close: from far away the markers would crowd it (the area's list opens the shop too).
   if (onShop && zoom >= SHOP_ZOOM) {
+    // The shops that are the corner of a place's marker are drawn with it (AreaPins).
+    const joined = new Set(pack.areas.flatMap((area) => { const shop = shopOfPin(area, shops, zoom); return shop ? [shop.id] : []; }));
     for (const shop of shops) {
-      if (!inside(props, shop.at[0], shop.at[1])) continue;
-      // A place's marker on the same door (a shop that is also a place with an interior, the Veilstone Store or the Game Corner) would hide under the
-      // badge, so the badge stands beside it.
-      const pin = pack.areas.find((area) => area.at && Math.hypot(area.at[0] - shop.at[0], area.at[1] - shop.at[1]) < SAME_DOOR
-        && shows(area, { zoom, selected, showSelected, found, matches, status, hovered: null }, NO_PARTS).marker);
-      // Beside it, level with it, so the two read as one door.
-      const [x, y] = pin?.at ? [place(pin.at[0], zoom) + (zoom >= 5 ? 17 : 15), place(pin.at[1], zoom)] : [place(shop.at[0], zoom), place(shop.at[1], zoom)];
+      if (joined.has(shop.id) || !inside(props, shop.at[0], shop.at[1])) continue;
       const name = shopName(pack, shop);
       out.push(
         <button key={`shop-${shop.id}`} type="button" onClick={() => onShop(shop.id)} title={`${name}: click for what it sells, double-click for its interior`} aria-label={`${name}, see what it sells`}
@@ -254,7 +275,7 @@ export const MapMarkers = memo(function MapMarkers(props: RestProps) {
             if (door) opensWith(onOpen, door[0].area, door[1])(event);
           }}
           className="absolute z-[6] -translate-x-1/2 -translate-y-1/2 rounded-full hover:scale-110"
-          style={{ left: x, top: y }}>
+          style={{ left: place(shop.at[0], zoom), top: place(shop.at[1], zoom) }}>
           <ShopIcon className={zoom >= 5 ? "size-[15px]" : "size-2.5"} />
         </button>,
       );
