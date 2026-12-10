@@ -62,7 +62,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   onFigure?: (person: Person) => void;
   onOpenFigure?: (person: Person) => void;
   /** Players in the game right now, drawn where they are (a partner's marker). */
-  people?: { name: string; avatar: string | null; at: [number, number]; place: string }[];
+  people?: { name: string; avatar: string | null; gender?: number | null; at: [number, number]; place: string }[];
   /** Counts up each time the person asks to be shown where the partner is (from the panel beside the map): the map centres on them. */
   findPartner?: number;
   /** The buildings of towns and routes, each door a small marker. */
@@ -366,12 +366,12 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         </div>
       )}
       {view && people.map((one) => (
-        <PartnerMarker key={one.name} name={one.name} avatar={one.avatar} place={one.place} target={one.at} view={view} size={size} />
+        <PartnerMarker key={one.name} pack={pack} name={one.name} avatar={one.avatar} gender={one.gender} place={one.place} target={one.at} view={view} size={size} />
       ))}
       <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">
         {people[0] && (
           <Button aria-label={`Find ${people[0].name}`} title={`${people[0].name} is at ${people[0].place}: centre the map on them`} className="size-10 p-0!" onClick={findThem}>
-            <PartnerFace name={people[0].name} avatar={people[0].avatar} className="size-7 border-2!" />
+            <PartnerFace pack={pack} name={people[0].name} avatar={people[0].avatar} gender={people[0].gender} />
           </Button>
         )}
         <Button aria-label="Zoom in" className="size-10 p-0!" onClick={() => zoomAt(1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M3 0h1v7H3zM0 3h7v1H0z" /></Button>

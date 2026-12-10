@@ -16,6 +16,9 @@ export function configureApi(next: { base: string; kind: Kind }) {
 /** Where the server's files are, such as the shared map. */
 export const apiBase = () => base;
 
+/** Which server this is: the website's, the example run's, or the design preview's (made-up players, some of them simulated). */
+export const apiKind = () => kind;
+
 export const EXAMPLE_MESSAGE = "This is an example run. Sign in with Discord to start your own.";
 
 async function request(path: string, body?: unknown) {

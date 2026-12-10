@@ -7,12 +7,13 @@ import { AreaPlate } from "./AreaPlate";
 import { linkBlock } from "./battle";
 import { PARTNER, ownerOf, type Owner } from "./data";
 import { Icon } from "./icons";
-import { hasEncounters, isSpecialCatch, useMapPack, usePartnerPosition, whereIs, type AreaTable, type Door, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type Person, type SubMap } from "./mapPack";
+import { hasEncounters, isSpecialCatch, useMapPack, usePartnerPosition, whereIs, type AreaTable, type Door, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type MapPack, type Person, type SubMap } from "./mapPack";
 import { InteriorCard } from "./InteriorCard";
 import { RoomBar } from "./RoomBar";
 import { buildingById, entryOf, hasInterior, itemsIn, partsOf, peopleOf, roomById, roomLabel, roomsOf, roomsOfBuilding, targetOfDoor, targetOfPerson, useInside, type Target } from "./rooms";
 import { MapView, type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
+import { apiKind } from "./api";
 import { PartnerFace } from "./PartnerMarker";
 import { ItemNote } from "./ItemNote";
 import { gameProfile } from "./games";
@@ -487,7 +488,8 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
     const have = line ? line.some((id) => caught.has(id)) : caught.has(one.species);
     const other = !!line && picked && !have;
     const taking = takenKey(area.id, one.species);
-    const taken = state.missed.mine.includes(taking) || other;
+    // A starter is had, or gone because another was chosen: nothing a person marks (the owner: "the starter checkboxes should not be manually checkable, it will auto fill").
+    const taken = (!line && state.missed.mine.includes(taking)) || other;
     // A note on how to get it already says when, so the general conditions ("After defeating Jupiter") would only repeat it.
     const notes = one.note ? [] : describe(one.conditions);
     return (
@@ -513,6 +515,7 @@ function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
         {/* At the end of the card, the same box as on every list: green with a check for one you have, grey with a check for one that is gone (someone took it, or you chose another starter), empty to tick when someone else took it. */}
         {have ? <Tick state="have" label={`${name}: you have it`} title="You have it" />
           : other ? <Tick state="gone" label={`${name}: you chose another starter`} title="You chose another starter" />
+            : line ? <Tick state="empty" label={`${name}: not chosen yet`} title="Fills in by itself when you choose it" />
             : oneOff(one.kind) && <Tick state={taken ? "gone" : "empty"} label={`${name} taken`} title={taken ? "Taken. Click to undo." : "Mark as taken"}
               onToggle={() => dispatch({ type: "missed", area: taking, missed: !taken })} />}
       </li>
@@ -717,10 +720,10 @@ function ItemsHere({ items, onRoom }: { items: GroundItem[]; onRoom?: (item: Gro
 }
 
 /** "Your partner is here" at the top of the panel of the place they are in, with a button that takes you to them: their room, or their spot on the map. */
-function PartnerHere({ name, avatar, room, onShow }: { name: string; avatar: string | null; room?: string; onShow: () => void }) {
+function PartnerHere({ pack, name, avatar, gender, room, onShow }: { pack: MapPack; name: string; avatar: string | null; gender?: number | null; room?: string; onShow: () => void }) {
   return (
     <div className="flex items-center gap-2 rounded-lg border-2 border-[#ff5d8f] bg-[#fff0f5] py-1 pl-1.5 pr-1">
-      <PartnerFace name={name} avatar={avatar} className="size-7 shrink-0 border-2!" />
+      <PartnerFace pack={pack} name={name} avatar={avatar} gender={gender} />
       <span className="min-w-0 flex-1 leading-tight">{name} is here{room ? <span className="block text-muted">{room}</span> : null}</span>
       <Button className="h-7 shrink-0 py-0!" onClick={onShow} title={room ? `Open ${room}, where ${name} is` : `Centre the map on ${name}`}>{room ? "Go to them" : "Show on map"}</Button>
     </div>
@@ -734,14 +737,23 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const partner = state.players.theirs;
   const partnerLocation = usePartnerPosition(!!partner.location, partner.location);
   const partnerAt = whereIs(pack, partnerLocation);
-  const partnerOnMap = partnerAt && { name: partner.name, avatar: partner.avatar_url, at: partnerAt.at, place: partnerAt.area.name };
+  const partnerOnMap = partnerAt && { name: partner.name, avatar: partner.avatar_url, gender: partner.gender, at: partnerAt.at, place: partnerAt.area.name };
   // In a room, their tile in it: drawn on that room's picture, and their chip in the bar marked.
   const partnerInRoom = partnerLocation && roomById(pack, partnerLocation.map)
-    ? { name: partner.name, avatar: partner.avatar_url, map: partnerLocation.map, at: [partnerLocation.x, partnerLocation.z] as [number, number] } : null;
+    ? { name: partner.name, avatar: partner.avatar_url, gender: partner.gender, map: partnerLocation.map, at: [partnerLocation.x, partnerLocation.z] as [number, number] } : null;
   // The place they are in (the room's own place, or where they stand on the overworld), for the line "your partner is here" in that place's panel; and the
   // counter the panel's button raises to have the map centre on them.
   const partnerPlace = (partnerInRoom && roomById(pack, partnerInRoom.map)?.area) ?? partnerAt?.area.id;
   const [findPartner, setFindPartner] = useState(0);
+  // When there is no marker, say why (the owner could not tell): no partner yet, their game not connected, a reader that sends no position, a spot the map cannot place.
+  const alone = state.runs.find((run) => run.id === state.runId)?.partner === "No partner yet";
+  const partnerNote = apiKind() === "preview" || partnerAt ? null
+    : alone ? "No partner has joined this run yet."
+      : partner.status === "waiting" ? `${partner.name}'s game isn't connected yet.`
+        : partner.status === "stale" ? `Lost contact with ${partner.name}'s game.`
+          : partner.status === "error" ? `${partner.name}'s game can't be read.`
+            : !partnerLocation ? `${partner.name}'s game is connected but sends no position: they need the newest reader script.`
+              : `${partner.name} is somewhere this map can't place (map ${partnerLocation.map}).`;
   // (Compared without capitals or marks: an older saved run may have a place's name as an older build wrote it, "ROTOM's Room" for "Rotom's Room".)
   const byName = (name: string) => pack.areas.find((area) => squash(area.name) === squash(name))?.id;
   const mons = Object.values(state.mons);
@@ -954,6 +966,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
         {inside && <RoomBar pack={pack} map={inside.map} onOut={leave} onPlace={goTo} />}
         <div className="relative min-h-0 flex-1">
           {matches && <div className="absolute inset-x-0 top-0 z-30"><PlaceList pack={pack} places={matching} people={folk} placeOf={(id) => pack.areas.find((one) => one.id === id)?.name ?? ""} selected={selected} onSelect={choosePlace} onPerson={pickPerson} /></div>}
+          {partnerNote && <p className="pointer-events-none absolute bottom-2 left-1/2 z-20 max-w-[calc(100%-6rem)] -translate-x-1/2 rounded-lg border-2 border-[#ff5d8f] bg-[#fff0f5]/95 px-2 py-0.5 text-center leading-tight">{partnerNote}</p>}
           {inside && <SubMapView pack={pack} inside={inside} items={everyItem} partner={partnerInRoom} onRoom={(map, at) => openRoom(map, at)} onOut={leave} />}
           {area && target && targetRoom && offerClosed !== `${area.id}:${target.map}` && (
             <InteriorCard key={`${area.id}:${target.map}`} pack={pack} items={everyItem} title={targetBuilding?.name ?? area.name} place={targetBuilding ? area.name : undefined}
@@ -1016,7 +1029,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
             {sections.length > 1 && <JumpBar key={`jump-${area.id}`} sections={sections} active={sections.some(([id]) => id === jumpActive) ? jumpActive : sections[0][0]} onJump={jumpTo} />}
             <div key={`panel-${area.id}`} ref={panel} onScroll={scrolled} className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
               {partnerPlace === area.id && (
-                <PartnerHere name={partner.name} avatar={partner.avatar_url} room={partnerInRoom ? roomLabel(pack, roomById(pack, partnerInRoom.map)!) : undefined}
+                <PartnerHere pack={pack} name={partner.name} avatar={partner.avatar_url} gender={partner.gender} room={partnerInRoom ? roomLabel(pack, roomById(pack, partnerInRoom.map)!) : undefined}
                   onShow={() => { if (partnerInRoom) openRoom(partnerInRoom.map, partnerInRoom.at); else { if (inside) leave(); setFindPartner((count) => count + 1); } }} />
               )}
               {!itemsOnly && (

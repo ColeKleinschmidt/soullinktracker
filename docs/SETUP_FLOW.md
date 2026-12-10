@@ -31,7 +31,7 @@ Rules for it (match the owner's taste): one button per step, pictures over words
 
 ## The partner on the map (built, and checked against a running game)
 
-The partner is drawn on the map as a pulsing pink-ringed avatar that **glides** between the samples a second the server has; hovering says where ("Name is at Route 203"). Inside a building or cave it sits on the area's own marker.
+The partner is drawn on the map as the game's own head icon of the player they are (Lucas or Dawn, by the gender in their snapshot) in a pulsing pink ring, that **glides** between the samples a second the server has; hovering says where ("Name is at Route 203"). Inside a building or cave it sits on the area's own marker.
 
 **Where the position comes from.** Two things, both read from DeSmuME's memory by the Lua reader:
 

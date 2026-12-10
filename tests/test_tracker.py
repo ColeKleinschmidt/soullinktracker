@@ -167,6 +167,15 @@ class TrainerFlagTests(unittest.TestCase):
         data["rival"] = encode_string("Ada", platinum.RIVAL_BYTES).hex()
         self.assertEqual(platinum.parse_snapshot(json.dumps(data)).rival, "Ada")
 
+    def test_the_players_gender_is_read_from_the_trainer_info(self):
+        # The byte after their money: 0 a boy, 1 a girl; anything else is not known.
+        for given, expected in ((0, 0), (1, 1), (7, None)):
+            data = json.loads(make_snapshot([], {}, gender=given))
+            self.assertEqual(platinum.parse_snapshot(json.dumps(data)).gender, expected)
+        # The name and ids are where they were, and the stored trainer still has just its two fields.
+        state = platinum.parse_snapshot(make_snapshot([], {}, trainer_name="Dawn", trainer_ids=(12345, 54321), gender=1))
+        self.assertEqual((state.trainer.name, state.trainer.trainer_id, state.trainer.secret_id, state.gender), ("Dawn", 12345, 54321, 1))
+
     def test_a_snapshot_with_flags_lists_them(self):
         data = json.loads(make_snapshot([], {}))
         flags = bytearray(platinum.FLAG_BYTES)
@@ -246,6 +255,15 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual((won["5"][0]["nickname"], won["5"][0]["level"]), ("Sprout", 14))
         self.upload_defeated(party, (3, 5, 9))
         self.assertEqual(sorted(self.store.latest("local")["beaten_with"]), ["5", "9"])
+
+    def test_the_players_gender_is_kept_apart_from_the_trainer_and_follows_a_new_save(self):
+        self.service.upload(make_snapshot([], {}, gender=1), "id-girl", 1.0)
+        saved = self.store.latest("local")
+        self.assertEqual(saved["gender"], 1)
+        # The two fields the API promises for the trainer are the same as before.
+        self.assertEqual(sorted(saved["trainer"]), ["id", "name"])
+        self.service.upload(make_snapshot([], {}, gender=0), "id-boy", 1.0)
+        self.assertEqual(self.store.latest("local")["gender"], 0)
 
     def test_missing_after_a_delay_with_the_game_running(self):
         self.upload([sample(party=(5, 20, 20))])

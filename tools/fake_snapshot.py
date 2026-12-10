@@ -68,13 +68,14 @@ def make_pokemon(
 
 def make_snapshot(party: list[bytes], boxes: dict[tuple[int, int], bytes],
                   trainer_name: str = "Dawn", trainer_ids: tuple[int, int] = (12345, 54321),
-                  defeated: tuple[int, ...] | None = None) -> str:
+                  defeated: tuple[int, ...] | None = None, gender: int = 0) -> str:
     """`boxes` maps (box number, slot number), both starting at 1, to data."""
     pc = bytearray(platinum.PC_BYTES)
     for (box, slot), raw in boxes.items():
         start = ((box - 1) * platinum.BOX_SLOTS + slot - 1) * pk4.BOX_SIZE
         pc[start : start + pk4.BOX_SIZE] = raw
-    trainer = encode_string(trainer_name, 16) + struct.pack("<HH", *trainer_ids)
+    # The game's trainer info: the name, the two ids, the money, then the gender (0 a boy, 1 a girl).
+    trainer = encode_string(trainer_name, 16) + struct.pack("<HHIB", *trainer_ids, 0, gender)
     flags = bytearray(platinum.FLAG_BYTES)
     for number in defeated or ():
         flag = platinum.TRAINER_FLAG_BASE + number

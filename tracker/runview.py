@@ -74,6 +74,8 @@ class RunViews:
                 "defeated": save.get("defeated"),
                 # What the player named their rival in the game, if the reader sends it.
                 "rival": save.get("rival"),
+                # 0 for a boy, 1 for a girl: which head icon marks them on the map.
+                "gender": save.get("gender"),
                 # The flags of the items picked up off the ground (see platinum.ITEM_FLAGS), to tick them off on the map.
                 "item_flags": save.get("item_flags"),
                 # Where the player is in the game, {map, x, z, facing}, while the game is being read (kept in memory, never stored).
