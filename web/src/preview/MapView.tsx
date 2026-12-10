@@ -342,7 +342,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
             items={items} focusItems={focusItems} shops={shops} buildings={buildings} pickedMap={pickedMap} figures={figures} figureFocus={figureFocus}
             onChoose={choose} onOpen={onOpen} onShop={onShop} onItem={onItem} onFigure={onFigure ? chooseFigure : undefined} onOpenFigure={onOpenFigure} />
           <AreaPins pack={pack} zoom={zoom} {...box} selected={selected} showSelected={showSelected} found={found} matches={matches} status={status} catches={catches}
-            hovered={hovered} onHover={setHovered} onChoose={choose} onOpen={onOpen} />
+            hovered={hovered} onHover={setHovered} onChoose={choose} onOpen={onOpen} shops={shops} onShop={onShop} />
         </div>
       )}
       {view && people.map((one) => (
