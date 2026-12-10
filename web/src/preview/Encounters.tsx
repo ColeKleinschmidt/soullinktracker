@@ -7,7 +7,7 @@ import { AreaPlate } from "./AreaPlate";
 import { linkBlock } from "./battle";
 import { PARTNER, ownerOf, type Owner } from "./data";
 import { Icon } from "./icons";
-import { hasEncounters, isSpecialCatch, useMapPack, usePartnerPosition, whereIs, type AreaTable, type Door, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type MapPack, type Person, type SubMap } from "./mapPack";
+import { hasEncounters, isSpecialCatch, useMapPack, partnerFeed, usePartnerPosition, type AreaTable, type Door, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type MapPack, type Person, type SubMap } from "./mapPack";
 import { InteriorCard } from "./InteriorCard";
 import { RoomBar } from "./RoomBar";
 import { buildingById, entryOf, hasInterior, itemsIn, partsOf, peopleOf, roomById, roomLabel, roomsOf, roomsOfBuilding, targetOfDoor, targetOfPerson, useInside, type Target } from "./rooms";
@@ -735,25 +735,26 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const { pack } = map;
   // The partner, where their game says they are (needs the newest reader script and a pack built with `maps`).
   const partner = state.players.theirs;
-  const partnerLocation = usePartnerPosition(!!partner.location, partner.location);
-  const partnerAt = whereIs(pack, partnerLocation);
-  const partnerOnMap = partnerAt && { name: partner.name, avatar: partner.avatar_url, gender: partner.gender, at: partnerAt.at, place: partnerAt.area.name };
-  // In a room, their tile in it: drawn on that room's picture, and their chip in the bar marked.
-  const partnerInRoom = partnerLocation && roomById(pack, partnerLocation.map)
-    ? { name: partner.name, avatar: partner.avatar_url, gender: partner.gender, map: partnerLocation.map, at: [partnerLocation.x, partnerLocation.z] as [number, number] } : null;
-  // The place they are in (the room's own place, or where they stand on the overworld), for the line "your partner is here" in that place's panel; and the
-  // counter the panel's button raises to have the map centre on them.
-  const partnerPlace = (partnerInRoom && roomById(pack, partnerInRoom.map)?.area) ?? partnerAt?.area.id;
+  // Which map they are in: this screen is built again when it changes (a door) and not for each step, which only their marker draws (see `partnerFeed`).
+  const partnerMap = usePartnerPosition(!!partner.location, partner.location);
+  const partnerRoom = partnerMap == null ? undefined : roomById(pack, partnerMap);
+  // The place they are in (a room's own place, or the map's), for the line "your partner is here" in that place's panel and the overworld marker's name.
+  const partnerArea = partnerMap == null ? undefined : pack.areas.find((one) => one.id === (partnerRoom?.area ?? pack.maps?.[partnerMap]?.[0]));
+  const partnerOnMap = partnerArea && { name: partner.name, avatar: partner.avatar_url, gender: partner.gender, place: partnerArea.name };
+  // In a room, which one: their tile in it is drawn on that room's picture, and their chip in the bar marked.
+  const partnerInRoom = partnerRoom ? { name: partner.name, avatar: partner.avatar_url, gender: partner.gender, map: partnerRoom.id } : null;
+  const partnerPlace = partnerArea?.id;
+  // The counter the panel's button raises to have the map centre on them.
   const [findPartner, setFindPartner] = useState(0);
   // When there is no marker, say why (the owner could not tell): no partner yet, their game not connected, a reader that sends no position, a spot the map cannot place.
   const alone = state.runs.find((run) => run.id === state.runId)?.partner === "No partner yet";
-  const partnerNote = apiKind() === "preview" || partnerAt ? null
+  const partnerNote = apiKind() === "preview" || partnerArea ? null
     : alone ? "No partner has joined this run yet."
       : partner.status === "waiting" ? `${partner.name}'s game isn't connected yet.`
         : partner.status === "stale" ? `Lost contact with ${partner.name}'s game.`
           : partner.status === "error" ? `${partner.name}'s game can't be read.`
-            : !partnerLocation ? `${partner.name}'s game is connected but sends no position: they need the newest reader script.`
-              : `${partner.name} is somewhere this map can't place (map ${partnerLocation.map}).`;
+            : partnerMap == null ? `${partner.name}'s game is connected but sends no position: they need the newest reader script.`
+              : `${partner.name} is somewhere this map can't place (map ${partnerMap}).`;
   // (Compared without capitals or marks: an older saved run may have a place's name as an older build wrote it, "ROTOM's Room" for "Rotom's Room".)
   const byName = (name: string) => pack.areas.find((area) => squash(area.name) === squash(name))?.id;
   const mons = Object.values(state.mons);
@@ -1030,7 +1031,7 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
             <div key={`panel-${area.id}`} ref={panel} onScroll={scrolled} className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
               {partnerPlace === area.id && (
                 <PartnerHere pack={pack} name={partner.name} avatar={partner.avatar_url} gender={partner.gender} room={partnerInRoom ? roomLabel(pack, roomById(pack, partnerInRoom.map)!) : undefined}
-                  onShow={() => { if (partnerInRoom) openRoom(partnerInRoom.map, partnerInRoom.at); else { if (inside) leave(); setFindPartner((count) => count + 1); } }} />
+                  onShow={() => { if (partnerInRoom) { const spot = partnerFeed.get(); openRoom(partnerInRoom.map, spot ? [spot.x, spot.z] : null); } else { if (inside) leave(); setFindPartner((count) => count + 1); } }} />
               )}
               {!itemsOnly && (
                 <div data-section="pokemon" className="space-y-4">

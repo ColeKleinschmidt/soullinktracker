@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { itemUrl } from "../lib/sprites";
 import type { GroundItem } from "./mapItems";
-import { pictureUrl, type MapPack } from "./mapPack";
+import { partnerFeed, pictureUrl, type MapPack } from "./mapPack";
 import { Button, usePreview } from "./parts";
 import { FloorRail } from "./FloorRail";
 import { PartnerFace, PartnerMarker } from "./PartnerMarker";
@@ -41,8 +41,8 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
   inside: Inside;
   /** Every item of the world, of which the ones in this room are drawn. */
   items: GroundItem[];
-  /** Your partner, where their game says they are: the room and the tile in it. Drawn when it is this room. */
-  partner?: { name: string; avatar: string | null; gender?: number | null; map: number; at: [number, number] } | null;
+  /** Your partner, if their game says they are in a room of this building: who they are and which room. The tile in it comes from the position feed, so a step redraws only their marker. */
+  partner?: { name: string; avatar: string | null; gender?: number | null; map: number } | null;
   /** A door to another room was taken, and the tile it puts you on there. */
   onRoom: (map: number, at: [number, number] | null) => void;
   /** A way out to the overworld was taken. */
@@ -211,7 +211,7 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
       })}
       {here && view && partner?.map === inside.map && (
         <PartnerMarker pack={pack} name={partner.name} avatar={partner.avatar} gender={partner.gender} place={roomLabel(pack, here)} view={{ zoom: view.zoom * pack.detail, x: view.x, y: view.y }} size={size}
-          target={[partner.at[0], Math.max(partner.at[1] - riseAt(here, partner.at[0], partner.at[1]), 0)]} />
+          locate={(spot) => spot.map === inside.map ? [spot.x, Math.max(spot.z - riseAt(here, spot.x, spot.z), 0)] : null} />
       )}
       {here && inHere.length === 0 && (
         <p className="pointer-events-none absolute bottom-2 left-2 z-30 rounded-lg border-2 border-ink bg-raised/95 px-2 py-0.5 text-muted">No items lie in this room.</p>
@@ -220,7 +220,7 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
       {here && <FloorRail pack={pack} rooms={rooms} map={inside.map} items={items} partnerMap={partner?.map} onPick={(map) => onRoom(map, null)} />}
       <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">
         {partner?.map === inside.map && (
-          <Button aria-label={`Find ${partner.name}`} title={`${partner.name} is in this room: centre the map on them`} className="size-10 p-0!" onClick={() => snap(partner.at, true, true)}>
+          <Button aria-label={`Find ${partner.name}`} title={`${partner.name} is in this room: centre the map on them`} className="size-10 p-0!" onClick={() => { const spot = partnerFeed.get(); if (spot && spot.map === inside.map) snap([spot.x, spot.z], true, true); }}>
             <PartnerFace pack={pack} name={partner.name} avatar={partner.avatar} gender={partner.gender} />
           </Button>
         )}

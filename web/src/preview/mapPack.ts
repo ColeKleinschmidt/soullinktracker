@@ -1,7 +1,7 @@
 // A game's map pack: built once from the game file (tools/build_map_pack.py),
 // stored in the database and shared by everyone playing that game. The overworld
 // itself is pictures drawn from the game's own models, fetched as they're needed.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { get } from "../api";
 import { setFormPictures, setOwnPictures } from "../lib/sprites";
 import { apiBase } from "./api";
@@ -398,27 +398,72 @@ export function whereIs(pack: MapPack, location?: { map: number; x: number; z: n
 }
 
 /** Where a player is in the game (see whereIs). */
-export interface GameLocation { map: number; x: number; z: number; facing: number }
+export interface GameLocation {
+  map: number;
+  x: number;
+  z: number;
+  facing: number;
+  /** When the game wrote it, on this page's own clock (`performance.now()`): the time of the answer less the age the server gave. The marker plays the steps back at these times. */
+  sampledAt?: number;
+}
 
-/** The partner's live position, asked for about once a second while this is on screen and the tab is visible: a few dozen
- *  bytes each time (from the site's own server, or the design preview's, which has a simulated partner: tools/simulate_partner.py). `fallback` (from the run's own refresh) shows until the first answer. */
-export function usePartnerPosition(enabled: boolean, fallback?: GameLocation | null): GameLocation | null | undefined {
-  const [live, setLive] = useState<GameLocation | null | undefined>(undefined);
+/** How often the partner's position is asked for: as often as the reader writes it (twice a second), so every sample is seen and the marker can walk steadily
+ *  (partnerPlayback.ts plays them back in a line). A few dozen bytes each time, from the server's memory. */
+const POSITION_POLL_MS = 500;
+
+/** Where the partner is, from the last answer: kept outside React so that a position that changes twice a second redraws the marker (which subscribes to it) and nothing else.
+ *  The page used to hold it in its own state, and the whole map screen, with its lists, was built again for every step: that is the cost the marker's smoothness would have
+ *  doubled (the owner: "smoother without lagging anything"). What the rest of the screen needs, which map they are in, changes only when they go through a door. */
+let spot: GameLocation | null | undefined;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+const sameSpot = (a: GameLocation | null | undefined, b: GameLocation | null | undefined) =>
+  a === b || (!!a && !!b && a.map === b.map && a.x === b.x && a.z === b.z && a.facing === b.facing);
+
+export const partnerFeed = {
+  /** The latest position, or null if the game says there is none, or undefined if nothing is known. */
+  get: (): GameLocation | null | undefined => spot,
+  set(next: GameLocation | null | undefined) {
+    // The same position again is not news: nothing is told, nothing draws.
+    if (sameSpot(spot, next)) return;
+    spot = next;
+    listeners.forEach((listener) => listener());
+  },
+  subscribe,
+};
+
+/** Every position, for what draws the partner: it redraws for each. */
+export const usePartnerSpot = () => useSyncExternalStore(subscribe, partnerFeed.get);
+
+/** The partner's live position, asked for twice a second while this is on screen and the tab is visible: a few dozen bytes each time (from the site's own server, or the
+ *  design preview's, which has a simulated partner: tools/simulate_partner.py). `fallback` (from the run's own refresh) is used until the first answer. Returns only the
+ *  number of the map they are in (null: no position; undefined: not known), so that the screen is built again when they go through a door and not for each step; what
+ *  draws them takes the position itself from `usePartnerSpot`. */
+export function usePartnerPosition(enabled: boolean, fallback?: GameLocation | null): number | null | undefined {
+  const heard = useRef(false);
   useEffect(() => {
-    if (!enabled) { setLive(undefined); return; }
+    heard.current = false;
+    if (!enabled) { partnerFeed.set(undefined); return; }
     let stopped = false;
     const ask = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const answer = await get<{ location: GameLocation | null }>(`${apiBase()}/partner/position`);
-        if (!stopped) setLive(answer.location);
+        const answer = await get<{ location: GameLocation | null; age?: number | null }>(`${apiBase()}/partner/position`);
+        if (stopped) return;
+        heard.current = true;
+        partnerFeed.set(answer.location && { ...answer.location, sampledAt: performance.now() - (answer.age ?? 0) * 1000 });
       } catch { /* the run's own refresh still carries a coarse position */ }
     };
     void ask();
-    const timer = setInterval(ask, 1000);
+    const timer = setInterval(ask, POSITION_POLL_MS);
     return () => { stopped = true; clearInterval(timer); };
   }, [enabled]);
-  return live === undefined ? fallback : live;
+  // Until the first answer, the run's own (coarse) position stands in.
+  useEffect(() => {
+    if (enabled && !heard.current) partnerFeed.set(fallback ?? undefined);
+  }, [enabled, fallback?.map, fallback?.x, fallback?.z, fallback?.facing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const live = useSyncExternalStore(subscribe, () => (spot === undefined ? undefined : spot === null ? null : spot.map));
+  return enabled ? live : undefined;
 }
 
 export const isSpecialCatch = (pack: MapPack, mon: { met_location_id?: number; species_id: number }) =>

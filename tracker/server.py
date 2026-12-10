@@ -344,7 +344,8 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         player = current_player(request)
         if not player.run or not player.partner_key:
             return JSONResponse({"location": None}, headers={"Cache-Control": "no-store"})
-        return JSONResponse({"location": trackers.get(player.partner_key).location()}, headers={"Cache-Control": "no-store"})
+        location, age = trackers.get(player.partner_key).locate()
+        return JSONResponse({"location": location, "age": None if age is None else round(age, 3)}, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/partner/state")
     def get_partner_state(request: Request, since: str | None = None):

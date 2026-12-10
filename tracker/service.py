@@ -60,15 +60,21 @@ class TrackerService:
         with self._lock:
             self._position, self._position_at = position, self._clock()
 
-    def location(self) -> dict | None:
-        """Where the player is, while their game is being read; None otherwise, so a closed game leaves no marker behind.
-        The live position when the reader sends one, else the snapshot's (the map is current, the tile may lag)."""
+    def locate(self) -> tuple[dict | None, float | None]:
+        """Where the player is, while their game is being read (None otherwise, so a closed game leaves no marker behind), and how many seconds ago the reader sent
+        it: the live position when the reader sends one (the page uses its age to play the steps back at the times they were taken), else the snapshot's, with no age
+        (the map is current, the tile may lag)."""
         with self._lock:
             if self._status()[0] != "ok":
-                return None
-            if self._position and self._clock() - self._position_at < POSITION_STALE_AFTER_SECONDS:
-                return self._position
-            return self._location
+                return None, None
+            age = self._clock() - self._position_at
+            if self._position and age < POSITION_STALE_AFTER_SECONDS:
+                return self._position, age
+            return self._location, None
+
+    def location(self) -> dict | None:
+        """Where the player is (see `locate`)."""
+        return self.locate()[0]
 
     def restore(self) -> None:
         """Show the most recent save before the game is connected."""

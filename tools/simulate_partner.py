@@ -6,7 +6,7 @@
     .venv/Scripts/python -X utf8 tools/simulate_partner.py --list                the places and rooms a tour can name
     .venv/Scripts/python -X utf8 tools/simulate_partner.py --stop                clears the partner's position (also done when this ends)
 
-Start tools/preview_server.py and the preview first (vite on :5180). The page asks for the partner's position about once a second (`usePartnerPosition`) and the run
+Start tools/preview_server.py and the preview first (vite on :5180). The page asks for the partner's position twice a second (`usePartnerPosition`) and the run
 about every five, so a partner who starts walking is noticed within five seconds, and the marker, the "Find" button, the "is here" row of the place's panel and a
 room's own map all follow them.
 
@@ -16,8 +16,8 @@ or `TrackerService.location()` and its status rules (a game that is not being re
 second emulator can. The position goes to the preview server's memory only (never a database) and is gone about ten seconds after this stops, like a real one.
 
 A tour is places separated by semicolons: "Route 204" is the place's marker on the overworld, "Oreburgh City:Pokémon Center 1F" is a room of that place, reached through
-the doors of its building (and left by the same doors). Names are matched without capitals or marks. The partner walks in straight lines, through walls and water:
-it is a marker to look at, not a game. A tile is `x, z` in the game's own numbers (the pack's tile plus its `origin` outdoors; the room's own tile inside), a map is the
+the doors of its building (and left by the same doors). Names are matched without capitals or marks. The partner walks as a player does, along the longer way and then the other (one turn),
+through walls and water: it is a marker to look at, not a game. A tile is `x, z` in the game's own numbers (the pack's tile plus its `origin` outdoors; the room's own tile inside), a map is the
 game's map number, and the map follows the ground under the partner (each place has its own), which is what the panel's "is here" row goes by.
 """
 
@@ -72,19 +72,17 @@ class Step:
 
 
 def walk(start: tuple[int, int], end: tuple[int, int]) -> list[tuple[int, int]]:
-    """The tiles from `start` (left out) to `end`, a step at a time along and across, as near the straight line as whole tiles allow."""
+    """The tiles from `start` (left out) to `end`, a step at a time as a player walks them in the game: all the way along the longer way, then the other, one turn at
+    most. (A staircase of single steps would look steadier on paper but is not how anyone walks, and sampled twice a second its steps come out long and short in turn,
+    which a marker cannot play back evenly.)"""
     (x, y), (x1, y1) = start, end
-    across, down = abs(x1 - x), abs(y1 - y)
-    step_x, step_y = (x1 > x) - (x1 < x), (y1 > y) - (y1 < y)
-    done_x = done_y = 0
+    across, down = x1 - x, y1 - y
+    step_x, step_y = (across > 0) - (across < 0), (down > 0) - (down < 0)
     tiles: list[tuple[int, int]] = []
-    while done_x < across or done_y < down:
-        # Whichever direction is further behind the line goes next.
-        if done_y >= down or (done_x < across and (done_x + 0.5) / across <= (done_y + 0.5) / max(down, 1)):
-            x, done_x = x + step_x, done_x + 1
-        else:
-            y, done_y = y + step_y, done_y + 1
-        tiles.append((x, y))
+    for along in ("x", "y") if abs(across) >= abs(down) else ("y", "x"):
+        for _ in range(abs(across) if along == "x" else abs(down)):
+            x, y = (x + step_x, y) if along == "x" else (x, y + step_y)
+            tiles.append((x, y))
     return tiles
 
 

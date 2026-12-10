@@ -5,7 +5,7 @@ import {
 } from "react";
 import { Button } from "./parts";
 import type { Building, Door, LoadedMap, MapArea, Person, ShopMarker } from "./mapPack";
-import { pictureUrl, spotsOf } from "./mapPack";
+import { partnerFeed, pictureUrl, spotsOf, whereIs } from "./mapPack";
 import type { Pokemon } from "../types";
 import type { GroundItem } from "./mapItems";
 import { AreaPins, MapMarkers, type AreaStatus } from "./MapMarkers";
@@ -62,7 +62,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   onFigure?: (person: Person) => void;
   onOpenFigure?: (person: Person) => void;
   /** Players in the game right now, drawn where they are (a partner's marker). */
-  people?: { name: string; avatar: string | null; gender?: number | null; at: [number, number]; place: string }[];
+  people?: { name: string; avatar: string | null; gender?: number | null; place: string }[];
   /** Counts up each time the person asks to be shown where the partner is (from the panel beside the map): the map centres on them. */
   findPartner?: number;
   /** The buildings of towns and routes, each door a small marker. */
@@ -129,13 +129,13 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
     setView(settle({ zoom, x: size.width / 2 - (area.at[0] + 0.5) * zoom, y: size.height / 2 - (area.at[1] + 0.5) * zoom }));
   }, [settle, size]);
 
-  /** Centres the view on the first of the players in the game (the partner), at least this close. */
+  /** Centres the view on the first of the players in the game (the partner), where they are now, at least this close. */
   const findThem = useCallback(() => {
-    const spot = people[0]?.at;
+    const spot = whereIs(pack, partnerFeed.get())?.at;
     if (!spot || !size.width) return;
     const zoom = Math.max(view?.zoom ?? 0, FIND_ZOOM);
     setView(settle({ zoom, x: size.width / 2 - (spot[0] + 0.5) * zoom, y: size.height / 2 - (spot[1] + 0.5) * zoom }));
-  }, [people, view?.zoom, settle, size]);
+  }, [pack, view?.zoom, settle, size]);
   // Asked from outside (the panel's button): done at once, or as soon as the map has a size (it is hidden while a room is shown).
   const asked = useRef(0);
   useEffect(() => {
@@ -366,7 +366,7 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
         </div>
       )}
       {view && people.map((one) => (
-        <PartnerMarker key={one.name} pack={pack} name={one.name} avatar={one.avatar} gender={one.gender} place={one.place} target={one.at} view={view} size={size} />
+        <PartnerMarker key={one.name} pack={pack} name={one.name} avatar={one.avatar} gender={one.gender} place={one.place} locate={(spot) => whereIs(pack, spot)?.at ?? null} view={view} size={size} />
       ))}
       <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">
         {people[0] && (

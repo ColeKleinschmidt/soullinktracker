@@ -44,14 +44,15 @@ class WalkTests(unittest.TestCase):
             self.assertEqual(before, end)
             self.assertEqual(len(tiles), abs(end[0] - start[0]) + abs(end[1] - start[1]))
 
-    def test_a_walk_keeps_near_the_straight_line(self):
-        # Along and across in turn, never all of one and then all of the other: no tile is more than a tile from the line.
-        for start, end in [((0, 0), (8, 2)), ((0, 0), (3, 9)), ((10, 10), (0, 7))]:
-            across, down = end[0] - start[0], end[1] - start[1]
-            for x, y in sim.walk(start, end):
-                line_y = start[1] + down * (x - start[0]) / across if across else y
-                line_x = start[0] + across * (y - start[1]) / down if down else x
-                self.assertLessEqual(min(abs(y - line_y), abs(x - line_x)), 1.01, (start, end, (x, y)))
+    def test_a_walk_goes_the_longer_way_first_and_turns_once_at_most(self):
+        # As a player walks: along the longer way to the end of it, then the other. Every straight run is whole steps the same way, so a marker sampled twice a second
+        # moves the same distance each time along it (a staircase of single steps made the steps long and short in turn).
+        for start, end in [((0, 0), (8, 2)), ((0, 0), (3, 9)), ((10, 10), (0, 7)), ((5, 5), (5, 0))]:
+            tiles = [start] + sim.walk(start, end)
+            turns = sum(1 for a, b, c in zip(tiles, tiles[1:], tiles[2:]) if (b[0] - a[0], b[1] - a[1]) != (c[0] - b[0], c[1] - b[1]))
+            self.assertLessEqual(turns, 1, (start, end))
+            first_way = (tiles[1][0] - tiles[0][0], tiles[1][1] - tiles[0][1])
+            self.assertEqual(abs(first_way[0]) == 1, abs(end[0] - start[0]) >= abs(end[1] - start[1]), (start, end))
 
     def test_the_way_a_step_faces(self):
         self.assertEqual([sim.facing_of((1, 1), after) for after in [(1, 0), (1, 2), (0, 1), (2, 1)]], [sim.NORTH, sim.SOUTH, sim.WEST, sim.EAST])
