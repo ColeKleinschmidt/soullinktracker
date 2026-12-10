@@ -42,7 +42,7 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
   /** Every item of the world, of which the ones in this room are drawn. */
   items: GroundItem[];
   /** Your partner, where their game says they are: the room and the tile in it. Drawn when it is this room. */
-  partner?: { name: string; avatar: string | null; map: number; at: [number, number] } | null;
+  partner?: { name: string; avatar: string | null; gender?: number | null; map: number; at: [number, number] } | null;
   /** A door to another room was taken, and the tile it puts you on there. */
   onRoom: (map: number, at: [number, number] | null) => void;
   /** A way out to the overworld was taken. */
@@ -210,7 +210,7 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
         );
       })}
       {here && view && partner?.map === inside.map && (
-        <PartnerMarker name={partner.name} avatar={partner.avatar} place={roomLabel(pack, here)} view={{ zoom: view.zoom * pack.detail, x: view.x, y: view.y }} size={size}
+        <PartnerMarker pack={pack} name={partner.name} avatar={partner.avatar} gender={partner.gender} place={roomLabel(pack, here)} view={{ zoom: view.zoom * pack.detail, x: view.x, y: view.y }} size={size}
           target={[partner.at[0], Math.max(partner.at[1] - riseAt(here, partner.at[0], partner.at[1]), 0)]} />
       )}
       {here && inHere.length === 0 && (
@@ -221,7 +221,7 @@ export function SubMapView({ pack, inside, items, partner, onRoom, onOut }: {
       <div className="absolute bottom-2 right-2 z-30 flex flex-col gap-1.5">
         {partner?.map === inside.map && (
           <Button aria-label={`Find ${partner.name}`} title={`${partner.name} is in this room: centre the map on them`} className="size-10 p-0!" onClick={() => snap(partner.at, true, true)}>
-            <PartnerFace name={partner.name} avatar={partner.avatar} className="size-7 border-2!" />
+            <PartnerFace pack={pack} name={partner.name} avatar={partner.avatar} gender={partner.gender} />
           </Button>
         )}
         <Button aria-label="Zoom in" className="size-10 p-0!" onClick={() => zoomAt(1.5, size.width / 2, size.height / 2)}><PixelGlyph path="M3 0h1v7H3zM0 3h7v1H0z" /></Button>

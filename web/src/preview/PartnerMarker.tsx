@@ -1,5 +1,6 @@
 // The partner on the map: where their game says they are, gliding between the few samples a second the server has.
 import { useEffect, useRef, useState } from "react";
+import { pictureUrl, type MapPack } from "./mapPack";
 
 /** How long a glide to the next sample takes: about the time between samples, so a walk looks continuous. */
 const GLIDE_MS = 900;
@@ -35,16 +36,37 @@ function useGlide(target: [number, number]): [number, number] {
   return shown;
 }
 
-/** The partner's face in a pink ring, the same on the map, in the button that finds them and in the panel: their Discord picture, or their initial. */
-export function PartnerFace({ name, avatar, className = "size-8" }: { name: string; avatar: string | null; className?: string }) {
-  return avatar
-    ? <img src={avatar} alt={name} className={`rounded-full border-[3px] border-[#ff5d8f] bg-white ${className}`} />
-    : <span className={`grid place-items-center rounded-full border-[3px] border-[#ff5d8f] bg-white font-bold ${className}`}>{name.slice(0, 1)}</span>;
-}
-
-export function PartnerMarker({ name, avatar, place, target, view, size }: {
+/** What marks the partner, the same on the map, in the button that finds them and in the panel: the game's own head icon of the player they are (Lucas for a boy, Dawn
+    for a girl, the pictures the pack already holds for every trainer class: classes 0 and 1), 36 pixels across, drawn at that size so its pixels stay whole (the owner:
+    "their icon on the map should be the player head icon"). With `ring` it sits in a pink ring, as on the map. A pack with no such picture, or a partner whose gender is
+    not known, falls back to their Discord picture or their initial. */
+export function PartnerFace({ pack, name, avatar, gender, ring = false, className = "" }: {
+  pack?: MapPack;
   name: string;
   avatar: string | null;
+  /** 0 for a boy, 1 for a girl, as the game keeps it; anything else is taken as a boy. */
+  gender?: number | null;
+  ring?: boolean;
+  className?: string;
+}) {
+  const [missing, setMissing] = useState(false);
+  const ringed = ring ? "rounded-full border-2 border-[#ff5d8f] bg-white" : "";
+  if (pack && !missing) {
+    return (
+      <img src={pictureUrl(pack, `trainers/${gender === 1 ? 1 : 0}-icon.png`)} alt={name} draggable={false} onError={() => setMissing(true)}
+        className={`sprite ${ring ? "size-10" : "size-9"} shrink-0 object-contain ${ringed} ${className}`} />
+    );
+  }
+  return avatar
+    ? <img src={avatar} alt={name} className={`size-9 shrink-0 rounded-full border-2 border-[#ff5d8f] bg-white ${className}`} />
+    : <span className={`grid size-9 shrink-0 place-items-center rounded-full border-2 border-[#ff5d8f] bg-white font-bold ${className}`}>{name.slice(0, 1)}</span>;
+}
+
+export function PartnerMarker({ pack, name, avatar, gender, place, target, view, size }: {
+  pack?: MapPack;
+  name: string;
+  avatar: string | null;
+  gender?: number | null;
   place: string;
   /** Where they are, in the map's tiles. */
   target: [number, number];
@@ -58,7 +80,7 @@ export function PartnerMarker({ name, avatar, place, target, view, size }: {
   return (
     <div title={`${name} is at ${place}`} className="pointer-events-none absolute z-[8] -translate-x-1/2 -translate-y-1/2" style={{ left: x, top: y }}>
       <span className="absolute -inset-1.5 animate-ping rounded-full bg-[#ff5d8f]/50" />
-      <PartnerFace name={name} avatar={avatar} className="relative size-8 shadow-[0_2px_0_#10182c80]" />
+      <PartnerFace pack={pack} name={name} avatar={avatar} gender={gender} ring className="relative shadow-[0_2px_0_#10182c80]" />
     </div>
   );
 }

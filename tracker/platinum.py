@@ -69,6 +69,8 @@ class GameState:
     defeated: list[int] | None = None
     # What the player named their rival, or None if this snapshot doesn't have it (an older reader).
     rival: str | None = None
+    # Whether the player is a boy (0, Lucas) or a girl (1, Dawn): the byte after their money in the game's trainer info (pokeplatinum TrainerInfo), or None.
+    gender: int | None = None
     # Where the player is, {map, x, z, facing}, or None if the snapshot has none (an older reader) or it makes no sense.
     location: dict | None = None
     # The numbers of the item flags that are set (items picked up off the ground), or None without the game's flags.
@@ -133,6 +135,7 @@ def parse_snapshot(text: str) -> GameState:
     )
 
     state = GameState(trainer=trainer)
+    state.gender = trainer_raw[0x18] if trainer_raw[0x18] in (0, 1) else None
     if "trainer_flags" in snapshot:
         flags = _field(snapshot, "trainer_flags", FLAG_BYTES)
         state.defeated = defeated_trainers(flags)

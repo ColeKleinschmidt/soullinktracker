@@ -158,6 +158,10 @@ class TrackerService:
         if state.rival is not None and document.get("rival") != state.rival:
             document["rival"] = state.rival
             changed = True
+        # Whether the player is a boy or a girl, for the picture that marks them on their partner's map (kept apart from `trainer`, whose two fields the API promises).
+        if state.gender is not None and document.get("gender") != state.gender:
+            document["gender"] = state.gender
+            changed = True
         # Where the player is now is only ever kept in memory: it changes often, means nothing once the game stops, and
         # would otherwise rewrite the whole saved document each time. Nothing of it reaches the database.
         self._location = state.location
