@@ -16,6 +16,8 @@ export interface SessionHandlers {
   uplink(status: SyncStatus, state: string | null): void;
   /** The live line to the site, and whether the other player is playing now. */
   room(line: boolean, partnerOnline: boolean): void;
+  /** The player pressed A next to the partner, or clicked their figure. */
+  meet(): void;
   hotkey(hotkey: Hotkey): void;
   fastForward(held: boolean): void;
   pads(count: number): void;
@@ -57,6 +59,7 @@ export class EmulatorSession {
       hotkey: (hotkey) => handlers.hotkey(hotkey),
       fastForward: (held) => handlers.fastForward(held),
       pads: (count) => handlers.pads(count),
+      topClick: (x, y) => this.send({ type: "click", x, y }),
     }, controls);
   }
 
@@ -85,6 +88,7 @@ export class EmulatorSession {
       case "savedCopy": this.waiting.get(message.ticket)?.(message.bytes); this.waiting.delete(message.ticket); break;
       case "uplink": this.handlers.uplink(message.status, message.state); break;
       case "room": this.handlers.room(message.line, message.partnerOnline); break;
+      case "meet": this.handlers.meet(); break;
       case "state": {
         const done = this.waitingStates.get(message.ticket);
         this.waitingStates.delete(message.ticket);

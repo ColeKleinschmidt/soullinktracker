@@ -11,6 +11,8 @@ import { READER_GAMES } from "./games";
 import { describeRom } from "./rom";
 import { DS_FPS, Pacer } from "./speed";
 import { hashBytes, packState, unpackState } from "./states";
+import { BIT } from "./input";
+import { canMeet, figureBounds, hits } from "./meet";
 import { PartnerMotion, partnerOnScreen, readView } from "./partner";
 import { RoomClient } from "./room";
 import { drawFigure } from "./partnerFigure";
@@ -76,6 +78,10 @@ let partnerHeardAt = -Infinity;
 let partnerOnline = false;
 let roomUrl: string | null = null;
 let room: RoomClient | null = null;
+/** Where the partner's figure was last drawn on the top screen (for a click on it), and null when it is not on show. */
+let figureBox: ReturnType<typeof figureBounds> | null = null;
+/** Reads the player's own position (also for pressing A next to the partner). */
+let ownReader: GameReader | null = null;
 let readerGame: (typeof READER_GAMES)[number] | undefined;
 
 let statFrames = 0;
@@ -107,6 +113,7 @@ function present() {
 
 /** The other player over the picture, if they are where this player is: a few words of memory read and one small figure drawn, only for a frame that is shown. */
 function drawPartner() {
+  figureBox = null;
   if (!context || !readerGame || !partnerShown || !partnerMotion.present) return;
   const now = performance.now();
   if (now - partnerHeardAt > PARTNER_STALE_MS) return;
@@ -114,7 +121,8 @@ function drawPartner() {
   if (!view) return;
   const spot = partnerOnScreen(view, { map: partnerMotion.map }, partnerMotion.at(now));
   if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return;
-  drawFigure(context, { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: partnerMotion.moving(now), now });
+  drawFigure(context, { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: partnerMotion.moving(now), now, canMeet: canMeet(view, partnerMotion.tile) });
+  figureBox = figureBounds(spot);
 }
 
 function step(wantDraw: boolean) {
@@ -407,6 +415,7 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   statSince = performance.now();
   restartPacing();
   intervals.push(setInterval(watchSave, 500), setInterval(reportStats, 500));
+  ownReader = game ? new GameReader(peek, READER_GAMES) : null;
   if (game) startRoom();
   if (player && game) startUplink(player);
 }
@@ -469,7 +478,18 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     switch (data.type) {
       case "init": await init(data); break;
       case "load": await load(data.rom, data.save, data.state); break;
-      case "input": keys = data.keys; touch = data.touch; break;
+      case "input": {
+        // A pressed next to the partner (the game takes the press too, and does nothing with an empty tile): open the window about them.
+        const pressed = (data.keys & (1 << BIT.a)) !== 0 && (keys & (1 << BIT.a)) === 0;
+        keys = data.keys;
+        touch = data.touch;
+        if (pressed && partnerShown && partnerMotion.present && performance.now() - partnerHeardAt < PARTNER_STALE_MS) {
+          const here = ownReader?.where();
+          if (here && canMeet(here, partnerMotion.tile)) post({ type: "meet" });
+        }
+        break;
+      }
+      case "click": if (figureBox && hits(figureBox, data.x, data.y)) post({ type: "meet" }); break;
       case "speed":
         scale = data.scale;
         fast = data.fast;

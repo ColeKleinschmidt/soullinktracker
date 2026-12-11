@@ -46,7 +46,7 @@ describe("where a point of the world is on the screen", () => {
 });
 
 describe("the partner on the screen", () => {
-  const view = { map: 45, x: 174, z: 777, height: 32, camera };
+  const view = { map: 45, x: 174, z: 777, facing: 1, height: 32, camera };
   it("is drawn only when they are on the same map", () => {
     expect(partnerOnScreen(view, { map: 46 }, { x: 174, z: 776 })).toBeNull();
     const spot = partnerOnScreen(view, { map: 45 }, { x: 174, z: 776 })!;
@@ -87,7 +87,7 @@ describe("reading the view from the game's memory", () => {
   const real = { sin: 0.140625, cos: 0.98999, eye: [2792, 603.5, 12782.9], target: [2792, 32, 12440] };
   it("finds the map, the player's tile and the camera by the table's offsets", () => {
     const view = readView(fakeMemory(45, real), game)!;
-    expect(view).toMatchObject({ map: 45, x: 174, z: 777, height: 32 });
+    expect(view).toMatchObject({ map: 45, x: 174, z: 777, facing: 0, height: 32 });
     expect(view.camera.eye[2]).toBeCloseTo(12782.9, 0);
     const spot = project(view.camera, [tileCentre(174), 32, tileCentre(777)])!;
     expect(spot.x).toBeCloseTo(128, 0);

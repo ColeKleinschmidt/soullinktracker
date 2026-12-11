@@ -62,6 +62,8 @@ export interface View {
   map: number;
   x: number;
   z: number;
+  /** Which way the player faces (the game's: 0 up the screen, 1 down, 2 left, 3 right). */
+  facing: number;
   /** How high the player stands (the partner is drawn at this height: their own is not known, and the ground is mostly level). */
   height: number;
   camera: Camera;
@@ -104,11 +106,12 @@ export function readView(peek: Peek, game: ReaderGame): View | null {
   const map = dword(location);
   const x = dword(object + spec.x);
   const z = dword(object + spec.z);
+  const facing = dword(object + spec.facing);
   const height = read(object + overlay.object_pos + 4);
-  if (!eye || !target || !up || sin === null || cos === null || aspect === null || map === null || x === null || z === null || height === null) return null;
+  if (!eye || !target || !up || sin === null || cos === null || aspect === null || map === null || x === null || z === null || facing === null || height === null) return null;
   // A camera that is not a plain look-at (zero field of view, eye on the target) is one this cannot place anything with.
   if (!(sin > 0) || !(aspect > 0) || Math.hypot(...sub(target, eye)) < 1) return null;
-  return { map, x, z, height, camera: { eye, target, up, cot: cos / sin, aspect } };
+  return { map, x, z, facing, height, camera: { eye, target, up, cot: cos / sin, aspect } };
 }
 
 /** Where the partner's feet are on the top screen, in the game's pixels, and how big a unit of the world is there; null when they are not in the same place as the player (another
@@ -166,6 +169,11 @@ export class PartnerMotion {
   /** Whether the figure is still walking. */
   moving(now: number): boolean {
     return this.known && now - this.startedAt < this.span && (this.from.x !== this.to.x || this.from.z !== this.to.z);
+  }
+
+  /** The tile the partner is on (or walking to): where meeting them is decided, not where the figure is drawn this frame. */
+  get tile(): { map: number; x: number; z: number } {
+    return { map: this.map, x: this.to.x, z: this.to.z };
   }
 
   clear() {

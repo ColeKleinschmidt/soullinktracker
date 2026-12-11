@@ -14,6 +14,8 @@ export interface Figure {
   female: boolean;
   /** Taking a step: the legs move. */
   walking: boolean;
+  /** The player is where pressing A (or a click) talks to them: the name says so. */
+  canMeet?: boolean;
   /** A time in milliseconds, for the legs. */
   now: number;
 }
@@ -85,12 +87,23 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
     draw.font = "bold 8px sans-serif";
     draw.textAlign = "center";
     draw.textBaseline = "middle";
-    const width = Math.ceil(draw.measureText(label).width) + 6;
+    const textWidth = Math.ceil(draw.measureText(label).width);
+    // A badge with the button to press when the player is close enough to talk to them.
+    const badge = figure.canMeet ? 11 : 0;
+    const width = textWidth + 6 + badge;
     const tagY = Math.round(headY - u(1) - 8);
-    draw.fillStyle = "rgba(28,41,71,0.85)";
-    draw.fillRect(Math.round(x - width / 2), tagY - 5, width, 10);
+    const left = Math.round(x - width / 2);
+    draw.fillStyle = figure.canMeet ? "rgba(210,59,52,0.92)" : "rgba(28,41,71,0.85)";
+    draw.fillRect(left, tagY - 5, width, 10);
     draw.fillStyle = "#ffffff";
-    draw.fillText(label, Math.round(x), tagY);
+    if (badge) {
+      draw.fillStyle = "#ffffff";
+      draw.fillRect(left + 1, tagY - 4, 9, 8);
+      draw.fillStyle = "#d23b34";
+      draw.fillText("A", left + 5.5, tagY);
+      draw.fillStyle = "#ffffff";
+    }
+    draw.fillText(label, left + badge + 3 + textWidth / 2, tagY);
   }
   draw.restore();
 }
