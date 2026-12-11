@@ -98,6 +98,11 @@ export class EmulatorSession {
     this.audio.setSpeed(scale, fast);
   }
 
+  /** Whether the page can be seen (see `shown` in protocol.ts). */
+  setShown(shown: boolean) {
+    this.send({ type: "shown", shown });
+  }
+
   setPaused(paused: boolean) {
     this.send({ type: "pause", paused });
     if (!paused) this.audio.setSpeed(this.scale, this.fast);

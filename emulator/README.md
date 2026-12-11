@@ -23,6 +23,17 @@ upstream commit named in `build.py`).
 
 `build.py` writes `web/public/emulator/nds.js` and `nds.wasm` (the built files are committed, so the site's build needs no compiler; `web/public/emulator/SOURCE.txt` is the source offer the licence asks for). The page loads them in a worker (`web/src/emulator/core.worker.ts`): the worker runs the frames at DeSmuME's pace, draws onto a canvas, makes the sound and reads the game's memory for the tracker; the panel (`EmulatorPanel.tsx`) is only the buttons around it. Run `.venv/Scripts/python -X utf8 emulator/build.py` again after changing a patch or `stubs.cpp` and commit the two files it writes.
 
+## Where the time goes (measured 2026-12-11, in the overworld, headless Chrome on the project's machine)
+
+A frame costs about **3.6 ms without drawing and 5.3 ms with it** (16.7 ms is the budget at normal speed, 4.2 ms at 400%). A profile (`build.py --profile`, then the browser's
+profiler over CDP) shows no single hot spot: about 30% is the JIT's own compiled game code (`wasm-function[N]`), 24% the frame loop itself, 9% the ARM9 interpreter that
+the JIT falls back to, 4% sound synthesis (`SPU_ChanUpdate`, `SPU_MixAudio`), 3.6% memory writes, and the rest the 2D and 3D drawing (the software rasterizer is about 3%
+of the 3.6 ms and most of the 1.8 ms drawing costs). Only about 5,000 instructions a frame go through the JIT's slow handlers, so a better JIT would not help much.
+What was tried: `build.py --simd` (DeSmuME's own SSE2/SSSE3/SSE4.1 code as WebAssembly SIMD: draws the same pixels, byte for byte, 5.3 to 4.9 ms a drawn frame, about 8%;
+not shipped: it needs a SIMD-capable browser and a second 2.3 MB file for little). What was not: threading the 3D (Link Cable ships a threaded build; it needs
+cross-origin isolation headers on the site, which must be checked against the Discord avatars and PokeAPI pictures the pages load) and skipping the sound. What was
+done in the page: nothing is drawn while the page cannot be seen, and drawing is capped at about 60 a second whatever the speed.
+
 ## Building
 
 Needs [Emscripten](https://emscripten.org) (`emsdk install 4.0.10`, then `emsdk activate 4.0.10`; about 1.6 GB):
