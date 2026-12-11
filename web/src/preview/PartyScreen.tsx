@@ -158,6 +158,26 @@ function PlaceTag({ place, top }: { place: string; top: number }) {
   );
 }
 
+/** One party on its own, the way the Party screen draws it (the same slots), for the side of the Play page. Nothing here points at a link: that is for the Party screen. */
+export function PartyRail({ side }: { side: Owner }) {
+  const { state, settings } = usePreview();
+  const { mine, theirs } = partyRows(state.mons, state.bonds, settings.partyOrder);
+  const rows = side === "mine" ? mine : theirs;
+  const nothing = () => undefined;
+  return (
+    <section aria-label={side === "mine" ? "Your party" : `${PARTNER}'s party`} className="party-screen parties space-y-2 p-2 sm:p-3">
+      <h2 className="plate w-fit whitespace-nowrap"><Pokeball className="size-4" />{side === "mine" ? "Your party" : `${PARTNER}'s party`}</h2>
+      <ol className="party-column min-w-0">
+        {rows.map((mon, row) => (
+          <li key={mon?.key ?? `empty-${row}`} className="h-24 py-1">
+            {mon ? <Slot mon={mon} side={side} onPoint={nothing} lit={false} /> : <div className="slot-empty grid h-full place-items-center">Empty</div>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export function PartyScreen() {
   const { state, settings, motion } = usePreview();
   // Links stay lined up unless the player chose the game's own order in Settings.

@@ -1008,7 +1008,8 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 .play-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; align-items: start; }
 .play-stage > .play-middle { order: -1; justify-self: center; max-width: 100%; }
 .play-rail { display: grid; gap: 0.75rem; min-width: 0; align-content: start; }
-.play-note { grid-column: 1 / -1; text-align: center; }
+/* The map's own panel is as tall as the party beside it, and scrolls inside. */
+.play-where > section { max-height: 40rem; }
 @media (min-width: 1100px) {
   .play-stage { grid-template-columns: minmax(330px, 1fr) auto minmax(330px, 1fr); }
   .play-stage > .play-middle { order: 0; }
