@@ -7,6 +7,7 @@ addresses match a real game.
 import asyncio
 import gzip
 import hashlib
+import http.server
 import json
 import os
 import socket
@@ -40,6 +41,7 @@ from tracker.config import (  # noqa: E402
 from tracker.diagnostics import log_failures  # noqa: E402
 from tracker.discord import DiscordSignIn, Identity, SignInError  # noqa: E402
 from tracker.game_data import GameData  # noqa: E402
+from tracker.helper_hash import FOUND_SECONDS, MISSED_SECONDS, HelperHash, fetch_text, hash_file_url, parse_hash  # noqa: E402
 from tracker.links import Links  # noqa: E402
 from tracker.roster import MISSING_AFTER_SECONDS  # noqa: E402
 from tracker.server import MAX_SNAPSHOT_BYTES, create_app  # noqa: E402
@@ -1463,12 +1465,27 @@ class ServerTests(unittest.TestCase):
     def test_the_helper_download_is_only_offered_when_it_is_published(self):
         status, body, _ = self.request("/api/helper/download")
         self.assertEqual((status, json.loads(body)), (200, {"available": False}))
-        self.assertEqual(self.request("/download/SoulLinkHelper.exe")[0], 404)
-        self.url = self.serve(helper_download=HelperDownload("https://example.test/SoulLinkHelper.exe", "0.1.0", "ab" * 32))
+        self.assertEqual(self.request("/download/SoulLinkHelperSetup.exe")[0], 404)
+        self.url = self.serve(helper_download=HelperDownload("https://example.test/SoulLinkHelperSetup.exe", "0.1.0", "ab" * 32))
         status, body, _ = self.request("/api/helper/download")
-        self.assertEqual(json.loads(body), {"available": True, "link": "/download/SoulLinkHelper.exe", "version": "0.1.0", "sha256": "ab" * 32})
-        status, _, headers = self.request("/download/SoulLinkHelper.exe")
-        self.assertEqual((status, headers["Location"]), (302, "https://example.test/SoulLinkHelper.exe"))
+        self.assertEqual(json.loads(body), {"available": True, "link": "/download/SoulLinkHelperSetup.exe", "version": "0.1.0", "sha256": "ab" * 32})
+        status, _, headers = self.request("/download/SoulLinkHelperSetup.exe")
+        self.assertEqual((status, headers["Location"]), (302, "https://example.test/SoulLinkHelperSetup.exe"))
+
+    def test_the_hash_is_read_from_the_small_file_beside_the_download(self):
+        asked = []
+
+        def fetch(url):
+            asked.append(url)
+            return f"{'CD' * 32} *SoulLinkHelperSetup.exe\n"
+        self.url = self.serve(helper_download=HelperDownload("https://example.test/dl/SoulLinkHelperSetup.exe", "0.1.0"), helper_fetch=fetch)
+        for _ in range(3):
+            self.assertEqual(json.loads(self.request("/api/helper/download")[1])["sha256"], "cd" * 32)
+        self.assertEqual(asked, ["https://example.test/dl/SoulLinkHelperSetup.exe.sha256"])  # once, then remembered
+        # The exe itself is never fetched, and one the owner typed in is not looked up at all.
+        self.url = self.serve(helper_download=HelperDownload("https://example.test/h.exe", "", "ab" * 32), helper_fetch=fetch)
+        self.assertEqual(json.loads(self.request("/api/helper/download")[1])["sha256"], "ab" * 32)
+        self.assertEqual(len(asked), 1)
 
     def test_a_player_in_several_runs_pairs_the_one_they_name(self):
         cookie = self.sign_in(1)
@@ -1624,6 +1641,69 @@ class HelperDownloadSettingTests(unittest.TestCase):
                     dict(HELPER_URL="https://example.test/h.exe", HELPER_SHA256="nothex")):
             with self.assertRaises(ConfigError):
                 helper_download(self.read(**bad))
+
+
+class HelperHashTests(unittest.TestCase):
+    """The helper's hash, read from the small file beside the release (tracker/helper_hash.py)."""
+
+    def test_the_small_file_is_the_download_address_with_sha256_on_the_end(self):
+        self.assertEqual(hash_file_url("https://github.com/o/r/releases/download/v1/SoulLinkHelperSetup.exe"),
+                         "https://github.com/o/r/releases/download/v1/SoulLinkHelperSetup.exe.sha256")
+        self.assertEqual(hash_file_url("https://example.test/h.exe?raw=1#x"), "https://example.test/h.exe.sha256")
+
+    def test_a_hash_is_found_in_what_sha256sum_or_a_bare_file_holds(self):
+        digest = hashlib.sha256(b"x").hexdigest()
+        self.assertEqual(parse_hash(f"{digest.upper()} *SoulLinkHelperSetup.exe\n"), digest)
+        self.assertEqual(parse_hash(f"\n{digest}\r\n"), digest)
+        for text in ("", "Not Found", "ab" * 31, "ab" * 33, "zz" * 32):
+            self.assertEqual(parse_hash(text), "", text)
+
+    def test_it_asks_once_then_again_after_a_while_and_keeps_what_it_knew_when_it_cannot(self):
+        now, replies, asked = [0.0], ["aa" * 32, None, "bb" * 32], []
+
+        def fetch(url):
+            asked.append(url)
+            return replies.pop(0)
+        found = HelperHash(HelperDownload("https://example.test/h.exe"), fetch, lambda: now[0])
+        self.assertEqual((found.get(), found.get(), len(asked)), ("aa" * 32, "aa" * 32, 1))
+        now[0] += FOUND_SECONDS
+        self.assertEqual((found.get(), len(asked)), ("aa" * 32, 2))  # asked again, could not read it: the old one stays
+        self.assertEqual((found.get(), len(asked)), ("aa" * 32, 2))  # and it waits before trying again
+        now[0] += MISSED_SECONDS
+        self.assertEqual((found.get(), len(asked)), ("bb" * 32, 3))
+
+    def test_a_file_with_no_hash_in_it_shows_none_and_a_typed_hash_wins(self):
+        self.assertEqual(HelperHash(HelperDownload("https://example.test/h.exe"), lambda url: "Not Found").get(), "")
+        self.assertEqual(HelperHash(HelperDownload("https://example.test/h.exe"), lambda url: None).get(), "")
+        self.assertEqual(HelperHash(HelperDownload("https://example.test/h.exe", "", "ab" * 32), lambda url: "cd" * 32).get(), "ab" * 32)
+        self.assertEqual(HelperHash(None).get(), "")
+
+    def test_the_real_fetch_reads_a_small_file_and_will_not_follow_a_redirect_away_from_https(self):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/moved":
+                    self.send_response(302)
+                    self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/h.sha256")
+                    self.end_headers()
+                elif self.path == "/h.sha256":
+                    self.send_response(200)
+                    self.send_header("Content-Length", "64")
+                    self.end_headers()
+                    self.wfile.write(b"ab" * 32)
+                else:
+                    self.send_error(404)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}"
+        self.assertEqual(fetch_text(base + "/h.sha256"), "ab" * 32)
+        self.assertIsNone(fetch_text(base + "/moved"))
+        self.assertIsNone(fetch_text(base + "/gone"))
 
 
 class DiscordTests(unittest.TestCase):

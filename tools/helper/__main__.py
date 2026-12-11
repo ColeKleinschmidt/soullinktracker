@@ -99,6 +99,7 @@ def command_check(_args) -> int:
         party = [slot for slot in state.slots if slot.area == "party"]
         print(f"Trainer {state.trainer.name!r} ({state.trainer.trainer_id}): {len(party)} in the party, {len(state.slots) - len(party)} in the PC, "
               f"{len(state.unreadable)} unreadable.")
+        print("Bag: " + (f"{len(state.bag)} kinds of item, {sum(state.bag.values())} in all." if state.bag is not None else "not readable (no bag in the reading, or its bytes are not a bag)."))
     print("Position:", reader.position() or "not available (no save loaded, or between maps)")
     return 0
 

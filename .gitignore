@@ -4,6 +4,20 @@ runtime/*
 __pycache__/
 # Secrets such as the MongoDB connection string
 .env
+.env.*
+!.env.example
+# Signing certificates and keys (for signing the helper), never committed
+*.pfx
+*.p12
+*.pem
+# Game files: ROMs and saves are not ours to publish
+*.nds
+*.srl
+*.sav
+*.dsv
+*.dst
+# Personal Claude Code permissions and paths (the shared .claude/settings.json and skills stay)
+.claude/settings.local.json
 # Python virtual environment
 .venv/
 # Web app packages and build output

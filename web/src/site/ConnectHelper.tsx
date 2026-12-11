@@ -65,7 +65,7 @@ export function ConnectHelper({ tracker, anotherWay }: {
   // The script and folder are doing the job: the helper is offered, not pushed.
   const scriptInUse = tracker?.via === "page" && tracker.status === "ok";
   const devices = helper.devices ?? [];
-  const link = helper.download?.link ?? "/download/SoulLinkHelper.exe";
+  const link = helper.download?.link ?? "/download/SoulLinkHelperSetup.exe";
   const waiting = helper.code ? helper.code.expiresAt - now > 0 : false;
 
   const stepsPanel = (
@@ -74,7 +74,7 @@ export function ConnectHelper({ tracker, anotherWay }: {
         {helper.download?.available ? (
           <>
             <a className={BIG_BUTTON} href={link} download onClick={keepHaving}>Download the helper</a>
-            <p className="text-muted">One small program for Windows. It sits beside the clock and needs no folder, no script and no open tab.</p>
+            <p className="text-muted">A small installer for Windows: run it, click Install (it asks for no administrator password), and the helper starts. It sits beside the clock and needs no folder, no script and no open tab.</p>
             <p className="text-muted">Windows may say it is from an unknown publisher, because it is not signed yet. Choose <b>More info</b>, then <b>Run anyway</b>.</p>
             {helper.download.sha256 && (
               <details className="text-muted">

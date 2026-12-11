@@ -19,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .accounts import SESSION_SECONDS, AccountError, Accounts, Player
 from .config import HelperDownload
 from .discord import DiscordSignIn, SignInError
+from .helper_hash import HelperHash, fetch_text
 from .kit import FILENAME as KIT_FILENAME, build_kit
 from .links import Links
 from .runview import RunViews, add_run_routes
@@ -29,7 +30,7 @@ from .storage import StorageError
 WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 CALLBACK_PATH = "/auth/discord/callback"
-HELPER_PATH = "/download/SoulLinkHelper.exe"
+HELPER_PATH = "/download/SoulLinkHelperSetup.exe"
 HEALTH_PATH = "/healthz"
 # The run anyone can look at before signing in (see tools/publish_example.py).
 EXAMPLE_RUN = "examplerun000000000000001"
@@ -134,9 +135,10 @@ def report_fields(headers) -> tuple[str, float]:
 
 def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
                public_url: str, web_dir: Path = WEB_DIR, admin_ids: tuple[str, ...] = (),
-               helper_download: HelperDownload | None = None) -> FastAPI:
+               helper_download: HelperDownload | None = None, helper_fetch=fetch_text) -> FastAPI:
     """`public_url` is the address players use, such as https://example.com. `admin_ids` are the
-    Discord user numbers allowed to edit the map. `helper_download` says where the helper program is."""
+    Discord user numbers allowed to edit the map. `helper_download` says where the helper program is;
+    `helper_fetch` reads the small file with its hash beside it (the tests' stand-in)."""
     address = urlsplit(public_url)
     origin = f"{address.scheme}://{address.netloc}"
     secure = address.scheme == "https"
@@ -513,12 +515,14 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         tracker, source = upload_target(request)
         return tracker.heartbeat(*report_fields(request.headers), source)
 
+    helper_hash = HelperHash(helper_download, helper_fetch)
+
     @app.get("/api/helper/download")
     def helper_download_info():
-        """Whether the helper can be downloaded yet, and what to check it against. No sign-in is needed, as for the script's kit."""
+        """Whether the helper can be downloaded yet, and what to check it against (HELPER_SHA256, or the small file beside the download). No sign-in is needed, as for the script's kit."""
         if not helper_download:
             return {"available": False}
-        return {"available": True, "link": HELPER_PATH, "version": helper_download.version, "sha256": helper_download.sha256}
+        return {"available": True, "link": HELPER_PATH, "version": helper_download.version, "sha256": helper_hash.get()}
 
     @app.get(HELPER_PATH)
     def helper_download_file():
