@@ -1,7 +1,8 @@
 // Reads the snapshot and uploads it from a background worker, which browsers
 // slow down less than timers on a hidden page.
 import { POSITION_POLL_MS, PositionQueue } from "../lib/position";
-import { createSync, type Report, type SyncStatus } from "../lib/sync";
+import { createSync, type SyncStatus } from "../lib/sync";
+import { createUploader } from "../lib/upload";
 
 export interface StartMessage {
   folder: FileSystemDirectoryHandle;
@@ -14,9 +15,8 @@ export interface WorkerReport extends SyncStatus {
 }
 
 const POLL_MS = 500;
-const REQUEST_TIMEOUT_MS = 15000;
 let folder: FileSystemDirectoryHandle;
-let player = "";
+let uploader: ReturnType<typeof createUploader>;
 let sync: ReturnType<typeof createSync>;
 let timer: number | undefined;
 let generation = 0;
@@ -28,19 +28,6 @@ let positionModified = -1;
 let positionTimer: number | undefined;
 const positions = new PositionQueue();
 
-async function sendPosition(text: string, age: string) {
-  try {
-    await fetch("/api/position", {
-      method: "POST",
-      headers: { "X-Soul-Link": "1", "X-Player": player, "X-Position-Age": age, "Content-Type": "application/json" },
-      body: text,
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch {
-    // The next position replaces this one.
-  }
-}
-
 async function pollPosition(run: number) {
   try {
     // An older script has no position file, and it is briefly missing while the script replaces it.
@@ -48,43 +35,12 @@ async function pollPosition(run: number) {
     if (file.lastModified !== positionModified) {
       positionModified = file.lastModified;
       positions.add(await file.text(), file.lastModified);
-      void positions.flush(sendPosition);
+      void positions.flush(uploader.sendPosition);
     }
   } catch {
     // Nothing to forward this time.
   }
   if (run === generation) positionTimer = self.setTimeout(pollPosition, POSITION_POLL_MS, run);
-}
-
-async function hash(text: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function gzip(text: string) {
-  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
-  return new Response(stream).arrayBuffer();
-}
-
-async function send(path: string, { contentId, age, body }: Report) {
-  const headers: Record<string, string> = {
-    "X-Soul-Link": "1",
-    // The server refuses the data if this browser has since changed account or run.
-    "X-Player": player,
-    "X-Content-Id": contentId,
-    "X-Snapshot-Age": age.toFixed(1),
-  };
-  const options: RequestInit = {
-    method: "POST", headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  };
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    headers["Content-Encoding"] = "gzip";
-    options.body = await gzip(body);
-  }
-  const response = await fetch(path, options);
-  const data = await response.json().catch(() => null);
-  return { ok: response.ok, status: response.status, data };
 }
 
 async function poll(run: number) {
@@ -115,8 +71,9 @@ onmessage = ({ data }: MessageEvent<StartMessage>) => {
   readModified = -1;
   positionModified = -1;
   positions.clear();
-  ({ folder, player } = data);
-  sync = createSync({ send, hash });
+  folder = data.folder;
+  uploader = createUploader(data.player);
+  sync = createSync({ send: uploader.send, hash: uploader.hash });
   void poll(generation);
   void pollPosition(generation);
 };

@@ -12,6 +12,7 @@ our patches in emulator/patches/ are applied on top, and the list of files to co
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import shutil
@@ -33,6 +34,7 @@ OBJ = BUILD / "obj"
 SKIP = ("commandline.cpp", "colorspacehandler_SSE2", "colorspacehandler_AVX2", "colorspacehandler_AltiVec", "arm_jit", "AsmJit", "OGLRender", "mic_",
         "SndOut", "Timestretcher", "SoundTouch", "features_cpu", "utils/task.cpp")  # task.cpp: the port keeps its own one-thread Task in task.h
 FLAGS = ["-O3", "-flto", "-DHAVE_LIBZ", "-sUSE_ZLIB=1", "-w"]
+EXTRA_FLAGS: list[str] = []  # filled in by main(): -DHAVE_JIT when a patch brought the JIT
 EXPORTS = ["_main", "_malloc", "_free", "_prepareRomBuffer", "_loadROM", "_runFrame", "_getSymbol", "_savGetSize", "_savGetPointer", "_savUpdateChangeFlag",
            "_fillAudioBuffer", "_setSampleRate", "_emuSetOpt", "_micWriteSamples", "_reset"]
 
@@ -52,15 +54,28 @@ def run(command: list[str], **kwargs) -> subprocess.CompletedProcess:
 
 
 def fetch_source() -> Path:
-    """The pinned upstream source, with our patches applied (done once; delete the folder to start again)."""
+    """The pinned upstream source with the patches in emulator/patches/ applied. When a patch changes, the source is put back to the pinned commit and patched again
+    (and everything is compiled again, since any file may have changed)."""
     if not WORK.exists():
         BUILD.mkdir(parents=True, exist_ok=True)
         run(["git", "-c", "http.sslBackend=schannel", "clone", UPSTREAM, str(WORK)])
-        run(["git", "checkout", "-q", UPSTREAM_COMMIT], cwd=WORK)
-        for patch in sorted((HERE / "patches").glob("*.patch")):
+    patches = sorted((HERE / "patches").glob("*.patch"))
+    fingerprint = hashlib.sha256(b"".join(p.name.encode() + p.read_bytes() for p in patches)).hexdigest()
+    marker = WORK / ".soullink-patches"
+    if not marker.exists() or marker.read_text() != fingerprint:
+        run(["git", "reset", "-q", "--hard", UPSTREAM_COMMIT], cwd=WORK)
+        run(["git", "clean", "-fdq"], cwd=WORK)
+        for patch in patches:
             run(["git", "apply", "--ignore-whitespace", str(patch)], cwd=WORK)
             print("applied", patch.name)
+        marker.write_text(fingerprint)
+        shutil.rmtree(OBJ, ignore_errors=True)
     return WORK / "desmume"
+
+
+def has_jit(src: Path) -> bool:
+    """Whether a patch brought the WebAssembly JIT (arm_jit_wasm.cpp): without it the ARM code is interpreted, about 10 times slower."""
+    return (src / "src" / "arm_jit_wasm.cpp").exists()
 
 
 def source_files(src: Path) -> list[Path]:
@@ -85,6 +100,8 @@ def source_files(src: Path) -> list[Path]:
         listing = text.endswith("\\")
     found = [src / "src" / name for name in files if not any(bit in name for bit in SKIP) and (src / "src" / name).exists()]  # the Makefile names a file or two the port left out
     extra = [src / "src" / "driver.cpp", src / "src" / "libretro-common" / "encodings" / "encoding_utf.c", src / "wasm-port" / "main.cpp", HERE / "stubs.cpp"]
+    if has_jit(src):
+        extra.append(src / "src" / "arm_jit_wasm.cpp")
     return found + extra
 
 
@@ -94,7 +111,7 @@ def compile_one(compiler: Path, src: Path, source: Path, env: dict[str, str]) ->
     if out.exists() and out.stat().st_mtime >= source.stat().st_mtime:
         return out
     c_file = source.suffix == ".c"
-    command = [str(compiler), *(["-std=gnu11", "-Wno-error=implicit-function-declaration"] if c_file else ["-std=gnu++14"]), *FLAGS,
+    command = [str(compiler), *(["-std=gnu11", "-Wno-error=implicit-function-declaration"] if c_file else ["-std=gnu++14"]), *FLAGS, *EXTRA_FLAGS,
                f"-I{src / 'src'}", f"-I{src / 'src' / 'libretro-common' / 'include'}", f"-I{src / 'src' / 'frontend'}", "-c", str(source), "-o", str(out)]
     result = subprocess.run(command, env=env, capture_output=True, text=True)
     if result.returncode:
@@ -113,6 +130,8 @@ def main() -> None:
     if args.check:
         print(f"{len(files)} files:", *[str(f.relative_to(src)) for f in files], sep="\n  ")
         return
+    if has_jit(src):
+        EXTRA_FLAGS.append("-DHAVE_JIT")
     env = tools_env()
     em = shutil.which("em++", path=env["PATH"])
     emcc = shutil.which("emcc", path=env["PATH"])
@@ -124,7 +143,9 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     link = [em, "-O3", "-flto", *[str(o) for o in objects], "-o", str(args.out / "nds.js"), "-sUSE_ZLIB=1", "-sALLOW_MEMORY_GROWTH=1", "-sINITIAL_MEMORY=256MB",
             "-sMAXIMUM_MEMORY=1GB", "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sEXPORT_NAME=createDesmume", "-sEXPORTED_FUNCTIONS=" + ",".join(EXPORTS),
-            "-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16,HEAPU32"]
+            "-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16,HEAPU32,wasmTable"]
+    if has_jit(src):
+        link.append("-sALLOW_TABLE_GROWTH=1")  # the JIT adds the functions it compiles to the module's table
     run(link, env=env)
     for name in ("nds.js", "nds.wasm"):
         print(f"{args.out / name}  {(args.out / name).stat().st_size / 1e6:.2f} MB")

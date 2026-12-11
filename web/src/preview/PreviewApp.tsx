@@ -15,7 +15,7 @@ import { Icon, type IconName } from "./icons";
 import { Journal } from "./Journal";
 import { CapProvider } from "./levelCap";
 import { Linker } from "./Linker";
-import { EMU_SIZES, EMU_WIDTHS, scrollToTop, type EmuSize } from "./emu";
+import { EMU_SIZES, EMU_WIDTHS, OPEN_PLAY, scrollToTop, type EmuSize } from "./emu";
 import { useRemembered } from "./remember";
 import { NavIcon } from "./NavIcon";
 import { PairSheet } from "./PairSheet";
@@ -67,7 +67,7 @@ const REFRESH_MS = { preview: 5000, live: 2000, example: 60000 };
 export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, onRenameRun, runPage, setupNeeded = false, maxRuns, onRunShown }: {
+export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, onRenameRun, runPage, setupNeeded = false, maxRuns, onRunShown, emulator }: {
   /** The most runs a player may be in: the run list says how many they have, and offers no new one at the limit. */
   maxRuns?: number;
   /** Told which run is on show, when it first is and each time it changes (the website keeps the rest of the page in step). */
@@ -92,6 +92,8 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmi
   runPage?: ReactNode;
   /** The player's game isn't connected yet, so the screens point them to the steps. */
   setupNeeded?: boolean;
+  /** The game player for the column on the right (told whether that column is on show, so a hidden game can pause). Without it the column is left free for DeSmuME's own window. */
+  emulator?: (visible: boolean) => ReactNode;
 }) {
   const [chosen, setChosen] = useState(() => localStorage.getItem(`${CHOSEN_RUN}:${mode}`) ?? "");
   const [run, setRun] = useState<RunData | null>(null);
@@ -160,7 +162,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmi
     );
   }
   // The frame stays put when the run changes; only the screen inside starts afresh.
-  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} onNewRun={onNewRun} onDeleteRun={onDeleteRun} onRenameRun={onRenameRun} maxRuns={maxRuns}
+  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} emulator={emulator} onNewRun={onNewRun} onDeleteRun={onDeleteRun} onRenameRun={onRenameRun} maxRuns={maxRuns}
     onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount}
     onAdmin={onAdmin} onHome={onHome} onReconnect={onReconnect} />;
 }
@@ -374,9 +376,10 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
   );
 }
 
-function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, maxRuns, switching, onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, runPage, setupNeeded }: {
+function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, maxRuns, switching, onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, runPage, setupNeeded, emulator }: {
   maxRuns?: number;
   setupNeeded?: boolean;
+  emulator?: (visible: boolean) => ReactNode;
   onAdmin?: () => void;
   onHome?: () => void;
   onReconnect?: () => void;
@@ -465,6 +468,12 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const [emuMode, setEmuMode] = useRemembered<"on" | "off">("emu", "off", ["on", "off"]);
   const [emuSize, setEmuSize] = useRemembered<EmuSize>("emu-size", "medium", EMU_SIZES);
   const emu = emuMode === "on";
+  // "Play here" on the Run page (and in the banner) asks for the game player.
+  useEffect(() => {
+    const open = () => { setEmuMode("on"); setMenu(null); };
+    window.addEventListener(OPEN_PLAY, open);
+    return () => window.removeEventListener(OPEN_PLAY, open);
+  }, [setEmuMode]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.emu = emu ? "on" : "off";
@@ -652,7 +661,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           <div className="menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
             {([
-              ["ds", "DeSmuME", "DeSmuME mode: squeeze the app to the left so the emulator can sit on the right", emu, () => setEmuMode(emu ? "off" : "on")],
+              ["ds", emulator ? "Play" : "DeSmuME", emulator ? "Play the game here: the tracker goes to the left of the window and the game to the right" : "DeSmuME mode: squeeze the app to the left so the emulator can sit on the right", emu, () => setEmuMode(emu ? "off" : "on")],
               ["gear", "Settings", "Settings", false, () => setMenu("bar")],
             ] as const).map(([icon, label, title, pressed, onClick]) => (
               <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
@@ -671,13 +680,15 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         </div>
       </header>
 
-      {/* Not shown while the helper is reading the game: the folder it would ask about is not in use. */}
-      {setupNeeded && runPage && state.players.mine.via !== "helper" && (
+      {/* Not shown while the helper or the browser player is reading the game: the folder it would ask about is not in use. */}
+      {setupNeeded && runPage && state.players.mine.via !== "helper" && state.players.mine.via !== "emulator" && (
         <p className="panel mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-3 p-3 text-center">
           {onReconnect ? "Your game folder needs one click to reconnect." : "Your game isn't connected yet."}
           {onReconnect
             ? <Button variant="primary" onClick={onReconnect}>Reconnect</Button>
-            : <Button variant="primary" onClick={() => setMenu("run")}>Set it up</Button>}
+            : emulator
+              ? <><Button variant="primary" onClick={() => window.dispatchEvent(new Event(OPEN_PLAY))}>Play here</Button><Button onClick={() => setMenu("run")}>Other ways</Button></>
+              : <Button variant="primary" onClick={() => setMenu("run")}>Set it up</Button>}
           {onReconnect && <Button onClick={() => setMenu("run")}>Setup help</Button>}
           {/* The browser asks once; on its answer the page is remembered, so this is the last time. */}
           {onReconnect && <span className="basis-full text-sm text-muted">When Chrome asks, choose <b className="text-ink">Allow on every visit</b> and you won't be asked again.</span>}
@@ -729,6 +740,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {itemSheet !== null && <ItemModal item={itemSheet} onClose={() => setItemSheet(null)} />}
       {moveSheet !== null && <MoveModal move={moveSheet} onClose={() => setMoveSheet(null)} />}
       </div>
+      {/* The game player, in the column the mode keeps free. It stays mounted when the mode is off (hidden, and paused), so turning the mode off and on again never loses the game. */}
+      {emulator && <div className="emu-dock" hidden={!emu}>{emulator(emu)}</div>}
       </CapProvider>
     </PreviewContext.Provider>
   );

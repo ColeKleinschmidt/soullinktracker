@@ -1,0 +1,113 @@
+// One game running: the worker that runs it, the sound it makes, and the buttons that drive it. A new game (or a restart) is a new session with a new worker, so nothing
+// of the last one can leak into it.
+import type { SyncStatus } from "../lib/sync";
+import type { AudioOut } from "./audioOut";
+import { InputHub } from "./inputHub";
+import type { Controls, Hotkey } from "./input";
+import { loadProblem } from "./rom";
+import type { FromWorker, Stats, ToWorker } from "./protocol";
+
+export interface SessionHandlers {
+  loaded(info: { title: string; code: string; tracked: boolean }): void;
+  failed(message: string): void;
+  stats(stats: Stats): void;
+  /** The game saved: the save in DeSmuME's form. */
+  saved(bytes: Uint8Array): void;
+  uplink(status: SyncStatus, state: string | null): void;
+  hotkey(hotkey: Hotkey): void;
+  fastForward(held: boolean): void;
+  pads(count: number): void;
+}
+
+export class EmulatorSession {
+  private readonly worker = new Worker(new URL("./core.worker.ts", import.meta.url), { type: "module" });
+  private readonly hub: InputHub;
+  private readonly waiting = new Map<number, (bytes: Uint8Array) => void>();
+  private ticket = 0;
+  private ended = false;
+  private scale = 1;
+  private fast = false;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    panel: HTMLElement,
+    private readonly audio: AudioOut,
+    private readonly handlers: SessionHandlers,
+    controls: Controls,
+  ) {
+    this.hub = new InputHub(panel, canvas, {
+      input: (keys, touch) => this.send({ type: "input", keys, touch }),
+      hotkey: (hotkey) => handlers.hotkey(hotkey),
+      fastForward: (held) => handlers.fastForward(held),
+      pads: (count) => handlers.pads(count),
+    }, controls);
+  }
+
+  private send(message: ToWorker, transfer: Transferable[] = []) {
+    if (!this.ended) this.worker.postMessage(message, transfer);
+  }
+
+  /** Starts the game. `rom` is handed to the worker (it cannot be used here afterwards). `player` is who to upload the game's progress for (null: nobody). */
+  async start(rom: ArrayBuffer, save: Uint8Array | null, player: string | null) {
+    const sound = await this.audio.start();
+    const offscreen = this.canvas.transferControlToOffscreen();
+    this.worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.heard(data, rom, save);
+    this.worker.onerror = () => this.handlers.failed("The game stopped unexpectedly. Start it again.");
+    this.send({ type: "init", canvas: offscreen, audioPort: sound?.port ?? null, sampleRate: sound?.sampleRate ?? 48000, player, coreUrl: new URL("/emulator/nds.js", location.href).href },
+      sound ? [offscreen, sound.port] : [offscreen]);
+    this.hub.start();
+  }
+
+  private heard(message: FromWorker, rom: ArrayBuffer, save: Uint8Array | null) {
+    switch (message.type) {
+      case "ready": this.send({ type: "load", rom, save }, [rom]); break;
+      case "loaded": this.handlers.loaded(message); break;
+      case "failed": this.handlers.failed(message.code === -1 ? "The game stopped unexpectedly. Start it again." : loadProblem(message.code)); break;
+      case "stats": this.handlers.stats(message.stats); break;
+      case "save": this.handlers.saved(message.bytes); break;
+      case "savedCopy": this.waiting.get(message.ticket)?.(message.bytes); this.waiting.delete(message.ticket); break;
+      case "uplink": this.handlers.uplink(message.status, message.state); break;
+    }
+  }
+
+  /** The save as it is now. */
+  takeSave(): Promise<Uint8Array | null> {
+    return new Promise((resolve) => {
+      const ticket = ++this.ticket;
+      this.waiting.set(ticket, resolve);
+      this.send({ type: "takeSave", ticket });
+      setTimeout(() => {
+        if (this.waiting.delete(ticket)) resolve(null);
+      }, 3000);
+    });
+  }
+
+  setControls(controls: Controls) {
+    this.hub.setControls(controls);
+  }
+
+  setVirtual(mask: number) {
+    this.hub.setVirtual(mask);
+  }
+
+  /** Normal speed is 1; `fast` runs as fast as the computer can. */
+  setSpeed(scale: number, fast: boolean) {
+    this.scale = scale;
+    this.fast = fast;
+    this.send({ type: "speed", scale, fast });
+    this.audio.setSpeed(scale, fast);
+  }
+
+  setPaused(paused: boolean) {
+    this.send({ type: "pause", paused });
+    if (!paused) this.audio.setSpeed(this.scale, this.fast);
+  }
+
+  destroy() {
+    this.hub.stop();
+    this.send({ type: "stop" });
+    this.ended = true;
+    // The worker closes itself when told to stop; this is for one that did not hear.
+    setTimeout(() => this.worker.terminate(), 500);
+  }
+}

@@ -95,11 +95,11 @@ class TrackerService:
         self._game_seen_at: float | None = None
         self._location: dict | None = None  # where the player is, from the snapshot: in memory only
         self._trail = PositionTrail()  # the live position and the last few steps before it, from the reader's small file: in memory only
-        self._source: str | None = None  # who sent the last thing: "helper" or "page" (the browser reading the Lua script's folder)
+        self._source: str | None = None  # who sent the last thing: "helper", "page" (the browser reading the Lua script's folder) or "emulator" (the game running in the browser)
         self._helper_at = -float("inf")  # when a helper last sent anything
 
     def via(self) -> str | None:
-        """Who is sending this player's game: "helper", "page" (the browser and the Lua script's folder), or None before anything has been sent."""
+        """Who is sending this player's game: "helper", "page" (the browser and the Lua script's folder), "emulator" (the game running in the browser), or None before anything has been sent."""
         with self._lock:
             return self._source
 
@@ -111,7 +111,7 @@ class TrackerService:
             return False
         if now - self._helper_at < HELPER_QUIET_SECONDS:
             return True
-        self._source = "page"
+        self._source = source
         return False
 
     def set_position(self, position: dict, age: float = 0.0, source: str = "page") -> None:
@@ -281,12 +281,16 @@ class TrackerService:
     def _status(self) -> tuple[str, str]:
         now = self._clock()
         helper = self._source == "helper"
+        emulator = self._source == "emulator"
         if self._contact_at is None:
-            return "waiting", "Connect your game folder to start."
+            return "waiting", "Connect your game to start."
         if now - self._contact_at > CONTACT_STALE_AFTER_SECONDS:
-            return "stale", "Lost contact with the helper. Is it running?" if helper else "Lost contact with the page that reads your game."
+            return "stale", ("Lost contact with the helper. Is it running?" if helper
+                             else "Lost contact with the game in your browser. Is the page still open?" if emulator
+                             else "Lost contact with the page that reads your game.")
         if self._game_seen_at is None or now - self._game_seen_at > GAME_STALE_AFTER_SECONDS:
             return "stale", ("The helper can't read your game. Is DeSmuME open with your game loaded?" if helper
+                             else "The game in your browser is paused or closed." if emulator
                              else "The game data is old. Is DeSmuME running with the Lua script?")
         return self._game_status, self._game_message
 
@@ -312,7 +316,7 @@ class TrackerService:
                 "status": status,
                 "message": message,
                 "revision": revision,
-                # How the game is being read: "helper", "page" (the browser and the Lua script's folder), or None before anything has been sent.
+                # How the game is being read: "helper", "page" (the browser and the Lua script's folder), "emulator" (the game running in the browser), or None before anything has been sent.
                 "via": self._source,
                 "trainer": document.get("trainer"),
                 "unreadable": list(self._unreadable),

@@ -1,0 +1,6 @@
+nds.js and nds.wasm are DeSmuME (GPL-2.0-or-later) compiled to WebAssembly.
+
+The complete source they are built from is in the Soul Link Tracker repository, folder emulator/ (build.py, stubs.cpp and the patches in patches/), plus the
+upstream port at the commit named in emulator/build.py: https://github.com/44670/desmume-wasm
+emulator/patches/linkcable-desmume.patch is the patch published by linkcable.app (GPL-2.0-or-later), kept as they published it.
+Rebuild with: python emulator/build.py

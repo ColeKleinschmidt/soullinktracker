@@ -5,6 +5,7 @@ A Nintendo DS Pokémon soul-link tracker: a Lua reader in DeSmuME, a FastAPI ser
 ## Before working on...
 
 - **The website's look:** read `docs/ART_DIRECTION.md` (the direction), then `.claude/skills/add-game/reference/11-ui-conventions.md` (the owner's individual decisions). Record new owner decisions in that file and in `TODO.md`.
+- **The game player (the game running in the page, the final way to play):** `emulator/README.md` (the core, how it is built, its licence) and `web/src/emulator/` (the panel, the worker, the reader; `docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md` section 3 has the findings behind it).
 - **A new game or hack:** the `add-game` and `add-rom-hack` skills.
 - **How a player's game reaches the site (the helper that replaces the Lua script):** `docs/HELPER_AND_INSTALL_PLAN.md` (read its Status first) and `tools/helper/`.
 - **Finding data in a ROM or its RAM:** the `find-rom-data` skill.

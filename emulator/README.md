@@ -6,15 +6,22 @@ the emulator it runs: **DeSmuME compiled to WebAssembly**.
 ## What it is based on, and what is ours
 
 - **DeSmuME** (the DeSmuME team, GPL-2.0-or-later) as ported to WebAssembly by [44670/desmume-wasm](https://github.com/44670/desmume-wasm) (GPL-2.0), pinned in
-  `build.py` at one commit. Nothing of it is copied into this repository: `build.py` fetches it, applies our patches and compiles it.
+  `build.py` at one commit. Nothing of it is copied into this repository: `build.py` fetches it, applies the patches and compiles it.
 - **Ours:** `build.py` (the build, with the list of files to compile read from DeSmuME's own `src/Makefile.am`), `stubs.cpp` (what the upstream port calls but does
-  not define, written for this project), and anything in `patches/` (changes to DeSmuME's code, applied on top of the pinned commit).
-- **Not ours, and not used:** [Link Cable](https://linkcable.app) publishes a patched build of the same port with a JIT that turns the game's ARM code into
-  WebAssembly. We studied it while deciding whether this route was possible (the page can read the emulator's memory; see `docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md`),
-  and we do not host their files or copy their code. If their patches are ever used here it will be by choice, with credit, under the same licence.
+  not define, written for this project), and the page that runs the core (`web/`).
+- **Link Cable's, used with credit:** `patches/linkcable-desmume.patch` is the patch [Link Cable](https://linkcable.app) publishes (GPL-2.0-or-later, "Copyright (C)
+  2026 linkcable.app", from `https://linkcable.app/desmume/source/desmume.patch`), kept here **byte for byte as they published it**. It is **their work**: a JIT that
+  compiles the game's ARM code to WebAssembly (`arm_jit_wasm.cpp`) and fixes to DeSmuME's code (a few of which corrupted its memory). It was chosen over writing a
+  JIT ourselves (the owner's decision, 2026-12-11). Their site and their build were also what showed this route was possible (see
+  `docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md`). We do not host their compiled files. Using their patch means this core is **their code plus the 44670 port plus ours,
+  all GPL-2.0-or-later**; any change to their patch that we keep should be shared back.
 
 The result is licensed **GPL-2.0-or-later**, like DeSmuME. Whoever is served `nds.js` and `nds.wasm` can get the complete source from this repository (plus the pinned
 upstream commit named in `build.py`).
+
+## Where it runs
+
+`build.py` writes `web/public/emulator/nds.js` and `nds.wasm` (the built files are committed, so the site's build needs no compiler; `web/public/emulator/SOURCE.txt` is the source offer the licence asks for). The page loads them in a worker (`web/src/emulator/core.worker.ts`): the worker runs the frames at DeSmuME's pace, draws onto a canvas, makes the sound and reads the game's memory for the tracker; the panel (`EmulatorPanel.tsx`) is only the buttons around it. Run `.venv/Scripts/python -X utf8 emulator/build.py` again after changing a patch or `stubs.cpp` and commit the two files it writes.
 
 ## Building
 
@@ -32,7 +39,10 @@ Needs [Emscripten](https://emscripten.org) (`emsdk install 4.0.10`, then `emsdk 
 - Loads a ROM the player supplies (read in the browser, never uploaded) and the game's save in DeSmuME's own `.dsv` form (the 512 KB plus a 122-byte footer; a bare
   `.sav` is read as empty). `runFrame` steps one frame with the buttons and touch given; `getSymbol(7)` points at the DS's 4 MB of main RAM inside the module's memory;
   `savUpdateChangeFlag`, `savGetPointer` and `savGetSize` give the save back whenever the game writes it.
-- **No JIT yet:** it interprets the ARM code, about **3 times real time** on the project's machine (no sound, drawing the last frame only), so normal speed is
-  comfortable and a fast-forward above about 2x is not. A core with a JIT measured about 29 times.
+- **Speed**, measured on the project's machine in the overworld (Jubilife City), no sound, drawing the last frame only: about **5.2 times real time with the JIT**
+  (a game scene with little to draw reaches far more), about 3.1 without it. Link Cable's own published build measured 4.7 to 5.1 times on the same save, so ours
+  matches it. The JIT's WebAssembly tier needs `wasmTable` exported (`build.py` does); without it the JIT quietly stays in its slower first tier.
+- **Speeds DeSmuME itself has** (desktop frontend, `throttle.cpp` and `main.cpp`): normal is **59.8261 frames a second**; its speed steps are 6.25%, 12.5%, ~16%, 25%,
+  37.5%, 50%, 75%, **100%**, 125%, 150%, 175%, 200% and **400%** (239.3 frames a second); and Fast Forward (held key) is **unthrottled** and draws one frame in ten.
 - Like the upstream port it cannot decrypt a ROM's secure area (that needs key tables from a real DS's BIOS), so a dump that is still encrypted is refused (error
   -1001); the usual already-readable dumps load.

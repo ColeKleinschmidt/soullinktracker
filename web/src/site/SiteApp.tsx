@@ -5,6 +5,7 @@ import { chooseRun, errorText, post } from "../api";
 import { Spinner } from "../components/ui";
 import { useAccount } from "../hooks/useAccount";
 import { useFolderSync } from "../hooks/useFolderSync";
+import { EmulatorPanel } from "../emulator/EmulatorPanel";
 import { setupSteps } from "../lib/setup";
 import { configureApi } from "../preview/api";
 import { PreviewApp } from "../preview/PreviewApp";
@@ -189,6 +190,7 @@ function Live({ player, user, run, maxRuns, refresh, onSignOut, onSwitchAccount,
       onDeleteRun={async () => { await post("/api/runs/delete"); await refresh(); }}
       setupNeeded={sync.folderState !== "loading" && !connected}
       onReconnect={sync.folderState === "needs-permission" ? sync.reconnect : undefined}
-      runPage={<RunPanel run={run} sync={sync} onChanged={refresh} />} />
+      runPage={<RunPanel run={run} sync={sync} onChanged={refresh} />}
+      emulator={(visible) => <EmulatorPanel player={player} visible={visible} />} />
   );
 }
