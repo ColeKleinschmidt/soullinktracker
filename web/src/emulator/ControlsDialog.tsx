@@ -42,7 +42,10 @@ function Cell({ binding, device, waiting, onWait }: { binding: Binding; device: 
   );
 }
 
-export function ControlsDialog({ controls, onChange, onClose, pads }: {
+export function ControlsDialog({ controls, onChange, onClose, pads, showPartner, onShowPartner }: {
+  /** Whether the other player is drawn over the game when they are in the same place (absent: there is nothing to show). */
+  showPartner?: boolean;
+  onShowPartner?: (show: boolean) => void;
   controls: Controls;
   onChange: (controls: Controls) => void;
   onClose: () => void;
@@ -99,6 +102,12 @@ export function ControlsDialog({ controls, onChange, onClose, pads }: {
         <ul className="space-y-1.5">{BUTTONS.map((id) => row({ kind: "buttons", id }, BUTTON_NAMES[id], controls.buttons[id]))}</ul>
         <p className="border-t-2 border-line pt-2 text-muted">While you play</p>
         <ul className="space-y-1.5">{HOTKEYS.map((id) => row({ kind: "hotkeys", id }, HOTKEY_NAMES[id], controls.hotkeys[id]))}</ul>
+        {onShowPartner && (
+          <label className="flex items-start gap-2 border-t-2 border-line pt-2">
+            <input type="checkbox" checked={!!showPartner} onChange={(event) => onShowPartner(event.target.checked)} className="mt-1 size-4 accent-accent" />
+            <span>Show my partner in the game when we are in the same place. They are drawn over the game; nothing is put into it, so your save is never touched.</span>
+          </label>
+        )}
         <p className="text-muted">The left stick and the D-pad of a controller always move the D-pad. The touch screen is the lower screen: click or touch it.</p>
         <div className="flex justify-end gap-2">
           <Button onClick={() => onChange(structuredClone(DEFAULT_CONTROLS))}><Icon name="swap" />Back to DeSmuME's keys</Button>

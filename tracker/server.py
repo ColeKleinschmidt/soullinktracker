@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import secrets
 import time
@@ -9,7 +10,7 @@ import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -22,6 +23,7 @@ from .discord import DiscordSignIn, SignInError
 from .helper_hash import HelperHash, fetch_text
 from .kit import FILENAME as KIT_FILENAME, build_kit
 from .links import Links
+from .rooms import IDLE_SECONDS, PONG, Rate, RoomHub, parse_message, position_message, welcome_message
 from .runview import RunViews, add_run_routes
 from .service import TrackerService, Trackers, parse_position
 from .storage import StorageError
@@ -396,6 +398,48 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
             raise HTTPException(404, "No partner has joined your run yet.")
         state = trackers.get(player.partner_key).state(since)
         return {name: state[name] for name in PARTNER_FIELDS if name in state}
+
+    # The live room: the players of a run who have a game open in the browser --------------------
+
+    hub = RoomHub()
+
+    @app.websocket("/api/ws")
+    async def room_socket(socket: WebSocket):
+        """One page's live connection while it plays (see rooms.py). `?key=` is the player key the page uploads for; the sign-in decides whose it is, and a page left open from
+        another account or run is refused. Positions go to the partner at once; a ping every so often keeps the line (and the player's presence) alive."""
+        # The browser puts the page's own address in Origin and a script on another website cannot change it, so another site cannot open this as the signed-in player.
+        if socket.headers.get("origin") != origin:
+            await socket.close(code=1008)
+            return
+        key = socket.query_params.get("key", "")
+        player = await run_in_threadpool(accounts.player, socket.cookies.get(session_cookie), key.partition("/")[0] or None)
+        if not player or not player.tracking_key or player.tracking_key != key:
+            await socket.close(code=1008)
+            return
+        await socket.accept()
+        partner = player.partner_key
+        mine = trackers.get(player.tracking_key)
+        position, age = trackers.get(partner).locate() if partner else (None, None)
+        await hub.join(player.tracking_key, partner, socket)
+        try:
+            await socket.send_text(welcome_message(hub.online(partner), position if age is not None else None))
+            rate = Rate()
+            while True:
+                text = await asyncio.wait_for(socket.receive_text(), IDLE_SECONDS)
+                message = parse_message(text) if rate.allow() else None
+                if message is None:
+                    continue
+                if message["t"] == "ping":
+                    await socket.send_text(PONG)
+                    continue
+                here = {name: message[name] for name in ("map", "x", "z", "facing")}
+                # The same position the page used to post: the map and the status read it too.
+                mine.set_position(here, 0.0, "emulator")
+                await hub.tell(partner, position_message(here))
+        except (WebSocketDisconnect, asyncio.TimeoutError, RuntimeError):
+            pass
+        finally:
+            await hub.leave(player.tracking_key, partner, socket)
 
     # Links, which either partner may change ------------------------------
 

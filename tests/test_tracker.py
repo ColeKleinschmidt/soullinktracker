@@ -996,6 +996,67 @@ class ServerTests(unittest.TestCase):
         self.assertEqual((status, json.loads(body)["id"]), (200, self.me(first[0])["run"]["id"]))
         self.assertEqual(self.post("/api/runs/join", second, code=link)[0], 409)  # already in it
 
+    # The live room ---------------------------------------------------------------------
+
+    def room(self, who, origin=None, key=None, cookie=None):
+        """A page's live connection, as a browser would open it."""
+        from websockets.sync.client import connect
+        headers = {"Origin": self.url if origin is None else origin}
+        if (who[0] if cookie is None else cookie):
+            headers["Cookie"] = who[0] if cookie is None else cookie
+        return connect(self.url.replace("http", "ws", 1) + "/api/ws?key=" + urllib.parse.quote(key or who[1], safe="/:"), additional_headers=headers, open_timeout=5)
+
+    def two_players(self):
+        first = self.player(1)
+        second = self.sign_in(2)
+        self.assertEqual(self.post("/api/runs/join", second, code=self.me(first[0])["run"]["invite"])[0], 200)
+        return first, (second, self.me(second)["player"])
+
+    def test_the_live_room_is_only_for_the_players_of_a_run_who_ask_from_their_own_page(self):
+        from websockets.exceptions import InvalidStatus
+        first, second = self.two_players()
+        stranger = (self.sign_in(3), "x")
+        for label, attempt in (
+            ("another website", lambda: self.room(first, origin="https://example.com")),
+            ("no origin", lambda: self.room(first, origin="")),
+            ("signed out", lambda: self.room(first, cookie="")),
+            ("another account's key", lambda: self.room(first, key=second[1])),
+            ("a made-up key", lambda: self.room(first, key="made-up/discord:1")),
+            ("not in any run", lambda: self.room(stranger, key=first[1])),
+        ):
+            with self.assertRaises((InvalidStatus, ConnectionError), msg=label):
+                attempt().recv(2)
+
+    def test_a_players_steps_reach_their_partner_at_once_and_the_map_still_hears_them(self):
+        first, second = self.two_players()
+        self.assertEqual(self.send(first)[0], 200)  # the map and the status read a position only while the game is being read
+        with self.room(second) as theirs:
+            self.assertEqual(json.loads(theirs.recv(2)), {"t": "welcome", "online": False, "pos": None})
+            with self.room(first) as mine:
+                self.assertEqual(json.loads(mine.recv(2)), {"t": "welcome", "online": True, "pos": None})
+                self.assertEqual(json.loads(theirs.recv(2)), {"t": "presence", "online": True})
+                mine.send(json.dumps({"t": "pos", "map": 3, "x": 174, "z": 777, "facing": 1}))
+                self.assertEqual(json.loads(theirs.recv(2)), {"t": "pos", "map": 3, "x": 174, "z": 777, "facing": 1})
+                # Not a position, and not allowed: nothing happens, and the line stays up.
+                for text in ("nope", json.dumps({"t": "pos", "map": 99999, "x": 1, "z": 1}), json.dumps({"t": "trade"})):
+                    mine.send(text)
+                mine.send(json.dumps({"t": "ping"}))
+                self.assertEqual(json.loads(mine.recv(2)), {"t": "pong"})
+                # The page that polls (the map, the status) is told the same position.
+                status, body, _ = self.request("/api/partner/position", headers={"Cookie": second[0]})
+                self.assertEqual((status, json.loads(body)["location"]), (200, {"map": 3, "x": 174, "z": 777, "facing": 1}))
+            self.assertEqual(json.loads(theirs.recv(2)), {"t": "presence", "online": False})
+
+    def test_a_page_that_connects_later_is_told_where_the_partner_already_is(self):
+        first, second = self.two_players()
+        self.assertEqual(self.send(first)[0], 200)
+        with self.room(first) as mine:
+            mine.recv(2)
+            mine.send(json.dumps({"t": "pos", "map": 3, "x": 5, "z": 6, "facing": 0}))
+            time.sleep(0.2)
+            with self.room(second) as theirs:
+                self.assertEqual(json.loads(theirs.recv(2)), {"t": "welcome", "online": True, "pos": {"map": 3, "x": 5, "z": 6, "facing": 0}})
+
     def test_discord_is_asked_without_its_screen_unless_switching_or_it_must(self):
         prompt = lambda headers: urllib.parse.parse_qs(urllib.parse.urlsplit(headers["Location"]).query)["prompt"]
         _, _, headers = self.request("/auth/discord/login")

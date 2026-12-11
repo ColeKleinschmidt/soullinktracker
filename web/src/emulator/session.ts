@@ -14,6 +14,8 @@ export interface SessionHandlers {
   /** The game saved: the save in DeSmuME's form, and when the worker read it. */
   saved(bytes: Uint8Array, at: number): void;
   uplink(status: SyncStatus, state: string | null): void;
+  /** The live line to the site, and whether the other player is playing now. */
+  room(line: boolean, partnerOnline: boolean): void;
   hotkey(hotkey: Hotkey): void;
   fastForward(held: boolean): void;
   pads(count: number): void;
@@ -63,12 +65,12 @@ export class EmulatorSession {
   }
 
   /** Starts the game. `rom` is handed to the worker (it cannot be used here afterwards). `player` is who to upload the game's progress for (null: nobody). */
-  async start(rom: ArrayBuffer, save: Uint8Array | null, player: string | null, state: Uint8Array | null = null) {
+  async start(rom: ArrayBuffer, save: Uint8Array | null, player: string | null, state: Uint8Array | null = null, roomUrl: string | null = null) {
     const sound = await this.audio.start();
     const offscreen = this.canvas.transferControlToOffscreen();
     this.worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.heard(data, rom, save, state);
     this.worker.onerror = () => this.handlers.failed("The game stopped unexpectedly. Start it again.");
-    this.send({ type: "init", canvas: offscreen, audioPort: sound?.port ?? null, sampleRate: sound?.sampleRate ?? 48000, player, coreUrl: new URL("/emulator/nds.js", location.href).href },
+    this.send({ type: "init", canvas: offscreen, audioPort: sound?.port ?? null, sampleRate: sound?.sampleRate ?? 48000, player, coreUrl: new URL("/emulator/nds.js", location.href).href, roomUrl },
       sound ? [offscreen, sound.port] : [offscreen]);
     this.hub.start();
   }
@@ -82,6 +84,7 @@ export class EmulatorSession {
       case "save": this.handlers.saved(message.bytes, message.at); break;
       case "savedCopy": this.waiting.get(message.ticket)?.(message.bytes); this.waiting.delete(message.ticket); break;
       case "uplink": this.handlers.uplink(message.status, message.state); break;
+      case "room": this.handlers.room(message.line, message.partnerOnline); break;
       case "state": {
         const done = this.waitingStates.get(message.ticket);
         this.waitingStates.delete(message.ticket);
@@ -152,6 +155,11 @@ export class EmulatorSession {
     this.fast = fast;
     this.send({ type: "speed", scale, fast });
     this.audio.setSpeed(scale, fast);
+  }
+
+  /** Where the other player is (see `partner` in protocol.ts). */
+  setPartner(partner: Extract<ToWorker, { type: "partner" }>["partner"]) {
+    this.send({ type: "partner", partner });
   }
 
   /** Whether the page can be seen (see `shown` in protocol.ts). */

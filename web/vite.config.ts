@@ -9,5 +9,5 @@ export default defineConfig({
   worker: { format: "es" },
   // Only the design preview uses this; see tools/preview_server.py.
   // SOULLINK_API=http://127.0.0.1:8802 sends /api to a real server too (to try the game player's upload end to end); `fs.allow` lets the dev server read the readers' tables in tools/data.
-  server: { proxy: { "/preview-api": "http://127.0.0.1:8790", ...(process.env.SOULLINK_API ? { "/api": process.env.SOULLINK_API } : {}) }, fs: { allow: [".."] } },
+  server: { proxy: { "/preview-api": { target: "http://127.0.0.1:8790", ws: true }, ...(process.env.SOULLINK_API ? { "/api": { target: process.env.SOULLINK_API, ws: true } } : {}) }, fs: { allow: [".."] } },
 });

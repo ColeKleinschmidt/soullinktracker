@@ -16,6 +16,8 @@ export interface ReaderGame {
   /** Name: [offset from the start of the save data, length]. */
   fields: Record<string, [number, number]>;
   position: Record<string, number> | null;
+  /** Where the camera is kept (offsets from the field system, then inside the camera), for drawing something over the game at a place of its world (see partner.ts). */
+  overlay: Record<string, number> | null;
 }
 
 /** Bytes at a DS address (0x02xxxxxx), or null if they are not readable. The bytes may be a view of the emulator's memory: copy what is kept. */
@@ -27,6 +29,7 @@ const hexNumber = (text: string) => Number.parseInt(text, 16);
 export function parseGame(data: Record<string, unknown>): ReaderGame {
   const fields = data.fields as Record<string, [string, string]>;
   const position = data.position as Record<string, string> | undefined;
+  const overlay = data.overlay as Record<string, string> | undefined;
   return {
     code: data.game_code as string,
     name: data.name as string,
@@ -37,6 +40,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
     saveFromPointer: hexNumber(data.save_from_pointer as string),
     fields: Object.fromEntries(Object.entries(fields).map(([name, [offset, length]]) => [name, [hexNumber(offset), hexNumber(length)]])),
     position: position ? Object.fromEntries(Object.entries(position).map(([name, value]) => [name, hexNumber(value)])) : null,
+    overlay: overlay ? Object.fromEntries(Object.entries(overlay).map(([name, value]) => [name, hexNumber(value)])) : null,
   };
 }
 
@@ -166,6 +170,12 @@ export class GameReader {
   /** Where the player is right now, as the script writes it ({"map":..,"x":..,"z":..,"facing":..}), or null while it cannot be read (a title screen, a battle being set
    *  up): a handful of reads following the game's own pointers from the save to the player's map object. */
   position(): string | null {
+    const here = this.where();
+    return here ? `{"map":${here.map},"x":${here.x},"z":${here.z},"facing":${here.facing}}` : null;
+  }
+
+  /** The same as `position`, as numbers (read often: the live line sends it each time the player takes a step). */
+  where(): { map: number; x: number; z: number; facing: number } | null {
     const game = this.game();
     const spec = game?.position;
     if (!game || !spec) return null;
@@ -181,6 +191,6 @@ export class GameReader {
     const numbers = [this.dword(game, location), this.dword(game, mapObject + spec.x), this.dword(game, mapObject + spec.z), this.dword(game, mapObject + spec.facing)];
     if (numbers.includes(null)) return null;
     const [map, x, z, facing] = numbers as number[];
-    return `{"map":${map},"x":${x},"z":${z},"facing":${facing}}`;
+    return { map, x, z, facing };
   }
 }
