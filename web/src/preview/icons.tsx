@@ -32,6 +32,19 @@ const PATHS = {
   gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm-2-6h4l.4 2.600 2.100 1.200 2.400-1 2 3.400-2 1.600v2.400l2 1.600-2 3.400-2.400-1-2.100 1.200L14 21h-4l-.4-2.600-2.100-1.200-2.400 1-2-3.400 2-1.600v-2.400l-2-1.600 2-3.400 2.400 1 2.100-1.200L10 3Z",
   left: "m14 6-6 6 6 6",
   right: "m10 6 6 6-6 6",
+  // The game player: play and pause, fast forward, sound, full screen, the controller, a file and a restart.
+  play: "M7 4v16l13-8L7 4Z",
+  pause: "M7 4h3.500v16H7V4Zm6.500 0H17v16h-3.500V4Z",
+  fast: "M3 5l8.500 7L3 19V5Zm9 0 8.500 7-8.500 7V5Z",
+  sound: "M4 9h4l5-4v14l-5-4H4V9Zm12.500.5a4 4 0 0 1 0 5m2.500-7.500a8 8 0 0 1 0 10",
+  muted: "M4 9h4l5-4v14l-5-4H4V9Zm12 1 5 5m0-5-5 5",
+  expand: "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",
+  pad: "M7 8h10a4.500 4.500 0 0 1 4.400 3.600l.6 3.200a2.500 2.500 0 0 1-4.300 2L16 15H8l-1.700 1.800a2.500 2.500 0 0 1-4.300-2l.6-3.200A4.500 4.500 0 0 1 7 8Zm1 2v4m-2-2h4m6.500-1v.2m2 2v.2",
+  restart: "M4 12a8 8 0 1 0 2.500-5.800M4 4v5h5",
+  download: "M12 4v11m-5-4.500 5 5 5-5M5 20h14",
+  upload: "M12 16V5m-5 4.500 5-5 5 5M5 20h14",
+  folder: "M3 6h6l2 2h10v11H3V6Z",
+  keyboard: "M3 7h18v10H3V7Zm3 3h.2m2.800 0h.2m2.800 0h.2m2.800 0h.2m2.800 0h.2M7 14h10",
 };
 
 export type IconName = keyof typeof PATHS;

@@ -1,0 +1,186 @@
+// Reads the game's own memory for the tracker: the same fields, in the same text, as the Lua script (lua/soullink_reader.lua) and the helper (tools/helper/reader.py),
+// so the server cannot tell where a snapshot came from. The emulator runs in this page's worker, so its memory is read between two frames: nothing can change under the
+// reader, and none of the helper's care about torn reads is needed.
+//
+// Where things are comes from the tables in tools/data (reader_<game>.json), one per game, shared with the helper and the Lua check; tests/ and the golden test here
+// keep this file and the Python reader in step.
+
+export interface ReaderGame {
+  code: string;
+  name: string;
+  ramStart: number;
+  ramBytes: number;
+  codeAddress: number;
+  basePointer: number;
+  saveFromPointer: number;
+  /** Name: [offset from the start of the save data, length]. */
+  fields: Record<string, [number, number]>;
+  position: Record<string, number> | null;
+}
+
+/** Bytes at a DS address (0x02xxxxxx), or null if they are not readable. The bytes may be a view of the emulator's memory: copy what is kept. */
+export type Peek = (address: number, length: number) => Uint8Array | null;
+
+const hexNumber = (text: string) => Number.parseInt(text, 16);
+
+/** A game from its table (`tools/data/reader_<game>.json`). */
+export function parseGame(data: Record<string, unknown>): ReaderGame {
+  const fields = data.fields as Record<string, [string, string]>;
+  const position = data.position as Record<string, string> | undefined;
+  return {
+    code: data.game_code as string,
+    name: data.name as string,
+    ramStart: hexNumber(data.ram_start as string),
+    ramBytes: hexNumber(data.ram_bytes as string),
+    codeAddress: hexNumber(data.game_code_address as string),
+    basePointer: hexNumber(data.base_pointer as string),
+    saveFromPointer: hexNumber(data.save_from_pointer as string),
+    fields: Object.fromEntries(Object.entries(fields).map(([name, [offset, length]]) => [name, [hexNumber(offset), hexNumber(length)]])),
+    position: position ? Object.fromEntries(Object.entries(position).map(([name, value]) => [name, hexNumber(value)])) : null,
+  };
+}
+
+export const SNAPSHOT_FORMAT = 1;
+/** The PC (73 KB of the 150) is read afresh only this often while nothing in the party changes. */
+const PC_EVERY_SNAPSHOTS = 3;
+/** Every DS game keeps a copy of its header here, so the game code can be read before anything is known about the game. */
+export const HEADER_CODE_ADDRESS = 0x023ffe0c;
+
+export function toHex(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) out += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
+  return out;
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+
+/** The four letters of a game code, anything else as a question mark (as the script writes it, so the JSON stays valid). */
+const printableCode = (raw: Uint8Array) => Array.from(raw, (b) => (b < 128 && /[A-Za-z0-9]/.test(String.fromCharCode(b)) ? String.fromCharCode(b) : "?")).join("");
+
+export interface Reading {
+  /** "ok", "wrong_game" (a game the tracker has no table for) or "no_save" (a title screen). */
+  state: string;
+  /** The snapshot as the server takes it. */
+  text: string;
+  code: string;
+}
+
+export class GameReader {
+  private sequence = 0;
+  private pcCopy: string | null = null;
+  private pcPointer: number | null = null;
+  private pcParty: Uint8Array | null = null;
+  private pcAge = 0;
+
+  constructor(private readonly peek: Peek, private readonly games: readonly ReaderGame[]) {}
+
+  /** The game the memory holds, by the code in its header, or null for one the tracker has no table for. */
+  game(): ReaderGame | null {
+    const raw = this.peek(HEADER_CODE_ADDRESS, 4);
+    if (!raw) return null;
+    const code = printableCode(raw);
+    return this.games.find((one) => one.code === code) ?? null;
+  }
+
+  /** The game code in the header ("????" before the game has started). */
+  code(): string | null {
+    const raw = this.peek(HEADER_CODE_ADDRESS, 4);
+    return raw ? printableCode(raw) : null;
+  }
+
+  private ds(game: ReaderGame, address: number, length: number): Uint8Array | null {
+    const offset = address - game.ramStart;
+    if (offset < 0 || offset > game.ramBytes - length) return null;
+    return this.peek(address, length);
+  }
+
+  private dword(game: ReaderGame, address: number): number | null {
+    const raw = this.ds(game, address, 4);
+    return raw ? (raw[0] | (raw[1] << 8) | (raw[2] << 16) | (raw[3] << 24)) >>> 0 : null;
+  }
+
+  private pointerOk(game: ReaderGame, value: number | null): value is number {
+    return value !== null && value >= game.ramStart && value < game.ramStart + game.ramBytes;
+  }
+
+  /** Where the save data starts in memory, or null while none is loaded (a title screen). */
+  private saveAddress(game: ReaderGame): { pointer: number; save: number } | null {
+    const pointer = this.dword(game, game.basePointer);
+    const [pcOffset, pcBytes] = game.fields.pc;
+    if (pointer === null || !(pointer >= game.ramStart && pointer < game.ramStart + game.ramBytes - (game.saveFromPointer + pcOffset + pcBytes))) return null;
+    const save = pointer + game.saveFromPointer;
+    const header = this.ds(game, save + game.fields.party_header[0], 4);
+    return header && (header[0] | (header[1] << 8) | (header[2] << 16) | (header[3] << 24)) === 6 ? { pointer, save } : null;
+  }
+
+  /** One reading of the game, as the script would write it; null before there is a game in memory to name. */
+  snapshot(): Reading | null {
+    const game = this.game();
+    const code = this.code();
+    if (code === null) return null;
+    this.sequence += 1;
+    const header = { format: SNAPSHOT_FORMAT, sequence: this.sequence, game_code: code };
+    if (!game) return { state: "wrong_game", text: JSON.stringify({ ...header, state: "wrong_game" }), code };
+    const at = this.saveAddress(game);
+    if (!at) return { state: "no_save", text: JSON.stringify({ ...header, state: "no_save" }), code };
+
+    const parts: Record<string, Uint8Array> = {};
+    for (const name of ["trainer", "party_header", "flags", "party", "rival", "location", "bag"]) {
+      if (!(name in game.fields)) continue;
+      const [offset, length] = game.fields[name];
+      const data = this.ds(game, at.save + offset, length);
+      if (!data) return null;
+      parts[name] = data.slice();
+    }
+    const pc = this.pc(game, at, parts.party);
+    if (pc === null) return null;
+    const body: Record<string, unknown> = {
+      ...header, state: "ok", trainer: toHex(parts.trainer), party_header: toHex(parts.party_header), trainer_flags: toHex(parts.flags), party: toHex(parts.party),
+    };
+    if (parts.rival) body.rival = toHex(parts.rival);
+    if (parts.location) body.location = toHex(parts.location);
+    if (parts.bag) body.bag = toHex(parts.bag);
+    body.pc = pc;
+    return { state: "ok", text: JSON.stringify(body), code };
+  }
+
+  /** The PC as hex: the last full copy while nothing in the party has changed and it is recent, else a fresh read. */
+  private pc(game: ReaderGame, at: { pointer: number; save: number }, party: Uint8Array): string | null {
+    if (this.pcCopy !== null && this.pcPointer === at.pointer && this.pcParty && sameBytes(this.pcParty, party) && this.pcAge < PC_EVERY_SNAPSHOTS) {
+      this.pcAge += 1;
+      return this.pcCopy;
+    }
+    const [offset, length] = game.fields.pc;
+    const data = this.ds(game, at.save + offset, length);
+    if (!data) {
+      this.pcCopy = null;
+      return null;
+    }
+    this.pcCopy = toHex(data);
+    this.pcPointer = at.pointer;
+    this.pcParty = party;
+    this.pcAge = 1;
+    return this.pcCopy;
+  }
+
+  /** Where the player is right now, as the script writes it ({"map":..,"x":..,"z":..,"facing":..}), or null while it cannot be read (a title screen, a battle being set
+   *  up): a handful of reads following the game's own pointers from the save to the player's map object. */
+  position(): string | null {
+    const game = this.game();
+    const spec = game?.position;
+    if (!game || !spec) return null;
+    const savePointer = this.dword(game, game.basePointer);
+    if (!this.pointerOk(game, savePointer)) return null;
+    const fieldSystem = this.dword(game, savePointer + spec.field_system);
+    if (!this.pointerOk(game, fieldSystem)) return null;
+    const avatar = this.dword(game, fieldSystem + spec.avatar);
+    if (!this.pointerOk(game, avatar)) return null;
+    const mapObject = this.dword(game, avatar + spec.map_object);
+    const location = this.dword(game, fieldSystem + spec.location);
+    if (!this.pointerOk(game, mapObject) || !this.pointerOk(game, location)) return null;
+    const numbers = [this.dword(game, location), this.dword(game, mapObject + spec.x), this.dword(game, mapObject + spec.z), this.dword(game, mapObject + spec.facing)];
+    if (numbers.includes(null)) return null;
+    const [map, x, z, facing] = numbers as number[];
+    return `{"map":${map},"x":${x},"z":${z},"facing":${facing}}`;
+  }
+}

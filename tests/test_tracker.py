@@ -768,6 +768,26 @@ class HelperSourceTests(unittest.TestCase):
         self.assertEqual(self.service.upload(other, "page-id", 0.5, "page"), {"accepted": True})
         self.assertEqual(self.service.state()["via"], "page")
 
+    def test_the_game_running_in_the_browser_is_a_sender_of_its_own(self):
+        self.assertEqual(self.service.upload(self.text, "emulator-id", 0.5, "emulator"), {"accepted": True})
+        state = self.service.state()
+        self.assertEqual((state["via"], state["status"]), ("emulator", "ok"))
+        # It yields to a helper, like a page does, and is heard again when the helper goes quiet.
+        self.service.upload(self.text, "helper-id", 0.5, "helper")
+        other = make_snapshot([sample(pid=0x2222, nickname="Other", party=(7, 30, 30))], {})
+        self.assertEqual(self.service.upload(other, "emulator-id-2", 0.5, "emulator"), {"accepted": True, "helper": True})
+        self.now += HELPER_QUIET_SECONDS + 1
+        self.assertEqual(self.service.upload(other, "emulator-id-2", 0.5, "emulator"), {"accepted": True})
+        self.assertEqual(self.service.via(), "emulator")
+
+    def test_the_messages_for_the_browser_emulator_say_so(self):
+        self.assertEqual(self.service.state()["message"], "Connect your game to start.")
+        self.service.upload(self.text, "emulator-id", 0.5, "emulator")
+        self.now += CONTACT_STALE_AFTER_SECONDS + 1
+        self.assertEqual(self.service.state()["message"], "Lost contact with the game in your browser. Is the page still open?")
+        self.service.heartbeat("none", 3600.0, "emulator")
+        self.assertEqual(self.service.state()["message"], "The game in your browser is paused or closed.")
+
     def test_a_helper_with_no_game_to_read_is_not_reported_lost(self):
         # The helper is running but DeSmuME is not open: its heartbeats say so (no content, a very old age).
         self.assertEqual(self.service.heartbeat("none", 3600.0, "helper"), {"resend": True})
@@ -1282,6 +1302,9 @@ class ServerTests(unittest.TestCase):
             status, _, headers = self.request(path)
             self.assertEqual(status, 200, path)
             self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
+            # The browser emulator is WebAssembly (and makes more of it as the game runs): allowed, and nothing else may evaluate code.
+            self.assertIn("script-src 'self' 'wasm-unsafe-eval'", headers["Content-Security-Policy"])
+            self.assertNotIn("'unsafe-eval'", headers["Content-Security-Policy"].replace("'wasm-unsafe-eval'", ""))
         self.assertEqual(self.request("/%2e%2e/%2e%2e/.env")[0], 404)
 
     def test_only_hashed_files_are_cached(self):
@@ -1325,6 +1348,21 @@ class ServerTests(unittest.TestCase):
             script = archive.read("soullink_reader.lua").decode()
         # The script must write beside itself, wherever the folder is.
         self.assertIn('script_dir .. "snapshot.json"', script)
+
+    def test_a_page_that_runs_the_game_itself_says_so(self):
+        who = self.player()
+        # The folder the Lua script writes (no header) and the emulator in the page (X-Reader) are told apart: the site words its messages for each.
+        self.assertEqual(self.send(who)[0], 200)
+        self.assertEqual(self.state(who[0])["via"], "page")
+        text = make_snapshot([sample(party=(5, 20, 20), nickname="Browser")], {})
+        status, body, _ = self.send(who, text, **{"X-Reader": "emulator", "X-Content-Id": "emu-1"})
+        self.assertEqual((status, json.loads(body)), (200, {"accepted": True}))
+        state = self.state(who[0])
+        self.assertEqual((state["via"], state["status"]), ("emulator", "ok"))
+        self.assertEqual([p["nickname"] for p in state["pokemon"]], ["Browser"])
+        # Anything but the one word is the folder's way, so a typo cannot make up a new kind of sender.
+        self.send(who, text, **{"X-Reader": "something else", "X-Content-Id": "emu-2"})
+        self.assertEqual(self.state(who[0])["via"], "page")
 
     def test_other_websites_cannot_act_for_a_player(self):
         who = self.player()

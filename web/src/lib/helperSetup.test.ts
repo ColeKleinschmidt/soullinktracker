@@ -46,6 +46,8 @@ describe("connectionLine", () => {
     expect(connectionLine({ status: "ok", via: "helper" })).toEqual({ text: "Connected through the helper", tone: "good" });
     expect(connectionLine({ status: "ok", via: "page" })).toEqual({ text: "Connected through the script", tone: "good" });
     expect(connectionLine({ status: "ok" })).toEqual({ text: "Connected", tone: "good" });
+    expect(connectionLine({ status: "ok", via: "emulator" })).toEqual({ text: "Connected through your browser", tone: "good" });
+    expect(connectionLine({ status: "stale", via: "emulator" }).text).toBe("Lost contact with your browser");
   });
   it("says when contact is lost and when nothing has connected", () => {
     expect(connectionLine({ status: "stale", via: "helper" }).tone).toBe("warn");

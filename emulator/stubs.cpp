@@ -23,3 +23,7 @@ bool DecryptSecureArea(u8 *romheader, u8 *secure)
 // The microphone is fed by wasm-port/main.cpp (Mic_ReadSample): these are the rest of what the DS system code calls, and there is nothing to set up or keep.
 BOOL Mic_Init(void) { return TRUE; }
 void Mic_Reset(void) {}
+
+// The patched ARM9 core (patches/linkcable-desmume.patch) calls this whenever the game's ARM9 halts, so a page could run a game function at an idle moment. We do not
+// use that: reading the game needs no calls into it.
+void onArm9Halt() {}

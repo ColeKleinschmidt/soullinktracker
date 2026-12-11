@@ -3,6 +3,7 @@ import { useState } from "react";
 import { errorText, post } from "../api";
 import { ConnectGame } from "./ConnectGame";
 import { ConnectHelper } from "./ConnectHelper";
+import { PlayCard } from "./PlayCard";
 import type { FolderSync } from "../hooks/useFolderSync";
 import { useTracker } from "../hooks/useTracker";
 import { connectionLine } from "../lib/helperSetup";
@@ -72,7 +73,12 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
           )}
         </div>
       </section>
-      <ConnectHelper tracker={state} anotherWay={<ConnectGame sync={sync} tracker={state} />} />
+      <PlayCard tracker={state} />
+      {/* The helper and the script are for a game played in DeSmuME on the player's own computer: open while one of them is in use. */}
+      <details className="rounded-xl border-2 border-line bg-white/70 px-3 py-2" open={state?.via === "helper" || state?.via === "page"}>
+        <summary className="cursor-pointer">Playing in DeSmuME on your computer instead</summary>
+        <div className="mt-3"><ConnectHelper tracker={state} anotherWay={<ConnectGame sync={sync} tracker={state} />} /></div>
+      </details>
       <section className="overflow-hidden rounded-xl border-2 border-line bg-white">
         <div className="nav-title px-3 py-1.5">Leave the run</div>
         <div className="space-y-2 p-3">

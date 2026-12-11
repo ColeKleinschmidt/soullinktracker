@@ -6,6 +6,9 @@ export type EmuSize = "small" | "medium" | "large";
 export const EMU_WIDTHS: Record<EmuSize, number> = { small: 290, medium: 540, large: 800 };
 export const EMU_SIZES = ["small", "medium", "large"] as const;
 
+/** Sent (to the window) by anything that wants the game player open: the app turns DeSmuME mode on, which is where the player sits. */
+export const OPEN_PLAY = "soul-link-open-play";
+
 /** The room kept for the emulator on the right just now, in pixels (0 when the mode is off). */
 export const emuRight = () => Number.parseFloat(document.documentElement.style.getPropertyValue("--emu-right")) || 0;
 

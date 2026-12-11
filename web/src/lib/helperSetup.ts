@@ -56,7 +56,7 @@ export function helperSteps({ download, devices, haveIt, game }: HelperInput): H
 
 /** A line about one player's connection, for the Run page. */
 export function connectionLine(player: { status: GameStatus; via?: GameVia | null }): { text: string; tone: "good" | "warn" | "muted" } {
-  const how = player.via === "helper" ? "the helper" : player.via === "page" ? "the script" : null;
+  const how = player.via === "helper" ? "the helper" : player.via === "page" ? "the script" : player.via === "emulator" ? "your browser" : null;
   if (player.status === "ok") return { text: how ? `Connected through ${how}` : "Connected", tone: "good" };
   if (player.status === "stale") return { text: how ? `Lost contact with ${how}` : "Lost contact", tone: "warn" };
   if (player.status === "error") return { text: "Can't read the game", tone: "warn" };

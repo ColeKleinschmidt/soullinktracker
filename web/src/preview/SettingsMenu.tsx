@@ -172,8 +172,8 @@ export function SettingsMenu({ settings, onChange, start = "bar", onClose, runPa
             hint="Your computer's reduced motion setting also turns this off." />
           <Toggle label="Text drop shadows" checked={settings.textShadow} onChange={(textShadow) => onChange({ textShadow })} />
         </Group>
-        <Group title="DeSmuME mode" hint="The DeSmuME button in the top bar squeezes the app into the left of the window. This is how much room it leaves on the right for the emulator's window.">
-          <Choices label="Room for the emulator" value={emuSize} onChange={onEmuSize}
+        <Group title="Play and DeSmuME mode" hint="The Play button in the top bar (DeSmuME, where the game plays in its own window) squeezes the app into the left of the window. This is how much room it leaves on the right for the game.">
+          <Choices label="Room for the game" value={emuSize} onChange={onEmuSize}
             options={[["small", "Small (1x screen)"], ["medium", "Medium (2x)"], ["large", "Large (3x)"]]} />
         </Group>
         <Group title="Start over" hint="Puts appearance settings back. The run's rules stay.">

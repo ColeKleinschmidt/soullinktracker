@@ -89,7 +89,7 @@ export interface Pokemon {
 export type GameStatus = "ok" | "waiting" | "stale" | "error";
 
 /** Who is reading a player's game: the helper program, or the browser page with the Lua script's folder. */
-export type GameVia = "helper" | "page";
+export type GameVia = "helper" | "page" | "emulator";
 
 export interface TrackerState {
   status: GameStatus;

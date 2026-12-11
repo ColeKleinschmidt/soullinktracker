@@ -54,6 +54,8 @@ PARTNER_FIELDS = ("status", "revision", "trainer", "pokemon")
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; "
+        # The browser emulator is WebAssembly, and its JIT makes more of it as the game runs: both need this, and nothing else may evaluate code.
+        "script-src 'self' 'wasm-unsafe-eval'; "
         "img-src 'self' data: https://raw.githubusercontent.com https://cdn.discordapp.com; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     ),
@@ -234,12 +236,13 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
 
     def upload_target(request: Request) -> tuple[TrackerService, str]:
         """Whose game an upload is for, and who is sending it: a helper's token decides both (it is tied to one player and run), else the
-        session and the run in the page's key."""
+        session and the run in the page's key. A page says it is reading its own emulator (not a folder the Lua script writes) with `X-Reader: emulator`."""
         player = helper_player(request)
         if player:
             return trackers.get(player.tracking_key), "helper"
         require_own_page(request)
-        return own_tracker(request, request.headers.get("x-player", "")), "page"
+        reader = "emulator" if request.headers.get("x-reader") == "emulator" else "page"
+        return own_tracker(request, request.headers.get("x-player", "")), reader
 
     # Leaves the database alone, so a database problem can't cause restarts.
     @app.get(HEALTH_PATH)

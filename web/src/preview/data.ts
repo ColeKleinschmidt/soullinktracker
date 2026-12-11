@@ -92,7 +92,7 @@ export interface PlayerData {
   /** What the tracker says about the game, such as why it isn't being read. */
   message?: string;
   /** Who is reading this player's game: the helper program, or the browser page with the Lua script's folder. Absent before anything is sent. */
-  via?: "helper" | "page" | null;
+  via?: "helper" | "page" | "emulator" | null;
   trainer: PartnerState["trainer"];
   /** The numbers of the trainers beaten, from the game's flags. Absent if the reader doesn't send them. */
   defeated?: number[];
