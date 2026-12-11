@@ -1,4 +1,4 @@
-"""Makes every icon file from the logo's own pixels (docs/logo-options/pair_pro.py), so none of them is ever a blurry copy of another.
+"""Makes every icon file from the logo's own pixels (tools/logo/pair_pro.py), so none of them is ever a blurry copy of another.
 
 The logo is two interlocked rings on a dark tile, solid colours, drawn on a 48 by 48 grid (the owner's choice; see the logo entry in
 .claude/skills/add-game/reference/11-ui-conventions.md). To change the look, change pair_pro.py and run this again:
@@ -19,7 +19,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-LOGO_SCRIPT = ROOT / "docs" / "logo-options" / "pair_pro.py"
+LOGO_SCRIPT = ROOT / "tools" / "logo" / "pair_pro.py"
 PUBLIC = ROOT / "web" / "public"
 ASSETS = ROOT / "tools" / "helper" / "assets"
 MASTER = 960  # 20 pixels for every logo pixel: sharp, and a whole number

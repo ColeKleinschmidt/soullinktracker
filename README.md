@@ -199,7 +199,6 @@ next visit is slow.
 .venv\Scripts\python -m unittest discover -s tests
 cd web
 npm test
-node --test ../browser_test/stats.test.js
 ```
 
 The web app is React and TypeScript, built with Vite and styled with Tailwind, in
@@ -208,8 +207,7 @@ The web app is React and TypeScript, built with Vite and styled with Tailwind, i
 
 To preview with demo data, run `.venv\Scripts\python tools/fake_snapshot.py
 --watch`, start the server with `--memory` in a second terminal, sign in, create
-a run, then connect the `runtime/demo` folder. [browser_test/](browser_test/README.md)
-is an earlier, separate page that measured background file reading.
+a run, then connect the `runtime/demo` folder.
 
 `py tools/build_data.py` rebuilds `tracker/data/gen4.json` from
 [PokeAPI](https://github.com/PokeAPI/pokeapi). Memory layout and encryption were
@@ -217,8 +215,3 @@ checked against [pokeplatinum](https://github.com/pret/pokeplatinum) and
 [PKHeX](https://github.com/kwsch/PKHeX). The base pointer comes from
 [Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_data_structure_(Generation_IV))
 and community Lua scripts.
-
-## Older prototype
-
-`team_export.lua`, `game_selector.lua`, `launch_tracker.py`, `soul_link.py` and
-`requirements.txt` are the earlier prototype. The new tracker does not use them.
