@@ -1,0 +1,134 @@
+"""Builds the browser emulator core: DeSmuME compiled to WebAssembly with Emscripten (GPL-2.0-or-later; see emulator/README.md for what it is based on).
+
+    .venv/Scripts/python -X utf8 emulator/build.py                 builds web/public/emulator/nds.js and nds.wasm
+    .venv/Scripts/python -X utf8 emulator/build.py --out <folder>  builds into another folder (for trying a change)
+    .venv/Scripts/python -X utf8 emulator/build.py --check         only says what it would compile
+
+It needs Emscripten (https://emscripten.org: `emsdk install` then `emsdk activate`), found through the SOULLINK_EMSDK setting (default E:/soullink-build/emsdk, the
+folder the project's build machine uses). The DeSmuME source is fetched from the upstream port at one pinned commit into SOULLINK_BUILD (default E:/soullink-build),
+our patches in emulator/patches/ are applied on top, and the list of files to compile comes from DeSmuME's own build file (src/Makefile.am), so it follows the source.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
+EMSDK = Path(os.environ.get("SOULLINK_EMSDK", "E:/soullink-build/emsdk"))
+BUILD = Path(os.environ.get("SOULLINK_BUILD", "E:/soullink-build"))
+UPSTREAM = "https://github.com/44670/desmume-wasm.git"
+UPSTREAM_COMMIT = "1015846aa90741d22bd0e93286a7921e607685c2"  # DeSmuME 0.9.12 as the upstream port left it (GPL-2.0)
+WORK = BUILD / "desmume-wasm"
+OBJ = BUILD / "obj"
+
+# Files the Makefile lists that a browser build does not use: the command line (needs glib), the x86 vector variants and JIT, OpenGL and sound back ends.
+SKIP = ("commandline.cpp", "colorspacehandler_SSE2", "colorspacehandler_AVX2", "colorspacehandler_AltiVec", "arm_jit", "AsmJit", "OGLRender", "mic_",
+        "SndOut", "Timestretcher", "SoundTouch", "features_cpu", "utils/task.cpp")  # task.cpp: the port keeps its own one-thread Task in task.h
+FLAGS = ["-O3", "-flto", "-DHAVE_LIBZ", "-sUSE_ZLIB=1", "-w"]
+EXPORTS = ["_main", "_malloc", "_free", "_prepareRomBuffer", "_loadROM", "_runFrame", "_getSymbol", "_savGetSize", "_savGetPointer", "_savUpdateChangeFlag",
+           "_fillAudioBuffer", "_setSampleRate", "_emuSetOpt", "_micWriteSamples", "_reset"]
+
+
+def tools_env() -> dict[str, str]:
+    """The environment `emsdk_env` would make: the compiler, its node and its python first on the path."""
+    env = dict(os.environ)
+    extra = [EMSDK, EMSDK / "upstream" / "emscripten", *sorted((EMSDK / "node").glob("*/bin")), *sorted((EMSDK / "python").glob("*"))]
+    env["PATH"] = os.pathsep.join([str(p) for p in extra] + [env.get("PATH", "")])
+    env["EMSDK"] = str(EMSDK)
+    env["EM_CONFIG"] = str(EMSDK / ".emscripten")
+    return env
+
+
+def run(command: list[str], **kwargs) -> subprocess.CompletedProcess:
+    return subprocess.run(command, check=True, **kwargs)
+
+
+def fetch_source() -> Path:
+    """The pinned upstream source, with our patches applied (done once; delete the folder to start again)."""
+    if not WORK.exists():
+        BUILD.mkdir(parents=True, exist_ok=True)
+        run(["git", "-c", "http.sslBackend=schannel", "clone", UPSTREAM, str(WORK)])
+        run(["git", "checkout", "-q", UPSTREAM_COMMIT], cwd=WORK)
+        for patch in sorted((HERE / "patches").glob("*.patch")):
+            run(["git", "apply", "--ignore-whitespace", str(patch)], cwd=WORK)
+            print("applied", patch.name)
+    return WORK / "desmume"
+
+
+def source_files(src: Path) -> list[Path]:
+    """The unconditional .c and .cpp files in `libdesmume_a_SOURCES` of src/Makefile.am (what DeSmuME's own build compiles for every platform), minus SKIP."""
+    files: list[str] = []
+    depth_off = 0  # inside an `if` block we do not build
+    listing = False
+    for line in (src / "src" / "Makefile.am").read_text(encoding="utf-8", errors="replace").splitlines():
+        text = line.strip()
+        if text.startswith("if "):
+            depth_off += 1
+        elif text == "endif":
+            depth_off = max(0, depth_off - 1)
+        if depth_off:
+            continue
+        if re.match(r"libdesmume_a_SOURCES\s*\+?=", text):
+            listing = True
+            text = text.split("=", 1)[1]
+        elif not listing:
+            continue
+        files += re.findall(r"[\w/\-.]+\.(?:cpp|c)\b", text)
+        listing = text.endswith("\\")
+    found = [src / "src" / name for name in files if not any(bit in name for bit in SKIP) and (src / "src" / name).exists()]  # the Makefile names a file or two the port left out
+    extra = [src / "src" / "driver.cpp", src / "src" / "libretro-common" / "encodings" / "encoding_utf.c", src / "wasm-port" / "main.cpp", HERE / "stubs.cpp"]
+    return found + extra
+
+
+def compile_one(compiler: Path, src: Path, source: Path, env: dict[str, str]) -> Path:
+    name = str(source.relative_to(src)) if src in source.parents else "ours_" + source.name
+    out = OBJ / (name.replace("/", "_").replace("\\", "_") + ".o")
+    if out.exists() and out.stat().st_mtime >= source.stat().st_mtime:
+        return out
+    c_file = source.suffix == ".c"
+    command = [str(compiler), *(["-std=gnu11", "-Wno-error=implicit-function-declaration"] if c_file else ["-std=gnu++14"]), *FLAGS,
+               f"-I{src / 'src'}", f"-I{src / 'src' / 'libretro-common' / 'include'}", f"-I{src / 'src' / 'frontend'}", "-c", str(source), "-o", str(out)]
+    result = subprocess.run(command, env=env, capture_output=True, text=True)
+    if result.returncode:
+        print(f"FAILED {source.name}:\n{result.stderr[-1500:]}")
+        raise SystemExit(1)
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", type=Path, default=ROOT / "web" / "public" / "emulator")
+    parser.add_argument("--check", action="store_true", help="only list what would be compiled")
+    args = parser.parse_args()
+    src = fetch_source()
+    files = source_files(src)
+    if args.check:
+        print(f"{len(files)} files:", *[str(f.relative_to(src)) for f in files], sep="\n  ")
+        return
+    env = tools_env()
+    em = shutil.which("em++", path=env["PATH"])
+    emcc = shutil.which("emcc", path=env["PATH"])
+    if not em or not emcc:
+        sys.exit(f"Emscripten was not found in {EMSDK}: install it (emsdk install, emsdk activate) or set SOULLINK_EMSDK.")
+    OBJ.mkdir(parents=True, exist_ok=True)
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        objects = list(pool.map(lambda f: compile_one(Path(emcc if f.suffix == ".c" else em), src, f, env), files))
+    args.out.mkdir(parents=True, exist_ok=True)
+    link = [em, "-O3", "-flto", *[str(o) for o in objects], "-o", str(args.out / "nds.js"), "-sUSE_ZLIB=1", "-sALLOW_MEMORY_GROWTH=1", "-sINITIAL_MEMORY=256MB",
+            "-sMAXIMUM_MEMORY=1GB", "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sEXPORT_NAME=createDesmume", "-sEXPORTED_FUNCTIONS=" + ",".join(EXPORTS),
+            "-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16,HEAPU32"]
+    run(link, env=env)
+    for name in ("nds.js", "nds.wasm"):
+        print(f"{args.out / name}  {(args.out / name).stat().st_size / 1e6:.2f} MB")
+
+
+if __name__ == "__main__":
+    main()
