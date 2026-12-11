@@ -13,7 +13,7 @@ import webbrowser
 import uvicorn
 
 from .accounts import Accounts
-from .config import DEFAULT_DATABASE, LOCAL_PORT, ConfigError, serving, setting
+from .config import DEFAULT_DATABASE, LOCAL_PORT, ConfigError, helper_download, serving, setting
 from .diagnostics import log_failures
 from .discord import DiscordSignIn
 from .server import WEB_DIR, create_app
@@ -35,6 +35,7 @@ def main() -> None:
         raise SystemExit("A hosted site needs MongoDB. Remove --memory.")
     try:
         where = serving(args.hosted, args.port)
+        download = helper_download()
     except ConfigError as error:
         raise SystemExit(str(error))
 
@@ -76,7 +77,8 @@ def main() -> None:
     trackers = Trackers(store, on_failures=None if args.hosted else log_failures)
     app = create_app(Accounts(store), trackers,
                      DiscordSignIn(client_id, client_secret), where.public_url,
-                     admin_ids=tuple(one.strip() for one in setting("ADMIN_DISCORD_IDS").split(",") if one.strip()))
+                     admin_ids=tuple(one.strip() for one in setting("ADMIN_DISCORD_IDS").split(",") if one.strip()),
+                     helper_download=download)
     # No access log: sign-in codes appear in callback addresses.
     uvicorn.run(app, host=where.host, port=where.port, log_level="warning",
                 access_log=False)

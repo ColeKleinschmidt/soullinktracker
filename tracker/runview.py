@@ -82,6 +82,8 @@ class RunViews:
                 "items_seen": save.get("items_seen"),
                 # Where the player is in the game, {map, x, z, facing}, while the game is being read (kept in memory, never stored).
                 "location": self.trackers.get(owner).location() if write and self.live_status and owner else None,
+                # How the game is being read ("helper", "page" or None), for the Run page's line about each player.
+                "via": self.trackers.get(owner).via() if write and self.live_status and owner else None,
                 # For each trainer beaten while the tracker was watching: the party that won.
                 "beaten_with": save.get("beaten_with"),
                 "pokemon": [{k: v for k, v in entry.items() if k != ABSENT_SINCE}

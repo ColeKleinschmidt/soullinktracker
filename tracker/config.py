@@ -66,6 +66,30 @@ def public_address(text: str) -> str:
     return f"https://{parts.hostname}"
 
 
+@dataclass(frozen=True)
+class HelperDownload:
+    """Where the helper program can be downloaded: it is a 30 MB file, so it is kept on a release page and the site only points to it (and says its hash, so a
+    player can check what they got). Not set: the site says the helper is not published yet."""
+
+    url: str
+    version: str = ""
+    sha256: str = ""
+
+
+def helper_download(read: Callable[[str], str] = setting) -> HelperDownload | None:
+    """From HELPER_URL (an https address), HELPER_VERSION and HELPER_SHA256. None if HELPER_URL is not set."""
+    url = read("HELPER_URL").strip()
+    if not url:
+        return None
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname:
+        raise ConfigError("HELPER_URL must be an https address.")
+    sha256 = read("HELPER_SHA256").strip().lower()
+    if sha256 and (len(sha256) != 64 or any(c not in "0123456789abcdef" for c in sha256)):
+        raise ConfigError("HELPER_SHA256 must be 64 hexadecimal characters.")
+    return HelperDownload(url, read("HELPER_VERSION").strip(), sha256)
+
+
 def serving(hosted: bool, local_port: int = LOCAL_PORT,
             read: Callable[[str], str] = setting) -> Serving:
     """Where to listen, and the address players use."""

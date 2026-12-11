@@ -17,6 +17,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .accounts import SESSION_SECONDS, AccountError, Accounts, Player
+from .config import HelperDownload
 from .discord import DiscordSignIn, SignInError
 from .kit import FILENAME as KIT_FILENAME, build_kit
 from .links import Links
@@ -28,6 +29,7 @@ from .storage import StorageError
 WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 CALLBACK_PATH = "/auth/discord/callback"
+HELPER_PATH = "/download/SoulLinkHelper.exe"
 HEALTH_PATH = "/healthz"
 # The run anyone can look at before signing in (see tools/publish_example.py).
 EXAMPLE_RUN = "examplerun000000000000001"
@@ -131,9 +133,10 @@ def report_fields(headers) -> tuple[str, float]:
 
 
 def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
-               public_url: str, web_dir: Path = WEB_DIR, admin_ids: tuple[str, ...] = ()) -> FastAPI:
+               public_url: str, web_dir: Path = WEB_DIR, admin_ids: tuple[str, ...] = (),
+               helper_download: HelperDownload | None = None) -> FastAPI:
     """`public_url` is the address players use, such as https://example.com. `admin_ids` are the
-    Discord user numbers allowed to edit the map."""
+    Discord user numbers allowed to edit the map. `helper_download` says where the helper program is."""
     address = urlsplit(public_url)
     origin = f"{address.scheme}://{address.netloc}"
     secure = address.scheme == "https"
@@ -509,6 +512,19 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     def post_heartbeat(request: Request):
         tracker, source = upload_target(request)
         return tracker.heartbeat(*report_fields(request.headers), source)
+
+    @app.get("/api/helper/download")
+    def helper_download_info():
+        """Whether the helper can be downloaded yet, and what to check it against. No sign-in is needed, as for the script's kit."""
+        if not helper_download:
+            return {"available": False}
+        return {"available": True, "link": HELPER_PATH, "version": helper_download.version, "sha256": helper_download.sha256}
+
+    @app.get(HELPER_PATH)
+    def helper_download_file():
+        if not helper_download:
+            raise HTTPException(404, "The helper isn't published yet.")
+        return RedirectResponse(helper_download.url, 302)
 
     # Only the script and its instructions, so no sign-in is needed.
     kit = build_kit()
