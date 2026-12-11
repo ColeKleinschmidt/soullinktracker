@@ -36,6 +36,8 @@ const STAGE_SCROLL_PX = 150;
 
 /** What is around the screen in the panel, so the screen can be sized to leave room for it. */
 const CHROME_PX = 180;
+/** On the Play page the game has no title bar over it. */
+const STAGE_TITLE_PX = 34;
 const CHROME_FULL_SCREEN_PX = 70;
 
 interface Playing {
@@ -221,7 +223,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         const wide = innerWidth >= 1100;
         const room = Math.min(STAGE_MAX_PX, wide ? innerWidth - 2 * STAGE_RAIL_MIN_PX - 80 : innerWidth - 24) - 8 - 6;
         const top = element.getBoundingClientRect().top + scrollY;
-        const high = (innerHeight - top - chrome + STAGE_SCROLL_PX) * (256 / 384);
+        const high = (innerHeight - top - chrome + STAGE_TITLE_PX + STAGE_SCROLL_PX) * (256 / 384);
         const fit = Math.max(256, Math.min(room, high));
         const whole = Math.floor(fit / 256) * 256;
         setSize(whole >= fit * 0.8 ? whole : Math.floor(fit));
@@ -606,8 +608,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       onDragOver={(event) => { event.preventDefault(); if (idle) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={drop}
       onKeyDown={(event) => { if (event.key === "Escape" && !popup && !controlsOpen) (document.activeElement as HTMLElement | null)?.blur?.(); }}
       style={stage && !fullscreen ? { width: size + 20 } : undefined}
-      className={`emu-panel panel relative flex flex-col overflow-visible ${fullscreen ? "emu-panel-full" : ""}`}>
-      {!fullscreen && (
+      className={`emu-panel relative flex flex-col overflow-visible ${stage && playing && !fullscreen ? "" : "panel"} ${fullscreen ? "emu-panel-full" : ""}`}>
+      {!fullscreen && !(stage && playing) && (
         <div className="nav-title flex items-center gap-2 rounded-t-[0.6rem] px-3 py-1.5">
           <span className="min-w-0 flex-1 truncate">{game?.title ? game.title : "Play"}</span>
           {playing && stats && (
@@ -680,7 +682,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
 
         {playing && (
           // On the Play page the buttons are above the screen, so they are in view however much of the page is scrolled.
-          <div className={`relative w-full ${stage ? "order-first" : ""}`} style={{ maxWidth: size + 6 }}>
+          <div className={`relative w-full ${stage ? "panel p-1.5" : ""}`} style={{ maxWidth: size + 6 }}>
             <div className="flex items-center justify-between gap-1">
               <IconButton icon={paused ? "play" : "pause"} label={paused ? "Resume" : `Pause (${settings.controls.hotkeys.pause.keys.map(keyName)[0] ?? "no key"})`} onClick={() => setPaused(!paused)} />
               <button type="button" title="Speed of the game" aria-label={`Speed of the game: ${shown}`} aria-pressed={fastOn || scale !== 1 || popup === "speed"}
@@ -707,7 +709,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
             </div>
 
             {popup === "speed" && (
-              <Popup onClose={() => setPopup(null)} className="left-0 right-0" below={stage}>
+              <Popup onClose={() => setPopup(null)} className="left-0 right-0">
                 <p className="mb-1 text-muted">Speed of the game</p>
                 <div className="grid grid-cols-4 gap-1">
                   {SPEED_STEPS.map((one, index) => (
@@ -719,7 +721,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
               </Popup>
             )}
             {popup === "sound" && (
-              <Popup onClose={() => setPopup(null)} className="left-0 right-0" below={stage}>
+              <Popup onClose={() => setPopup(null)} className="left-0 right-0">
                 <label className="flex items-center gap-2">
                   <span className="text-muted">Volume</span>
                   <input type="range" min={0} max={100} value={Math.round(settings.volume * 100)} onChange={(event) => change({ volume: Number(event.target.value) / 100, muted: false })} className="min-w-0 flex-1 accent-accent" />
@@ -734,7 +736,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         )}
 
         {playing && !fullscreen && (
-          <div className="grid w-full gap-1 px-1" style={{ maxWidth: size + 6 }}>
+          <div className={`grid w-full gap-1 ${stage ? "panel p-2" : "px-1"}`} style={{ maxWidth: size + 6 }}>
             {tracking && <p role="status" className={tracking.tone === "good" ? "text-good" : tracking.tone === "warn" ? "text-warn" : "text-muted"}>{tracking.text}</p>}
             {partnerOnline && partnerName && <p role="status" className="text-good">{partnerName} is in the game too.</p>}
             <p className="text-muted">

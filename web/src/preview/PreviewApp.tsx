@@ -41,7 +41,10 @@ import { HeaderSky } from "./themes";
 
 // Each screen has an icon, mostly an item from the bag, and its own color.
 /** How wide the top bar must be for: everything on one row (wide), the menu's full words (full), its short words (short); narrower, pictures only. */
-const BAR_WIDE = 1800;
+/** The bar is ONE row (the logo and the run, the screens, then the account, Play, Settings and the partner) from BAR_SINGLE wide, with the screens' short names until BAR_WIDE; below that
+ *  it is two rows. */
+const BAR_WIDE = 1640;
+const BAR_SINGLE = 1400;
 const BAR_FULL = 1260;
 const BAR_SHORT = 920;
 
@@ -554,7 +557,9 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     const watcher = new ResizeObserver(() => {
       const bar = header.current!;
       document.documentElement.style.setProperty("--header-height", `${bar.offsetHeight}px`);
-      bar.dataset.bar = window.innerWidth < 640 ? "phone" : bar.clientWidth >= BAR_WIDE ? "wide" : bar.clientWidth >= BAR_FULL ? "full" : bar.clientWidth >= BAR_SHORT ? "short" : "icons";
+      const phone = window.innerWidth < 640;
+      bar.dataset.row = !phone && bar.clientWidth >= BAR_SINGLE ? "single" : "double";
+      bar.dataset.bar = phone ? "phone" : bar.clientWidth >= BAR_WIDE ? "wide" : bar.clientWidth >= BAR_SINGLE ? "short" : bar.clientWidth >= BAR_FULL ? "full" : bar.clientWidth >= BAR_SHORT ? "short" : "icons";
     });
     watcher.observe(header.current!);
     return () => watcher.disconnect();
@@ -642,18 +647,18 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
       <header ref={header} data-bar="wide" className="top-bar group/bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
-        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 group-data-[bar=wide]/bar:grid group-data-[bar=wide]/bar:grid-cols-[1fr_auto_1fr]">
+        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 group-data-[row=single]/bar:grid group-data-[row=single]/bar:grid-cols-[1fr_auto_1fr]">
           {/* The two sides are equally wide, so the menu stays in the middle. The
               run's name sits halfway between the logo and the menu. */}
           {/* The logo and the run switcher never get narrower than this: when the bar is too narrow for the account menu beside them, it drops to the next line instead. */}
-          <div className="flex min-w-[17.5rem] flex-1 items-center gap-3 max-sm:min-w-0 max-sm:flex-none">
+          <div className="flex min-w-[17.5rem] flex-1 items-center gap-3 group-data-[row=single]/bar:min-w-0 max-sm:min-w-0 max-sm:flex-none">
             <GameLogo game={state.game} />
             <div className="flex min-w-0 flex-1 items-stretch gap-2">
               <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} maxRuns={maxRuns} />
             </div>
           </div>
 
-          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-9 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! group-data-[bar=wide]/bar:order-none group-data-[bar=wide]/bar:flex group-data-[bar=wide]/bar:w-auto">
+          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-9 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! group-data-[row=single]/bar:order-none group-data-[row=single]/bar:flex group-data-[row=single]/bar:w-auto">
             {TABS.map(([id, item, color, label, short]) => (
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={tab === id ? "page" : undefined}
                 aria-label={label} title={label} style={{ "--tile": color } as CSSProperties}
@@ -674,7 +679,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
             ))}
           </nav>
 
-          <div className="flex items-stretch gap-3 max-sm:gap-1.5 group-data-[bar=wide]/bar:justify-self-end">
+          <div className="flex items-stretch gap-3 max-sm:gap-1.5 group-data-[row=single]/bar:justify-self-end">
           <div className="menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
             {([
@@ -690,8 +695,6 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
                 <span className="text-sm max-sm:sr-only group-data-[bar=icons]/bar:sr-only">{label}</span>
               </button>
             ))}
-          </div>
-          <div className="menu-bar flex items-stretch">
             <PartnerTag state={state} />
           </div>
           </div>

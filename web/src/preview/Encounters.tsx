@@ -1160,6 +1160,57 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   );
 }
 
+/** The map's panel for one place on its own: the place's plate and whether you have caught there, how your run stands in it, then its wild and special Pokémon. Beside the game on
+ *  the Play page it follows where the player is. */
+export function AreaPanel({ map, area }: { map: LoadedMap; area: MapArea }) {
+  const { state } = usePreview();
+  const { pack } = map;
+  const caught = Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine" && !isSpecialCatch(pack, mon) && mon.met_location_id === area.id);
+  const kind: AreaStatus = caught.length
+    ? (caught.every((mon) => bondFor(state, mon.key)?.fallen) ? "fallen" : "caught")
+    : state.missed.mine.includes(area.id) ? "missed" : hasEncounters(area) ? "open" : "none";
+  const section = (title: string, children: ReactNode) => (
+    <section className="space-y-2">
+      <h3 className="section-bar">{title}</h3>
+      {children}
+    </section>
+  );
+  const items = useMemo(() => groundItems(pack).filter((one) => one.area === area.id), [pack, area.id]);
+  const sections = [["pokemon", "Pokémon"] as const, ...(items.length ? [["items", "Items"] as const] : [])];
+  const body = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState("pokemon");
+  const jump = (id: string) => {
+    const box = body.current, target = box?.querySelector<HTMLElement>(`[data-section=${id}]`);
+    if (!box || !target) return;
+    setActive(id);
+    box.scrollTo({ top: Math.max(target.offsetTop - 8, 0), behavior: "smooth" });
+  };
+  return (
+    <section aria-label={area.name} className="panel isolate flex min-h-0 flex-col overflow-hidden">
+      <div className="nav-title flex items-center justify-between gap-2 px-3 py-2">
+        <AreaPlate name={area.name} />
+        <Chip className={`${STATUS[kind].chip} [text-shadow:none]`}>{STATUS[kind].label}</Chip>
+      </div>
+      {sections.length > 1 && <JumpBar key={`jump-${area.id}`} sections={sections} active={active} onJump={jump} />}
+      <div ref={body} className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+        <div data-section="pokemon" className="space-y-4">
+          {section("Your run here", <RunHere area={area} focus={null} />)}
+          {section("Wild Pokémon", <Wild key={area.id} map={map} area={area} />)}
+          {area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null}
+          <Swarms map={map} area={area} />
+        </div>
+        {items.length > 0 && (
+          <div data-section="items">
+            <Fold key={`items-${area.id}`} defaultOpen title="Items here" count={items.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
+              <ItemsHere items={items} />
+            </Fold>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function Encounters({ focus = null }: { focus?: MapFocus | null }) {
   const { state } = usePreview();
   const { map, problem } = useMapPack(state.game);
