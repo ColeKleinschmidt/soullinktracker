@@ -166,7 +166,11 @@ export function PartyRail({ side }: { side: Owner }) {
   const nothing = () => undefined;
   return (
     <section aria-label={side === "mine" ? "Your party" : `${PARTNER}'s party`} className="party-screen parties space-y-2 p-2 sm:p-3">
-      <h2 className="plate w-fit whitespace-nowrap"><Pokeball className="size-4" />{side === "mine" ? "Your party" : `${PARTNER}'s party`}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="plate w-fit whitespace-nowrap"><Pokeball className="size-4" />{side === "mine" ? "Your party" : `${PARTNER}'s party`}</h2>
+        {/* The level cap, which the Party screen shows in the middle of its top row: it is the cap for both players. */}
+        {side === "mine" && <LevelCapBadge />}
+      </div>
       <ol className="party-column min-w-0">
         {rows.map((mon, row) => (
           <li key={mon?.key ?? `empty-${row}`} className="h-24 py-1">
