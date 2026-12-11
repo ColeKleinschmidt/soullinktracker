@@ -7,6 +7,7 @@ import { Button } from "../preview/parts";
 import type { SyncStatus } from "../lib/sync";
 import { AudioOut } from "./audioOut";
 import { ControlsDialog } from "./ControlsDialog";
+import { MeetDialog } from "./MeetDialog";
 import { SavesDialog, type GameAction } from "./SavesDialog";
 import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
 import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
@@ -149,6 +150,7 @@ export function EmulatorPanel({ player, visible, partner = null }: {
   const [stats, setStats] = useState<Stats | null>(null);
   const [uplink, setUplink] = useState<{ status: SyncStatus; state: string | null } | null>(null);
   const [partnerOnline, setPartnerOnline] = useState(false);
+  const [meetOpen, setMeetOpen] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [fastHeld, setFastHeld] = useState(false);
@@ -260,7 +262,7 @@ export function EmulatorPanel({ player, visible, partner = null }: {
     statesNow.current = [];
     resumedFrom.current = false;
     clearTimeout(toastTimer.current);
-    setGame(null); setStats(null); setUplink(null); setPartnerOnline(false); setSavedAt(null); setPaused(false); setFastHeld(false); setPopup(null);
+    setGame(null); setStats(null); setUplink(null); setPartnerOnline(false); setMeetOpen(false); setSavedAt(null); setPaused(false); setFastHeld(false); setPopup(null);
     setStates([]); setCanUndo(false); setToast(null); setSavesOpen(false);
   }, []);
 
@@ -472,6 +474,7 @@ export function EmulatorPanel({ player, visible, partner = null }: {
         },
         uplink: (status, state) => setUplink({ status, state }),
         room: (_line, online) => setPartnerOnline(online),
+        meet: () => setMeetOpen(true),
         hotkey,
         fastForward: setFastHeld,
         pads: setPads,
@@ -691,6 +694,7 @@ export function EmulatorPanel({ player, visible, partner = null }: {
       <input ref={picker} type="file" accept=".nds,.srl,.dsi,.ids" hidden onChange={(event) => { chooseFile(event.target.files); event.target.value = ""; }} />
       <input ref={importer} type="file" accept=".sav,.dsv,.sav.bak" hidden onChange={(event) => { void chooseSave(event.target.files); event.target.value = ""; }} />
       <input ref={stateFiler} type="file" accept=".slstate" hidden onChange={(event) => { void addStateFile(event.target.files); event.target.value = ""; }} />
+      {meetOpen && playing && partnerName && <MeetDialog name={partnerName} online={partnerOnline} onClose={() => setMeetOpen(false)} />}
       {savesOpen && playing && (
         <SavesDialog title={game?.title ?? ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} busy={busy} importing={!!importing}
           keys={{ save: settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key", load: settings.controls.hotkeys.quickLoad.keys.map(keyName)[0] ?? "no key", next: settings.controls.hotkeys.nextSlot.keys.map(keyName)[0] ?? "no key" }}

@@ -27,6 +27,8 @@ export type ToWorker =
   | { type: "pause"; paused: boolean }
   /** Who the other player is, to draw them over the game when they are in the same place (their steps come down the live line; null: do not draw them). */
   | { type: "partner"; partner: { name: string; female: boolean } | null }
+  /** A click on the game's top screen, at this place in the game's pixels (a click on the partner's figure opens the window about them). */
+  | { type: "click"; x: number; y: number }
   /** The page can be seen. When it cannot (another tab, a minimised window) the game goes on but is not drawn: drawing is a third of what a frame costs. */
   | { type: "shown"; shown: boolean }
   /** Send the save as it is now, tagged with `ticket` so the page knows which request it answers. */
@@ -65,4 +67,6 @@ export type FromWorker =
   /** What the upload to the site is doing, and what the tracker found in the game ("ok", "no_save" at a title screen). */
   | { type: "uplink"; status: SyncStatus; state: string | null }
   /** The live line to the site went up or down, and whether the other player is playing now. */
-  | { type: "room"; line: boolean; partnerOnline: boolean };
+  | { type: "room"; line: boolean; partnerOnline: boolean }
+  /** The player pressed A next to the partner, or clicked their figure: open the window about them. */
+  | { type: "meet" };

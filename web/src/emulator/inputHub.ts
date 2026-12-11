@@ -10,6 +10,8 @@ export interface HubEvents {
   fastForward(held: boolean): void;
   /** How many gamepads are connected, when that changes. */
   pads(count: number): void;
+  /** A click or tap on the top screen (which the game does not take as a touch), at this place in the game's pixels. */
+  topClick(x: number, y: number): void;
 }
 
 /** The shortest a touch is held for. */
@@ -128,7 +130,14 @@ export class InputHub {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     this.canvas.focus({ preventScroll: true });
     const point = this.point(event);
-    if (!point) return;
+    if (!point) {
+      // The top screen is not touched, but a click on it may be on something drawn over the game (the partner).
+      const box = this.canvas.getBoundingClientRect();
+      const x = event.clientX - box.left;
+      const y = event.clientY - box.top;
+      if (box.width > 0 && y >= 0 && y < box.height / 2) this.events.topClick((x / box.width) * 256, (y / (box.height / 2)) * 192);
+      return;
+    }
     event.preventDefault();
     this.canvas.setPointerCapture(event.pointerId);
     this.touchId = event.pointerId;
