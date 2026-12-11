@@ -191,6 +191,6 @@ function Live({ player, user, run, maxRuns, refresh, onSignOut, onSwitchAccount,
       setupNeeded={sync.folderState !== "loading" && !connected}
       onReconnect={sync.folderState === "needs-permission" ? sync.reconnect : undefined}
       runPage={<RunPanel run={run} sync={sync} onChanged={refresh} />}
-      emulator={(visible) => <EmulatorPanel player={player} visible={visible} />} />
+      emulator={(visible, partner) => <EmulatorPanel player={player} visible={visible} partner={partner} />} />
   );
 }

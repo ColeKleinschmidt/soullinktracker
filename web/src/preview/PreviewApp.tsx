@@ -93,7 +93,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmi
   /** The player's game isn't connected yet, so the screens point them to the steps. */
   setupNeeded?: boolean;
   /** The game player for the column on the right (told whether that column is on show, so a hidden game can pause). Without it the column is left free for DeSmuME's own window. */
-  emulator?: (visible: boolean) => ReactNode;
+  emulator?: (visible: boolean, partner: { name: string; female: boolean } | null) => ReactNode;
 }) {
   const [chosen, setChosen] = useState(() => localStorage.getItem(`${CHOSEN_RUN}:${mode}`) ?? "");
   const [run, setRun] = useState<RunData | null>(null);
@@ -379,7 +379,7 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
 function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, maxRuns, switching, onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, runPage, setupNeeded, emulator }: {
   maxRuns?: number;
   setupNeeded?: boolean;
-  emulator?: (visible: boolean) => ReactNode;
+  emulator?: (visible: boolean, partner: { name: string; female: boolean } | null) => ReactNode;
   onAdmin?: () => void;
   onHome?: () => void;
   onReconnect?: () => void;
@@ -741,7 +741,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {moveSheet !== null && <MoveModal move={moveSheet} onClose={() => setMoveSheet(null)} />}
       </div>
       {/* The game player, in the column the mode keeps free. It stays mounted when the mode is off (hidden, and paused), so turning the mode off and on again never loses the game. */}
-      {emulator && <div className="emu-dock" hidden={!emu}>{emulator(emu)}</div>}
+      {emulator && <div className="emu-dock" hidden={!emu}>{emulator(emu, state.players.theirs.name ? { name: state.players.theirs.name, female: state.players.theirs.gender === 1 } : null)}</div>}
       </CapProvider>
     </PreviewContext.Provider>
   );

@@ -1,0 +1,96 @@
+"""The live rooms (tracker/rooms.py): what a page may say, how fast, and who is told when someone connects, leaves or moves."""
+
+import asyncio
+import json
+import unittest
+
+from tracker.rooms import MAX_MESSAGE_BYTES, Rate, RoomHub, parse_message, position_message, presence_message, welcome_message
+
+
+class FakeSocket:
+    def __init__(self, fail=False):
+        self.sent = []
+        self.fail = fail
+
+    async def send_text(self, data):
+        if self.fail:
+            raise RuntimeError("closing")
+        self.sent.append(json.loads(data))
+
+
+class MessageTests(unittest.TestCase):
+    def test_a_position_is_taken_as_the_server_takes_one(self):
+        self.assertEqual(parse_message('{"t":"pos","map":3,"x":174,"z":777,"facing":1}'), {"t": "pos", "map": 3, "x": 174, "z": 777, "facing": 1})
+        # The facing is optional, as the reader's is; anything else the page adds is left out.
+        self.assertEqual(parse_message('{"t":"pos","map":3,"x":1,"z":2,"extra":"x"}'), {"t": "pos", "map": 3, "x": 1, "z": 2, "facing": 0})
+
+    def test_a_ping_is_a_ping(self):
+        self.assertEqual(parse_message('{"t":"ping","more":1}'), {"t": "ping"})
+
+    def test_anything_else_is_refused(self):
+        for text in ("", "nope", "[]", "3", '{"t":"unknown"}', '{"t":"pos"}', '{"t":"pos","map":"a","x":1,"z":1}', '{"t":"pos","map":5000,"x":1,"z":1}',
+                     '{"t":"pos","map":3,"x":-1,"z":1}', '{"t":"pos","map":3,"x":1,"z":99999}', "[" * 100000, '{"t":"pos","map":3,"x":1,"z":1,"pad":"' + "x" * MAX_MESSAGE_BYTES + '"}'):
+            self.assertIsNone(parse_message(text), text[:40])
+
+    def test_what_is_sent_on_is_small_and_complete(self):
+        self.assertEqual(json.loads(position_message({"map": 3, "x": 1, "z": 2, "facing": 3, "secret": "no"})), {"t": "pos", "map": 3, "x": 1, "z": 2, "facing": 3})
+        self.assertEqual(json.loads(presence_message(True)), {"t": "presence", "online": True})
+        self.assertEqual(json.loads(welcome_message(False, None)), {"t": "welcome", "online": False, "pos": None})
+        self.assertEqual(json.loads(welcome_message(True, {"map": 3, "x": 1, "z": 2, "facing": 0}))["pos"]["x"], 1)
+
+
+class RateTests(unittest.TestCase):
+    def test_a_page_that_talks_too_much_is_held_to_a_limit_that_renews(self):
+        now = [0.0]
+        rate = Rate(3, lambda: now[0])
+        self.assertEqual([rate.allow() for _ in range(5)], [True, True, True, False, False])
+        now[0] = 1.2
+        self.assertTrue(rate.allow())
+
+
+class HubTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_partner_hears_when_a_player_arrives_and_leaves(self):
+        hub = RoomHub()
+        theirs, mine = FakeSocket(), FakeSocket()
+        await hub.join("run/b", "run/a", theirs)
+        self.assertTrue(hub.online("run/b"))
+        self.assertFalse(hub.online("run/a"))
+        await hub.join("run/a", "run/b", mine)
+        self.assertEqual(theirs.sent, [{"t": "presence", "online": True}])
+        self.assertEqual(mine.sent, [])  # nobody is told of their own arrival
+        await hub.leave("run/a", "run/b", mine)
+        self.assertEqual(theirs.sent[-1], {"t": "presence", "online": False})
+        self.assertFalse(hub.online("run/a"))
+
+    async def test_a_second_page_is_not_news_and_the_player_stays_online_until_the_last_goes(self):
+        hub = RoomHub()
+        theirs, one, two = FakeSocket(), FakeSocket(), FakeSocket()
+        await hub.join("run/b", "run/a", theirs)
+        await hub.join("run/a", "run/b", one)
+        await hub.join("run/a", "run/b", two)
+        self.assertEqual(len(theirs.sent), 1)
+        await hub.leave("run/a", "run/b", one)
+        self.assertTrue(hub.online("run/a"))
+        self.assertEqual(len(theirs.sent), 1)
+        await hub.leave("run/a", "run/b", two)
+        self.assertEqual(theirs.sent[-1], {"t": "presence", "online": False})
+
+    async def test_a_message_reaches_each_page_of_the_partner_and_a_dead_one_is_dropped(self):
+        hub = RoomHub()
+        good, dead = FakeSocket(), FakeSocket(fail=True)
+        await hub.join("run/b", None, good)
+        await hub.join("run/b", None, dead)
+        await hub.tell("run/b", position_message({"map": 1, "x": 2, "z": 3, "facing": 0}))
+        self.assertEqual(good.sent[-1]["x"], 2)
+        await hub.tell("run/b", presence_message(True))
+        self.assertEqual(len(good.sent), 2)
+        await hub.leave("run/b", None, good)
+        self.assertFalse(hub.online("run/b"))
+
+    async def test_telling_nobody_is_fine(self):
+        await RoomHub().tell("run/none", "x")
+        await RoomHub().tell(None, "x")
+
+
+if __name__ == "__main__":
+    unittest.main()

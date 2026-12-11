@@ -15,6 +15,8 @@ export interface EmulatorSettings {
   controls: Controls;
   /** The save slot (1 to 8) Quick save and Quick load use. */
   quickSlot: number;
+  /** The other player is drawn over the game when they are in the same place. */
+  showPartner: boolean;
   /** Pick up where the player left off: automatic save states are kept, and the game starts from the newest. */
   resume: boolean;
 }
@@ -22,7 +24,7 @@ export interface EmulatorSettings {
 const SAVED_AS = "soul-link-emulator";
 
 export function readSettings(text: string | null): EmulatorSettings {
-  const fresh: EmulatorSettings = { volume: 0.8, muted: false, muteFast: false, step: NORMAL_STEP, controls: structuredClone(DEFAULT_CONTROLS), quickSlot: 1, resume: true };
+  const fresh: EmulatorSettings = { volume: 0.8, muted: false, muteFast: false, step: NORMAL_STEP, controls: structuredClone(DEFAULT_CONTROLS), quickSlot: 1, resume: true, showPartner: true };
   if (!text) return fresh;
   try {
     const saved = JSON.parse(text) as Partial<EmulatorSettings>;
@@ -34,6 +36,7 @@ export function readSettings(text: string | null): EmulatorSettings {
       controls: readControls(JSON.stringify(saved.controls ?? null)),
       quickSlot: Number.isInteger(saved.quickSlot) && saved.quickSlot! >= 1 && saved.quickSlot! <= SLOT_COUNT ? saved.quickSlot! : fresh.quickSlot,
       resume: saved.resume !== false,
+      showPartner: saved.showPartner !== false,
     };
   } catch {
     return fresh;

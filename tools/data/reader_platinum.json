@@ -25,5 +25,15 @@
     "x": "0x64",
     "z": "0x6C",
     "facing": "0x28"
+  },
+  "overlay": {
+    "camera": "0x24",
+    "camera_sin_fov": "0x0",
+    "camera_cos_fov": "0x4",
+    "camera_aspect": "0x8",
+    "camera_eye": "0x14",
+    "camera_target": "0x20",
+    "camera_up": "0x2C",
+    "object_pos": "0x70"
   }
 }

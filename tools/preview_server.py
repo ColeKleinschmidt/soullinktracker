@@ -15,6 +15,7 @@ make one pair or start reading, so the Connect screen can be seen in each of its
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 import sys
 import threading
@@ -26,13 +27,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 import uvicorn  # noqa: E402
-from fastapi import Body, FastAPI, HTTPException, Request  # noqa: E402
+from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from seed_mock_run import ME, MOCK_DATABASE  # noqa: E402
 from starlette.middleware.trustedhost import TrustedHostMiddleware  # noqa: E402
 
 from tracker.accounts import INVITE_ALPHABET, PAIRING_LENGTH, PAIRING_SECONDS, AccountError, Accounts, Player  # noqa: E402
 from tracker.config import setting  # noqa: E402
+from tracker.rooms import PONG, parse_message, position_message, presence_message, welcome_message  # noqa: E402
 from tracker.runview import RunViews, add_run_routes  # noqa: E402
 from tracker.service import POSITION_STALE_AFTER_SECONDS, PositionTrail, Trackers, parse_position  # noqa: E402
 from tracker.storage import MongoStore, StorageError  # noqa: E402
@@ -132,6 +134,32 @@ def create_app(store: MongoStore) -> FastAPI:
         location, age = simulated.locate()
         recent = [[age_of, step["map"], step["x"], step["z"], step["facing"]] for step, age_of in simulated.trail()]
         return JSONResponse({"location": location, "age": None if age is None else round(age, 3), "recent": recent}, headers={"Cache-Control": "no-store"})
+
+    @app.websocket("/preview-api/ws")
+    async def room_socket(socket: WebSocket):
+        """The live room (tracker/rooms.py) as the design preview has it: nobody is signed in, so the only thing on the line is the simulated partner. It says when they appear and
+        go, every position they take (the simulator posts a couple of times a second), and the same position again every few seconds as a sign of life."""
+        await socket.accept()
+        position = simulated.current()
+        online, last, last_sent = position is not None, position, time.monotonic()
+        await socket.send_text(welcome_message(online, position))
+        try:
+            while True:
+                try:
+                    if parse_message(await asyncio.wait_for(socket.receive_text(), 0.08)) == {"t": "ping"}:
+                        await socket.send_text(PONG)
+                except asyncio.TimeoutError:
+                    pass
+                position = simulated.current()
+                if (position is not None) != online:
+                    online = position is not None
+                    await socket.send_text(presence_message(online))
+                if position is not None and (position != last or time.monotonic() - last_sent > 4.0):
+                    await socket.send_text(position_message(position))
+                    last_sent = time.monotonic()
+                last = position
+        except (WebSocketDisconnect, RuntimeError):
+            pass
 
     @app.post("/preview-api/simulate/partner")
     def simulate_partner(request: Request, body: dict = Body()):

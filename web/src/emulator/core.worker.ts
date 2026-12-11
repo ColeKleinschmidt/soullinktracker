@@ -11,6 +11,9 @@ import { READER_GAMES } from "./games";
 import { describeRom } from "./rom";
 import { DS_FPS, Pacer } from "./speed";
 import { hashBytes, packState, unpackState } from "./states";
+import { PartnerMotion, partnerOnScreen, readView } from "./partner";
+import { RoomClient } from "./room";
+import { drawFigure } from "./partnerFigure";
 import type { FromWorker, InitMessage, ToWorker } from "./protocol";
 
 interface Core {
@@ -39,6 +42,10 @@ const DRAW_EVERY_MS = 14;
 const FAST_SLICE_MS = 8;
 /** The game's save is sent this long after the game last wrote it (it writes in many small pieces while saving). */
 const SAVE_QUIET_MS = 1500;
+/** How often the player's position is looked at for the live line: a step is 130 ms when running, so this catches each one; reading it is a few words of memory. */
+const POSITION_EVERY_MS = 50;
+/** The partner's figure goes if nothing has been heard of them for this long (the line sends their position again every few seconds while they play). */
+const PARTNER_STALE_MS = 12_000;
 
 let core: Core | null = null;
 let context: OffscreenCanvasRenderingContext2D | null = null;
@@ -59,6 +66,17 @@ let pacer = new Pacer(0);
 let lastDraw = 0;
 let audioCarry = 0;
 let audioBlocks: Int16Array[] = [];
+/** The other player, to be drawn over the game while they are where this player is (see partner.ts). Their steps come down the live line (room.ts). */
+const partnerMotion = new PartnerMotion();
+let partnerName = "";
+let partnerFemale = false;
+/** Whether to draw them (the player may have switched it off, and a partner who has not been heard from lately is not drawn). */
+let partnerShown = false;
+let partnerHeardAt = -Infinity;
+let partnerOnline = false;
+let roomUrl: string | null = null;
+let room: RoomClient | null = null;
+let readerGame: (typeof READER_GAMES)[number] | undefined;
 
 let statFrames = 0;
 let statSince = 0;
@@ -84,6 +102,19 @@ function present() {
   if (!core || !context) return;
   const heap = core.HEAPU8;
   context.putImageData(new ImageData(new Uint8ClampedArray(heap.buffer as ArrayBuffer, core._getSymbol(4), WIDTH * HEIGHT * 4), WIDTH, HEIGHT), 0, 0);
+  drawPartner();
+}
+
+/** The other player over the picture, if they are where this player is: a few words of memory read and one small figure drawn, only for a frame that is shown. */
+function drawPartner() {
+  if (!context || !readerGame || !partnerShown || !partnerMotion.present) return;
+  const now = performance.now();
+  if (now - partnerHeardAt > PARTNER_STALE_MS) return;
+  const view = readView(peek, readerGame);
+  if (!view) return;
+  const spot = partnerOnScreen(view, { map: partnerMotion.map }, partnerMotion.at(now));
+  if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return;
+  drawFigure(context, { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: partnerMotion.moving(now), now });
 }
 
 function step(wantDraw: boolean) {
@@ -284,7 +315,8 @@ function startUplink(who: string) {
   }, 3000);
   // The player's position, twice a second, sent when it changes (and every few seconds if it does not, so the partner sees the player is still there).
   const steps = setInterval(() => {
-    if (paused || !core) return;
+    // Down the live line when it is up (see startRoom); this is the way for when it is not.
+    if (paused || !core || room?.connected) return;
     const text = reader.position();
     const now = Date.now();
     if (text && (text !== lastPosition || now - lastPositionAt >= 4000)) {
@@ -329,6 +361,7 @@ async function init(message: InitMessage) {
   audioPort = message.audioPort;
   sampleRate = message.sampleRate;
   player = message.player;
+  roomUrl = message.roomUrl;
   message.canvas.width = WIDTH;
   message.canvas.height = HEIGHT;
   context = message.canvas.getContext("2d", { alpha: false });
@@ -368,12 +401,40 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
     if (!ok) return;
   }
   const game = READER_GAMES.find((one) => one.code === info?.code);
+  readerGame = game;
   post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game });
   running = true;
   statSince = performance.now();
   restartPacing();
   intervals.push(setInterval(watchSave, 500), setInterval(reportStats, 500));
+  if (game) startRoom();
   if (player && game) startUplink(player);
+}
+
+const reportRoom = () => post({ type: "room", line: !!room?.connected, partnerOnline });
+
+/** The live line to the site (room.ts): the player's steps go up it, the partner's come down it. */
+function startRoom() {
+  if (!roomUrl) return;
+  const reader = new GameReader(peek, READER_GAMES);
+  room = new RoomClient(roomUrl, {
+    line: reportRoom,
+    presence: (online) => {
+      partnerOnline = online;
+      if (!online) partnerMotion.clear();
+      reportRoom();
+    },
+    partner: (position) => {
+      partnerMotion.push(position, performance.now());
+      partnerHeardAt = performance.now();
+    },
+  });
+  room.start();
+  intervals.push(setInterval(() => {
+    if (paused || !core || !room?.connected) return;
+    const here = reader.where();
+    if (here) room.sendPosition(here);
+  }, POSITION_EVERY_MS));
 }
 
 function reportStats() {
@@ -397,6 +458,7 @@ function stop() {
   clearTimeout(timer);
   intervals.forEach(clearInterval);
   stopUplink?.();
+  room?.stop();
   core = null;
   loop.port1.close();
   close();
@@ -414,6 +476,11 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         if (running) restartPacing();
         break;
       case "shown": shown = data.shown; break;
+      case "partner":
+        partnerShown = !!data.partner;
+        partnerName = data.partner?.name ?? "";
+        partnerFemale = data.partner?.female ?? false;
+        break;
       case "pause":
         paused = data.paused;
         if (paused) {

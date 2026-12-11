@@ -1,6 +1,7 @@
 // Play the game here: the Nintendo DS game runs in this page (the emulator core in emulator/, in a worker of its own), the tracker follows it, and nothing has to be
 // installed. It sits in the column on the right that DeSmuME mode keeps free. The player brings their own copy of the game; it stays in this browser.
 import { useCallback, useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { apiBase, apiKind } from "../preview/api";
 import { Icon, type IconName } from "../preview/icons";
 import { Button } from "../preview/parts";
 import type { SyncStatus } from "../lib/sync";
@@ -100,7 +101,17 @@ function VirtualPad({ onMask }: { onMask: (mask: number) => void }) {
   );
 }
 
-export function EmulatorPanel({ player, visible }: {
+/** The address of the live line to the site (rooms: tracker/rooms.py; room.ts), or null when there is nobody to hear it: the signed-in site names the player's key, the design preview's
+ *  stand-in server needs none. */
+function roomAddress(player: string | null): string | null {
+  const socket = `${location.origin.replace(/^http/, "ws")}${apiBase()}/ws`;
+  if (player) return `${socket}?key=${encodeURIComponent(player)}`;
+  return apiKind() === "preview" ? socket : null;
+}
+
+export function EmulatorPanel({ player, visible, partner = null }: {
+  /** The other player of the run, to draw over the game when they are in the same place (null: none to draw). */
+  partner?: { name: string; female: boolean } | null;
   /** Who is signed in, for uploading the game's progress to the run (null: nobody, so the tracker does not follow this game). */
   player: string | null;
   /** The panel is on show. Hidden, the game is paused, so it does not run unseen. */
@@ -137,6 +148,7 @@ export function EmulatorPanel({ player, visible }: {
   const [roms, setRoms] = useState<RomEntry[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [uplink, setUplink] = useState<{ status: SyncStatus; state: string | null } | null>(null);
+  const [partnerOnline, setPartnerOnline] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [fastHeld, setFastHeld] = useState(false);
@@ -219,6 +231,12 @@ export function EmulatorPanel({ player, visible }: {
     return () => document.removeEventListener("visibilitychange", tell);
   }, [phase]);
   // Hidden or paused, the game stands still (and the tracker stops hearing from it: the site says so).
+  // The other player is drawn over the game when they are where this player is: who they are goes to the game's worker, and their steps come down the live line.
+  const partnerName = partner?.name ?? "";
+  const partnerFemale = partner?.female ?? false;
+  useEffect(() => {
+    session.current?.setPartner(playing && settings.showPartner && partnerName ? { name: partnerName, female: partnerFemale } : null);
+  }, [playing, settings.showPartner, partnerName, partnerFemale]);
   // The saves window holds the game too: the moment it opened on is the moment a state saved from it is of.
   useEffect(() => {
     soundGraceUntil.current = performance.now() + 3000;
@@ -242,7 +260,7 @@ export function EmulatorPanel({ player, visible }: {
     statesNow.current = [];
     resumedFrom.current = false;
     clearTimeout(toastTimer.current);
-    setGame(null); setStats(null); setUplink(null); setSavedAt(null); setPaused(false); setFastHeld(false); setPopup(null);
+    setGame(null); setStats(null); setUplink(null); setPartnerOnline(false); setSavedAt(null); setPaused(false); setFastHeld(false); setPopup(null);
     setStates([]); setCanUndo(false); setToast(null); setSavesOpen(false);
   }, []);
 
@@ -453,12 +471,13 @@ export function EmulatorPanel({ player, visible }: {
           else setNote("This browser can't keep saves. Download yours from the menu.");
         },
         uplink: (status, state) => setUplink({ status, state }),
+        room: (_line, online) => setPartnerOnline(online),
         hotkey,
         fastForward: setFastHeld,
         pads: setPads,
       }, settingsNow.current.controls);
       session.current = next;
-      await next.start(buffer, saved?.bytes ?? null, player, resume?.bytes ?? null);
+      await next.start(buffer, saved?.bytes ?? null, player, resume?.bytes ?? null, roomAddress(player));
     } catch (failure) {
       stop();
       setProblem((failure as Error).message || "The game couldn't be started.");
@@ -659,6 +678,7 @@ export function EmulatorPanel({ player, visible }: {
         {playing && !fullscreen && (
           <div className="grid w-full gap-1 px-1" style={{ maxWidth: size + 6 }}>
             {tracking && <p role="status" className={tracking.tone === "good" ? "text-good" : tracking.tone === "warn" ? "text-warn" : "text-muted"}>{tracking.text}</p>}
+            {partnerOnline && partnerName && <p role="status" className="text-good">{partnerName} is in the game too.</p>}
             <p className="text-muted">
               {focused ? "Keyboard on. Esc gives it back." : "Click the game to use the keyboard."}
               {pads > 0 && " Controller connected."}
@@ -679,7 +699,10 @@ export function EmulatorPanel({ player, visible }: {
           onGame={(action) => void gameAction(action)} onUseImported={() => void useImportedSave()} onKeepMine={() => setImporting(null)}
           onClose={() => { setSavesOpen(false); setImporting(null); }} />
       )}
-      {controlsOpen && <ControlsDialog controls={settings.controls} pads={pads} onChange={(controls) => change({ controls })} onClose={() => setControlsOpen(false)} />}
+      {controlsOpen && (
+        <ControlsDialog controls={settings.controls} pads={pads} onChange={(controls) => change({ controls })} onClose={() => setControlsOpen(false)}
+          showPartner={settings.showPartner} onShowPartner={(showPartner) => change({ showPartner })} />
+      )}
     </section>
   );
 }

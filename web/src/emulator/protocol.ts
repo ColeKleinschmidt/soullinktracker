@@ -11,6 +11,8 @@ export interface InitMessage {
   player: string | null;
   /** Where the emulator core is served from (/emulator/nds.js). */
   coreUrl: string;
+  /** The live line to the site (a WebSocket address), for the partner's steps and who is playing; null: there is none to open (nobody signed in to a run). */
+  roomUrl: string | null;
 }
 
 export type ToWorker =
@@ -23,6 +25,8 @@ export type ToWorker =
   /** How fast to run: a multiple of normal, or as fast as it can go (Fast Forward). */
   | { type: "speed"; scale: number; fast: boolean }
   | { type: "pause"; paused: boolean }
+  /** Who the other player is, to draw them over the game when they are in the same place (their steps come down the live line; null: do not draw them). */
+  | { type: "partner"; partner: { name: string; female: boolean } | null }
   /** The page can be seen. When it cannot (another tab, a minimised window) the game goes on but is not drawn: drawing is a third of what a frame costs. */
   | { type: "shown"; shown: boolean }
   /** Send the save as it is now, tagged with `ticket` so the page knows which request it answers. */
@@ -59,4 +63,6 @@ export type FromWorker =
    *  started from: when that fails the game is in no fit state and the page starts it again without. */
   | { type: "stateLoaded"; ticket: number; ok: boolean; canUndo: boolean }
   /** What the upload to the site is doing, and what the tracker found in the game ("ok", "no_save" at a title screen). */
-  | { type: "uplink"; status: SyncStatus; state: string | null };
+  | { type: "uplink"; status: SyncStatus; state: string | null }
+  /** The live line to the site went up or down, and whether the other player is playing now. */
+  | { type: "room"; line: boolean; partnerOnline: boolean };
