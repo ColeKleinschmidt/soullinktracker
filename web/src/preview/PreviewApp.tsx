@@ -671,7 +671,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         </div>
       </header>
 
-      {setupNeeded && runPage && (
+      {/* Not shown while the helper is reading the game: the folder it would ask about is not in use. */}
+      {setupNeeded && runPage && state.players.mine.via !== "helper" && (
         <p className="panel mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-3 p-3 text-center">
           {onReconnect ? "Your game folder needs one click to reconnect." : "Your game isn't connected yet."}
           {onReconnect

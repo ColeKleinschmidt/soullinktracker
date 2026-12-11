@@ -2,14 +2,18 @@
 import { useState } from "react";
 import { errorText, post } from "../api";
 import { ConnectGame } from "./ConnectGame";
+import { ConnectHelper } from "./ConnectHelper";
 import type { FolderSync } from "../hooks/useFolderSync";
 import { useTracker } from "../hooks/useTracker";
-import { Button } from "../preview/parts";
+import { connectionLine } from "../lib/helperSetup";
+import { Button, usePreview } from "../preview/parts";
 import type { Run } from "../types";
 
 export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync; onChanged: () => Promise<void> }) {
   // The game's own status is only watched while this page is open.
   const { state } = useTracker(onChanged);
+  // How each player's game is being read, from the run's own screens' data (the same the partner's tag in the top bar uses).
+  const { state: view } = usePreview();
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,9 +48,15 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
         <div className="nav-title px-3 py-1.5">{run.name}</div>
         <div className="space-y-2 p-3">
           <ul className="space-y-1">
-            {run.players.map((player, index) => (
-              <li key={index}>{player.name}{player.you && <span className="text-muted"> (you)</span>}</li>
-            ))}
+            {run.players.map((player, index) => {
+              const line = connectionLine(player.you ? view.players.mine : view.players.theirs);
+              return (
+                <li key={index} className="flex flex-wrap items-baseline gap-x-2">
+                  <span>{player.name}{player.you && <span className="text-muted"> (you)</span>}</span>
+                  <span className={line.tone === "good" ? "text-good" : line.tone === "warn" ? "text-bad" : "text-muted"}>{line.text}</span>
+                </li>
+              );
+            })}
             {alone && <li className="text-muted">Waiting for your partner…</li>}
           </ul>
           {run.invite && (
@@ -62,7 +72,7 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
           )}
         </div>
       </section>
-      <ConnectGame sync={sync} tracker={state} />
+      <ConnectHelper tracker={state} anotherWay={<ConnectGame sync={sync} tracker={state} />} />
       <section className="overflow-hidden rounded-xl border-2 border-line bg-white">
         <div className="nav-title px-3 py-1.5">Leave the run</div>
         <div className="space-y-2 p-3">

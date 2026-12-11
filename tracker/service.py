@@ -98,6 +98,11 @@ class TrackerService:
         self._source: str | None = None  # who sent the last thing: "helper" or "page" (the browser reading the Lua script's folder)
         self._helper_at = -float("inf")  # when a helper last sent anything
 
+    def via(self) -> str | None:
+        """Who is sending this player's game: "helper", "page" (the browser and the Lua script's folder), or None before anything has been sent."""
+        with self._lock:
+            return self._source
+
     def _yields(self, source: str, now: float) -> bool:
         """Notes who is sending, and says whether this sender should be ignored: a page, while a helper has sent lately. The lock is held."""
         if source == "helper":

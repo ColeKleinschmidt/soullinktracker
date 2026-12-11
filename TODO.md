@@ -144,6 +144,7 @@ Found by reading the code, not yet built:
 
 - [x] Run switching: a player may be in up to 3 runs at once (`MAX_RUNS` in `tracker/accounts.py`, enforced on the server, never only in the page). The run list in the top bar switches between them; at three it says so instead of offering another. Before deploying this, run `tools/drop_run_index.py --database soullink` once (see the database recipe below), or the database still refuses a second run.
 - [ ] Decide whether to ship the official game logo on the public site (it's Nintendo's trademark).
+- [x] The Connect and Settings screens for the helper (2026-12-10): `ConnectHelper.tsx` in Settings, Run; the download needs the helper published (a release, then `HELPER_URL`, `HELPER_VERSION`, `HELPER_SHA256` where the site runs), and its warning line goes once the helper is signed.
 - [ ] Logo: the owner chose the solid rings on the dark tile (`docs/logo-options/06b-balls-solid-dark.svg`, icons by `tools/make_icons.py`). Still to do: a hand-drawn 16 by 16 favicon and tray icon (at 16 pixels the shadow is lost and the rings are a smudge), the app's mark in the top bar if the owner wants it, and a web manifest if the site becomes installable.
 
 ## Earlier open items

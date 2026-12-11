@@ -36,7 +36,7 @@ from tracker.accounts import (  # noqa: E402
     CACHE_SECONDS, INVITE_LENGTH, JOIN_ATTEMPTS, MAX_DEVICES, MAX_RUNS, PAIR_ATTEMPTS, PAIR_ATTEMPTS_ALL, PAIR_WINDOW_SECONDS,
     PAIRING_LENGTH, PAIRING_SECONDS, SESSION_SECONDS, AccountError, Accounts, clean_invite)
 from tracker.config import (  # noqa: E402
-    ConfigError, Serving, public_address, read_env_file, serving)
+    ConfigError, HelperDownload, Serving, helper_download, public_address, read_env_file, serving)
 from tracker.diagnostics import log_failures  # noqa: E402
 from tracker.discord import DiscordSignIn, Identity, SignInError  # noqa: E402
 from tracker.game_data import GameData  # noqa: E402
@@ -747,7 +747,7 @@ class HelperSourceTests(unittest.TestCase):
 
     def test_a_page_changes_nothing_while_a_helper_has_sent_lately(self):
         self.assertEqual(self.service.upload(self.text, "helper-id", 0.5, "helper"), {"accepted": True})
-        self.assertEqual(self.service.state()["via"], "helper")
+        self.assertEqual((self.service.state()["via"], self.service.via()), ("helper", "helper"))
         other = make_snapshot([sample(pid=0x2222, nickname="Other", party=(7, 30, 30))], {})
         self.assertEqual(self.service.upload(other, "page-id", 0.5, "page"), {"accepted": True, "helper": True})
         self.assertEqual([p["nickname"] for p in self.service.state()["pokemon"]], ["Sprout"])
@@ -809,9 +809,13 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
 class ServerTests(unittest.TestCase):
     def setUp(self):
         self.store = FlakyStore()
+        self.url = self.serve()
+
+    def serve(self, **options):
+        """Starts a server on this test's store (a test may need a second, set up differently) and says its address."""
         listener = socket.socket()
         listener.bind(("127.0.0.1", 0))
-        self.url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        url = f"http://127.0.0.1:{listener.getsockname()[1]}"
         # A stand-in for the built web app, so these tests don't need Node.
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -820,7 +824,7 @@ class ServerTests(unittest.TestCase):
         (web / "index.html").write_text("<!doctype html><title>test</title>", encoding="utf-8")
         (web / "assets" / "app-1a2b.js").write_text("//" + "x" * 5000, encoding="utf-8")
         app = create_app(Accounts(self.store), Trackers(self.store), FakeDiscord(),
-                         self.url, web)
+                         url, web, **options)
         server = uvicorn.Server(uvicorn.Config(app, log_level="critical"))
         thread = threading.Thread(target=server.run, args=([listener],), daemon=True)
         thread.start()
@@ -835,6 +839,7 @@ class ServerTests(unittest.TestCase):
         while not server.started:
             self.assertLess(time.time(), deadline, "server did not start")
             time.sleep(0.02)
+        return url
 
     def request(self, path, body=None, headers=None):
         request = urllib.request.Request(self.url + path, data=body, headers=headers or {})
@@ -1455,6 +1460,16 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.request("/api/helper/code", b"{}", {"Cookie": cookie})[0], 403)
         self.assertEqual(len(self.ask_for_code(cookie)["code"]), PAIRING_LENGTH)
 
+    def test_the_helper_download_is_only_offered_when_it_is_published(self):
+        status, body, _ = self.request("/api/helper/download")
+        self.assertEqual((status, json.loads(body)), (200, {"available": False}))
+        self.assertEqual(self.request("/download/SoulLinkHelper.exe")[0], 404)
+        self.url = self.serve(helper_download=HelperDownload("https://example.test/SoulLinkHelper.exe", "0.1.0", "ab" * 32))
+        status, body, _ = self.request("/api/helper/download")
+        self.assertEqual(json.loads(body), {"available": True, "link": "/download/SoulLinkHelper.exe", "version": "0.1.0", "sha256": "ab" * 32})
+        status, _, headers = self.request("/download/SoulLinkHelper.exe")
+        self.assertEqual((status, headers["Location"]), (302, "https://example.test/SoulLinkHelper.exe"))
+
     def test_a_player_in_several_runs_pairs_the_one_they_name(self):
         cookie = self.sign_in(1)
         ids = []
@@ -1592,6 +1607,23 @@ class HostedSettingsTests(unittest.TestCase):
         headers = dict(sent[0]["headers"])
         self.assertIn("secure", headers[b"set-cookie"].decode().lower())
         self.assertIn(b"max-age", headers[b"strict-transport-security"])
+
+
+class HelperDownloadSettingTests(unittest.TestCase):
+    def read(self, **values):
+        return lambda name: values.get(name, "")
+
+    def test_nothing_set_means_the_helper_is_not_published(self):
+        self.assertIsNone(helper_download(self.read()))
+
+    def test_the_address_version_and_hash_are_read_and_checked(self):
+        found = helper_download(self.read(HELPER_URL=" https://example.test/h.exe ", HELPER_VERSION="0.2.0", HELPER_SHA256="AB" * 32))
+        self.assertEqual(found, HelperDownload("https://example.test/h.exe", "0.2.0", "ab" * 32))
+        self.assertEqual(helper_download(self.read(HELPER_URL="https://example.test/h.exe")).sha256, "")
+        for bad in (dict(HELPER_URL="http://example.test/h.exe"), dict(HELPER_URL="example.test/h.exe"),
+                    dict(HELPER_URL="https://example.test/h.exe", HELPER_SHA256="nothex")):
+            with self.assertRaises(ConfigError):
+                helper_download(self.read(**bad))
 
 
 class DiscordTests(unittest.TestCase):

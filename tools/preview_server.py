@@ -8,13 +8,18 @@ database, and is not part of the website. Seed it with tools/seed_mock_run.py.
 
 It also holds a simulated partner (see tools/simulate_partner.py): a position the preview shows as the partner's, kept in memory only and gone a few seconds after
 the simulator stops, the way a real reader's position is. Nothing about it is written to the database.
+
+It also stands in for the helper's pairing (the Run page in Settings): a code to ask for, a list of paired helpers, and `POST /preview-api/simulate/helper` to
+make one pair or start reading, so the Connect screen can be seen in each of its states. All in memory.
 """
 
 from __future__ import annotations
 
+import secrets
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,7 +31,7 @@ from fastapi.responses import JSONResponse  # noqa: E402
 from seed_mock_run import ME, MOCK_DATABASE  # noqa: E402
 from starlette.middleware.trustedhost import TrustedHostMiddleware  # noqa: E402
 
-from tracker.accounts import AccountError, Accounts, Player  # noqa: E402
+from tracker.accounts import INVITE_ALPHABET, PAIRING_LENGTH, PAIRING_SECONDS, AccountError, Accounts, Player  # noqa: E402
 from tracker.config import setting  # noqa: E402
 from tracker.runview import RunViews, add_run_routes  # noqa: E402
 from tracker.service import POSITION_STALE_AFTER_SECONDS, PositionTrail, Trackers, parse_position  # noqa: E402
@@ -96,6 +101,8 @@ def create_app(store: MongoStore) -> FastAPI:
         return Player(user, next((one for one in runs if one["_id"] == run), runs[0]))
 
     simulated = SimulatedPartner()
+    # What the helper pairing looks like from the page: the paired helpers, whether one is reading the game, and the made-up download.
+    helper: dict = {"devices": [], "reading": False}
 
     def own_page(request: Request) -> None:
         if request.headers.get("x-soul-link") != "1":
@@ -107,6 +114,7 @@ def create_app(store: MongoStore) -> FastAPI:
             that is what makes the page ask for the live position at all (it does so only for a partner that has one)."""
             data = super().read(*args, **kwargs)
             data["partner"]["location"] = simulated.current()
+            data["me"]["via"] = "helper" if helper["reading"] else None
             return data
 
         def summaries(self, player: Player) -> list[dict]:
@@ -137,6 +145,40 @@ def create_app(store: MongoStore) -> FastAPI:
             simulated.set(parse_position(body), float(age) if isinstance(age, (int, float)) and age == age else 0.0)
         except (ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(400, "Not a position.") from None
+        return {"ok": True}
+
+    @app.get("/preview-api/helper/download")
+    def helper_download():
+        return {"available": True, "link": "#helper-download", "version": "0.1.0", "sha256": "0123456789abcdef" * 4}
+
+    @app.post("/preview-api/helper/code")
+    def helper_code(request: Request):
+        own_page(request)
+        return {"code": "".join(secrets.choice(INVITE_ALPHABET) for _ in range(PAIRING_LENGTH)), "expires_in": PAIRING_SECONDS}
+
+    @app.get("/preview-api/helper/devices")
+    def helper_devices():
+        return {"devices": helper["devices"]}
+
+    @app.post("/preview-api/helper/revoke")
+    def helper_revoke(request: Request, body: dict = Body()):
+        own_page(request)
+        helper["devices"] = [one for one in helper["devices"] if one["id"] != body.get("id")]
+        if not helper["devices"]:
+            helper["reading"] = False
+        return {}
+
+    @app.post("/preview-api/simulate/helper")
+    def simulate_helper(request: Request, body: dict = Body()):
+        """{"pair": true} adds a helper; {"reading": true} (or false) says whether it is reading the game; {"reset": true} forgets all of it."""
+        own_page(request)
+        if body.get("reset"):
+            helper.update(devices=[], reading=False)
+        if body.get("pair"):
+            helper["devices"].append({"id": secrets.token_hex(4), "name": body.get("name") or "Gaming PC", "run": "Sinnoh Run",
+                                      "created": datetime.now(timezone.utc).isoformat()})
+        if "reading" in body:
+            helper["reading"] = bool(body["reading"])
         return {"ok": True}
 
     return app

@@ -1,42 +1,15 @@
 // Getting a game connected, as three small steps that tick themselves off.
 // Only the step you are on is open, so there is always one thing to do.
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useFolderDrop } from "../components/ConnectPanel";
+import { BIG_BUTTON, Stage } from "../components/Stage";
 import type { FolderSync } from "../hooks/useFolderSync";
-import { setupSteps, type Step, type StepState } from "../lib/setup";
-import { NavIcon } from "../preview/NavIcon";
+import { setupSteps } from "../lib/setup";
 import { Button } from "../preview/parts";
 import type { TrackerState } from "../types";
 
 const LUA_DLLS =
   "https://github.com/TASEmulators/desmume/blob/master/desmume/src/frontend/windows/lua/lua.7z";
-
-const BIG_BUTTON =
-  "inline-flex items-center justify-center gap-2 rounded-lg border-2 border-ink bg-accent px-4 py-2 text-white shadow-[0_3px_0_#1c2947] hover:brightness-110 active:translate-y-0.5 active:shadow-none";
-
-const BADGE: Record<StepState, string> = {
-  done: "bg-soul text-white",
-  current: "bg-warn-soft",
-  problem: "bg-bad-soft",
-  upcoming: "bg-raised text-muted",
-};
-
-function Stage({ number, step, open, children }: { number: number; step: Step; open: boolean; children: ReactNode }) {
-  return (
-    <li className={`rounded-xl border-2 p-3 ${step.state === "current" || step.state === "problem" ? "border-ink bg-white" : "border-line bg-white/70"}`}>
-      <div className="flex items-center gap-3">
-        <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-lg border-2 border-ink ${BADGE[step.state]}`}>
-          {step.state === "done" ? <NavIcon name="tick" className="size-[18px]" /> : number}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-lg">{step.title}</p>
-          {step.detail && <p className={step.state === "problem" ? "text-bad" : "text-muted"}>{step.detail}</p>}
-        </div>
-      </div>
-      {open && <div className="mt-3 space-y-3 sm:pl-11">{children}</div>}
-    </li>
-  );
-}
 
 function MissingDll() {
   return (
