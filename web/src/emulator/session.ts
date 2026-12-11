@@ -153,6 +153,11 @@ export class EmulatorSession {
     this.hub.setVirtual(mask);
   }
 
+  /** A window is open over the game: it gets no buttons and the hotkeys are quiet. */
+  setSuspended(suspended: boolean) {
+    this.hub.setSuspended(suspended);
+  }
+
   /** Normal speed is 1; `fast` runs as fast as the computer can. */
   setSpeed(scale: number, fast: boolean) {
     this.scale = scale;

@@ -2,6 +2,7 @@
 // installed. It sits in the column on the right that DeSmuME mode keeps free. The player brings their own copy of the game; it stays in this browser.
 import { useCallback, useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { apiBase, apiKind } from "../preview/api";
+import type { PlayPlace } from "../preview/emu";
 import { Icon, type IconName } from "../preview/icons";
 import { Button } from "../preview/parts";
 import type { SyncStatus } from "../lib/sync";
@@ -23,6 +24,15 @@ import { ago, firstFreeSlot, isAuto, nextAutoSlot, nextQuickSlot, readStateFile,
 const AUTO_STATE_MINUTES = 3;
 /** A game that has only just started is at its title screen, which is not worth keeping over a state from the game before. */
 const AUTO_STATE_AFTER_MS = 30_000;
+
+/** A press of the Fast Forward button shorter than this is a tap (it turns Fast Forward on or off); a longer one is a hold. */
+const FAST_TAP_MS = 250;
+
+/** The Play page: the game may be as wide as this, and the cards beside it keep at least this much each (the page puts them on either side of the game). */
+const STAGE_MAX_PX = 790;
+const STAGE_RAIL_MIN_PX = 330;
+/** On the Play page the game may run this far below the window (the page scrolls): a bigger game that needs a little scrolling beats a small one that fits. */
+const STAGE_SCROLL_PX = 150;
 
 /** What is around the screen in the panel, so the screen can be sized to leave room for it. */
 const CHROME_PX = 180;
@@ -55,7 +65,7 @@ function IconButton({ icon, label, onClick, pressed = false, disabled = false, c
 }
 
 /** A small window that opens above the bar, and closes when the player clicks anywhere else. */
-function Popup({ onClose, children, className = "" }: { onClose: () => void; children: ReactNode; className?: string }) {
+function Popup({ onClose, children, className = "", below = false }: { onClose: () => void; children: ReactNode; className?: string; below?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) onClose(); };
@@ -64,7 +74,7 @@ function Popup({ onClose, children, className = "" }: { onClose: () => void; chi
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", escape); };
   }, [onClose]);
-  return <div ref={ref} role="menu" className={`panel absolute bottom-full z-10 mb-2 p-2 ${className}`}>{children}</div>;
+  return <div ref={ref} role="menu" className={`panel absolute z-10 p-2 ${below ? "top-full mt-2" : "bottom-full mb-2"} ${className}`}>{children}</div>;
 }
 
 /** The DS's buttons on the screen, for a phone or tablet. */
@@ -110,7 +120,9 @@ function roomAddress(player: string | null): string | null {
   return apiKind() === "preview" ? socket : null;
 }
 
-export function EmulatorPanel({ player, visible, partner = null }: {
+export function EmulatorPanel({ player, visible, partner = null, where }: {
+  /** Whether the game is in the column beside the other tabs or in the middle of the Play page, and how to hide the column or open the page (absent: the column). */
+  where?: PlayPlace;
   /** The other player of the run, to draw over the game when they are in the same place (null: none to draw). */
   partner?: { name: string; female: boolean } | null;
   /** Who is signed in, for uploading the game's progress to the run (null: nobody, so the tracker does not follow this game). */
@@ -154,6 +166,9 @@ export function EmulatorPanel({ player, visible, partner = null }: {
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [fastHeld, setFastHeld] = useState(false);
+  /** Fast Forward left on (the toggle key or a tap on its button) as against held. */
+  const [fastLatched, setFastLatched] = useState(false);
+  const fastPressedAt = useRef(0);
   const [pads, setPads] = useState(0);
   const [focused, setFocused] = useState(false);
   const [size, setSize] = useState(256);
@@ -171,10 +186,13 @@ export function EmulatorPanel({ player, visible, partner = null }: {
   const [coarse, setCoarse] = useState(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
 
   pausedNow.current = paused;
-  fastNow.current = fastHeld;
+  const fastOn = fastHeld || fastLatched;
+  fastNow.current = fastOn;
   const playing = phase === "playing";
   const scale = SPEED_STEPS[settings.step];
   const idle = phase === "idle";
+  /** In the middle of the Play page (big), not in the column beside the other tabs. */
+  const stage = where?.place === "stage";
 
   const refresh = useCallback(() => {
     if (supported()) library.roms().then(setRoms, () => setRoms([]));
@@ -195,9 +213,22 @@ export function EmulatorPanel({ player, visible, partner = null }: {
     const element = root.current;
     if (!element) return;
     const measure = () => {
-      const chrome = document.fullscreenElement ? CHROME_FULL_SCREEN_PX : CHROME_PX;
-      // The panel's own padding (4 px each side) and the screen's border (3 px each side) are not the picture.
-      const fit = Math.min(element.clientWidth - 8 - 6, ((document.fullscreenElement ? innerHeight : innerHeight - 8) - chrome) * (256 / 384));
+      const full = !!document.fullscreenElement;
+      const chrome = full ? CHROME_FULL_SCREEN_PX : CHROME_PX;
+      if (stage && !full) {
+        // The middle of the Play page: as wide as the cards beside it leave room for (all the width on a narrow window, where they go underneath), and as tall as the window
+        // allows with a little scrolling. Whole multiples of the DS's screen when one is not much smaller than what fits, else what fits.
+        const wide = innerWidth >= 1100;
+        const room = Math.min(STAGE_MAX_PX, wide ? innerWidth - 2 * STAGE_RAIL_MIN_PX - 80 : innerWidth - 24) - 8 - 6;
+        const top = element.getBoundingClientRect().top + scrollY;
+        const high = (innerHeight - top - chrome + STAGE_SCROLL_PX) * (256 / 384);
+        const fit = Math.max(256, Math.min(room, high));
+        const whole = Math.floor(fit / 256) * 256;
+        setSize(whole >= fit * 0.8 ? whole : Math.floor(fit));
+        return;
+      }
+      // The column: the panel's own padding (4 px each side) and the screen's border (3 px each side) are not the picture.
+      const fit = Math.min(element.clientWidth - 8 - 6, ((full ? innerHeight : innerHeight - 8) - chrome) * (256 / 384));
       const whole = Math.floor(fit / 256);
       setSize(whole >= 1 ? 256 * whole : Math.max(128, Math.floor(fit)));
     };
@@ -207,7 +238,7 @@ export function EmulatorPanel({ player, visible, partner = null }: {
     addEventListener("resize", measure);
     document.addEventListener("fullscreenchange", measure);
     return () => { watcher.disconnect(); removeEventListener("resize", measure); document.removeEventListener("fullscreenchange", measure); };
-  }, []);
+  }, [stage]);
   useEffect(() => {
     const onFullscreen = () => setFullscreen(document.fullscreenElement === root.current);
     document.addEventListener("fullscreenchange", onFullscreen);
@@ -218,8 +249,11 @@ export function EmulatorPanel({ player, visible, partner = null }: {
   }, []);
 
   // What the player has chosen, passed on to the running game.
-  useEffect(() => { audio.current?.setVolume(settings.volume, settings.muted || (settings.muteFast && fastHeld)); }, [settings.volume, settings.muted, settings.muteFast, fastHeld]);
-  useEffect(() => { soundGraceUntil.current = performance.now() + 3000; session.current?.setSpeed(scale, fastHeld); }, [scale, fastHeld, phase]);
+  useEffect(() => { audio.current?.setVolume(settings.volume, settings.muted || (settings.muteFast && fastOn)); }, [settings.volume, settings.muted, settings.muteFast, fastOn]);
+  useEffect(() => { soundGraceUntil.current = performance.now() + 3000; session.current?.setSpeed(scale, fastOn); }, [scale, fastOn, phase]);
+  // A window over the game (controls, saves, the partner): the game gets no buttons and the hotkeys are quiet, so a button pressed to choose a key is only that.
+  const windowOpen = controlsOpen || savesOpen || meetOpen;
+  useEffect(() => { session.current?.setSuspended(windowOpen); }, [windowOpen, phase]);
   useEffect(() => { session.current?.setControls(settings.controls); }, [settings.controls]);
   // A page that cannot be seen (another tab, a minimised window) is not drawn: the game goes on, and so does its sound.
   useEffect(() => {
@@ -262,7 +296,7 @@ export function EmulatorPanel({ player, visible, partner = null }: {
     statesNow.current = [];
     resumedFrom.current = false;
     clearTimeout(toastTimer.current);
-    setGame(null); setStats(null); setUplink(null); setPartnerOnline(false); setMeetOpen(false); setSavedAt(null); setPaused(false); setFastHeld(false); setPopup(null);
+    setGame(null); setStats(null); setUplink(null); setPartnerOnline(false); setMeetOpen(false); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
     setStates([]); setCanUndo(false); setToast(null); setSavesOpen(false);
   }, []);
 
@@ -272,6 +306,7 @@ export function EmulatorPanel({ player, visible, partner = null }: {
     else if (which === "slower") change({ step: clampStep(now.step - 1) });
     else if (which === "normalSpeed") change({ step: NORMAL_STEP });
     else if (which === "pause") setPaused((was) => !was);
+    else if (which === "fastForwardToggle") setFastLatched((was) => !was);
     else if (which === "mute") change({ muted: !now.muted });
     else if (which === "fullscreen") void toggleFullscreen();
     else if (which === "quickSave") actions.current.quickSave();
@@ -466,7 +501,7 @@ export function EmulatorPanel({ player, visible, partner = null }: {
           }
         },
         failed: (message) => { stop(); setProblem(message); setPhase("idle"); },
-        stats: setStats,
+        stats: (next) => { (window as unknown as { __emuStats?: unknown }).__emuStats = next; setStats(next); },
         saved: (bytes, at) => {
           if (isBlank(bytes)) return; // the game formatting its memory on its first start: nothing worth keeping
           if (supported()) library.putSave(id, bytes, at).then(() => setSavedAt(Date.now()), () => setNote("This browser couldn't keep your save. Download it from the menu."));
@@ -551,8 +586,9 @@ export function EmulatorPanel({ player, visible, partner = null }: {
 
   // Words ------------------------------------------------------------------------------------
 
-  const faster = settings.controls.hotkeys.fastForward.keys.map(keyName)[0];
-  const shown = fastHeld ? "Fast" : speedLabel(scale);
+  const fastKey = settings.controls.hotkeys.fastForward.keys.map(keyName)[0];
+  const fastToggleKey = settings.controls.hotkeys.fastForwardToggle.keys.map(keyName)[0];
+  const shown = fastOn ? "Fast" : speedLabel(scale);
   const speedNow = stats ? Math.round((stats.fps / DS_FPS) * 100) : null;
   let tracking: { text: string; tone: "good" | "warn" | "muted" } | null = null;
   if (game) {
@@ -569,6 +605,7 @@ export function EmulatorPanel({ player, visible, partner = null }: {
     <section ref={root} aria-label="Play the game" data-playing={playing}
       onDragOver={(event) => { event.preventDefault(); if (idle) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={drop}
       onKeyDown={(event) => { if (event.key === "Escape" && !popup && !controlsOpen) (document.activeElement as HTMLElement | null)?.blur?.(); }}
+      style={stage && !fullscreen ? { width: size + 20 } : undefined}
       className={`emu-panel panel relative flex flex-col overflow-visible ${fullscreen ? "emu-panel-full" : ""}`}>
       {!fullscreen && (
         <div className="nav-title flex items-center gap-2 rounded-t-[0.6rem] px-3 py-1.5">
@@ -577,6 +614,15 @@ export function EmulatorPanel({ player, visible, partner = null }: {
             <span title={stats.lagging ? "This computer can't run the game as fast as asked." : "Frames of the game each second"}
               className={`shrink-0 tabular-nums ${stats.lagging ? "text-warn-soft" : "text-white/80"}`}>
               {speedNow}%
+            </span>
+          )}
+          {/* In the column: a way to the big page, and a way to put the game away. */}
+          {where?.place === "dock" && (
+            <span className="flex shrink-0 gap-1">
+              <button type="button" aria-label="Open the Play page" title="Open the Play page: the game big, with your party and the map beside it" onClick={where.onExpand}
+                className="grid size-6 place-items-center rounded-md border-2 border-ink bg-white text-ink"><Icon name="expand" className="size-4" /></button>
+              <button type="button" aria-label="Hide the game" title="Hide the game (it pauses until you bring it back with Play)" onClick={where.onHide}
+                className="grid size-6 place-items-center rounded-md border-2 border-ink bg-white text-ink"><Icon name="close" className="size-4" /></button>
             </span>
           )}
         </div>
@@ -633,16 +679,25 @@ export function EmulatorPanel({ player, visible, partner = null }: {
         {playing && coarse && <VirtualPad onMask={(mask) => session.current?.setVirtual(mask)} />}
 
         {playing && (
-          <div className="relative w-full" style={{ maxWidth: size + 6 }}>
+          // On the Play page the buttons are above the screen, so they are in view however much of the page is scrolled.
+          <div className={`relative w-full ${stage ? "order-first" : ""}`} style={{ maxWidth: size + 6 }}>
             <div className="flex items-center justify-between gap-1">
               <IconButton icon={paused ? "play" : "pause"} label={paused ? "Resume" : `Pause (${settings.controls.hotkeys.pause.keys.map(keyName)[0] ?? "no key"})`} onClick={() => setPaused(!paused)} />
-              <button type="button" title="Speed of the game" aria-label={`Speed of the game: ${shown}`} aria-pressed={fastHeld || scale !== 1 || popup === "speed"}
+              <button type="button" title="Speed of the game" aria-label={`Speed of the game: ${shown}`} aria-pressed={fastOn || scale !== 1 || popup === "speed"}
                 onClick={() => setPopup(popup === "speed" ? null : "speed")}
                 className={`inline-flex h-8 min-w-14 items-center justify-center rounded-lg border-2 border-ink px-1.5 tabular-nums transition active:translate-y-0.5 ${
-                  fastHeld || scale !== 1 || popup === "speed" ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>{shown}</button>
-              <button type="button" aria-label="Fast forward: hold" title={`Fast forward: hold ${faster ?? "the button"}`}
-                onPointerDown={() => setFastHeld(true)} onPointerUp={() => setFastHeld(false)} onPointerLeave={() => setFastHeld(false)} onPointerCancel={() => setFastHeld(false)}
-                className={`inline-flex h-8 min-w-8 touch-none select-none items-center justify-center rounded-lg border-2 border-ink px-1.5 ${fastHeld ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>
+                  fastOn || scale !== 1 || popup === "speed" ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>{shown}</button>
+              {/* A tap turns Fast Forward on and off; holding it is fast only while it is held. */}
+              <button type="button" aria-pressed={fastOn} aria-label={fastLatched ? "Fast forward: on. Tap to turn off" : "Fast forward: tap to turn on, or hold"}
+                title={`Fast forward: tap to turn on or off, or hold${fastKey ? ` (${fastKey} holds, ${fastToggleKey ?? "no key"} turns it on and off)` : ""}`}
+                onPointerDown={(event) => { event.preventDefault(); fastPressedAt.current = performance.now(); if (!fastLatched) setFastHeld(true); }}
+                onPointerUp={() => {
+                  const tap = performance.now() - fastPressedAt.current < FAST_TAP_MS;
+                  setFastHeld(false);
+                  if (tap) setFastLatched((was) => !was);
+                }}
+                onPointerLeave={() => setFastHeld(false)} onPointerCancel={() => setFastHeld(false)}
+                className={`inline-flex h-8 min-w-8 touch-none select-none items-center justify-center rounded-lg border-2 border-ink px-1.5 ${fastOn ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>
                 <Icon name="fast" className="size-5" />
               </button>
               <IconButton icon={settings.muted || settings.volume === 0 ? "muted" : "sound"} label="Sound" pressed={popup === "sound"} onClick={() => setPopup(popup === "sound" ? null : "sound")} />
@@ -652,7 +707,7 @@ export function EmulatorPanel({ player, visible, partner = null }: {
             </div>
 
             {popup === "speed" && (
-              <Popup onClose={() => setPopup(null)} className="left-0 right-0">
+              <Popup onClose={() => setPopup(null)} className="left-0 right-0" below={stage}>
                 <p className="mb-1 text-muted">Speed of the game</p>
                 <div className="grid grid-cols-4 gap-1">
                   {SPEED_STEPS.map((one, index) => (
@@ -660,11 +715,11 @@ export function EmulatorPanel({ player, visible, partner = null }: {
                       className={`rounded-lg border-2 px-1 py-0.5 tabular-nums transition ${index === settings.step ? "border-ink bg-accent text-white" : "border-line bg-white hover:bg-raised"}`}>{speedLabel(one)}</button>
                   ))}
                 </div>
-                <p className="mt-1 text-muted">Hold {faster ?? "the fast-forward button"} to go as fast as this computer can.</p>
+                <p className="mt-1 text-muted">Hold {fastKey ?? "the fast-forward button"} to go as fast as this computer can, or press {fastToggleKey ?? "the fast-forward button"} to leave it on.</p>
               </Popup>
             )}
             {popup === "sound" && (
-              <Popup onClose={() => setPopup(null)} className="left-0 right-0">
+              <Popup onClose={() => setPopup(null)} className="left-0 right-0" below={stage}>
                 <label className="flex items-center gap-2">
                   <span className="text-muted">Volume</span>
                   <input type="range" min={0} max={100} value={Math.round(settings.volume * 100)} onChange={(event) => change({ volume: Number(event.target.value) / 100, muted: false })} className="min-w-0 flex-1 accent-accent" />

@@ -9,14 +9,14 @@ import { createUploader } from "../lib/upload";
 import { GameReader, type Peek } from "./gameReader";
 import { READER_GAMES } from "./games";
 import { describeRom } from "./rom";
-import { DS_FPS, Pacer } from "./speed";
+import { DS_FPS, FastBeat, Pacer } from "./speed";
 import { hashBytes, packState, unpackState } from "./states";
 import { BIT } from "./input";
 import { canMeet, figureBounds, hits } from "./meet";
 import { PartnerMotion, partnerOnScreen, readView } from "./partner";
 import { RoomClient } from "./room";
 import { drawFigure } from "./partnerFigure";
-import type { FromWorker, InitMessage, ToWorker } from "./protocol";
+import type { FromWorker, InitMessage, Stats, ToWorker } from "./protocol";
 
 interface Core {
   HEAPU8: Uint8Array;
@@ -40,8 +40,6 @@ const RAM_START = 0x02000000;
 const RAM_BYTES = 0x400000;
 /** What is drawn no more often than this when the game runs faster than the screen can show (about 60 a second). */
 const DRAW_EVERY_MS = 14;
-/** How long Fast Forward runs before it lets the worker look at messages (buttons, a pause) again. */
-const FAST_SLICE_MS = 8;
 /** The game's save is sent this long after the game last wrote it (it writes in many small pieces while saving). */
 const SAVE_QUIET_MS = 1500;
 /** How often the player's position is looked at for the live line: a step is 130 ms when running, so this catches each one; reading it is a few words of memory. */
@@ -65,6 +63,8 @@ let running = false;
 let scheduled = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let pacer = new Pacer(0);
+/** Fast Forward's beat: a picture for every beat of a 60 Hz screen, the same number of frames of the game in each (see FastBeat). */
+const beat = new FastBeat();
 let lastDraw = 0;
 let audioCarry = 0;
 let audioBlocks: Int16Array[] = [];
@@ -85,6 +85,10 @@ let ownReader: GameReader | null = null;
 let readerGame: (typeof READER_GAMES)[number] | undefined;
 
 let statFrames = 0;
+/** When each of the last pictures was made (milliseconds) and how many frames of the game had been run by then: the evenness of the pictures is measured from these. */
+const drawTimes: number[] = [];
+const drawFrames: number[] = [];
+let totalFrames = 0;
 let statSince = 0;
 let saveDirtyAt = 0;
 const intervals: ReturnType<typeof setInterval>[] = [];
@@ -130,6 +134,7 @@ function step(wantDraw: boolean) {
   const draw = wantDraw && shown;
   core._runFrame(draw ? 1 : 0, keys, touch ? 1 : 0, touch?.x ?? 0, touch?.y ?? 0);
   statFrames += 1;
+  totalFrames += 1;
   // The sound of the frame, always asked for (the emulator's sound queue must be emptied), and kept to be played (also in Fast Forward: it is played as fast as it comes).
   audioCarry += sampleRate / DS_FPS;
   const wanted = Math.floor(audioCarry);
@@ -139,6 +144,9 @@ function step(wantDraw: boolean) {
   if (draw) {
     present();
     lastDraw = performance.now();
+    drawTimes.push(lastDraw);
+    drawFrames.push(totalFrames);
+    if (drawTimes.length > 120) { drawTimes.shift(); drawFrames.shift(); }
   }
 }
 
@@ -160,10 +168,12 @@ function tick() {
   if (!running || paused || !core) return;
   const now = performance.now();
   if (fast) {
-    // As fast as the computer goes, drawing about as often as a screen can show.
-    const wantDraw = now - lastDraw >= DRAW_EVERY_MS;
-    while (performance.now() - now < FAST_SLICE_MS) step(false);
-    if (wantDraw) step(true);
+    // As fast as the computer goes, in whole pictures on the beat of the screen: the same number of frames of the game for each, so the movement is even.
+    for (let i = 1; i < beat.frames; i++) step(false);
+    const framesDone = performance.now();
+    step(true);
+    const pictureDone = performance.now();
+    beat.finish(now, framesDone, pictureDone, pictureDone);
   } else {
     const { frames } = pacer.due(now, 8);
     for (let i = 0; i < frames; i++) step(i === frames - 1 && (scale <= 1 || now - lastDraw >= DRAW_EVERY_MS));
@@ -176,7 +186,9 @@ function schedule() {
   if (!running || paused || scheduled) return;
   scheduled = true;
   if (fast) {
-    loop.port2.postMessage(0);
+    const wait = beat.waitMs(performance.now());
+    if (wait > 3) timer = setTimeout(tick, wait - 2);
+    else loop.port2.postMessage(0);
     return;
   }
   const wait = pacer.waitMs(performance.now());
@@ -188,6 +200,7 @@ function schedule() {
 function restartPacing() {
   clearTimeout(timer);
   scheduled = false;
+  beat.reset();
   pacer = new Pacer(performance.now(), scale);
   schedule();
 }
@@ -446,6 +459,20 @@ function startRoom() {
   }, POSITION_EVERY_MS));
 }
 
+/** How even the last pictures were: from the times they were made and the frames of the game between them (see `Stats.smooth`). */
+function smoothness(): Stats["smooth"] {
+  if (drawTimes.length < 20) return null;
+  const gaps: number[] = [];
+  const frames: number[] = [];
+  for (let i = 1; i < drawTimes.length; i++) {
+    gaps.push(drawTimes[i] - drawTimes[i - 1]);
+    frames.push(drawFrames[i] - drawFrames[i - 1]);
+  }
+  const mean = (values: number[]) => values.reduce((sum, one) => sum + one, 0) / values.length;
+  const spread = (values: number[]) => { const m = mean(values); return Math.sqrt(mean(values.map((one) => (one - m) ** 2))); };
+  return { gapMs: mean(gaps), gapSd: spread(gaps), frames: mean(frames), framesSd: spread(frames) };
+}
+
 function reportStats() {
   const now = performance.now();
   const seconds = (now - statSince) / 1000;
@@ -459,7 +486,7 @@ function reportStats() {
   statSince = now;
   const wanted = DS_FPS * scale;
   const ratio = fps / wanted;
-  post({ type: "stats", stats: { fps, ratio, lagging: !fast && ratio < 0.94 } });
+  post({ type: "stats", stats: { fps, ratio, lagging: !fast && ratio < 0.94, smooth: smoothness() } });
 }
 
 function stop() {

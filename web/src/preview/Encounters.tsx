@@ -283,7 +283,7 @@ function autoFilters(area: MapArea, held: ReadonlySet<number> | null): { part: n
 /** What the panel is about when it is not the whole place: a room shown, or a building chosen in a town. */
 interface Scope { label: string; rooms: SubMap[] }
 
-function Wild({ map, area, scope }: { map: LoadedMap; area: MapArea; scope?: Scope }) {
+export function Wild({ map, area, scope }: { map: LoadedMap; area: MapArea; scope?: Scope }) {
   // Caves and big routes are several game maps under one name. Everything is shown
   // together by default; a part, a way of finding them or a time can narrow it. After searching for an item a wild
   // Pokémon holds, they start on the part, way and time that Pokémon can be met in, and only it is listed.

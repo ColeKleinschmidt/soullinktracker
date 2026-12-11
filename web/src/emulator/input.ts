@@ -8,7 +8,7 @@ export type Button = (typeof BUTTONS)[number];
 export const BIT: Record<Button, number> = { right: 0, left: 1, down: 2, up: 3, start: 4, select: 5, b: 6, a: 7, y: 8, x: 9, l: 10, r: 11 };
 
 /** The things the player can do besides press a DS button. */
-export const HOTKEYS = ["fastForward", "faster", "slower", "normalSpeed", "pause", "mute", "fullscreen", "quickSave", "quickLoad", "nextSlot"] as const;
+export const HOTKEYS = ["fastForward", "fastForwardToggle", "faster", "slower", "normalSpeed", "pause", "mute", "fullscreen", "quickSave", "quickLoad", "nextSlot"] as const;
 export type Hotkey = (typeof HOTKEYS)[number];
 
 export interface Binding {
@@ -37,7 +37,7 @@ export const DEFAULT_CONTROLS: Controls = {
     start: bind(["Enter"], [9]), select: bind(["ShiftRight"], [8]),
   },
   hotkeys: {
-    fastForward: bind(["Tab"], [7]), faster: bind(["Equal", "NumpadAdd"]), slower: bind(["Minus", "NumpadSubtract"]), normalSpeed: bind(["Digit0", "Numpad0"]),
+    fastForward: bind(["Tab"], [7]), fastForwardToggle: bind(["Backquote"]), faster: bind(["Equal", "NumpadAdd"]), slower: bind(["Minus", "NumpadSubtract"]), normalSpeed: bind(["Digit0", "Numpad0"]),
     pause: bind(["KeyP"]), mute: bind(["KeyM"]), fullscreen: bind(["KeyF"]),
     quickSave: bind(["F5"]), quickLoad: bind(["F8"]), nextSlot: bind(["F9"]),
   },
@@ -48,7 +48,7 @@ export const BUTTON_NAMES: Record<Button, string> = {
   up: "Up", down: "Down", left: "Left", right: "Right", a: "A", b: "B", x: "X", y: "Y", l: "L", r: "R", start: "Start", select: "Select",
 };
 export const HOTKEY_NAMES: Record<Hotkey, string> = {
-  fastForward: "Fast forward (hold)", faster: "Faster", slower: "Slower", normalSpeed: "Normal speed", pause: "Pause", mute: "Mute", fullscreen: "Full screen",
+  fastForward: "Fast forward (hold)", fastForwardToggle: "Fast forward (on and off)", faster: "Faster", slower: "Slower", normalSpeed: "Normal speed", pause: "Pause", mute: "Mute", fullscreen: "Full screen",
   quickSave: "Quick save", quickLoad: "Quick load", nextSlot: "Next save slot",
 };
 
@@ -57,7 +57,7 @@ export function keyName(code: string): string {
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit\d$/.test(code)) return code.slice(5);
   if (code.startsWith("Numpad")) return `Num ${code.slice(6)}`.replace("Add", "+").replace("Subtract", "-");
-  const named: Record<string, string> = { Equal: "=", Minus: "-", Backspace: "Backspace", Tab: "Tab", Space: "Space", Escape: "Esc", Comma: ",", Period: ".", Slash: "/" };
+  const named: Record<string, string> = { Equal: "=", Minus: "-", Backspace: "Backspace", Tab: "Tab", Space: "Space", Escape: "Esc", Comma: ",", Period: ".", Slash: "/", Backquote: "`", Backslash: "\\", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'" };
   if (named[code]) return named[code];
   return code.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^(Left|Right) (Shift|Control|Alt)$/, "$1 $2");
 }

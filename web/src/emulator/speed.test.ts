@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DS_FPS, FRAME_MS, NORMAL_STEP, Pacer, SPEED_STEPS, clampStep, framesPerSecond, speedLabel } from "./speed";
+import { DS_FPS, FRAME_MS, FastBeat, NORMAL_STEP, Pacer, SPEED_STEPS, clampStep, framesPerSecond, speedLabel } from "./speed";
 
 describe("DeSmuME's speeds", () => {
   it("runs at the DS's frame rate, not 60", () => {
@@ -51,5 +51,72 @@ describe("Pacer", () => {
     expect(frames).toBe(1);
     expect(dropped).toBeGreaterThan(200);
     expect(pacer.due(5000).frames).toBe(0);
+  });
+});
+
+describe("Fast Forward's beat", () => {
+  /** Runs `ticks` pictures whose frames cost `frame` ms each and the picture `picture` ms more, as the worker would. */
+  function run(beat: FastBeat, ticks: number, frame: number, picture: number, start = 1000) {
+    let now = start;
+    for (let i = 0; i < ticks; i++) {
+      const began = now;
+      const framesDone = began + (beat.frames - 1) * frame;
+      const pictureDone = framesDone + frame + picture;
+      beat.finish(began, framesDone, pictureDone, pictureDone);
+      now = Math.max(pictureDone, began + beat.waitMs(began));
+    }
+    return now;
+  }
+
+  it("goes up to the number of frames that fit a beat with the picture, in steps, and stays there", () => {
+    const beat = new FastBeat();
+    run(beat, 600, 3, 2); // the drawn frame costs 5, the others 3: three of those and the drawn one is 14 ms, which fits (a fifth would be 17)
+    expect(beat.frames).toBe(4);
+    run(beat, 600, 3, 2);
+    expect(beat.frames).toBe(4);
+  });
+
+  it("comes down when the work does not fit, and then waits a good while before trying to go up", () => {
+    const beat = new FastBeat();
+    run(beat, 600, 3, 2);
+    expect(beat.frames).toBe(4);
+    run(beat, 100, 5, 2); // a busier scene: four frames are 22 ms
+    expect(beat.frames).toBeLessThan(4);
+    const settled = beat.frames;
+    run(beat, 100, 1, 1); // easy again, but not for long enough to be trusted yet
+    expect(beat.frames).toBe(settled);
+    run(beat, 400, 1, 1);
+    expect(beat.frames).toBeGreaterThan(settled);
+  });
+
+  it("never has fewer than one frame to a picture, however slow the computer", () => {
+    const beat = new FastBeat();
+    run(beat, 400, 40, 10);
+    expect(beat.frames).toBe(1);
+  });
+
+  it("keeps the beat of the screen: each picture is due one beat after the one before", () => {
+    const beat = new FastBeat();
+    beat.finish(1000, 1005, 1008, 1008);
+    expect(beat.waitMs(1008)).toBeCloseTo(FastBeat.BEAT_MS - 8, 5);
+    beat.finish(1000 + FastBeat.BEAT_MS, 1020, 1024, 1024);
+    expect(beat.waitMs(1024)).toBeCloseTo(2 * FastBeat.BEAT_MS - 24, 5);
+  });
+
+  it("starts the beat again from now after a hitch, instead of racing through the pictures it missed", () => {
+    const beat = new FastBeat();
+    beat.finish(1000, 1005, 1008, 1008);
+    beat.finish(1020, 1025, 5000, 5000); // the computer stopped for four seconds
+    expect(beat.waitMs(5000)).toBe(0);
+    beat.finish(5000, 5004, 5008, 5008);
+    expect(beat.waitMs(5008)).toBeCloseTo(FastBeat.BEAT_MS - 8, 5);
+  });
+
+  it("starts afresh on a reset but keeps the number of frames that suited the computer", () => {
+    const beat = new FastBeat();
+    run(beat, 600, 3, 2);
+    beat.reset();
+    expect(beat.frames).toBe(4);
+    expect(beat.waitMs(0)).toBe(0);
   });
 });

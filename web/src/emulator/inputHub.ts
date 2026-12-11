@@ -1,6 +1,6 @@
 // Brings the keyboard, a gamepad, the touch screen (a finger or the mouse on the lower screen) and the on-screen buttons together into one set of DS buttons held, and
 // tells the page when it changes. The rules for what a key or button means are in input.ts, tested without a browser; this part only watches the browser.
-import { hotkeyForKey, hotkeyHeld, keyMask, padMask, touchPoint, type Controls, type Hotkey, type PadReading } from "./input";
+import { HOTKEYS, hotkeyForKey, hotkeyHeld, keyMask, padMask, touchPoint, type Controls, type Hotkey, type PadReading } from "./input";
 
 export interface HubEvents {
   /** The buttons held (a bit each) and where the touch screen is touched, if it is. Called only when something changed. */
@@ -39,11 +39,23 @@ export class InputHub {
   private fastHeld = false;
   private padCount = -1;
   private polling = 0;
+  /** The hotkeys a gamepad button is holding down now (a press is told once). */
+  private readonly padHotkeys = new Set<Hotkey>();
+  /** A window is open over the game (controls, saves): nothing goes to the game and no hotkey does anything, so a button pressed to choose a key is only that. */
+  private suspended = false;
 
   constructor(private readonly panel: HTMLElement, private readonly canvas: HTMLCanvasElement, private readonly events: HubEvents, private controls: Controls) {}
 
   setControls(controls: Controls) {
     this.controls = controls;
+    this.update();
+  }
+
+  /** While a window is open over the game, the game gets no buttons (all let go) and the hotkeys are quiet. */
+  setSuspended(suspended: boolean) {
+    if (this.suspended === suspended) return;
+    this.suspended = suspended;
+    if (suspended) this.down.clear();
     this.update();
   }
 
@@ -92,7 +104,7 @@ export class InputHub {
   }
 
   private readonly keyDown = (event: KeyboardEvent) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || !this.capturing()) return;
+    if (this.suspended || event.ctrlKey || event.metaKey || event.altKey || !this.capturing()) return;
     const hotkey = hotkeyForKey(event.code, this.controls);
     const isButton = keyMask(new Set([event.code]), this.controls) !== 0;
     if (!hotkey && !isButton) return;
@@ -188,19 +200,34 @@ export class InputHub {
       return;
     }
     this.padBits = this.pads.reduce((mask, pad) => mask | padMask(pad, this.controls), 0);
+    this.checkPadHotkeys();
     this.update();
     this.polling = requestAnimationFrame(this.poll);
   };
 
+  /** A hotkey given a gamepad button is pressed with it (once, not while it is held); Fast Forward is held, and is looked at in `update`. */
+  private checkPadHotkeys() {
+    for (const hotkey of HOTKEYS) {
+      if (hotkey === "fastForward") continue;
+      const bound = this.controls.hotkeys[hotkey].pad;
+      const down = bound.length > 0 && this.pads.some((pad) => bound.some((index) => pad.buttons[index]));
+      if (!down) this.padHotkeys.delete(hotkey);
+      else if (!this.padHotkeys.has(hotkey)) {
+        this.padHotkeys.add(hotkey);
+        if (!this.suspended) this.events.hotkey(hotkey);
+      }
+    }
+  }
+
   private update() {
-    const mask = keyMask(this.down, this.controls) | this.padBits | this.virtual;
+    const mask = this.suspended ? 0 : keyMask(this.down, this.controls) | this.padBits | this.virtual;
     const touchKey = this.touch ? `${this.touch.x},${this.touch.y}` : "";
     if (mask !== this.lastMask || touchKey !== this.lastTouch) {
       this.lastMask = mask;
       this.lastTouch = touchKey;
       this.events.input(mask, this.touch);
     }
-    const fast = hotkeyHeld("fastForward", this.down, this.pads, this.controls);
+    const fast = !this.suspended && hotkeyHeld("fastForward", this.down, this.pads, this.controls);
     if (fast !== this.fastHeld) {
       this.fastHeld = fast;
       this.events.fastForward(fast);
@@ -208,19 +235,30 @@ export class InputHub {
   }
 }
 
-/** The number of the next gamepad button pressed (for choosing a button in the controls window), or null if it is cancelled first. */
+/** The number of the next gamepad button pressed (for choosing a button in the controls window), or null if it is cancelled first. A button already held when this starts (the
+ *  one that was just pressed to start it, a trigger resting a little down) is not taken: it has to be let go, then pressed. */
 export function nextPadButton(cancel: AbortSignal): Promise<number | null> {
   return new Promise((resolve) => {
     let frame = 0;
+    let settled = false;
     const done = (value: number | null) => {
+      if (settled) return;
+      settled = true;
       cancelAnimationFrame(frame);
       resolve(value);
     };
     cancel.addEventListener("abort", () => done(null), { once: true });
+    const heldAtStart = new Set<string>();
+    readPads().forEach((pad, padIndex) => pad.buttons.forEach((down, index) => { if (down) heldAtStart.add(`${padIndex}:${index}`); }));
     const look = () => {
-      for (const pad of readPads()) {
-        const index = pad.buttons.findIndex(Boolean);
-        if (index >= 0) return done(index);
+      if (settled) return;
+      const pads = readPads();
+      for (const [padIndex, pad] of pads.entries()) {
+        for (const [index, down] of pad.buttons.entries()) {
+          const key = `${padIndex}:${index}`;
+          if (!down) heldAtStart.delete(key);
+          else if (!heldAtStart.has(key)) return done(index);
+        }
       }
       frame = requestAnimationFrame(look);
     };

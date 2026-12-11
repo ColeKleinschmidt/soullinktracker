@@ -65,3 +65,77 @@ export class Pacer {
     return Math.max(0, this.next - now);
   }
 }
+
+/** Fast Forward. DeSmuME's runs as fast as it can and skips most pictures; done that way in a page the movement judders (the pictures come at uneven times with a different
+ *  number of the game's frames between them). This makes a picture on every beat of a 60 Hz screen with the SAME number of frames of the game between pictures each time,
+ *  and chooses that number so that the frames and the picture fill most of a beat: as fast as the computer can go in whole steps (3 times, 4 times, 5 times), and smooth. The
+ *  number is kept steady (after coming down it waits a good while before going up again), because changing it shows as a stumble. */
+export class FastBeat {
+  static readonly BEAT_MS = 1000 / 60;
+  /** The work for a picture, smoothed, above this means there are too many frames in each (a little over a beat). */
+  static readonly TOO_LONG_MS = 16.2;
+  /** One more frame is tried when the work would still fit in this much with it. */
+  static readonly ROOM_MS = 14.8;
+  static readonly MAX_FRAMES = 60;
+
+  /** Frames of the game for each picture, the last of them drawn. */
+  frames = 4;
+  private next = 0;
+  private over = 0;
+  private under = 0;
+  private wait = 40;
+  private frameMs = 4;
+  private pictureMs = 2;
+  private workMs = 10;
+
+  /** Starts the beat afresh (a new speed, a resume): the number of frames is kept, it was what suited this computer. */
+  reset() {
+    this.next = 0;
+    this.over = 0;
+    this.under = 0;
+    this.wait = 40;
+  }
+
+  /** Records a picture that began at `began`, whose frames before the drawn one were done at `framesDone` and whose drawn frame at `pictureDone`, and the time `now` after it. */
+  finish(began: number, framesDone: number, pictureDone: number, now: number) {
+    const others = this.frames - 1;
+    this.tune(pictureDone - began, others > 0 ? (framesDone - began) / others : null, pictureDone - framesDone);
+    this.next = this.next === 0 ? began + FastBeat.BEAT_MS : this.next + FastBeat.BEAT_MS;
+    // A hitch (a busy computer, a page that was hidden) is not raced through: the beat starts again from now.
+    if (this.next < now - 40) this.next = now;
+  }
+
+  /** Milliseconds until the next picture is due (0 if it is). */
+  waitMs(now: number): number {
+    return Math.max(0, this.next - now);
+  }
+
+  private tune(work: number, frameMs: number | null, pictureMs: number) {
+    // What a frame costs and what making the picture costs on top of one, smoothed (one frame in a busy scene says little).
+    if (frameMs !== null) this.frameMs = this.frameMs * 0.9 + frameMs * 0.1;
+    this.pictureMs = this.pictureMs * 0.9 + pictureMs * 0.1;
+    // The most frames that fit in a beat with the picture: one of them is the picture's own.
+    const fits = Math.min(FastBeat.MAX_FRAMES, Math.max(1, 1 + Math.floor((FastBeat.ROOM_MS - this.pictureMs) / Math.max(this.frameMs, 0.2))));
+    // It is the work on average that has to fit the beat: one long picture is made up for by the short ones round it.
+    this.workMs = this.workMs * 0.9 + work * 0.1;
+    if (this.workMs > FastBeat.TOO_LONG_MS && this.frames > 1) {
+      this.under = 0;
+      if (++this.over >= 10) {
+        this.frames = Math.max(1, Math.min(this.frames - 1, fits));
+        this.over = 0;
+        // Having just come down, it waits longer before trying to go up again, so it settles rather than flips between two numbers.
+        this.wait = 200;
+      }
+    } else if (fits > this.frames) {
+      this.over = 0;
+      if (++this.under >= this.wait) {
+        this.frames = Math.min(fits, this.frames + Math.ceil(this.frames / 4));
+        this.under = 0;
+        this.wait = 40;
+      }
+    } else {
+      this.over = 0;
+      this.under = 0;
+    }
+  }
+}
