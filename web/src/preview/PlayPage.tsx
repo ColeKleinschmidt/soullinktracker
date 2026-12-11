@@ -1,11 +1,14 @@
 // The Play page, "stage and rails" (the owner's pick of the four layouts): the game big in the middle, a rail of cards either side that follow the game. The left rail is the Party
-// screen's own slots for your party and the trainer card; the right rail is the Map screen's own panel for the place you are in, and the next key trainer. The game itself is not
-// drawn here: it is one player that lives in the column beside the other tabs and is moved into the middle of this page (PreviewApp), so it never stops when you change tab.
+// screen's own slots for your party (with the level cap) and the trainer card; the right rail is the Map screen's own panel for the place you are in, or your partner's party (a
+// switch at its top), and the next key trainer. The rails are as tall as the game block and end where it ends. The game itself is not drawn here: it is one player that lives in the
+// column beside the other tabs and is moved into the middle of this page (PreviewApp), so it never stops when you change tab.
 import { NextTrainerCard, TrainerCard } from "./Camp";
 import { AreaPanel } from "./Encounters";
-import { Pokeball, usePreview } from "./parts";
+import { PARTNER } from "./data";
+import { Choices, Pokeball, usePreview } from "./parts";
 import { useMapPack, whereIs } from "./mapPack";
 import { PartyRail } from "./PartyScreen";
+import { useRemembered } from "./remember";
 
 /** The place the player is in, as their game last said (it follows them): the map's own panel for it. */
 function WherePanel() {
@@ -21,21 +24,31 @@ function WherePanel() {
   );
 }
 
+const RIGHT = ["where", "theirs"] as const;
+
 export function PlayPage({ stage, goTo }: {
   /** Called with the element the game is put into, and with null when this page goes. */
   stage: (element: HTMLDivElement | null) => void;
   goTo: (tab: "boxes" | "trainers") => void;
 }) {
+  const [right, setRight] = useRemembered<(typeof RIGHT)[number]>("play-right", "where", RIGHT);
   return (
     <div className="play-stage">
       <aside className="play-rail" aria-label="Your game">
-        <PartyRail side="mine" />
-        <TrainerCard goTo={goTo} />
+        <div className="play-rail-in">
+          <div className="play-grow"><PartyRail side="mine" /></div>
+          <TrainerCard goTo={goTo} />
+        </div>
       </aside>
       <div ref={stage} className="play-middle" />
       <aside className="play-rail" aria-label="Around you">
-        <WherePanel />
-        <NextTrainerCard goTo={goTo} />
+        <div className="play-rail-in">
+          <div className="play-grow">
+            <Choices full tight label="Beside the game" value={right} onChange={setRight} options={[["where", "Where you are"], ["theirs", `${PARTNER}'s party`]]} />
+            {right === "where" ? <WherePanel /> : <PartyRail side="theirs" />}
+          </div>
+          <NextTrainerCard goTo={goTo} />
+        </div>
       </aside>
     </div>
   );

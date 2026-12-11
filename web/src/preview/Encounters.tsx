@@ -1,6 +1,6 @@
 // The encounter map: the game's own overworld, with what each player has caught,
 // what's still open, and every area's wild Pokémon.
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
 import { spriteUrl } from "../lib/sprites";
 import type { Pokemon } from "../types";
 import { AreaPlate } from "./AreaPlate";
@@ -1177,33 +1177,25 @@ export function AreaPanel({ map, area }: { map: LoadedMap; area: MapArea }) {
   );
   const items = useMemo(() => groundItems(pack).filter((one) => one.area === area.id), [pack, area.id]);
   const sections = [["pokemon", "Pokémon"] as const, ...(items.length ? [["items", "Items"] as const] : [])];
-  const body = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState("pokemon");
-  const jump = (id: string) => {
-    const box = body.current, target = box?.querySelector<HTMLElement>(`[data-section=${id}]`);
-    if (!box || !target) return;
-    setActive(id);
-    box.scrollTo({ top: Math.max(target.offsetTop - 8, 0), behavior: "smooth" });
-  };
+  // Here the toggle really switches (the Pokémon of the place, or its items) instead of scrolling a long column, which in a narrow panel beside the game is the clearer way.
+  const [view, setView] = useState<"pokemon" | "items">("pokemon");
+  useEffect(() => setView("pokemon"), [area.id]);
   return (
     <section aria-label={area.name} className="panel isolate flex min-h-0 flex-col overflow-hidden">
       <div className="nav-title flex items-center justify-between gap-2 px-3 py-2">
         <AreaPlate name={area.name} />
         <Chip className={`${STATUS[kind].chip} [text-shadow:none]`}>{STATUS[kind].label}</Chip>
       </div>
-      {sections.length > 1 && <JumpBar key={`jump-${area.id}`} sections={sections} active={active} onJump={jump} />}
-      <div ref={body} className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
-        <div data-section="pokemon" className="space-y-4">
-          {section("Your run here", <RunHere area={area} focus={null} />)}
-          {section("Wild Pokémon", <Wild key={area.id} map={map} area={area} />)}
-          {area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null}
-          <Swarms map={map} area={area} />
-        </div>
-        {items.length > 0 && (
-          <div data-section="items">
-            <Fold key={`items-${area.id}`} defaultOpen title="Items here" count={items.length} icon={<ItemIcon name="Itemfinder" className="size-5" />}>
-              <ItemsHere items={items} />
-            </Fold>
+      {sections.length > 1 && <JumpBar key={`jump-${area.id}`} sections={sections} active={view} onJump={(id) => setView(id === "items" ? "items" : "pokemon")} />}
+      <div className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+        {view === "items" && items.length > 0 ? (
+          <ItemsHere items={items} />
+        ) : (
+          <div className="space-y-4">
+            {section("Your run here", <RunHere area={area} focus={null} />)}
+            {section("Wild Pokémon", <Wild key={area.id} map={map} area={area} />)}
+            {area.special?.length ? section("Special encounters", <Special map={map} area={area} />) : null}
+            <Swarms map={map} area={area} />
           </div>
         )}
       </div>

@@ -603,6 +603,18 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     else tracking = { text: "Waiting for the game to start before the tracker follows it.", tone: "muted" };
   }
 
+  const infoLines = (
+    <>
+      {tracking && <p role="status" className={tracking.tone === "good" ? "text-good" : tracking.tone === "warn" ? "text-warn" : "text-muted"}>{tracking.text}</p>}
+      {partnerOnline && partnerName && <p role="status" className="text-good">{partnerName} is in the game too.</p>}
+      <p className="text-muted">
+        {focused ? "Keyboard on. Esc gives it back." : "Click the game to use the keyboard."}
+        {pads > 0 && " Controller connected."}
+        {savedAt && " Save kept here."}
+      </p>
+    </>
+  );
+
   return (
     <section ref={root} aria-label="Play the game" data-playing={playing}
       onDragOver={(event) => { event.preventDefault(); if (idle) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={drop}
@@ -630,7 +642,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         </div>
       )}
 
-      <div className="grid justify-items-center gap-2 p-1">
+      <div className={stage ? "flex h-full flex-col items-center gap-2 p-1" : "grid justify-items-center gap-2 p-1"}>
         {/* Nothing playing: bring a game. */}
         {idle && (
           <div className={`grid w-full gap-3 rounded-xl border-2 border-dashed p-3 ${dragging ? "border-accent bg-warn-soft" : "border-line bg-white/60"}`}>
@@ -682,7 +694,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
 
         {playing && (
           // On the Play page the buttons are above the screen, so they are in view however much of the page is scrolled.
-          <div className={`relative w-full ${stage ? "panel p-1.5" : ""}`} style={{ maxWidth: size + 6 }}>
+          <div className={`relative w-full ${stage ? "panel mt-auto grid gap-1 p-1.5" : ""}`} style={{ maxWidth: size + 6 }}>
             <div className="flex items-center justify-between gap-1">
               <IconButton icon={paused ? "play" : "pause"} label={paused ? "Resume" : `Pause (${settings.controls.hotkeys.pause.keys.map(keyName)[0] ?? "no key"})`} onClick={() => setPaused(!paused)} />
               <button type="button" title="Speed of the game" aria-label={`Speed of the game: ${shown}`} aria-pressed={fastOn || scale !== 1 || popup === "speed"}
@@ -732,19 +744,13 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
                 </div>
               </Popup>
             )}
+            {/* On the Play page the lines about the game are in the same strip as the buttons, so the strip's bottom is the game's bottom (the cards beside it end there too). */}
+            {stage && !fullscreen && infoLines}
           </div>
         )}
 
-        {playing && !fullscreen && (
-          <div className={`grid w-full gap-1 ${stage ? "panel p-2" : "px-1"}`} style={{ maxWidth: size + 6 }}>
-            {tracking && <p role="status" className={tracking.tone === "good" ? "text-good" : tracking.tone === "warn" ? "text-warn" : "text-muted"}>{tracking.text}</p>}
-            {partnerOnline && partnerName && <p role="status" className="text-good">{partnerName} is in the game too.</p>}
-            <p className="text-muted">
-              {focused ? "Keyboard on. Esc gives it back." : "Click the game to use the keyboard."}
-              {pads > 0 && " Controller connected."}
-              {savedAt && " Save kept here."}
-            </p>
-          </div>
+        {playing && !fullscreen && !stage && (
+          <div className="grid w-full gap-1 px-1" style={{ maxWidth: size + 6 }}>{infoLines}</div>
         )}
       </div>
 
