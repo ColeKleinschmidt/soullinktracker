@@ -22,6 +22,8 @@ export type ToWorker =
   /** How fast to run: a multiple of normal, or as fast as it can go (Fast Forward). */
   | { type: "speed"; scale: number; fast: boolean }
   | { type: "pause"; paused: boolean }
+  /** The page can be seen. When it cannot (another tab, a minimised window) the game goes on but is not drawn: drawing is a third of what a frame costs. */
+  | { type: "shown"; shown: boolean }
   /** Send the save as it is now, tagged with `ticket` so the page knows which request it answers. */
   | { type: "takeSave"; ticket: number }
   | { type: "stop" };

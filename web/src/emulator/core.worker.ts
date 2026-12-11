@@ -47,6 +47,7 @@ let touch: { x: number; y: number } | null = null;
 let scale = 1;
 let fast = false;
 let paused = false;
+let shown = true;
 let running = false;
 let scheduled = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -81,8 +82,9 @@ function present() {
   context.putImageData(new ImageData(new Uint8ClampedArray(heap.buffer as ArrayBuffer, core._getSymbol(4), WIDTH * HEIGHT * 4), WIDTH, HEIGHT), 0, 0);
 }
 
-function step(draw: boolean) {
+function step(wantDraw: boolean) {
   if (!core) return;
+  const draw = wantDraw && shown;
   core._runFrame(draw ? 1 : 0, keys, touch ? 1 : 0, touch?.x ?? 0, touch?.y ?? 0);
   statFrames += 1;
   // The sound of the frame, always asked for (the emulator's sound queue must be emptied), and kept to be played (also in Fast Forward: it is played as fast as it comes).
@@ -312,6 +314,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         fast = data.fast;
         if (running) restartPacing();
         break;
+      case "shown": shown = data.shown; break;
       case "pause":
         paused = data.paused;
         if (paused) {

@@ -780,7 +780,30 @@ class HelperSourceTests(unittest.TestCase):
         self.assertEqual(self.service.upload(other, "emulator-id-2", 0.5, "emulator"), {"accepted": True})
         self.assertEqual(self.service.via(), "emulator")
 
-    def test_the_messages_for_the_browser_emulator_say_so(self):
+    def test_a_stale_folder_cannot_flip_the_game_in_the_browser_back_and_forth(self):
+        # A player who once connected a folder still has a page reading it, and the old file keeps sending heartbeats while the game plays in the browser. Heard, they
+        # made "who is reading" and its wording flip with every request (and each said the other's data was unknown, so snapshots went back and forth).
+        self.assertEqual(self.service.upload(self.text, "emulator-id", 0.5, "emulator"), {"accepted": True})
+        for _ in range(4):
+            self.now += 5
+            self.assertEqual(self.service.heartbeat("old-folder-id", 3600.0, "page"), {"resend": False, "emulator": True})
+            self.assertEqual(self.service.upload(make_snapshot([sample(party=(9, 9, 9))], {}), "old-folder-id", 12.0, "page"), {"accepted": True, "emulator": True})
+            self.service.heartbeat("emulator-id", 0.5, "emulator")
+            state = self.service.state()
+            self.assertEqual((state["via"], state["status"]), ("emulator", "ok"))
+            self.assertEqual([p["nickname"] for p in state["pokemon"]], ["Sprout"])
+        # A position from the folder is dropped too.
+        self.service.set_position({"map": 9, "x": 5, "z": 6, "facing": 0}, 0.0, "emulator")
+        self.service.set_position({"map": 9, "x": 1, "z": 2, "facing": 0}, 0.0, "page")
+        self.assertEqual(self.service.locate()[0]["x"], 5)
+        # The emulator outranks the folder but not a helper, and the folder is heard when the emulator goes quiet.
+        self.service.upload(self.text, "helper-id", 0.5, "helper")
+        self.assertEqual(self.service.upload(self.text, "emulator-id", 0.5, "emulator"), {"accepted": True, "helper": True})
+        self.now += HELPER_QUIET_SECONDS + 1
+        self.assertEqual(self.service.heartbeat("old-folder-id", 3600.0, "page"), {"resend": True})
+        self.assertEqual(self.service.via(), "page")
+
+    def test_the_messages_for_the_browser_emulator_say_so(self):
         self.assertEqual(self.service.state()["message"], "Connect your game to start.")
         self.service.upload(self.text, "emulator-id", 0.5, "emulator")
         self.now += CONTACT_STALE_AFTER_SECONDS + 1
@@ -1360,9 +1383,10 @@ class ServerTests(unittest.TestCase):
         state = self.state(who[0])
         self.assertEqual((state["via"], state["status"]), ("emulator", "ok"))
         self.assertEqual([p["nickname"] for p in state["pokemon"]], ["Browser"])
-        # Anything but the one word is the folder's way, so a typo cannot make up a new kind of sender.
-        self.send(who, text, **{"X-Reader": "something else", "X-Content-Id": "emu-2"})
-        self.assertEqual(self.state(who[0])["via"], "page")
+        # Anything but the one word is the folder's way, so a typo cannot make up a new kind of sender: it is treated as the folder, which the emulator outranks.
+        status, body, _ = self.send(who, text, **{"X-Reader": "something else", "X-Content-Id": "emu-2"})
+        self.assertEqual((status, json.loads(body)), (200, {"accepted": True, "emulator": True}))
+        self.assertEqual(self.state(who[0])["via"], "emulator")
 
     def test_other_websites_cannot_act_for_a_player(self):
         who = self.player()

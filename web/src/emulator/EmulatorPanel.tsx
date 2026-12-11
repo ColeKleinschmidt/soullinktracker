@@ -189,6 +189,13 @@ export function EmulatorPanel({ player, visible }: {
   useEffect(() => { audio.current?.setVolume(settings.volume, settings.muted || (settings.muteFast && fastHeld)); }, [settings.volume, settings.muted, settings.muteFast, fastHeld]);
   useEffect(() => { soundGraceUntil.current = performance.now() + 3000; session.current?.setSpeed(scale, fastHeld); }, [scale, fastHeld, phase]);
   useEffect(() => { session.current?.setControls(settings.controls); }, [settings.controls]);
+  // A page that cannot be seen (another tab, a minimised window) is not drawn: the game goes on, and so does its sound.
+  useEffect(() => {
+    const tell = () => session.current?.setShown(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", tell);
+    tell();
+    return () => document.removeEventListener("visibilitychange", tell);
+  }, [phase]);
   // Hidden or paused, the game stands still (and the tracker stops hearing from it: the site says so).
   useEffect(() => { soundGraceUntil.current = performance.now() + 3000; session.current?.setPaused(paused || !visible); }, [paused, visible, phase]);
 

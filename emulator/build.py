@@ -2,6 +2,9 @@
 
     .venv/Scripts/python -X utf8 emulator/build.py                 builds web/public/emulator/nds.js and nds.wasm
     .venv/Scripts/python -X utf8 emulator/build.py --out <folder>  builds into another folder (for trying a change)
+    .venv/Scripts/python -X utf8 emulator/build.py --simd          builds nds-simd.js and nds-simd.wasm instead: the same, with DeSmuME's own vector code (SSE2, SSSE3 and SSE4.1: the 2D
+                                                                   compositing, the 3D set-up and the colour conversion) turned on, which Emscripten runs as WebAssembly SIMD
+    .venv/Scripts/python -X utf8 emulator/build.py --profile       builds nds-profile.js and nds-profile.wasm: the same, keeping the functions' names so a browser's profiler can say where the time goes
     .venv/Scripts/python -X utf8 emulator/build.py --check         only says what it would compile
 
 It needs Emscripten (https://emscripten.org: `emsdk install` then `emsdk activate`), found through the SOULLINK_EMSDK setting (default E:/soullink-build/emsdk, the
@@ -29,6 +32,12 @@ UPSTREAM = "https://github.com/44670/desmume-wasm.git"
 UPSTREAM_COMMIT = "1015846aa90741d22bd0e93286a7921e607685c2"  # DeSmuME 0.9.12 as the upstream port left it (GPL-2.0)
 WORK = BUILD / "desmume-wasm"
 OBJ = BUILD / "obj"
+# What the vector build adds: DeSmuME's SSE2, SSSE3 and SSE4.1 code paths, which Emscripten turns into WebAssembly SIMD. A browser without SIMD cannot run that build, so
+# the page picks between the two (web/src/emulator/core.ts).
+SIMD_FLAGS = ["-msimd128", "-msse2", "-mssse3", "-msse4.1", "-DENABLE_SSE2", "-DENABLE_SSSE3", "-DENABLE_SSE4_1"]
+# Built without DeSmuME's vector macros even in the vector build: the software rasterizer's SSE2 pixel code calls a function with an older signature (it does not compile).
+# The compiler still vectorises what it can there (-msimd128).
+NO_VECTOR_MACROS = ("rasterize.cpp",)
 
 # Files the Makefile lists that a browser build does not use: the command line (needs glib), the x86 vector variants and JIT, OpenGL and sound back ends.
 SKIP = ("commandline.cpp", "colorspacehandler_SSE2", "colorspacehandler_AVX2", "colorspacehandler_AltiVec", "arm_jit", "AsmJit", "OGLRender", "mic_",
@@ -70,6 +79,7 @@ def fetch_source() -> Path:
             print("applied", patch.name)
         marker.write_text(fingerprint)
         shutil.rmtree(OBJ, ignore_errors=True)
+        shutil.rmtree(BUILD / "obj-simd", ignore_errors=True)
     return WORK / "desmume"
 
 
@@ -78,7 +88,7 @@ def has_jit(src: Path) -> bool:
     return (src / "src" / "arm_jit_wasm.cpp").exists()
 
 
-def source_files(src: Path) -> list[Path]:
+def source_files(src: Path, simd: bool = False) -> list[Path]:
     """The unconditional .c and .cpp files in `libdesmume_a_SOURCES` of src/Makefile.am (what DeSmuME's own build compiles for every platform), minus SKIP."""
     files: list[str] = []
     depth_off = 0  # inside an `if` block we do not build
@@ -98,7 +108,8 @@ def source_files(src: Path) -> list[Path]:
             continue
         files += re.findall(r"[\w/\-.]+\.(?:cpp|c)\b", text)
         listing = text.endswith("\\")
-    found = [src / "src" / name for name in files if not any(bit in name for bit in SKIP) and (src / "src" / name).exists()]  # the Makefile names a file or two the port left out
+    skip = [bit for bit in SKIP if not (simd and bit == "colorspacehandler_SSE2")]  # the vector build uses the SSE2 colour conversion
+    found = [src / "src" / name for name in files if not any(bit in name for bit in skip) and (src / "src" / name).exists()]  # the Makefile names a file or two the port left out
     extra = [src / "src" / "driver.cpp", src / "src" / "libretro-common" / "encodings" / "encoding_utf.c", src / "wasm-port" / "main.cpp", HERE / "stubs.cpp"]
     if has_jit(src):
         extra.append(src / "src" / "arm_jit_wasm.cpp")
@@ -111,7 +122,8 @@ def compile_one(compiler: Path, src: Path, source: Path, env: dict[str, str]) ->
     if out.exists() and out.stat().st_mtime >= source.stat().st_mtime:
         return out
     c_file = source.suffix == ".c"
-    command = [str(compiler), *(["-std=gnu11", "-Wno-error=implicit-function-declaration"] if c_file else ["-std=gnu++14"]), *FLAGS, *EXTRA_FLAGS,
+    extra = [flag for flag in EXTRA_FLAGS if not (source.name in NO_VECTOR_MACROS and flag.startswith(("-DENABLE_S", "-msse", "-mssse")))]
+    command = [str(compiler), *(["-std=gnu11", "-Wno-error=implicit-function-declaration"] if c_file else ["-std=gnu++14"]), *FLAGS, *extra,
                f"-I{src / 'src'}", f"-I{src / 'src' / 'libretro-common' / 'include'}", f"-I{src / 'src' / 'frontend'}", "-c", str(source), "-o", str(out)]
     result = subprocess.run(command, env=env, capture_output=True, text=True)
     if result.returncode:
@@ -124,9 +136,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=ROOT / "web" / "public" / "emulator")
     parser.add_argument("--check", action="store_true", help="only list what would be compiled")
+    parser.add_argument("--simd", action="store_true", help="build nds-simd.js and nds-simd.wasm with the vector code on")
+    parser.add_argument("--profile", action="store_true", help="build nds-profile.js and nds-profile.wasm with the function names kept, for a profiler")
     args = parser.parse_args()
+    global OBJ
+    if args.simd:
+        OBJ = BUILD / "obj-simd"
+        EXTRA_FLAGS.extend(SIMD_FLAGS)
+    stem = "nds-simd" if args.simd else "nds-profile" if args.profile else "nds"
     src = fetch_source()
-    files = source_files(src)
+    files = source_files(src, args.simd)
     if args.check:
         print(f"{len(files)} files:", *[str(f.relative_to(src)) for f in files], sep="\n  ")
         return
@@ -141,13 +160,13 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         objects = list(pool.map(lambda f: compile_one(Path(emcc if f.suffix == ".c" else em), src, f, env), files))
     args.out.mkdir(parents=True, exist_ok=True)
-    link = [em, "-O3", "-flto", *[str(o) for o in objects], "-o", str(args.out / "nds.js"), "-sUSE_ZLIB=1", "-sALLOW_MEMORY_GROWTH=1", "-sINITIAL_MEMORY=256MB",
+    link = [em, "-O3", "-flto", *[str(o) for o in objects], "-o", str(args.out / f"{stem}.js"), *(["-msimd128"] if args.simd else []), *(["--profiling-funcs"] if args.profile else []), "-sUSE_ZLIB=1", "-sALLOW_MEMORY_GROWTH=1", "-sINITIAL_MEMORY=256MB",
             "-sMAXIMUM_MEMORY=1GB", "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sEXPORT_NAME=createDesmume", "-sEXPORTED_FUNCTIONS=" + ",".join(EXPORTS),
             "-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16,HEAPU32,wasmTable"]
     if has_jit(src):
         link.append("-sALLOW_TABLE_GROWTH=1")  # the JIT adds the functions it compiles to the module's table
     run(link, env=env)
-    for name in ("nds.js", "nds.wasm"):
+    for name in (f"{stem}.js", f"{stem}.wasm"):
         print(f"{args.out / name}  {(args.out / name).stat().st_size / 1e6:.2f} MB")
 
 

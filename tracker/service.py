@@ -19,9 +19,11 @@ GAME_STALE_AFTER_SECONDS = 15
 CONTACT_STALE_AFTER_SECONDS = 20
 # The reader sends the player's position about twice a second while they move; older than this and it is not trusted.
 POSITION_STALE_AFTER_SECONDS = 10
-# While a helper (a program that reads the game from outside DeSmuME) is sending, a browser page that is also sending for the same player is told its
-# data is not needed and changes nothing. Two senders would hash the same game differently, each telling the other its data was unknown, and the
-# 150 KB snapshot would go back and forth.
+# While a better sender is sending, a lesser one that is also sending for the same player is told its data is not needed and changes nothing. Two senders would
+# hash the same game differently, each telling the other its data was unknown, and the 150 KB snapshot would go back and forth (and "who is reading the game", and
+# the messages worded for each, would flip with every request). The order, best first: a helper (a program that reads the game from outside DeSmuME), the game
+# running in the browser ("emulator"), a browser page reading the Lua script's folder ("page": its file is only as fresh as the script that last wrote it).
+SENDER_ORDER = ("helper", "emulator", "page")
 HELPER_QUIET_SECONDS = 30
 
 
@@ -96,23 +98,22 @@ class TrackerService:
         self._location: dict | None = None  # where the player is, from the snapshot: in memory only
         self._trail = PositionTrail()  # the live position and the last few steps before it, from the reader's small file: in memory only
         self._source: str | None = None  # who sent the last thing: "helper", "page" (the browser reading the Lua script's folder) or "emulator" (the game running in the browser)
-        self._helper_at = -float("inf")  # when a helper last sent anything
+        self._sender_at: dict[str, float] = {}  # when each kind of sender last sent anything that was heard
 
     def via(self) -> str | None:
         """Who is sending this player's game: "helper", "page" (the browser and the Lua script's folder), "emulator" (the game running in the browser), or None before anything has been sent."""
         with self._lock:
             return self._source
 
-    def _yields(self, source: str, now: float) -> bool:
-        """Notes who is sending, and says whether this sender should be ignored: a page, while a helper has sent lately. The lock is held."""
-        if source == "helper":
-            self._helper_at = now
-            self._source = "helper"
-            return False
-        if now - self._helper_at < HELPER_QUIET_SECONDS:
-            return True
+    def _yields(self, source: str, now: float) -> str | None:
+        """Notes who is sending. Returns the better sender that has sent lately if this one should be ignored (the lock is held), else None."""
+        better = SENDER_ORDER[:SENDER_ORDER.index(source)] if source in SENDER_ORDER else ()
+        for other in better:
+            if now - self._sender_at.get(other, -float("inf")) < HELPER_QUIET_SECONDS:
+                return other
+        self._sender_at[source] = now
         self._source = source
-        return False
+        return None
 
     def set_position(self, position: dict, age: float = 0.0, source: str = "page") -> None:
         """The player's live position ({map, x, z, facing}), sent a couple of times a second, and how many seconds ago the game wrote it (the page that forwards it
@@ -157,8 +158,9 @@ class TrackerService:
         """Apply a snapshot. Raises StorageError if it could not be saved."""
         with self._lock:
             now = self._clock()
-            if self._yields(source, now):
-                return {"accepted": True, "helper": True}
+            winner = self._yields(source, now)
+            if winner:
+                return {"accepted": True, winner: True}
             self._contact_at = now
             self._saw_game(now - age_seconds)
             if age_seconds > GAME_STALE_AFTER_SECONDS:
@@ -182,8 +184,9 @@ class TrackerService:
         """The sender has nothing new. `resend` asks for the data again."""
         with self._lock:
             now = self._clock()
-            if self._yields(source, now):
-                return {"resend": False, "helper": True}
+            winner = self._yields(source, now)
+            if winner:
+                return {"resend": False, winner: True}
             self._contact_at = now
             known = content_id == self._content_id
             self._saw_game(now - age_seconds)
