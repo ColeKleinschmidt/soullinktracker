@@ -8,7 +8,7 @@ export type Button = (typeof BUTTONS)[number];
 export const BIT: Record<Button, number> = { right: 0, left: 1, down: 2, up: 3, start: 4, select: 5, b: 6, a: 7, y: 8, x: 9, l: 10, r: 11 };
 
 /** The things the player can do besides press a DS button. */
-export const HOTKEYS = ["fastForward", "faster", "slower", "normalSpeed", "pause", "mute", "fullscreen"] as const;
+export const HOTKEYS = ["fastForward", "faster", "slower", "normalSpeed", "pause", "mute", "fullscreen", "quickSave", "quickLoad", "nextSlot"] as const;
 export type Hotkey = (typeof HOTKEYS)[number];
 
 export interface Binding {
@@ -39,6 +39,7 @@ export const DEFAULT_CONTROLS: Controls = {
   hotkeys: {
     fastForward: bind(["Tab"], [7]), faster: bind(["Equal", "NumpadAdd"]), slower: bind(["Minus", "NumpadSubtract"]), normalSpeed: bind(["Digit0", "Numpad0"]),
     pause: bind(["KeyP"]), mute: bind(["KeyM"]), fullscreen: bind(["KeyF"]),
+    quickSave: bind(["F5"]), quickLoad: bind(["F8"]), nextSlot: bind(["F9"]),
   },
   deadzone: 0.5,
 };
@@ -48,6 +49,7 @@ export const BUTTON_NAMES: Record<Button, string> = {
 };
 export const HOTKEY_NAMES: Record<Hotkey, string> = {
   fastForward: "Fast forward (hold)", faster: "Faster", slower: "Slower", normalSpeed: "Normal speed", pause: "Pause", mute: "Mute", fullscreen: "Full screen",
+  quickSave: "Quick save", quickLoad: "Quick load", nextSlot: "Next save slot",
 };
 
 /** A key as the player reads it: "X", "Enter", "Right Shift", "Arrow Up". */

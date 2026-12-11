@@ -1,5 +1,7 @@
 // The games and saves this browser keeps (IndexedDB). A game file is kept so the next visit is one click; it is stored in the player's own browser and never sent
-// anywhere. Saves are kept apart from the games (a game file removed to free room leaves its save, so adding it back continues where it was).
+// anywhere. Saves are kept apart from the games (a game file removed to free room leaves its save, so adding it back continues where it was). Save states (states.ts) are
+// kept with them, one record a slot.
+import { hashBytes, type StateRecord } from "./states";
 
 export interface RomEntry {
   /** The SHA-1 of the game file: one id per game, hack and version. */
@@ -20,17 +22,23 @@ export interface SaveRecord {
   /** In DeSmuME's form, with its footer (see dsv.ts). */
   bytes: Uint8Array;
   modified: number;
+  /** `hashBytes` of the bytes (saves kept before this was added have none). */
+  hash?: string;
 }
 
 const DATABASE = "soul-link-emulator";
+type StoreName = "roms" | "saves" | "states";
 let opened: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
   opened ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
+    const request = indexedDB.open(DATABASE, 2);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore("roms", { keyPath: "id" });
-      request.result.createObjectStore("saves", { keyPath: "id" });
+      // Version 1 had the games and the saves; version 2 adds the states (what was kept stays).
+      const names = request.result.objectStoreNames;
+      if (!names.contains("roms")) request.result.createObjectStore("roms", { keyPath: "id" });
+      if (!names.contains("saves")) request.result.createObjectStore("saves", { keyPath: "id" });
+      if (!names.contains("states")) request.result.createObjectStore("states", { keyPath: "key" }).createIndex("game", "game");
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => {
@@ -41,7 +49,7 @@ function open(): Promise<IDBDatabase> {
   return opened;
 }
 
-async function run<T>(store: "roms" | "saves", mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function run<T>(store: StoreName, mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const database = await open();
   return new Promise((resolve, reject) => {
     const request = work(database.transaction(store, mode).objectStore(store));
@@ -85,10 +93,22 @@ export const library = {
   async save(id: string): Promise<SaveRecord | null> {
     return (await run<SaveRecord | undefined>("saves", "readonly", (s) => s.get(id))) ?? null;
   },
-  async putSave(id: string, bytes: Uint8Array): Promise<void> {
-    await run("saves", "readwrite", (s) => s.put({ id, bytes, modified: Date.now() } satisfies SaveRecord));
+  /** `modified` is when the game's save was read (the default: now). A save state taken after that holds this save or a newer one, which is how states.ts tells whether a
+   *  state may be started from. */
+  async putSave(id: string, bytes: Uint8Array, modified = Date.now()): Promise<void> {
+    await run("saves", "readwrite", (s) => s.put({ id, bytes, modified, hash: hashBytes(bytes) } satisfies SaveRecord));
   },
   async removeSave(id: string): Promise<void> {
     await run("saves", "readwrite", (s) => s.delete(id));
+  },
+  /** Every state kept for a game (the player's slots and the automatic ones). */
+  async states(game: string): Promise<StateRecord[]> {
+    return run<StateRecord[]>("states", "readonly", (s) => s.index("game").getAll(game));
+  },
+  async putState(record: StateRecord): Promise<void> {
+    await run("states", "readwrite", (s) => s.put(record));
+  },
+  async removeState(key: string): Promise<void> {
+    await run("states", "readwrite", (s) => s.delete(key));
   },
 };

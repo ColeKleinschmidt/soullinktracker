@@ -45,6 +45,16 @@ Needs [Emscripten](https://emscripten.org) (`emsdk install 4.0.10`, then `emsdk 
 `SOULLINK_EMSDK` says where Emscripten is (default `E:/soullink-build/emsdk`) and `SOULLINK_BUILD` where the upstream source and the compiled objects go (default
 `E:/soullink-build`). The build takes a few minutes.
 
+## Save states
+
+`stubs.cpp` exports `stateSave(level)`, `stateGetPointer(size)` and `stateLoad(size)` over DeSmuME's own `savestate_save`/`savestate_load` (the whole machine: RAM, both CPUs,
+the screens, the sound chip, the game's battery save), plus the two microphone hooks the state code needs. The page asks for level 0 (uncompressed, about 11.7 MB, **4 to 5 ms**)
+and squeezes it with the browser's own compressor in the background (about 2 MB, 140 ms, off the game's thread; the game's slowest frame meanwhile was 7 ms), because the core's
+own zlib takes about 85 ms at level 1, five frames and an audible gap. Loading takes 15 to 30 ms. Checked in headless Chrome on the owner's save: a state loaded back matches
+the saved memory byte for byte, the 300 frames after it draw the same pictures as the first run (only three bytes of RAM differ: the real-time clock), twenty loads in a row
+were clean (the JIT starts again with the reset a load does), a fresh core loads a state made by another one, and a state with a damaged header is refused with the game
+untouched. States belong to the core's build: one that changes DeSmuME's state version would leave older states unloadable (the page then says so and carries on).
+
 ## What the core does, and does not
 
 - Loads a ROM the player supplies (read in the browser, never uploaded) and the game's save in DeSmuME's own `.dsv` form (the 512 KB plus a 122-byte footer; a bare

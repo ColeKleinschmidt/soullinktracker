@@ -10,6 +10,7 @@ import { GameReader, type Peek } from "./gameReader";
 import { READER_GAMES } from "./games";
 import { describeRom } from "./rom";
 import { DS_FPS, Pacer } from "./speed";
+import { hashBytes, packState, unpackState } from "./states";
 import type { FromWorker, InitMessage, ToWorker } from "./protocol";
 
 interface Core {
@@ -23,6 +24,9 @@ interface Core {
   _savUpdateChangeFlag(): number;
   _fillAudioBuffer(frames: number): number;
   _setSampleRate(rate: number): void;
+  _stateSave(level: number): number;
+  _stateGetPointer(size: number): number;
+  _stateLoad(size: number): number;
 }
 
 const WIDTH = 256;
@@ -165,8 +169,96 @@ function watchSave() {
   if (saveDirtyAt && performance.now() - saveDirtyAt >= SAVE_QUIET_MS) {
     saveDirtyAt = 0;
     const bytes = currentSave();
-    if (bytes) post({ type: "save", bytes }, [bytes.buffer]);
+    if (bytes) post({ type: "save", bytes, at: Date.now() }, [bytes.buffer]);
   }
+}
+
+// Save states -----------------------------------------------------------------------------
+// A snapshot is the whole machine (emulator/stubs.cpp): the core makes it in a few milliseconds, about eleven megabytes; squeezing it to two takes a tenth of a second, so
+// that is done here with the browser's own compressor, off to the side of the game (see states.ts).
+
+/** What the game was a moment before the last state was put back, as the core makes it (not packed), for undoing. */
+let undo: Uint8Array | null = null;
+
+function snapshot(): Uint8Array | null {
+  if (!core) return null;
+  const size = core._stateSave(0);
+  if (size <= 0) return null;
+  // The pointer, then the memory: the core's memory may have grown while it made the snapshot.
+  const at = core._stateGetPointer(0);
+  return core.HEAPU8.slice(at, at + size);
+}
+
+function restore(raw: Uint8Array): boolean {
+  if (!core) return false;
+  const at = core._stateGetPointer(raw.length);
+  core.HEAPU8.set(raw, at);
+  return core._stateLoad(raw.length) === 1;
+}
+
+/** A JPEG of the two screens as they are now, side by side (the top one left), small enough to list a dozen states. The screens are drawn before anything is waited for, so
+ *  the picture is of this moment. */
+function pictureOfScreens(): Promise<Blob | null> {
+  if (!core || typeof OffscreenCanvas === "undefined") return Promise.resolve(null);
+  const canvas = new OffscreenCanvas(WIDTH * 2, HEIGHT / 2);
+  const draw = canvas.getContext("2d");
+  if (!draw) return Promise.resolve(null);
+  const image = new ImageData(new Uint8ClampedArray(core.HEAPU8.buffer as ArrayBuffer, core._getSymbol(4), WIDTH * HEIGHT * 4), WIDTH, HEIGHT);
+  draw.putImageData(image, 0, 0, 0, 0, WIDTH, HEIGHT / 2);
+  draw.putImageData(image, WIDTH, -HEIGHT / 2, 0, HEIGHT / 2, WIDTH, HEIGHT / 2);
+  return canvas.convertToBlob({ type: "image/jpeg", quality: 0.72 }).catch(() => null);
+}
+
+async function takeState(ticket: number, picture: boolean) {
+  const raw = snapshot();
+  const at = Date.now();
+  if (!raw) {
+    post({ type: "state", ticket, bytes: null, picture: null, at, saveHash: null });
+    return;
+  }
+  // The game's save as it is in this snapshot: the state brings it back, so it has to be told apart from the save kept apart (see resumableState).
+  const kept = currentSave();
+  const saveHash = kept ? hashBytes(kept) : null;
+  const shot = picture ? pictureOfScreens() : Promise.resolve(null);
+  const bytes = await packState(raw);
+  post({ type: "state", ticket, bytes, picture: await shot, at, saveHash }, [bytes.buffer as ArrayBuffer]);
+}
+
+/** After the game was put back: what was about to be played is stale, and the screen should show where the game now is, also while it is paused. */
+function afterRestore() {
+  audioBlocks = [];
+  audioCarry = 0;
+  step(true);
+  audioBlocks = [];
+  if (running && !paused) restartPacing();
+}
+
+async function putStateBack(ticket: number, bytes: Uint8Array) {
+  const raw = await unpackState(bytes);
+  const before = raw && core ? snapshot() : null;
+  if (!raw || !before || !restore(raw)) {
+    // A state the core refused at its header leaves the game as it was; one that failed later leaves it reset, so put back what it was.
+    if (before) restore(before);
+    post({ type: "stateLoaded", ticket, ok: false, canUndo: !!undo });
+    return;
+  }
+  undo = before;
+  afterRestore();
+  post({ type: "stateLoaded", ticket, ok: true, canUndo: true });
+}
+
+function undoLoad(ticket: number) {
+  const back = undo;
+  const now = back ? snapshot() : null;
+  if (!back || !restore(back)) {
+    if (now) restore(now);
+    post({ type: "stateLoaded", ticket, ok: false, canUndo: !!undo });
+    return;
+  }
+  // Undoing is itself undone by doing it again.
+  undo = now;
+  afterRestore();
+  post({ type: "stateLoaded", ticket, ok: true, canUndo: !!undo });
 }
 
 // Reading the game for the tracker ---------------------------------------------------------
@@ -252,7 +344,7 @@ async function init(message: InitMessage) {
   post({ type: "ready" });
 }
 
-function load(rom: ArrayBuffer, save: Uint8Array | null) {
+async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array | null) {
   if (!core) return;
   const info = describeRom(new Uint8Array(rom, 0, Math.min(rom.byteLength, 0x200)), rom.byteLength);
   // The pointer first, then the memory: asking for room can make the core's memory grow, which replaces the view of it (an old one stops working).
@@ -267,6 +359,13 @@ function load(rom: ArrayBuffer, save: Uint8Array | null) {
   if (result !== 0) {
     post({ type: "failed", code: result });
     return;
+  }
+  // Starting from a state: it brings the game's own save with it, so the one given above is only for a game that fails to take it.
+  if (state) {
+    const raw = await unpackState(state);
+    const ok = !!raw && restore(raw);
+    post({ type: "stateLoaded", ticket: 0, ok, canUndo: false });
+    if (!ok) return;
   }
   const game = READER_GAMES.find((one) => one.code === info?.code);
   post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game });
@@ -307,7 +406,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   try {
     switch (data.type) {
       case "init": await init(data); break;
-      case "load": load(data.rom, data.save); break;
+      case "load": await load(data.rom, data.save, data.state); break;
       case "input": keys = data.keys; touch = data.touch; break;
       case "speed":
         scale = data.scale;
@@ -321,7 +420,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
           clearTimeout(timer);
           scheduled = false;
           const bytes = currentSave();
-          if (bytes) post({ type: "save", bytes }, [bytes.buffer]);
+          if (bytes) post({ type: "save", bytes, at: Date.now() }, [bytes.buffer]);
         } else {
           restartPacing();
         }
@@ -331,6 +430,9 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         if (bytes) post({ type: "savedCopy", ticket: data.ticket, bytes }, [bytes.buffer]);
         break;
       }
+      case "saveState": await takeState(data.ticket, data.picture); break;
+      case "loadState": await putStateBack(data.ticket, data.bytes); break;
+      case "undoLoad": undoLoad(data.ticket); break;
       case "stop": stop(); break;
     }
   } catch (problem) {

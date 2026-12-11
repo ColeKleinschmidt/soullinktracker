@@ -11,18 +11,33 @@ export interface SessionHandlers {
   loaded(info: { title: string; code: string; tracked: boolean }): void;
   failed(message: string): void;
   stats(stats: Stats): void;
-  /** The game saved: the save in DeSmuME's form. */
-  saved(bytes: Uint8Array): void;
+  /** The game saved: the save in DeSmuME's form, and when the worker read it. */
+  saved(bytes: Uint8Array, at: number): void;
   uplink(status: SyncStatus, state: string | null): void;
   hotkey(hotkey: Hotkey): void;
   fastForward(held: boolean): void;
   pads(count: number): void;
+  /** The game was started from a save state (`ok`), or the state could not be used and the game must be started again without it. */
+  resumed(ok: boolean): void;
+}
+
+/** A snapshot of the game, packed (see states.ts). */
+export interface Snapshot {
+  bytes: Uint8Array;
+  /** The two screens side by side as a JPEG, when asked for. */
+  picture: Blob | null;
+  /** When it was taken. */
+  at: number;
+  /** A fingerprint of the game's own save as the snapshot holds it. */
+  saveHash: string | null;
 }
 
 export class EmulatorSession {
   private readonly worker = new Worker(new URL("./core.worker.ts", import.meta.url), { type: "module" });
   private readonly hub: InputHub;
   private readonly waiting = new Map<number, (bytes: Uint8Array) => void>();
+  private readonly waitingStates = new Map<number, (snapshot: Snapshot | null) => void>();
+  private readonly waitingLoads = new Map<number, (result: { ok: boolean; canUndo: boolean }) => void>();
   private ticket = 0;
   private ended = false;
   private scale = 1;
@@ -48,26 +63,67 @@ export class EmulatorSession {
   }
 
   /** Starts the game. `rom` is handed to the worker (it cannot be used here afterwards). `player` is who to upload the game's progress for (null: nobody). */
-  async start(rom: ArrayBuffer, save: Uint8Array | null, player: string | null) {
+  async start(rom: ArrayBuffer, save: Uint8Array | null, player: string | null, state: Uint8Array | null = null) {
     const sound = await this.audio.start();
     const offscreen = this.canvas.transferControlToOffscreen();
-    this.worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.heard(data, rom, save);
+    this.worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.heard(data, rom, save, state);
     this.worker.onerror = () => this.handlers.failed("The game stopped unexpectedly. Start it again.");
     this.send({ type: "init", canvas: offscreen, audioPort: sound?.port ?? null, sampleRate: sound?.sampleRate ?? 48000, player, coreUrl: new URL("/emulator/nds.js", location.href).href },
       sound ? [offscreen, sound.port] : [offscreen]);
     this.hub.start();
   }
 
-  private heard(message: FromWorker, rom: ArrayBuffer, save: Uint8Array | null) {
+  private heard(message: FromWorker, rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array | null) {
     switch (message.type) {
-      case "ready": this.send({ type: "load", rom, save }, [rom]); break;
+      case "ready": this.send({ type: "load", rom, save, state }, [rom]); break;
       case "loaded": this.handlers.loaded(message); break;
       case "failed": this.handlers.failed(message.code === -1 ? "The game stopped unexpectedly. Start it again." : loadProblem(message.code)); break;
       case "stats": this.handlers.stats(message.stats); break;
-      case "save": this.handlers.saved(message.bytes); break;
+      case "save": this.handlers.saved(message.bytes, message.at); break;
       case "savedCopy": this.waiting.get(message.ticket)?.(message.bytes); this.waiting.delete(message.ticket); break;
       case "uplink": this.handlers.uplink(message.status, message.state); break;
+      case "state": {
+        const done = this.waitingStates.get(message.ticket);
+        this.waitingStates.delete(message.ticket);
+        done?.(message.bytes ? { bytes: message.bytes, picture: message.picture, at: message.at, saveHash: message.saveHash } : null);
+        break;
+      }
+      case "stateLoaded": {
+        if (message.ticket === 0) { this.handlers.resumed(message.ok); break; }
+        const done = this.waitingLoads.get(message.ticket);
+        this.waitingLoads.delete(message.ticket);
+        done?.({ ok: message.ok, canUndo: message.canUndo });
+        break;
+      }
     }
+  }
+
+  /** A snapshot of the game as it is now; null when it could not be made. */
+  saveState(picture: boolean): Promise<Snapshot | null> {
+    return new Promise((resolve) => {
+      const ticket = ++this.ticket;
+      this.waitingStates.set(ticket, resolve);
+      this.send({ type: "saveState", ticket, picture });
+      setTimeout(() => { if (this.waitingStates.delete(ticket)) resolve(null); }, 8000);
+    });
+  }
+
+  /** Puts the game back as a snapshot was. `canUndo`: what it was can be had back with `undoLoad`. */
+  loadState(bytes: Uint8Array): Promise<{ ok: boolean; canUndo: boolean }> {
+    return this.answer((ticket) => this.send({ type: "loadState", ticket, bytes }));
+  }
+
+  undoLoad(): Promise<{ ok: boolean; canUndo: boolean }> {
+    return this.answer((ticket) => this.send({ type: "undoLoad", ticket }));
+  }
+
+  private answer(ask: (ticket: number) => void): Promise<{ ok: boolean; canUndo: boolean }> {
+    return new Promise((resolve) => {
+      const ticket = ++this.ticket;
+      this.waitingLoads.set(ticket, resolve);
+      ask(ticket);
+      setTimeout(() => { if (this.waitingLoads.delete(ticket)) resolve({ ok: false, canUndo: false }); }, 8000);
+    });
   }
 
   /** The save as it is now. */

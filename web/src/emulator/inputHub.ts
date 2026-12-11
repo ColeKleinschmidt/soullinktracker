@@ -85,7 +85,8 @@ export class InputHub {
    *  using the arrow keys on the tracker's own buttons never moves the player. */
   private capturing(): boolean {
     const active = document.activeElement;
-    return !!active && this.panel.contains(active) && !isEditable(active);
+    // A window opened over the game (the controls, the saves) is the player's to use: Enter and the arrows must reach its buttons, not the game.
+    return !!active && this.panel.contains(active) && !isEditable(active) && !active.closest("dialog");
   }
 
   private readonly keyDown = (event: KeyboardEvent) => {

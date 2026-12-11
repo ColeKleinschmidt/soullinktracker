@@ -116,7 +116,9 @@ What is wanted, in steps of how much the game is changed. Every step needs the p
 
 Order: prove level 1 on a copy of a save before anything else is built on it; do level 2 next (it is almost all on our side of the line and gives the "interactable" part without changing the game further); level 3 only if the owner wants the game's own text. If level 1 cannot be made safe, level 0 is what is left.
 
-### More than two players (wanted: yes)
+### More than two players (wanted: yes) — **dropped 2026-12-11: the owner says a run has up to 2 players**
+
+*Kept below for reference only; nothing in it is planned, and `MAX_PLAYERS = 2` stays.*
 
 The code is deeply two-player: `MAX_PLAYERS = 2` and the join checks in `tracker/accounts.py`; `Player.partner_key` (one other player) used by `links.py`, `runview.py` and the partner routes in `server.py`; a link is `{mine, theirs}`; the page's `Owner = "mine" | "theirs"` (`web/src/preview/data.ts`) runs through the store, the Party screen, the Linker, the Journal and the Team Builder. Changing all of that at once would redraw the UI the owner likes, so the plan keeps **the page two-sided and lets the player choose the other side**:
 
@@ -146,7 +148,7 @@ Each phase ends with a check the owner can do by eye; no step touches the live d
 1. No Lua for the player: **no Lua**. The partner in the game, interactable, overlay only as the fallback: **yes**.
 2. Windows only for the helper: **yes**; the Lua stays the fallback for the rest.
 3. Code signing: **yes**, before anything that writes into the emulator ships (reading from outside is tolerated by most antivirus programs; writing is what they flag). Phases 1 and 2 may go out unsigned and read-only with a published hash.
-4. More than two players: **yes** (proposed limit 4; links pairwise first, then groups: see above).
+4. More than two players: **yes** (proposed limit 4; links pairwise first, then groups: see above). **Reversed 2026-12-11: up to 2 players per run.**
 5. Helper language: **Python and PyInstaller** first (it reuses the server's decoder).
 6. The web app stays the interface, as it is: **yes** (section above).
 
