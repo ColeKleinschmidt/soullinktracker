@@ -5,6 +5,10 @@
 export const TARGET_SECONDS = 0.08;
 /** If it ever holds more than this much (the game ran ahead for a while), the excess is dropped rather than heard late. */
 const MOST_SECONDS = 0.3;
+/** Fast Forward makes sound in bursts (a slice of its run is a fraction of a second of game): more may wait, and it is played faster to catch up. */
+const MOST_SECONDS_FAST = 0.9;
+/** How hard the playing rate follows the buffer when it is left to find the game's speed by itself (Fast Forward). */
+const FOLLOW_GAIN = 10;
 /** How far the playing rate is nudged to keep the buffer near its target: a fraction, small enough that nobody hears the pitch move. */
 const MAX_CORRECTION = 0.02;
 
@@ -28,6 +32,9 @@ export class AudioRing {
     return Math.max(0, this.written - this.played);
   }
 
+  /** Whether the playing rate follows the game's speed by itself (Fast Forward). */
+  following = false;
+
   /** Takes a block of the emulator's sound: 16-bit samples, left and right one after the other. */
   push(samples: Int16Array): void {
     const frames = samples.length >> 1;
@@ -37,16 +44,18 @@ export class AudioRing {
       this.right[at] = samples[2 * i + 1] / 32768;
     }
     this.written += frames;
-    const most = this.sampleRate * MOST_SECONDS;
+    const most = this.sampleRate * (this.following ? MOST_SECONDS_FAST : MOST_SECONDS);
     if (this.buffered > most) this.played = this.written - this.sampleRate * TARGET_SECONDS;
   }
 
   /** Fills the speakers' block. `speed` is how fast the game runs (2 plays the sound twice as fast, and higher); the rate is nudged a little to hold the buffer near its
-   *  target. Whatever the buffer cannot supply is silence. Returns how many frames were real sound. */
-  pull(outLeft: Float32Array, outRight: Float32Array, speed = 1): number {
+   *  target. With `"auto"` (Fast Forward: nobody knows how fast the game is going) the rate follows how full the buffer is, so the sound plays as fast as the game makes
+   *  it, higher in pitch the faster that is. Whatever the buffer cannot supply is silence. Returns how many frames were real sound. */
+  pull(outLeft: Float32Array, outRight: Float32Array, speed: number | "auto" = 1): number {
     const target = this.sampleRate * TARGET_SECONDS;
     const error = (this.buffered - target) / target;
-    const step = speed * (1 + Math.max(-MAX_CORRECTION, Math.min(MAX_CORRECTION, error * MAX_CORRECTION)));
+    const step = speed === "auto" ? Math.max(0.5, 1 + FOLLOW_GAIN * error)
+      : speed * (1 + Math.max(-MAX_CORRECTION, Math.min(MAX_CORRECTION, error * MAX_CORRECTION)));
     let real = 0;
     for (let i = 0; i < outLeft.length; i++) {
       if (this.written - this.played < 2) {

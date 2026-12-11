@@ -4,6 +4,7 @@
 !web
 !lua/soullink_reader.lua
 !lua/READ ME.txt
+!tools/data/reader_*.json
 
 web/node_modules
 web/dist

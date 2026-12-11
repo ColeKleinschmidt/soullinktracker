@@ -7,6 +7,7 @@ class DsAudio extends AudioWorkletProcessor {
     super();
     this.ring = new AudioRing(sampleRate);
     this.speed = 1;
+    this.auto = false;
     this.under = 0;
     this.nextReport = 0;
     this.port.onmessage = ({ data }) => {
@@ -15,13 +16,14 @@ class DsAudio extends AudioWorkletProcessor {
         data.port.onmessage = ({ data: samples }) => this.ring.push(samples);
       }
       if (data.speed !== undefined) this.speed = data.speed;
+      if (data.auto !== undefined) this.ring.following = this.auto = data.auto;
       if (data.clear) this.ring.clear();
     };
   }
 
   process(_inputs, outputs) {
     const [left, right] = outputs[0];
-    const real = this.ring.pull(left, right ?? left, this.speed);
+    const real = this.ring.pull(left, right ?? left, this.auto ? "auto" : this.speed);
     if (real < left.length) this.under += 1;
     // Once a second: how many blocks went out short of sound, and how much is waiting, so the page can say when the sound is breaking up.
     if (currentTime >= this.nextReport) {

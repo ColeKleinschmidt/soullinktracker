@@ -72,3 +72,30 @@ describe("AudioRing", () => {
     expect(ring.buffered).toBe(0);
   });
 });
+
+describe("AudioRing in Fast Forward", () => {
+  it("plays as fast as the game makes the sound, whatever that is, with the buffer neither empty nor overflowing", () => {
+    for (const speed of [3, 7, 20]) {
+      const ring = new AudioRing(RATE);
+      ring.following = true;
+      ring.push(tone(Math.round(RATE * 0.08)));
+      let played = 0;
+      let dropped = 0;
+      // A block of 128 frames goes out every 2.67 ms; the game, running `speed` times normal, hands over `speed` times that much sound in bursts of about 8 ms of its running.
+      for (let block = 0; block < 3000; block++) {
+        if (block % 3 === 0) ring.push(tone(Math.round(128 * 3 * speed)));
+        const before = ring.buffered;
+        played += ring.pull(new Float32Array(128), new Float32Array(128), "auto");
+        if (before > RATE * 0.9) dropped += 1;
+      }
+      expect(played).toBeGreaterThan(3000 * 128 * 0.97); // never silent
+      expect(ring.buffered).toBeGreaterThan(0);
+      expect(ring.buffered).toBeLessThan(RATE * 0.9);
+      expect(dropped).toBe(0);
+    }
+  });
+  it("is left alone at a fixed speed when not following", () => {
+    const ring = new AudioRing(RATE);
+    expect(ring.following).toBe(false);
+  });
+});
