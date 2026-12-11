@@ -1,5 +1,6 @@
 // The frame around every screen: the top bar, the current screen and pop-ups.
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { itemUrl } from "../lib/sprites";
 import { Boxes } from "./Boxes";
@@ -15,10 +16,11 @@ import { Icon, type IconName } from "./icons";
 import { Journal } from "./Journal";
 import { CapProvider } from "./levelCap";
 import { Linker } from "./Linker";
-import { EMU_SIZES, EMU_WIDTHS, OPEN_PLAY, scrollToTop, type EmuSize } from "./emu";
+import { EMU_SIZES, EMU_WIDTHS, OPEN_PLAY, scrollToTop, type EmuSize, type PlayPlace } from "./emu";
 import { useRemembered } from "./remember";
 import { NavIcon } from "./NavIcon";
 import { PairSheet } from "./PairSheet";
+import { PlayPage } from "./PlayPage";
 import { Pokemon, SpeciesSheet } from "./Pokedex";
 import { Items, Moves } from "./Pages";
 import { ItemModal } from "./ItemSheet";
@@ -55,10 +57,11 @@ const TABS = [
   ["journal", "Journal", "#8a62c4", "Journal", "Log"],
 ] as const;
 
-type Tab = (typeof TABS)[number][0];
+/** The Play page is not one of the tiles of the bar: it is the Play tile at the right of it. */
+type Tab = (typeof TABS)[number][0] | "play";
 
 const tabFromAddress = (): Tab =>
-  TABS.find(([id]) => `#${id}` === location.hash)?.[0] ?? "party";
+  location.hash === "#play" ? "play" : TABS.find(([id]) => `#${id}` === location.hash)?.[0] ?? "party";
 
 /** How often to look for changes, by where the run is read from. The example never changes. */
 const REFRESH_MS = { preview: 5000, live: 2000, example: 60000 };
@@ -93,7 +96,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmi
   /** The player's game isn't connected yet, so the screens point them to the steps. */
   setupNeeded?: boolean;
   /** The game player for the column on the right (told whether that column is on show, so a hidden game can pause). Without it the column is left free for DeSmuME's own window. */
-  emulator?: (visible: boolean, partner: { name: string; female: boolean } | null) => ReactNode;
+  emulator?: (visible: boolean, partner: { name: string; female: boolean } | null, where: PlayPlace) => ReactNode;
 }) {
   const [chosen, setChosen] = useState(() => localStorage.getItem(`${CHOSEN_RUN}:${mode}`) ?? "");
   const [run, setRun] = useState<RunData | null>(null);
@@ -379,7 +382,7 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
 function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, maxRuns, switching, onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, runPage, setupNeeded, emulator }: {
   maxRuns?: number;
   setupNeeded?: boolean;
-  emulator?: (visible: boolean, partner: { name: string; female: boolean } | null) => ReactNode;
+  emulator?: (visible: boolean, partner: { name: string; female: boolean } | null, where: PlayPlace) => ReactNode;
   onAdmin?: () => void;
   onHome?: () => void;
   onReconnect?: () => void;
@@ -467,13 +470,27 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   // DeSmuME mode: the app is squeezed into the left of the window, with room kept on the right for the emulator.
   const [emuMode, setEmuMode] = useRemembered<"on" | "off">("emu", "off", ["on", "off"]);
   const [emuSize, setEmuSize] = useRemembered<EmuSize>("emu-size", "medium", EMU_SIZES);
-  const emu = emuMode === "on";
+  // The game player: with an emulator given, the Play page has it in the middle, and on the other tabs it sits in the column on the right while the mode is on (it is one
+  // player that is moved between the two, so it never stops); with none given this is the old DeSmuME mode, which only keeps the column free.
+  const onPlayPage = !!emulator && tab === "play";
+  const emu = emuMode === "on" && !onPlayPage;
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
+  const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  const [emuNode] = useState(() => { const node = document.createElement("div"); node.style.display = "contents"; return node; });
+  useLayoutEffect(() => {
+    const slot = onPlayPage && stage ? stage : dock;
+    if (slot && emuNode.parentElement !== slot) slot.appendChild(emuNode);
+  }, [onPlayPage, stage, dock, emuNode]);
   // "Play here" on the Run page (and in the banner) asks for the game player.
   useEffect(() => {
-    const open = () => { setEmuMode("on"); setMenu(null); };
+    const open = () => {
+      setEmuMode("on");
+      setMenu(null);
+      if (emulator) { history.replaceState(null, "", "#play"); setTab("play"); scrollToTop(); }
+    };
     window.addEventListener(OPEN_PLAY, open);
     return () => window.removeEventListener(OPEN_PLAY, open);
-  }, [setEmuMode]);
+  }, [setEmuMode, emulator]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.emu = emu ? "on" : "off";
@@ -661,7 +678,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           <div className="menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
             {([
-              ["ds", emulator ? "Play" : "DeSmuME", emulator ? "Play the game here: the tracker goes to the left of the window and the game to the right" : "DeSmuME mode: squeeze the app to the left so the emulator can sit on the right", emu, () => setEmuMode(emu ? "off" : "on")],
+              ["ds", emulator ? "Play" : "DeSmuME", emulator ? "Play the game here: the game in the middle of the page with your party and the map beside it" : "DeSmuME mode: squeeze the app to the left so the emulator can sit on the right", emulator ? onPlayPage : emu,
+                emulator ? () => { setEmuMode("on"); goTo("play"); } : () => setEmuMode(emu ? "off" : "on")],
               ["gear", "Settings", "Settings", false, () => setMenu("bar")],
             ] as const).map(([icon, label, title, pressed, onClick]) => (
               <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
@@ -697,11 +715,12 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
       {problem && <p role="alert" className="panel mx-auto mt-4 max-w-xl bg-bad-soft! p-3 text-center">{problem}</p>}
 
-      <main className={tab === "boxes" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
+      <main className={tab === "play" ? "play-main px-3 pb-6 pt-5 max-sm:px-2" : tab === "boxes" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
         : tab === "map" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
         : tab === "party" ? "party-main mx-auto max-w-6xl px-4 pb-4 pt-5 max-sm:px-2" : "mx-auto max-w-6xl px-4 pb-4 pt-8 max-sm:px-2"}>
         <div key={state.runId} className={`run-view ${switching ? "run-leaving" : ""}`}>
         <ErrorBoundary key={tab}>
+        {tab === "play" && emulator && <PlayPage stage={setStage} goTo={goTo} />}
         {tab === "party" && <Camp goTo={goTo} />}
         {tab === "trainers" && <Trainers />}
         {tab === "team" && <TeamBuilder />}
@@ -741,7 +760,9 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {moveSheet !== null && <MoveModal move={moveSheet} onClose={() => setMoveSheet(null)} />}
       </div>
       {/* The game player, in the column the mode keeps free. It stays mounted when the mode is off (hidden, and paused), so turning the mode off and on again never loses the game. */}
-      {emulator && <div className="emu-dock" hidden={!emu}>{emulator(emu, state.players.theirs.name ? { name: state.players.theirs.name, female: state.players.theirs.gender === 1 } : null)}</div>}
+      {emulator && <div className="emu-dock" hidden={!emu} ref={setDock} />}
+      {emulator && createPortal(emulator(emu || onPlayPage, state.players.theirs.name ? { name: state.players.theirs.name, female: state.players.theirs.gender === 1 } : null,
+        { place: onPlayPage ? "stage" : "dock", onHide: () => setEmuMode("off"), onExpand: () => { setEmuMode("on"); goTo("play"); } }), emuNode)}
       </CapProvider>
     </PreviewContext.Provider>
   );

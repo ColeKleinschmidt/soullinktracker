@@ -40,7 +40,7 @@ function Root() {
   if (page === "#admin") return <AdminDashboard onEditor={() => { location.hash = "#editor"; }} onExit={() => { location.hash = ""; }} />;
   // Nothing in the preview links to the admin pages: open them by their address.
   // The game player runs here without a run to follow it (player null): the design preview has no sign-in.
-  return <PreviewApp runPage={<RunPage />} emulator={(visible, partner) => <EmulatorPanel player={new URLSearchParams(location.search).get("player")} visible={visible} partner={partner} />} />;
+  return <PreviewApp runPage={<RunPage />} emulator={(visible, partner, where) => <EmulatorPanel player={new URLSearchParams(location.search).get("player")} visible={visible} partner={partner} where={where} />} />;
 }
 
 createRoot(document.getElementById("root")!).render(

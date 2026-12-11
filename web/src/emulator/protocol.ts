@@ -48,6 +48,9 @@ export interface Stats {
   ratio: number;
   /** The computer cannot run the game as fast as asked. */
   lagging: boolean;
+  /** How evenly the pictures came lately (the last second or two): the mean time between pictures and how much it varied, and the mean number of the game's frames between
+   *  pictures and how much that varied. Even is smooth: a picture every 16 ms, with the same number of frames of the game between each. Null before there are enough. */
+  smooth: { gapMs: number; gapSd: number; frames: number; framesSd: number } | null;
 }
 
 export type FromWorker =
