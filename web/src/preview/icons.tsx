@@ -44,6 +44,9 @@ const PATHS = {
   download: "M12 4v11m-5-4.500 5 5 5-5M5 20h14",
   upload: "M12 16V5m-5 4.500 5-5 5 5M5 20h14",
   folder: "M3 6h6l2 2h10v11H3V6Z",
+  // Save states: a floppy disk, and a step back.
+  save: "M5 4h11l3.500 3.500V20H5V4Zm3 0v5h7V4M8 20v-6h8v6",
+  undo: "M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3",
   keyboard: "M3 7h18v10H3V7Zm3 3h.2m2.800 0h.2m2.800 0h.2m2.800 0h.2m2.800 0h.2M7 14h10",
 };
 

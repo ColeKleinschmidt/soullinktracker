@@ -6,6 +6,7 @@ import { Button } from "../preview/parts";
 import type { SyncStatus } from "../lib/sync";
 import { AudioOut } from "./audioOut";
 import { ControlsDialog } from "./ControlsDialog";
+import { SavesDialog, type GameAction } from "./SavesDialog";
 import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
 import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
 import { library, sha1, supported, type RomEntry } from "./library";
@@ -14,6 +15,12 @@ import { describeRom, formatBytes } from "./rom";
 import { EmulatorSession } from "./session";
 import { useEmulatorSettings } from "./settings";
 import { DS_FPS, NORMAL_STEP, SPEED_STEPS, clampStep, speedLabel } from "./speed";
+import { ago, firstFreeSlot, isAuto, nextAutoSlot, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type SlotId, type StateRecord } from "./states";
+
+/** How often the game's state is kept by itself while it is played. */
+const AUTO_STATE_MINUTES = 3;
+/** A game that has only just started is at its title screen, which is not worth keeping over a state from the game before. */
+const AUTO_STATE_AFTER_MS = 30_000;
 
 /** What is around the screen in the panel, so the screen can be sized to leave room for it. */
 const CHROME_PX = 180;
@@ -26,8 +33,6 @@ interface Playing {
   code: string;
   tracked: boolean;
 }
-
-type Confirming = "restart" | "another" | "remove" | "deleteSave" | null;
 
 function IconButton({ icon, label, onClick, pressed = false, disabled = false, children }: {
   icon: IconName;
@@ -115,6 +120,15 @@ export function EmulatorPanel({ player, visible }: {
   const fastNow = useRef(false);
   /** Until when the sound is left alone: for a moment after the speed, a pause or fast-forward changes, the buffer is empty and that is not a problem. */
   const soundGraceUntil = useRef(0);
+  // Save states: the ones kept for the game on show (a copy in a ref for the keys, which are set up once), and what is going on with them.
+  const statesNow = useRef<StateRecord[]>([]);
+  const startedAt = useRef(0);
+  const resumedFrom = useRef(false);
+  const busyNow = useRef(false);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stateFiler = useRef<HTMLInputElement>(null);
+  /** The latest of the functions the keys call (the keys are wired once, when a game starts, and would otherwise call the first render's). */
+  const actions = useRef({ quickSave: () => undefined as void, quickLoad: () => undefined as void, nextSlot: () => undefined as void, auto: () => Promise.resolve() });
 
   const [phase, setPhase] = useState<"idle" | "loading" | "playing">("idle");
   const [game, setGame] = useState<Playing | null>(null);
@@ -131,8 +145,12 @@ export function EmulatorPanel({ player, visible }: {
   const [size, setSize] = useState(256);
   const [fullscreen, setFullscreen] = useState(false);
   const [soundBreaking, setSoundBreaking] = useState(false);
-  const [popup, setPopup] = useState<"speed" | "sound" | "menu" | null>(null);
-  const [confirming, setConfirming] = useState<Confirming>(null);
+  const [popup, setPopup] = useState<"speed" | "sound" | null>(null);
+  const [states, setStates] = useState<StateRecord[]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [savesOpen, setSavesOpen] = useState(false);
+  const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
   const [importing, setImporting] = useState<Uint8Array | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -191,20 +209,41 @@ export function EmulatorPanel({ player, visible }: {
   useEffect(() => { session.current?.setControls(settings.controls); }, [settings.controls]);
   // A page that cannot be seen (another tab, a minimised window) is not drawn: the game goes on, and so does its sound.
   useEffect(() => {
-    const tell = () => session.current?.setShown(document.visibilityState === "visible");
+    const tell = () => {
+      session.current?.setShown(document.visibilityState === "visible");
+      // Leaving the page is the likeliest moment for it to be closed: keep where the game is.
+      if (document.visibilityState === "hidden") void actions.current.auto();
+    };
     document.addEventListener("visibilitychange", tell);
     tell();
     return () => document.removeEventListener("visibilitychange", tell);
   }, [phase]);
   // Hidden or paused, the game stands still (and the tracker stops hearing from it: the site says so).
-  useEffect(() => { soundGraceUntil.current = performance.now() + 3000; session.current?.setPaused(paused || !visible); }, [paused, visible, phase]);
+  // The saves window holds the game too: the moment it opened on is the moment a state saved from it is of.
+  useEffect(() => {
+    soundGraceUntil.current = performance.now() + 3000;
+    session.current?.setPaused(paused || !visible || savesOpen);
+    if (phase === "playing" && (paused || !visible)) void actions.current.auto();
+  }, [paused, visible, phase, savesOpen]);
+  // The game has the keyboard as soon as it is on show (it cannot take it before: the screen is hidden until the game has started).
+  useEffect(() => { if (phase === "playing") host.current?.querySelector("canvas")?.focus({ preventScroll: true }); }, [phase]);
+  // An automatic save state every few minutes while the game is being played.
+  useEffect(() => {
+    if (!playing || !settings.resume) return;
+    const every = setInterval(() => { if (!pausedNow.current && document.visibilityState === "visible") void actions.current.auto(); }, AUTO_STATE_MINUTES * 60_000);
+    return () => clearInterval(every);
+  }, [playing, settings.resume]);
 
   const stop = useCallback(() => {
     session.current?.destroy();
     session.current = null;
     host.current?.replaceChildren();
     current.current = null;
-    setGame(null); setStats(null); setUplink(null); setSavedAt(null); setPaused(false); setFastHeld(false); setPopup(null); setConfirming(null);
+    statesNow.current = [];
+    resumedFrom.current = false;
+    clearTimeout(toastTimer.current);
+    setGame(null); setStats(null); setUplink(null); setSavedAt(null); setPaused(false); setFastHeld(false); setPopup(null);
+    setStates([]); setCanUndo(false); setToast(null); setSavesOpen(false);
   }, []);
 
   const hotkey = useCallback((which: Hotkey) => {
@@ -215,6 +254,9 @@ export function EmulatorPanel({ player, visible }: {
     else if (which === "pause") setPaused((was) => !was);
     else if (which === "mute") change({ muted: !now.muted });
     else if (which === "fullscreen") void toggleFullscreen();
+    else if (which === "quickSave") actions.current.quickSave();
+    else if (which === "quickLoad") actions.current.quickLoad();
+    else if (which === "nextSlot") actions.current.nextSlot();
   }, [change]);
 
   async function toggleFullscreen() {
@@ -226,8 +268,130 @@ export function EmulatorPanel({ player, visible }: {
     }
   }
 
-  /** Starts a game from its file. Called straight from the player's click, drop or key press, so the sound is allowed to start. */
-  async function launch(file: Blob, known?: RomEntry) {
+  // Save states -------------------------------------------------------------------------------
+
+  /** A short message over the game, with a button if there is something to do about it. */
+  function flash(text: string, action?: { label: string; run: () => void }, milliseconds = 3200) {
+    clearTimeout(toastTimer.current);
+    setToast({ text, action });
+    toastTimer.current = setTimeout(() => setToast(null), action ? Math.max(milliseconds, 6000) : milliseconds);
+  }
+
+  const refreshStates = useCallback((id: string) => {
+    if (!supported()) return;
+    library.states(id).then((all) => {
+      if (current.current?.id !== id) return;
+      statesNow.current = all;
+      setStates(all);
+    }, () => undefined);
+  }, []);
+
+  /** Takes a snapshot and keeps it in a slot. `say` is what to tell the player when it is kept (null: nothing, as for the automatic ones). */
+  async function keepState(slot: SlotId, say: string | null): Promise<boolean> {
+    const now = current.current;
+    const live = session.current;
+    if (!now || !live) return false;
+    if (!supported()) { if (say) flash("This browser can't keep save states."); return false; }
+    const shot = await live.saveState(true);
+    if (!shot) { if (say) flash("The state of the game couldn't be saved."); return false; }
+    try {
+      await library.putState({ key: stateKey(now.id, slot), game: now.id, slot, at: shot.at, bytes: shot.bytes, saveHash: shot.saveHash ?? undefined, thumb: shot.picture, title: now.title });
+    } catch {
+      flash("This browser is out of room for save states. Delete one you don't need.");
+      return false;
+    }
+    refreshStates(now.id);
+    if (say) flash(say);
+    return true;
+  }
+
+  /** One save state job at a time: saving or loading while another is under way would race it. */
+  async function oneAtATime(work: () => Promise<void>) {
+    if (busyNow.current) return;
+    busyNow.current = true;
+    setBusy(true);
+    try { await work(); } finally { busyNow.current = false; setBusy(false); }
+  }
+
+  const saveSlot = (slot: SlotId) => oneAtATime(async () => { await keepState(slot, `Saved to slot ${slotNumber(slot)}.`); });
+
+  const loadRecord = (record: StateRecord) => oneAtATime(async () => {
+    const live = session.current;
+    if (!live) return;
+    const result = await live.loadState(record.bytes);
+    if (!result.ok) { flash("That state couldn't be loaded. The game carries on as it was."); return; }
+    setCanUndo(result.canUndo);
+    setSavesOpen(false);
+    flash(isAuto(record.slot) ? "Went back to an automatic state." : `Loaded slot ${slotNumber(record.slot)}.`, { label: "Undo", run: () => void undoLoad() });
+  });
+
+  const undoLoad = () => oneAtATime(async () => {
+    const result = await session.current?.undoLoad();
+    setCanUndo(!!result?.canUndo);
+    setSavesOpen(false);
+    flash(result?.ok ? "Undone: back to where you were." : "There is nothing to undo.");
+  });
+
+  /** The game's state, kept by itself: into the next automatic place. Skipped while another job runs, or in the first moments of a game that began at its title screen. */
+  async function autoState() {
+    const now = current.current;
+    if (!now || !session.current || !settingsNow.current.resume || busyNow.current) return;
+    if (!resumedFrom.current && performance.now() - startedAt.current < AUTO_STATE_AFTER_MS) return;
+    busyNow.current = true;
+    try { await keepState(nextAutoSlot(statesNow.current.filter((one) => isAuto(one.slot))), null); } finally { busyNow.current = false; }
+  }
+
+  function quickSave() { void saveSlot(slotId(settingsNow.current.quickSlot)); }
+  function quickLoad() {
+    const number = settingsNow.current.quickSlot;
+    const record = statesNow.current.find((one) => one.slot === slotId(number));
+    if (record) void loadRecord(record);
+    else flash(`Slot ${number} is empty. Save to it first.`);
+  }
+  function nextSlot() {
+    const next = nextQuickSlot(settingsNow.current.quickSlot);
+    change({ quickSlot: next });
+    const record = statesNow.current.find((one) => one.slot === slotId(next));
+    flash(`Slot ${next}${record ? `, saved ${ago(record.at, Date.now())}` : " is empty"}.`);
+  }
+  actions.current = { quickSave, quickLoad, nextSlot, auto: autoState };
+
+  async function deleteState(record: StateRecord) {
+    await library.removeState(record.key).catch(() => undefined);
+    refreshStates(record.game);
+  }
+
+  function downloadFile(bytes: Uint8Array | Blob, name: string) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(bytes instanceof Blob ? bytes : new Blob([bytes as BlobPart]));
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  const fileName = () => (game?.title || "game").replace(/[^\w.-]+/g, " ").trim();
+
+  async function downloadState(record: StateRecord) {
+    downloadFile(await stateFile(record, current.current?.code ?? ""), `${fileName()} ${isAuto(record.slot) ? "automatic" : `slot ${slotNumber(record.slot)}`}.slstate`);
+  }
+
+  /** A state from a file goes into the first empty slot, if it is for this game. */
+  async function addStateFile(files: FileList | null) {
+    const file = files?.[0];
+    const now = current.current;
+    if (!file || !now) return;
+    const parsed = readStateFile(new Uint8Array(await file.arrayBuffer()));
+    if (!parsed) { flash("That isn't a save state file from here."); return; }
+    if (parsed.info.game !== now.id) { flash(`That state is for ${parsed.info.title || "another game"}, not this one.`); return; }
+    const slot = firstFreeSlot(statesNow.current);
+    if (!slot) { flash("All eight slots are full. Delete one first."); return; }
+    await library.putState({ key: stateKey(now.id, slot), game: now.id, slot, at: parsed.info.at, bytes: parsed.bytes, thumb: parsed.thumb, title: now.title })
+      .then(() => { refreshStates(now.id); flash(`Added as slot ${slotNumber(slot)}.`); }, () => flash("This browser is out of room for save states. Delete one you don't need."));
+  }
+
+  /** Starts a game from its file. Called straight from the player's click, drop or key press, so the sound is allowed to start. `fresh`: from the game's own save, not from
+   *  where the player left off. */
+  async function launch(file: Blob, known?: RomEntry, options: { fresh?: boolean } = {}) {
     audio.current?.prepare();
     stop();
     setProblem(null);
@@ -249,6 +413,12 @@ export function EmulatorPanel({ player, visible }: {
       const saved = supported() ? await library.save(id).catch(() => null) : null;
       const playing: Playing = { id, file, title: info.title, code: info.code, tracked: false };
       current.current = playing;
+      // Where the player left off: the newest automatic state, if it is newer than the game's own save (see resumableState).
+      const kept = supported() ? await library.states(id).catch(() => [] as StateRecord[]) : [];
+      statesNow.current = kept;
+      setStates(kept);
+      const resume = !options.fresh && settingsNow.current.resume ? resumableState(kept, saved) : null;
+      const again = known ?? ({ id } as RomEntry);
 
       const canvas = document.createElement("canvas");
       canvas.width = 256;
@@ -260,12 +430,26 @@ export function EmulatorPanel({ player, visible }: {
       canvas.addEventListener("blur", () => setFocused(false));
       host.current?.replaceChildren(canvas);
       const next = new EmulatorSession(canvas, root.current!, audio.current!, {
-        loaded: (details) => { setGame({ ...playing, ...details, title: details.title || playing.title }); setPhase("playing"); canvas.focus({ preventScroll: true }); },
+        loaded: (details) => {
+          playing.title = details.title || playing.title;
+          startedAt.current = performance.now();
+          setGame({ ...playing, ...details, title: playing.title });
+          setPhase("playing");
+        },
+        resumed: (ok) => {
+          if (ok && resume) {
+            resumedFrom.current = true;
+            flash(`Picked up where you left off (${ago(resume.at, Date.now())}).`, { label: "Start over", run: () => void launch(file, again, { fresh: true }) }, 9000);
+          } else {
+            // The state could not be used: start the game from its own save instead, and say so.
+            void launch(file, again, { fresh: true }).then(() => flash("Couldn't pick up where you left off, so the game started from its own save."));
+          }
+        },
         failed: (message) => { stop(); setProblem(message); setPhase("idle"); },
         stats: setStats,
-        saved: (bytes) => {
+        saved: (bytes, at) => {
           if (isBlank(bytes)) return; // the game formatting its memory on its first start: nothing worth keeping
-          if (supported()) library.putSave(id, bytes).then(() => setSavedAt(Date.now()), () => setNote("This browser couldn't keep your save. Download it from the menu."));
+          if (supported()) library.putSave(id, bytes, at).then(() => setSavedAt(Date.now()), () => setNote("This browser couldn't keep your save. Download it from the menu."));
           else setNote("This browser can't keep saves. Download yours from the menu.");
         },
         uplink: (status, state) => setUplink({ status, state }),
@@ -274,7 +458,7 @@ export function EmulatorPanel({ player, visible }: {
         pads: setPads,
       }, settingsNow.current.controls);
       session.current = next;
-      await next.start(buffer, saved?.bytes ?? null, player);
+      await next.start(buffer, saved?.bytes ?? null, player, resume?.bytes ?? null);
     } catch (failure) {
       stop();
       setProblem((failure as Error).message || "The game couldn't be started.");
@@ -304,10 +488,9 @@ export function EmulatorPanel({ player, visible }: {
     const out = form === "sav" ? toRaw(bytes) : bytes;
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([out as BlobPart]));
-    link.download = `${(game?.title || "game").replace(/[^\w.-]+/g, " ").trim()}.${form}`;
+    link.download = `${fileName()}.${form}`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    setPopup(null);
   }
 
   async function chooseSave(files: FileList | null) {
@@ -317,7 +500,7 @@ export function EmulatorPanel({ player, visible }: {
     const dsv = looksLikeSave(bytes) ? toDsv(bytes) : null;
     if (!dsv) { setNote("That doesn't look like a save from a DS game."); return; }
     setImporting(dsv);
-    setPopup("menu");
+    setSavesOpen(true);
   }
 
   async function useImportedSave() {
@@ -326,19 +509,22 @@ export function EmulatorPanel({ player, visible }: {
     if (!id || !file || !importing) return;
     await library.putSave(id, importing).catch(() => setNote("This browser couldn't keep that save."));
     setImporting(null);
-    void launch(file, roms.find((rom) => rom.id === id));
+    void launch(file, roms.find((rom) => rom.id === id), { fresh: true });
   }
 
-  async function confirmed(what: Exclude<Confirming, null>) {
+  /** What the saves window asked for about the game as a whole (it has already asked the player about the ones that lose something). */
+  async function gameAction(action: GameAction) {
     const id = current.current?.id;
     const file = current.current?.file;
-    setConfirming(null);
-    setPopup(null);
-    if (what === "another") { stop(); setPhase("idle"); return; }
-    if (what === "restart" && file) { void launch(file, roms.find((rom) => rom.id === id)); return; }
+    if (action === "importSave") { importer.current?.click(); return; }
+    setSavesOpen(false);
+    if (action === "downloadSav") { void download("sav"); return; }
+    if (action === "downloadDsv") { void download("dsv"); return; }
+    if (action === "another") { stop(); setPhase("idle"); return; }
+    if (action === "restart" && file) { void launch(file, roms.find((rom) => rom.id === id), { fresh: true }); return; }
     if (!id) return;
-    if (what === "remove") { await library.removeRom(id).catch(() => undefined); refresh(); setNote("The game is no longer kept in this browser. Its save is."); }
-    if (what === "deleteSave") { await library.removeSave(id).catch(() => undefined); setNote("The save was deleted from this browser. It comes back after you save in the game again."); }
+    if (action === "remove") { await library.removeRom(id).catch(() => undefined); refresh(); setNote("The game is no longer kept in this browser. Its saves are."); }
+    if (action === "deleteSave") { await library.removeSave(id).catch(() => undefined); setNote("The game's own save was deleted from this browser. It comes back after you save in the game again."); }
   }
 
   // Words ------------------------------------------------------------------------------------
@@ -408,10 +594,13 @@ export function EmulatorPanel({ player, visible }: {
         {/* The two screens: the canvas is put here by launch(). */}
         <div ref={host} hidden={!playing} style={{ width: size + 6 }}
           className={`emu-screen relative ${paused || !visible ? "emu-paused" : ""} ${focused ? "emu-focused" : ""}`} />
-        {playing && (soundBreaking || note) && (
-          <p role="status" className="absolute inset-x-2 top-12 z-10 rounded-lg border-2 border-ink bg-warn-soft p-1.5 shadow-[0_3px_0_#1c2947]">
-            {soundBreaking ? "The sound is breaking up: this computer can't keep up. Try a lower speed, or close other tabs." : note}
-          </p>
+        {playing && (toast || soundBreaking || note) && (
+          <div role="status" className="absolute inset-x-2 top-12 z-10 flex flex-wrap items-center gap-1.5 rounded-lg border-2 border-ink bg-warn-soft p-1.5 shadow-[0_3px_0_#1c2947]">
+            <span className="min-w-0 flex-1">
+              {toast ? toast.text : soundBreaking ? "The sound is breaking up: this computer can't keep up. Try a lower speed, or close other tabs." : note}
+            </span>
+            {toast?.action && <Button onClick={() => { toast.action?.run(); setToast(null); }}>{toast.action.label}</Button>}
+          </div>
         )}
         {playing && paused && (
           <button type="button" onClick={() => setPaused(false)} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-ink bg-white px-4 py-2 shadow-[0_3px_0_#1c2947]">
@@ -437,7 +626,7 @@ export function EmulatorPanel({ player, visible }: {
               <IconButton icon={settings.muted || settings.volume === 0 ? "muted" : "sound"} label="Sound" pressed={popup === "sound"} onClick={() => setPopup(popup === "sound" ? null : "sound")} />
               <IconButton icon="expand" label={fullscreen ? "Leave full screen" : "Full screen"} pressed={fullscreen} onClick={() => void toggleFullscreen()} />
               <IconButton icon="pad" label={pads ? "Controls (a controller is connected)" : "Controls"} pressed={pads > 0} onClick={() => setControlsOpen(true)} />
-              <IconButton icon="folder" label="Saves and games" pressed={popup === "menu"} onClick={() => { setConfirming(null); setPopup(popup === "menu" ? null : "menu"); }} />
+              <IconButton icon="save" label={`Saves (${settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key"} saves quickly)`} pressed={savesOpen} onClick={() => { setPopup(null); setSavesOpen(true); }} />
             </div>
 
             {popup === "speed" && (
@@ -464,36 +653,6 @@ export function EmulatorPanel({ player, visible }: {
                 </div>
               </Popup>
             )}
-            {popup === "menu" && (
-              <Popup onClose={() => { setPopup(null); setConfirming(null); setImporting(null); }} className="left-0 right-0">
-                {importing ? (
-                  <div className="space-y-1">
-                    <p>Use this save for {game?.title}? The game starts again from it, and the save kept in this browser is replaced.</p>
-                    <div className="flex gap-2"><Button onClick={() => setImporting(null)}>Keep mine</Button><Button variant="primary" onClick={() => void useImportedSave()}>Use it</Button></div>
-                  </div>
-                ) : confirming ? (
-                  <div className="space-y-1">
-                    <p>{{ restart: "Start the game again? What you haven't saved in the game is lost.", another: "Close this game? What you haven't saved in the game is lost.",
-                      remove: "Stop keeping this game in this browser? You would choose the file again. Its save stays.", deleteSave: "Delete this game's save from this browser?" }[confirming]}</p>
-                    <div className="flex gap-2"><Button onClick={() => setConfirming(null)}>Keep</Button><Button variant="primary" onClick={() => void confirmed(confirming)}>Yes</Button></div>
-                  </div>
-                ) : (
-                  <ul className="grid gap-1">
-                    {([
-                      ["download", "Download the save (.sav)", () => void download("sav")],
-                      ["download", "Download the save for DeSmuME (.dsv)", () => void download("dsv")],
-                      ["upload", "Use a save from a file…", () => importer.current?.click()],
-                      ["restart", "Start the game again", () => setConfirming("restart")],
-                      ["folder", "Choose another game", () => setConfirming("another")],
-                      ["close", "Stop keeping this game here", () => setConfirming("remove")],
-                      ["trash", "Delete the save kept here", () => setConfirming("deleteSave")],
-                    ] as [IconName, string, () => void][]).map(([icon, label, onClick]) => (
-                      <li key={label}><button type="button" role="menuitem" onClick={onClick} className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-raised"><Icon name={icon} className="size-4" />{label}</button></li>
-                    ))}
-                  </ul>
-                )}
-              </Popup>
-            )}
           </div>
         )}
 
@@ -511,6 +670,15 @@ export function EmulatorPanel({ player, visible }: {
 
       <input ref={picker} type="file" accept=".nds,.srl,.dsi,.ids" hidden onChange={(event) => { chooseFile(event.target.files); event.target.value = ""; }} />
       <input ref={importer} type="file" accept=".sav,.dsv,.sav.bak" hidden onChange={(event) => { void chooseSave(event.target.files); event.target.value = ""; }} />
+      <input ref={stateFiler} type="file" accept=".slstate" hidden onChange={(event) => { void addStateFile(event.target.files); event.target.value = ""; }} />
+      {savesOpen && playing && (
+        <SavesDialog title={game?.title ?? ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} busy={busy} importing={!!importing}
+          keys={{ save: settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key", load: settings.controls.hotkeys.quickLoad.keys.map(keyName)[0] ?? "no key", next: settings.controls.hotkeys.nextSlot.keys.map(keyName)[0] ?? "no key" }}
+          onSave={(slot) => void saveSlot(slot)} onLoad={(record) => void loadRecord(record)} onDelete={(record) => void deleteState(record)} onDownload={(record) => void downloadState(record)}
+          onAddFile={() => stateFiler.current?.click()} onUndo={() => void undoLoad()} onQuickSlot={(number) => change({ quickSlot: number })} onResume={(resume) => change({ resume })}
+          onGame={(action) => void gameAction(action)} onUseImported={() => void useImportedSave()} onKeepMine={() => setImporting(null)}
+          onClose={() => { setSavesOpen(false); setImporting(null); }} />
+      )}
       {controlsOpen && <ControlsDialog controls={settings.controls} pads={pads} onChange={(controls) => change({ controls })} onClose={() => setControlsOpen(false)} />}
     </section>
   );

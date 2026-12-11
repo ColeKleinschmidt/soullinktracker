@@ -93,7 +93,7 @@ describe("AudioRing in Fast Forward", () => {
       expect(ring.buffered).toBeLessThan(RATE * 0.9);
       expect(dropped).toBe(0);
     }
-  });
+  }, 30_000); // a few seconds of simulated sound, three times over: more than the default five on a slower computer
   it("is left alone at a fixed speed when not following", () => {
     const ring = new AudioRing(RATE);
     expect(ring.following).toBe(false);

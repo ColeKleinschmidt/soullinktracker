@@ -2,6 +2,8 @@
 // Tracker's page. GPL-2.0-or-later, like the emulator it is compiled into (see emulator/README.md).
 #include "types.h"
 #include "emufile.h"
+#include "saves.h"
+#include <vector>
 #include "utils/decrypt/decrypt.h"
 #include "utils/decrypt/header.h"
 
@@ -24,6 +26,45 @@ bool DecryptSecureArea(u8 *romheader, u8 *secure)
 BOOL Mic_Init(void) { return TRUE; }
 void Mic_Reset(void) {}
 
+// Save states ask the microphone for its part of the state. There is none to keep: a "no microphone" mark on the way out (what DeSmuME's own sample generator writes), and
+// whatever a state holds there is skipped on the way in.
+void mic_savestate(EMUFILE &os) { os.write_32LE(-1); }
+bool mic_loadstate(EMUFILE &is, int size) { is.fseek(size, SEEK_CUR); return true; }
+
 // The patched ARM9 core (patches/linkcable-desmume.patch) calls this whenever the game's ARM9 halts, so a page could run a game function at an idle moment. We do not
 // use that: reading the game needs no calls into it.
 void onArm9Halt() {}
+
+// Save states (our own hooks; DeSmuME's savestate code does the work). A state is the whole machine: RAM, the CPUs, the screens, the sound chip, the game's own
+// battery save. The page asks for a snapshot, then reads the bytes out of the core's memory at stateGetPointer(); to load one it puts the bytes there first.
+static std::vector<u8> stateBytes;
+
+extern "C" {
+
+// Takes a snapshot. `level` is zlib's (1 fastest to 9 smallest) or 0 for none: uncompressed is about ten megabytes but takes a few milliseconds, which lets the page
+// squeeze it in the background without holding the game up. Returns its length in bytes, or -1.
+int stateSave(int level)
+{
+	EMUFILE_MEMORY out;
+	if (!savestate_save(out, level)) return -1;
+	stateBytes.assign(out.buf(), out.buf() + out.size());
+	return (int)stateBytes.size();
+}
+
+// Where the snapshot's bytes are. Given a size, makes room for a state of that length first (to load one the page has).
+u8 *stateGetPointer(int size)
+{
+	if (size > 0) stateBytes.resize(size);
+	return stateBytes.data();
+}
+
+// Loads the `size` bytes at stateGetPointer(). Returns 1, or 0 when they are not a state this core can read (the game then keeps running as it was only when the
+// header was refused: a state that fails halfway leaves the machine reset, and the page must reload its last good one).
+int stateLoad(int size)
+{
+	if (size <= 0 || (size_t)size > stateBytes.size()) return 0;
+	EMUFILE_MEMORY in(stateBytes.data(), size);
+	return savestate_load(in) ? 1 : 0;
+}
+
+}

@@ -15,8 +15,9 @@ export interface InitMessage {
 
 export type ToWorker =
   | InitMessage
-  /** The game and its save (in DeSmuME's own form, with the footer; null for a game that has none yet). The game file is handed over, not copied. */
-  | { type: "load"; rom: ArrayBuffer; save: Uint8Array | null }
+  /** The game and its save (in DeSmuME's own form, with the footer; null for a game that has none yet). The game file is handed over, not copied. `state` is a save state
+   *  (packed, see states.ts) to start from instead of the title screen: the game's own save is still given, and the state then puts back its own copy of it. */
+  | { type: "load"; rom: ArrayBuffer; save: Uint8Array | null; state: Uint8Array | null }
   /** The buttons held (a bit each, see input.ts) and where the touch screen is touched, if it is. */
   | { type: "input"; keys: number; touch: { x: number; y: number } | null }
   /** How fast to run: a multiple of normal, or as fast as it can go (Fast Forward). */
@@ -26,6 +27,12 @@ export type ToWorker =
   | { type: "shown"; shown: boolean }
   /** Send the save as it is now, tagged with `ticket` so the page knows which request it answers. */
   | { type: "takeSave"; ticket: number }
+  /** Take a snapshot of the game as it is now (answered by "state"). `picture` also asks for a picture of the two screens. */
+  | { type: "saveState"; ticket: number; picture: boolean }
+  /** Put the game back as a snapshot was (answered by "stateLoaded"). What it was a moment ago is kept, for "undoLoad". */
+  | { type: "loadState"; ticket: number; bytes: Uint8Array }
+  /** Put back what the game was before the last "loadState". */
+  | { type: "undoLoad"; ticket: number }
   | { type: "stop" };
 
 export interface Stats {
@@ -43,8 +50,13 @@ export type FromWorker =
   | { type: "loaded"; title: string; code: string; tracked: boolean }
   | { type: "failed"; code: number }
   | { type: "stats"; stats: Stats }
-  /** The game wrote its save (sent a moment after the last write). */
-  | { type: "save"; bytes: Uint8Array }
+  /** The game wrote its save (sent a moment after the last write). `at` is when the worker read it: a save state taken after that moment holds this save or a newer one. */
+  | { type: "save"; bytes: Uint8Array; at: number }
   | { type: "savedCopy"; ticket: number; bytes: Uint8Array }
+  /** A snapshot, packed, and a JPEG of the two screens side by side if one was asked for. `at` is when it was taken. A `failed` snapshot is `bytes: null`. */
+  | { type: "state"; ticket: number; bytes: Uint8Array | null; picture: Blob | null; at: number; saveHash: string | null }
+  /** A snapshot was put back (`ok`), or could not be (the game then carries on as it was). `canUndo`: there is something to go back to. `ticket` 0 is the one a game was
+   *  started from: when that fails the game is in no fit state and the page starts it again without. */
+  | { type: "stateLoaded"; ticket: number; ok: boolean; canUndo: boolean }
   /** What the upload to the site is doing, and what the tracker found in the game ("ok", "no_save" at a title screen). */
   | { type: "uplink"; status: SyncStatus; state: string | null };

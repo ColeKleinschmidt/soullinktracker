@@ -2,6 +2,7 @@
 import { useCallback, useState } from "react";
 import { DEFAULT_CONTROLS, readControls, type Controls } from "./input";
 import { NORMAL_STEP, clampStep } from "./speed";
+import { SLOT_COUNT } from "./states";
 
 export interface EmulatorSettings {
   /** 0 to 1. */
@@ -12,12 +13,16 @@ export interface EmulatorSettings {
   /** A step of DeSmuME's speed table (see speed.ts): the normal one unless the player moved it. */
   step: number;
   controls: Controls;
+  /** The save slot (1 to 8) Quick save and Quick load use. */
+  quickSlot: number;
+  /** Pick up where the player left off: automatic save states are kept, and the game starts from the newest. */
+  resume: boolean;
 }
 
 const SAVED_AS = "soul-link-emulator";
 
 export function readSettings(text: string | null): EmulatorSettings {
-  const fresh: EmulatorSettings = { volume: 0.8, muted: false, muteFast: false, step: NORMAL_STEP, controls: structuredClone(DEFAULT_CONTROLS) };
+  const fresh: EmulatorSettings = { volume: 0.8, muted: false, muteFast: false, step: NORMAL_STEP, controls: structuredClone(DEFAULT_CONTROLS), quickSlot: 1, resume: true };
   if (!text) return fresh;
   try {
     const saved = JSON.parse(text) as Partial<EmulatorSettings>;
@@ -27,6 +32,8 @@ export function readSettings(text: string | null): EmulatorSettings {
       muteFast: saved.muteFast === true,
       step: typeof saved.step === "number" ? clampStep(saved.step) : fresh.step,
       controls: readControls(JSON.stringify(saved.controls ?? null)),
+      quickSlot: Number.isInteger(saved.quickSlot) && saved.quickSlot! >= 1 && saved.quickSlot! <= SLOT_COUNT ? saved.quickSlot! : fresh.quickSlot,
+      resume: saved.resume !== false,
     };
   } catch {
     return fresh;

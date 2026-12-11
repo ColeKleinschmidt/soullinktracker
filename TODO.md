@@ -54,6 +54,9 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
 
 ## Requested features
 
+- [ ] **Multiplayer: playing together in the game** (asked for 2026-12-11; plan written, nothing built): [docs/MULTIPLAYER_PLAN.md](docs/MULTIPLAYER_PLAN.md). Decided: up to 2 players per run (2026-12-11). Waiting on the owner: is this the meaning (see, meet, trade, battle in the game), what comes first (recommended: seeing each other), go or no-go on a two-day spike of real wireless over WebRTC, and whether trades and battles are off by default.
+- [x] **Save states in the Play panel** (the owner asked, 2026-12-11: automatic saving, plus a clean, good save-state system). Built and checked in headless Chrome with the real ROM and save: eight slots with pictures, F5/F8/F9, undo load, three automatic states (every 3 minutes, on pause, on hide) that the game starts from ("Picked up where you left off", only when not older than the game's own save), state files, and a Saves window replacing the folder menu. Not tried: a real keyboard's F5/F8/F9 in every browser (Firefox and Safari have their own meaning for some function keys), a low-storage phone, a Mac. Decisions are in the skill's `11-ui-conventions.md` (Play). Possible later: a "rules" switch that turns states off for a strict run, states on the account.
+
 - [x] **DeSmuME mode** (built, to try beside a real DeSmuME): the DeSmuME button squeezes the app into the left of the window, with 1x, 2x or 3x room for the emulator on the right (Settings, Display). It replaced the floating Mini window. Not tried: staying on top of an emulator in exclusive fullscreen (a browser window cannot), and snapping the browser window to the left half automatically (a page cannot move its own window).
 - [ ] **Encounter map, still to do.**
   - Let the first player of an unknown hack build its pack in their browser (without uploading the ROM), and decide who may publish packs. Match a player's game to its pack by fingerprint (Renegade Platinum shares vanilla's game code).
@@ -138,7 +141,7 @@ Found by reading the code, not yet built:
   - **History:** whether every change records who made it, so it can be seen and undone.
   - **Notifications:** what is worth telling a partner (a death, a new link, a rule change), and where it appears.
   - **Privacy:** what a partner may see of your game, and whether any of it can be hidden.
-  - **More than two players:** whether runs with three or more are ever wanted, since links and rules assume two today.
+  - **More than two players:** decided 2026-12-11: **no, a run has up to 2 players**; links and rules stay two-sided.
 
 ## Making the design real
 
