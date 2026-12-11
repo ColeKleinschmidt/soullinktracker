@@ -1,0 +1,44 @@
+Soul Link Tracker
+Copyright (C) 2025-2026 The Soul Link Tracker authors
+
+Soul Link Tracker is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 2 of the License, or (at your option) any later version (GPL-2.0-or-later). The whole text is in the file LICENSE. It is distributed in
+the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+This is a fan project. It is not affiliated with, or endorsed by, Nintendo, Game Freak, Creatures or The Pokemon Company.
+
+What the licence does NOT cover
+===============================
+
+1. Pokemon, and everything that belongs to the games.
+   Pokemon, the names of the games, their characters, logos and artwork belong to Nintendo, Game Freak, Creatures and The Pokemon Company. This project has no right to
+   license them, and the GPL does not. That includes the pictures taken from Pokemon Platinum's own screens in web/src/preview/assets/ (platinum-logo.png, menu-ds.png,
+   menu-pokedex.png, pokemon-center.png, pokemon-tombstone.png): they are kept here only until they are redrawn, and are not offered under any licence. Pokemon
+   pictures shown on the site are loaded from PokeAPI's sprite repository (https://github.com/PokeAPI/sprites) as the page runs and are not part of this repository.
+   No game, ROM or save belonging to anyone is in this repository: a player brings their own copy, which stays in their browser.
+
+2. Text and lists taken from Bulbapedia.
+   Bulbapedia (https://bulbapedia.bulbagarden.net) publishes its pages under the Creative Commons Attribution-NonCommercial-ShareAlike 2.5 licence
+   (https://creativecommons.org/licenses/by-nc-sa/2.5/). Its terms are not compatible with the GPL, so what was taken from it stays under them: credit to Bulbapedia
+   and its contributors, non-commercial use only, and anything made from it shared alike. This applies to the files built from its pages by the scripts
+   tools/fetch_gift_notes.py, tools/fetch_item_notes.py and tools/fetch_item_ways.py:
+       tools/data/gift_notes.json
+       tools/data/item_notes.json
+       tools/data/item_ways.json
+   and to the notes and lists in tools/data/item_sources_platinum.json and tools/data/gift_notes_manual.json that were written from its item and gift pages.
+
+Other people's work that is used here
+=====================================
+
+- DeSmuME (https://desmume.org), by the DeSmuME team: GPL-2.0-or-later. web/public/emulator/nds.js and nds.wasm are DeSmuME compiled to WebAssembly from the source
+  described in emulator/README.md, with these parts of other people's work:
+    * the WebAssembly port by 44670, https://github.com/44670/desmume-wasm (GPL-2.0), fetched at the commit named in emulator/build.py;
+    * emulator/patches/linkcable-desmume.patch, the patch published by linkcable.app at https://linkcable.app/desmume/source/ (GPL-2.0-or-later, "Copyright (C) 2026
+      linkcable.app"), kept exactly as published: a JIT that compiles the game's ARM code to WebAssembly, and fixes to DeSmuME. Thank you to its authors;
+    * the runtime Emscripten adds to nds.js (MIT licence, the Emscripten authors).
+  The complete source of what is served is in this repository (emulator/) plus those two upstream sources; web/public/emulator/SOURCE.txt says how to rebuild it.
+- PokeAPI (https://pokeapi.co), BSD-3-Clause: the Pokemon, move, ability and type data in tracker/data/ is built from it by tools/build_data.py and
+  tools/fetch_ability_text.py.
+- pokeplatinum (https://github.com/pret/pokeplatinum), PKHeX (https://github.com/kwsch/PKHeX) and community notes on the DS save format were read to check where the game
+  keeps its data (the offsets in tools/data/reader_*.json). Nothing of their code is copied.
+- React, Vite, Tailwind CSS, FastAPI and the other packages listed in web/package.json and tracker/requirements.txt keep their own (permissive) licences.

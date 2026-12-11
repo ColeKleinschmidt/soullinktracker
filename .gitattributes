@@ -1,2 +1,3 @@
 # Patches are applied byte for byte: no line-ending conversion
 emulator/patches/*.patch -text
+LICENSE -text

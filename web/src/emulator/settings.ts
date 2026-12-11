@@ -7,6 +7,8 @@ export interface EmulatorSettings {
   /** 0 to 1. */
   volume: number;
   muted: boolean;
+  /** Fast Forward is silent (the sound is high and quick when it is not). */
+  muteFast: boolean;
   /** A step of DeSmuME's speed table (see speed.ts): the normal one unless the player moved it. */
   step: number;
   controls: Controls;
@@ -15,13 +17,14 @@ export interface EmulatorSettings {
 const SAVED_AS = "soul-link-emulator";
 
 export function readSettings(text: string | null): EmulatorSettings {
-  const fresh: EmulatorSettings = { volume: 0.8, muted: false, step: NORMAL_STEP, controls: structuredClone(DEFAULT_CONTROLS) };
+  const fresh: EmulatorSettings = { volume: 0.8, muted: false, muteFast: false, step: NORMAL_STEP, controls: structuredClone(DEFAULT_CONTROLS) };
   if (!text) return fresh;
   try {
     const saved = JSON.parse(text) as Partial<EmulatorSettings>;
     return {
       volume: typeof saved.volume === "number" ? Math.min(1, Math.max(0, saved.volume)) : fresh.volume,
       muted: saved.muted === true,
+      muteFast: saved.muteFast === true,
       step: typeof saved.step === "number" ? clampStep(saved.step) : fresh.step,
       controls: readControls(JSON.stringify(saved.controls ?? null)),
     };

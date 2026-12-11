@@ -5,7 +5,7 @@ import { NORMAL_STEP, SPEED_STEPS } from "./speed";
 
 describe("saved player settings", () => {
   it("start at normal speed, a comfortable volume and DeSmuME's controls", () => {
-    expect(readSettings(null)).toEqual({ volume: 0.8, muted: false, step: NORMAL_STEP, controls: DEFAULT_CONTROLS });
+    expect(readSettings(null)).toEqual({ volume: 0.8, muted: false, muteFast: false, step: NORMAL_STEP, controls: DEFAULT_CONTROLS });
     expect(readSettings("not json")).toEqual(readSettings(null));
   });
   it("keep what was saved, held to sensible limits", () => {

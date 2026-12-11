@@ -85,12 +85,12 @@ function step(draw: boolean) {
   if (!core) return;
   core._runFrame(draw ? 1 : 0, keys, touch ? 1 : 0, touch?.x ?? 0, touch?.y ?? 0);
   statFrames += 1;
-  // The sound of the frame, always asked for (the emulator's sound queue must be emptied) but only kept when it will be heard.
+  // The sound of the frame, always asked for (the emulator's sound queue must be emptied), and kept to be played (also in Fast Forward: it is played as fast as it comes).
   audioCarry += sampleRate / DS_FPS;
   const wanted = Math.floor(audioCarry);
   audioCarry -= wanted;
   const got = core._fillAudioBuffer(wanted);
-  if (audioPort && !fast && got > 0) audioBlocks.push(new Int16Array(core.HEAPU8.buffer, core._getSymbol(6), got * 2).slice());
+  if (audioPort && got > 0) audioBlocks.push(new Int16Array(core.HEAPU8.buffer, core._getSymbol(6), got * 2).slice());
   if (draw) {
     present();
     lastDraw = performance.now();

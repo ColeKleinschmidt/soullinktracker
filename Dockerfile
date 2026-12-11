@@ -5,6 +5,9 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
+# The page's reader of the game reads the tables the helper reads, found at ../../../tools/data from web/src/emulator: here that is /tools/data. (The COPY fails if
+# there are none, rather than building a player that tracks nothing.)
+COPY tools/data/reader_*.json /tools/data/
 RUN npm run build
 
 FROM python:3.13-slim

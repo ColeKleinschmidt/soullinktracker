@@ -43,9 +43,9 @@ export class AudioOut {
     }
   }
 
-  /** The game runs at `speed` times normal, or as fast as it can (then it is silent). */
+  /** The game runs at `speed` times normal, or as fast as it can go (`fast`: the sound then plays as fast as the game makes it, high in pitch). */
   setSpeed(speed: number, fast: boolean) {
-    this.node?.port.postMessage({ speed: fast ? 1 : speed, clear: true });
+    this.node?.port.postMessage({ speed, auto: fast, clear: true });
   }
 
   setVolume(volume: number, muted: boolean) {

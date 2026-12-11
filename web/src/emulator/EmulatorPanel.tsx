@@ -186,7 +186,7 @@ export function EmulatorPanel({ player, visible }: {
   }, []);
 
   // What the player has chosen, passed on to the running game.
-  useEffect(() => { audio.current?.setVolume(settings.volume, settings.muted); }, [settings.volume, settings.muted]);
+  useEffect(() => { audio.current?.setVolume(settings.volume, settings.muted || (settings.muteFast && fastHeld)); }, [settings.volume, settings.muted, settings.muteFast, fastHeld]);
   useEffect(() => { soundGraceUntil.current = performance.now() + 3000; session.current?.setSpeed(scale, fastHeld); }, [scale, fastHeld, phase]);
   useEffect(() => { session.current?.setControls(settings.controls); }, [settings.controls]);
   // Hidden or paused, the game stands still (and the tracker stops hearing from it: the site says so).
@@ -425,7 +425,7 @@ export function EmulatorPanel({ player, visible }: {
               <button type="button" aria-label="Fast forward: hold" title={`Fast forward: hold ${faster ?? "the button"}`}
                 onPointerDown={() => setFastHeld(true)} onPointerUp={() => setFastHeld(false)} onPointerLeave={() => setFastHeld(false)} onPointerCancel={() => setFastHeld(false)}
                 className={`inline-flex h-8 min-w-8 touch-none select-none items-center justify-center rounded-lg border-2 border-ink px-1.5 ${fastHeld ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>
-                <Icon name="fast" className="size-5" /><Icon name="fast" className="-ml-2 size-5" />
+                <Icon name="fast" className="size-5" />
               </button>
               <IconButton icon={settings.muted || settings.volume === 0 ? "muted" : "sound"} label="Sound" pressed={popup === "sound"} onClick={() => setPopup(popup === "sound" ? null : "sound")} />
               <IconButton icon="expand" label={fullscreen ? "Leave full screen" : "Full screen"} pressed={fullscreen} onClick={() => void toggleFullscreen()} />
@@ -451,7 +451,10 @@ export function EmulatorPanel({ player, visible }: {
                   <span className="text-muted">Volume</span>
                   <input type="range" min={0} max={100} value={Math.round(settings.volume * 100)} onChange={(event) => change({ volume: Number(event.target.value) / 100, muted: false })} className="min-w-0 flex-1 accent-accent" />
                 </label>
-                <Button className="mt-1" onClick={() => change({ muted: !settings.muted })}><Icon name={settings.muted ? "sound" : "muted"} className="size-4" />{settings.muted ? "Turn the sound on" : "Mute"}</Button>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  <Button onClick={() => change({ muted: !settings.muted })}><Icon name={settings.muted ? "sound" : "muted"} className="size-4" />{settings.muted ? "Turn the sound on" : "Mute"}</Button>
+                  <Button aria-pressed={settings.muteFast} onClick={() => change({ muteFast: !settings.muteFast })}><Icon name="fast" className="size-4" />{settings.muteFast ? "Silent when fast" : "Sound when fast"}</Button>
+                </div>
               </Popup>
             )}
             {popup === "menu" && (

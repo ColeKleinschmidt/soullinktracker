@@ -215,3 +215,9 @@ checked against [pokeplatinum](https://github.com/pret/pokeplatinum) and
 [PKHeX](https://github.com/kwsch/PKHeX). The base pointer comes from
 [Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_data_structure_(Generation_IV))
 and community Lua scripts.
+
+## Licence
+
+Soul Link Tracker is free software under the GNU General Public License, version 2 or (at your option) any later version: see [LICENSE](LICENSE). [NOTICE](NOTICE)
+lists what the licence does not cover (Pokémon and the games' artwork, and text taken from Bulbapedia) and the work of others that is used here (DeSmuME, the
+WebAssembly port, Link Cable's JIT patch, PokeAPI).
