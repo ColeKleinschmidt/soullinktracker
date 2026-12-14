@@ -10,6 +10,14 @@ Open items are `[ ]`. Finished ones are ticked `[x]` and stay until the owner cl
 - [ ] Owner: set `CONTACT_EMAIL` in Render (and `SOURCE_URL` if the repo moves); rotate the MongoDB Atlas password (the old one is in git history); put the `/privacy` and `/terms` addresses in the Discord developer portal; decide on replacing the Nintendo-owned art (Platinum logo, menu pictures, map and trainer pictures); no monetization while the Bulbapedia notes are shown; consider a DMCA agent and a lawyer's read of the three pages.
 - [ ] Still to do: a link to Your data in the account menu, links in the in-app footer, a look at the three pages in a muted browser, then trading ("better than Link Cable": soul-link-aware, no lag, account saves, private).
 
+## Product goal (owner, 2026-12-14)
+
+The owner wants this to be a better version of **SoulDew, CatchMMO, Link Cable and Rebit**: more options, easier to use, a cleaner and sleeker design, and support for both **Nuzlocke** and **Soul Link** challenge runs. Notes in memory `product-goal-beat-the-others`.
+
+- [ ] Compare the four apps feature by feature (what each offers, how many steps each takes, how each looks) and list where ours is behind; use it to choose what to build next (trading first, see `docs/MULTIPLAYER_PLAN.md`).
+- [ ] Nuzlocke as a run mode of its own (one player, the usual rules), next to Soul Link (two players): check what the run, rules and party screens assume about a partner before building it.
+- [ ] Keep our multiplayer our own design, not copied from Link Cable or GBA-PK (the credits page says so).
+
 ## Main next task: Pokémon pages, so the site replaces all documentation
 
 The owner wants to click any Pokémon and see everything about it **in this game or ROM hack**, so nobody opens a wiki. Hacks change base stats, types (Renegade Platinum's Luxray is Electric/Dark), abilities, learnsets, evolutions, TMs and moves, so every value must come from the game's own data, not from the vanilla baseline (`tracker/data/gen4.json`, built from PokeAPI) and not from fixed type lists.
