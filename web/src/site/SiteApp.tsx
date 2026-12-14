@@ -1,6 +1,6 @@
 // The website: a start page before you sign in (with the example run a click away),
 // then your own run.
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { chooseRun, errorText, post } from "../api";
 import { Spinner } from "../components/ui";
 import { useAccount } from "../hooks/useAccount";
@@ -10,8 +10,6 @@ import { setupSteps } from "../lib/setup";
 import { configureApi } from "../preview/api";
 import { PreviewApp } from "../preview/PreviewApp";
 import type { Me, Run, User } from "../types";
-import { AdminDashboard } from "../admin/AdminDashboard";
-import { MapEditor } from "../admin/MapEditor";
 import { JoinInvite } from "./JoinInvite";
 import { Landing } from "./Landing";
 import { NewRun } from "./NewRun";
@@ -117,12 +115,20 @@ export function SiteApp() {
   );
 }
 
+// The administrator's pages are for one person: they are fetched when opened, not with everyone's first visit.
+const AdminDashboard = lazy(() => import("../admin/AdminDashboard").then((found) => ({ default: found.AdminDashboard })));
+const MapEditor = lazy(() => import("../admin/MapEditor").then((found) => ({ default: found.MapEditor })));
+
 /** The administrator's pages: #admin is the dashboard and #editor the map editor. */
 function AdminPages({ page }: { page: string }) {
   configureApi({ base: "/api", kind: "live" });
-  return page === "#editor"
-    ? <MapEditor onExit={() => { location.hash = "#admin"; }} />
-    : <AdminDashboard onEditor={() => { location.hash = "#editor"; }} onExit={() => { location.hash = ""; }} />;
+  return (
+    <Suspense fallback={<Spinner label="Opening the page" />}>
+      {page === "#editor"
+        ? <MapEditor onExit={() => { location.hash = "#admin"; }} />
+        : <AdminDashboard onEditor={() => { location.hash = "#editor"; }} onExit={() => { location.hash = ""; }} />}
+    </Suspense>
+  );
 }
 
 function Screen({ me, refresh, onSignOut, onSwitchAccount, joining, onJoinDone }: {

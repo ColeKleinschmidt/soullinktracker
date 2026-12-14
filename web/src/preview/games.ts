@@ -5,7 +5,7 @@
 // The map and wild encounters come from the game's map pack (mapPack.ts).
 // Pokémon, moves and abilities are not listed here: the tracker reads each
 // player's game and sends their names, types and numbers with the data.
-import platinumLogo from "./assets/platinum-logo.png";
+import platinumLogo from "./assets/platinum-logo.webp";
 import { GEN4_CHART, type TypeChart } from "./battle";
 
 export interface GameProfile {

@@ -546,6 +546,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   }, [reserve]);
   const [settings, changeSettings] = useSettings();
   const [menu, setMenu] = useState<Page | null>(null);
+  /** The floating "your game isn't connected" notice was put away. */
+  const [setupAway, setSetupAway] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [linker, setLinker] = useState<{ start?: string } | null>(null);
   const [rulesLater, setRulesLater] = useState(false);
@@ -771,10 +773,12 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
       {/* Everything under the bar: with the game docked it keeps the room on the right free (and gives it back when the game goes Home or is put away). */}
       <div className="app-body" style={emulator ? { paddingRight: reserve } : undefined}>
-      {/* Not shown while the helper or the browser player is reading the game: the folder it would ask about is not in use. */}
-      {setupNeeded && runPage && state.players.mine.via !== "helper" && state.players.mine.via !== "emulator" && (
-        <p className="panel mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-3 p-3 text-center">
-          {onReconnect ? "Your game folder needs one click to reconnect." : "Your game isn't connected yet."}
+      {/* Not shown while the helper or the browser player is reading the game: the folder it would ask about is not in use. It floats over the corner of the page and takes no room
+          in it (the owner, 2026-12-14: it pushed the whole page down, and on Home, where the game is chosen, it sent the player to the page they were on): never on Home where there is
+          a game player, and it can be put away (until the page is loaded again). */}
+      {setupNeeded && runPage && !setupAway && !(emulator && onPlayPage) && state.players.mine.via !== "helper" && state.players.mine.via !== "emulator" && (
+        <aside role="status" className="panel fixed bottom-4 left-4 z-40 flex max-w-sm flex-wrap items-center gap-x-3 gap-y-2 p-3 pr-11 max-sm:inset-x-2 max-sm:bottom-28 max-sm:max-w-none">
+          <span>{onReconnect ? "Your game folder needs one click to reconnect." : "Your game isn't connected yet."}</span>
           {onReconnect
             ? <Button variant="primary" onClick={onReconnect}>Reconnect</Button>
             : emulator
@@ -783,7 +787,10 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           {onReconnect && <Button onClick={() => setMenu("run")}>Setup help</Button>}
           {/* The browser asks once; on its answer the page is remembered, so this is the last time. */}
           {onReconnect && <span className="basis-full text-sm text-muted">When Chrome asks, choose <b className="text-ink">Allow on every visit</b> and you won't be asked again.</span>}
-        </p>
+          <button type="button" aria-label="Dismiss" title="Dismiss" onClick={() => setSetupAway(true)} className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-lg hover:bg-black/10">
+            <Icon name="close" className="size-4" />
+          </button>
+        </aside>
       )}
 
       {problem && <p role="alert" className="panel mx-auto mt-4 max-w-xl bg-bad-soft! p-3 text-center">{problem}</p>}
