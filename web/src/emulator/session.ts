@@ -5,6 +5,7 @@ import type { AudioOut } from "./audioOut";
 import { InputHub } from "./inputHub";
 import type { Controls, Hotkey } from "./input";
 import { loadProblem } from "./rom";
+import { squeeze } from "./squeeze";
 import type { FromWorker, Stats, ToWorker } from "./protocol";
 
 export interface SessionHandlers {
@@ -92,7 +93,11 @@ export class EmulatorSession {
       case "state": {
         const done = this.waitingStates.get(message.ticket);
         this.waitingStates.delete(message.ticket);
-        done?.(message.bytes ? { bytes: message.bytes, picture: message.picture, at: message.at, saveHash: message.saveHash } : null);
+        if (!done) break;
+        if (!message.bytes) { done(null); break; }
+        // The game has gone on already; the snapshot is squeezed on another thread (squeeze.ts) and the answer comes when it is.
+        const { picture, at, saveHash } = message;
+        void squeeze(message.bytes).then((bytes) => done(bytes ? { bytes, picture, at, saveHash } : null));
         break;
       }
       case "stateLoaded": {
