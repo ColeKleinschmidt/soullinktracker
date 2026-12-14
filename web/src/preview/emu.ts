@@ -13,7 +13,7 @@ export const EMU_SIZES = ["small", "medium", "large"] as const;
 /** The dock: the game fills the window's height (a screen as big as the column below the bar has the height for, and the tabs keep about 1200 px: the PC needs that), and the player can drag the
  *  column's edge to make it bigger or smaller (the owner, 2026-12-14: "do the dock size, a and b. may have to revert it"). Turned off, the dock is as it was: one column of 290 px, or 548 in a
  *  window 1800 by 1040, the game the largest whole multiple of the DS's screen that fits, and no grip. The game is drawn at a whole multiple of its size and shown smoothly at any other size. */
-export const DOCK_FRACTIONAL = true;
+export const DOCK_FRACTIONAL = false; // the owner, 2026-12-14: "make the game appearance exactly like how it was before, do not redraw" (the smooth scaling made the game softer): back to whole multiples only. true brings the bigger, smoothly scaled dock back.
 
 /** The column is this much wider than the picture in it: its padding, the panel's border and padding, and the screen's own border. */
 export const DOCK_EXTRA_PX = 32;
