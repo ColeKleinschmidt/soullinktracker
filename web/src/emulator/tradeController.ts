@@ -62,9 +62,14 @@ export class TradeController {
     this.set({ idle, owned: mons });
   }
 
+  /** The player has read how it ended: the next trade starts clean. */
+  acknowledge() {
+    if (this.view.stage === "done") this.set({ stage: "choosing", note: null });
+  }
+
   offer(mon: OwnedMon) {
     this.offered = mon;
-    this.set({ note: null });
+    this.set({ note: null, ...(this.view.stage === "done" ? { stage: "choosing" as const } : {}) });
     this.session.tradeSay({ what: "offer", mon: mon.hex });
   }
 

@@ -9,7 +9,7 @@ import { Button } from "../preview/parts";
 import type { SyncStatus } from "../lib/sync";
 import { AudioOut } from "./audioOut";
 import { ControlsDialog } from "./ControlsDialog";
-import { MeetDialog } from "./MeetDialog";
+import { useInGameMenu } from "./useInGameMenu";
 import { TradeController } from "./tradeController";
 import { followerBitmap } from "./followerArt";
 import { SavesDialog, type GameAction } from "./SavesDialog";
@@ -155,6 +155,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const session = useRef<EmulatorSession | null>(null);
   /** The page's half of a trade with the partner (tradeController.ts), made with each session. */
   const trade = useRef<TradeController | null>(null);
+  const [tradeNow, setTradeNow] = useState<TradeController | null>(null);
   const current = useRef<Playing | null>(null);
   const settingsNow = useRef(settings);
   settingsNow.current = settings;
@@ -195,7 +196,6 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const [held, setHeld] = useState(false);
   const [uplink, setUplink] = useState<{ status: SyncStatus; state: string | null } | null>(null);
   const [partnerOnline, setPartnerOnline] = useState(false);
-  const [meetOpen, setMeetOpen] = useState(false);
   const [, setSavedAt] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [fastHeld, setFastHeld] = useState(false);
@@ -336,7 +336,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   useEffect(() => { audio.current?.setVolume(settings.volume, settings.muted || (settings.muteFast && fastOn)); }, [settings.volume, settings.muted, settings.muteFast, fastOn]);
   useEffect(() => { soundGraceUntil.current = performance.now() + 3000; session.current?.setSpeed(scale, fastOn); }, [scale, fastOn, phase]);
   // A window over the game (controls, saves, the partner): the game gets no buttons and the hotkeys are quiet, so a button pressed to choose a key is only that.
-  const windowOpen = controlsOpen || savesOpen || meetOpen;
+  const windowOpen = controlsOpen || savesOpen;
   useEffect(() => { session.current?.setSuspended(windowOpen); }, [windowOpen, phase]);
   useEffect(() => { session.current?.setControls(settings.controls); }, [settings.controls]);
   // A page that cannot be seen (another tab, a minimised window) is not drawn: the game goes on, and so does its sound.
@@ -357,6 +357,10 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   // The other player is drawn over the game when they are where this player is: who they are goes to the game's worker, and their steps come down the live line.
   const partnerName = partner?.name ?? "";
   const partnerFemale = partner?.female ?? false;
+  // Meeting the partner is a menu inside the game (inGameMenu.ts): the worker draws it, these decide what it says.
+  const menu = useInGameMenu({ session, trade: tradeNow, partner: partnerName, online: partnerOnline, playing });
+  const menuApi = useRef(menu);
+  menuApi.current = menu;
   useEffect(() => {
     session.current?.setPartner(playing && settings.showPartner && partnerName ? { name: partnerName, female: partnerFemale } : null);
   }, [playing, settings.showPartner, partnerName, partnerFemale]);
@@ -396,7 +400,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     statesNow.current = [];
     resumedFrom.current = false;
     clearTimeout(toastTimer.current);
-    setGame(null); setUplink(null); setPartnerOnline(false); setMeetOpen(false); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
+    setGame(null); setUplink(null); setPartnerOnline(false); setTradeNow(null); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
     setStates([]); setCanUndo(false); setToast(null); setSavesOpen(false);
   }, []);
 
@@ -694,7 +698,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         },
         uplink: (status, state) => setUplink({ status, state }),
         room: (_line, online) => setPartnerOnline(online),
-        meet: () => setMeetOpen(true),
+        meet: () => menuApi.current.open(),
+        uiPress: (button) => menuApi.current.pressed(button),
         tradeLine: (message) => trade.current?.handle(message),
         hotkey,
         fastForward: setFastHeld,
@@ -702,6 +707,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       }, settingsNow.current.controls);
       session.current = next;
       trade.current = new TradeController(next);
+      setTradeNow(trade.current);
       await next.start(buffer, saved?.bytes ?? null, player, resume?.bytes ?? null, roomAddress(player));
     } catch (failure) {
       stop();
@@ -998,7 +1004,6 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       <input ref={picker} type="file" accept=".nds,.srl,.dsi,.ids" hidden onChange={(event) => { chooseFile(event.target.files); event.target.value = ""; }} />
       <input ref={importer} type="file" accept=".sav,.dsv,.sav.bak" hidden onChange={(event) => { void chooseSave(event.target.files); event.target.value = ""; }} />
       <input ref={stateFiler} type="file" accept=".slstate" hidden onChange={(event) => { void addStateFile(event.target.files); event.target.value = ""; }} />
-      {meetOpen && playing && partnerName && <MeetDialog name={partnerName} online={partnerOnline} trade={trade.current} onClose={() => setMeetOpen(false)} />}
       {savesOpen && playing && (
         <SavesDialog title={game?.title ?? ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} cloud={cloudAvailable(player) ? { on: settings.cloudSave, onChange: (on) => change({ cloudSave: on }) } : null} busy={busy} importing={!!importing}
           keys={{ save: settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key", load: settings.controls.hotkeys.quickLoad.keys.map(keyName)[0] ?? "no key", next: settings.controls.hotkeys.nextSlot.keys.map(keyName)[0] ?? "no key" }}

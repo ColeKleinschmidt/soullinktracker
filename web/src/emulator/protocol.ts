@@ -1,6 +1,7 @@
 // What the page and the emulator's worker say to each other.
 import type { SyncStatus } from "../lib/sync";
 import type { Spot } from "./tradeStorage";
+import type { UiButton, UiScreen } from "./ui";
 
 /** A Pokémon the player may offer: where it is in their game and its 136 bytes as hex (what goes over the line). */
 export interface OwnedMon {
@@ -43,6 +44,8 @@ export type ToWorker =
   | { type: "partner"; partner: { name: string; female: boolean } | null }
   /** The Pokémon that follow the players, drawn over the game: whether to show them, and the national number of the one behind this player and the one behind the other (null: none). */
   | { type: "followers"; shown: boolean; self: number | null; partner: number | null }
+  /** A menu inside the game (ui.ts), drawn over the top screen; null takes it away. While one is up the game gets none of the player's buttons, and each button pressed comes back as "uiPress". */
+  | { type: "ui"; screen: UiScreen | null }
   /** The picture of a Pokémon that follows (followerArt.ts: six frames of 32 by 32, facing down, up and left), loaded by the page. */
   | { type: "followerArt"; species: number; bitmap: ImageBitmap }
   /** The picture is drawn this many times the game's own size in each direction (1 to 4), for a page that shows it at a size that is not a whole multiple: the pixels stay even. */
@@ -103,8 +106,10 @@ export type FromWorker =
   | { type: "uplink"; status: SyncStatus; state: string | null }
   /** The live line to the site went up or down, and whether the other player is playing now. */
   | { type: "room"; line: boolean; partnerOnline: boolean }
-  /** The player pressed A next to the partner, or clicked their figure: open the window about them. */
+  /** The player pressed A next to the partner, or clicked their figure: open the menu about them. */
   | { type: "meet" }
+  /** A button was pressed while a menu of the game's was up. */
+  | { type: "uiPress"; button: UiButton }
   /** What the player may offer, and whether the game is in a state to trade now (the overworld, nothing open). */
   | { type: "tradeOwned"; ticket: number; idle: boolean; mons: OwnedMon[] }
   /** A step of a trade came down the live line from the other player (see tracker/trades.py for what the steps are). */

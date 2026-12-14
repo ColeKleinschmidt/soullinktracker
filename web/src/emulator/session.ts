@@ -7,6 +7,7 @@ import type { Controls, Hotkey } from "./input";
 import { loadProblem } from "./rom";
 import { squeeze } from "./squeeze";
 import type { FromWorker, OwnedMon, Stats, ToWorker, TradeTerms } from "./protocol";
+import type { UiButton, UiScreen } from "./ui";
 
 export interface SessionHandlers {
   loaded(info: { title: string; code: string; tracked: boolean }): void;
@@ -21,6 +22,8 @@ export interface SessionHandlers {
   meet(): void;
   /** A step of a trade came down the live line from the other player. */
   tradeLine(message: Record<string, unknown>): void;
+  /** A button was pressed while a menu inside the game was up. */
+  uiPress(button: UiButton): void;
   hotkey(hotkey: Hotkey): void;
   fastForward(held: boolean): void;
   pads(count: number): void;
@@ -135,6 +138,7 @@ export class EmulatorSession {
       case "room": this.handlers.room(message.line, message.partnerOnline); break;
       case "meet": this.handlers.meet(); break;
       case "tradeLine": this.handlers.tradeLine(message.message); break;
+      case "uiPress": this.handlers.uiPress(message.button); break;
       case "tradeOwned": this.answered(message.ticket, { idle: message.idle, mons: message.mons }); break;
       case "tradeChecked": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
       case "tradeApplied": this.answered(message.ticket, { ok: message.ok, why: message.why, gave: message.gave, got: message.got }); break;
@@ -228,6 +232,11 @@ export class EmulatorSession {
   /** The Pokémon that follow the players (see `followers` in protocol.ts). */
   setFollowers(shown: boolean, self: number | null, partner: number | null) {
     this.send({ type: "followers", shown, self, partner });
+  }
+
+  /** Shows a menu inside the game (null: takes it away). */
+  setUi(screen: UiScreen | null) {
+    this.send({ type: "ui", screen });
   }
 
   /** The picture of a Pokémon that follows (it is handed over, so it cannot be used again here). */
