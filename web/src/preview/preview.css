@@ -1001,13 +1001,13 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 
 /* The game player (emulator/EmulatorPanel.tsx) docked beside the other tabs: a column on the right, below the top bar, which the tab leaves free (`.app-body` gives up the same room).
    It slides away to the right when put away, and a handle stays on the edge to bring it back. The panel is let out of the column while it flies to and from the middle of Home. */
-.emu-dock { position: fixed; top: var(--header-height, 0px); right: 0; bottom: 0; z-index: 30; width: var(--dock-width, 290px); padding: 0.5rem 0.5rem 0.5rem 0.25rem; pointer-events: none;
+.emu-dock { position: fixed; top: calc(var(--header-height, 0px) + 1rem); right: 0; bottom: 0; z-index: 30; width: var(--dock-width, 290px); padding: 0 0.75rem 0.75rem 0.25rem; pointer-events: none;
   transition: transform 320ms cubic-bezier(0.22, 0.8, 0.2, 1), visibility 0s linear 0s; }
 .emu-dock > * { pointer-events: auto; }
 .emu-dock[data-state="off"] { display: none; }
 .emu-dock[data-state="closed"] { transform: translateX(calc(100% + 1rem)); visibility: hidden; transition: transform 320ms cubic-bezier(0.22, 0.8, 0.2, 1), visibility 0s linear 320ms; }
 .app-body { transition: padding-right 320ms cubic-bezier(0.22, 0.8, 0.2, 1); }
-.emu-handle { position: fixed; top: calc(var(--header-height, 0px) + 0.75rem); right: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
+.emu-handle { position: fixed; top: calc(var(--header-height, 0px) + 1rem); right: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
   width: 2.5rem; padding: 0.6rem 0; color: #fff; background: #1c2947; border: 3px solid #10182c; border-right: 0; border-radius: 0.9rem 0 0 0.9rem; box-shadow: 0 4px 0 #10182c66, inset 0 0 0 2px #ffffff30;
   animation: handle-in 320ms cubic-bezier(0.22, 0.8, 0.2, 1) 140ms backwards; transition: background-color 120ms, padding 120ms; }
 .emu-handle:hover { background: #2a3d6b; padding-left: 0.2rem; }
@@ -1039,16 +1039,22 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 .play-where { display: flex; flex-direction: column; min-height: 0; }
 .play-where > section { flex: 1 1 auto; min-height: 0; max-height: 40rem; }
 @media (min-width: 1100px) {
-  .play-stage { grid-template-columns: minmax(330px, 1fr) auto minmax(330px, 1fr); align-items: stretch; }
-  .play-stage > .play-middle { order: 0; display: flex; flex-direction: column; }
-  .play-stage > .play-middle > .emu-panel { flex: 1 1 auto; }
-  /* The rails take the height of the game block, and end where it ends: the first card gives (it scrolls inside), the last one stays at the bottom. */
-  .play-rail { position: relative; }
-  .play-rail-in { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 0.75rem; }
-  .play-grow { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+  /* The stage is exactly as tall as the window leaves room for, whatever is in it or not (the owner, 2026-12-14: the cards "should always be the exact same size even if there is nothing
+     in them", and must not grow when a game is picked): two rows, the cards, then the cards at the bottom; each rail is a subgrid of both, so the two rails' cards are the same
+     height and line up, and the game is across both rows in the middle, so its top and bottom are theirs. The first card gives (it scrolls inside); the last stays at the bottom. */
+  .play-stage { grid-template-columns: minmax(330px, 1fr) auto minmax(330px, 1fr); grid-template-rows: minmax(0, 1fr) auto; align-items: stretch;
+    height: calc(100dvh - var(--header-height, 0px) - 1.75rem); min-height: 34rem; }
+  .play-stage > .play-middle { order: 0; display: flex; flex-direction: column; grid-row: 1 / span 2; min-height: 0; }
+  /* The game's panel is in a box of its own that adds nothing to the layout (display: contents), so it is not a direct child. */
+  .play-stage > .play-middle .emu-panel { flex: 1 1 auto; min-height: 0; }
+  .play-rail, .play-rail-in { display: grid; grid-row: 1 / span 2; grid-template-rows: subgrid; min-height: 0; align-content: stretch; }
+  .play-grow { min-height: 0; display: flex; flex-direction: column; gap: 0.5rem; max-height: none; }
   .play-grow > :last-child { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; }
   .play-where > section { max-height: none; height: 100%; }
-  .play-rail-in > :last-child { flex: none; height: auto; }
+  /* A party in a rail: its six slots share the card's height (none shorter than 5.5 rem; the card scrolls if it is shorter than that), so a tall window has no empty strip under the sixth. */
+  .play-grow .parties { display: flex; flex-direction: column; }
+  .play-grow .party-column { flex: 1 1 auto; display: grid; grid-template-rows: repeat(6, minmax(0, 1fr)); min-height: calc(6 * 5.5rem); }
+  .play-grow .party-column > li { height: auto; min-height: 0; }
 }
 .emu-panel-full { height: 100%; justify-content: center; border-radius: 0; background: #000; }
 .emu-screen[hidden] { display: none; }

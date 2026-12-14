@@ -30,9 +30,10 @@ const FAST_TAP_MS = 250;
 /** The Play page: the game may be as wide as this, and the cards beside it keep at least this much each (the page puts them on either side of the game). */
 const STAGE_MAX_PX = 790;
 const STAGE_RAIL_MIN_PX = 330;
-/** On the Play page everything fits the window (the owner: "everything is vertically a bit too long and goes off the bottom of the monitor"): the game is as big as the height left
- *  allows, and this much is kept under the strip of buttons. */
+/** On Home everything fits the window (the owner: "everything is vertically a bit too long and goes off the bottom of the monitor"): with the cards beside it the stage is exactly as
+ *  tall as the window leaves room for (CSS), and the game is as big as fits in that, under which the strip of buttons goes (this tall before there is one to measure). */
 const STAGE_BOTTOM_PX = 14;
+const STAGE_STRIP_PX = 50;
 
 /** What is around the screen in the docked panel (its bar of two buttons above and the strip of buttons below, with their gaps), so the screen can be sized to leave room for it. */
 const DOCK_CHROME_PX = 116;
@@ -180,8 +181,6 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const [pads, setPads] = useState(0);
   const [focused, setFocused] = useState(false);
   const [size, setSize] = useState(256);
-  /** On the Play page with the cards beside the game: how tall the middle is while no game is up, so the cards beside it have the room they have when one is (see measure). */
-  const [stageHeight, setStageHeight] = useState<number | undefined>(undefined);
   const [fullscreen, setFullscreen] = useState(false);
   const [soundBreaking, setSoundBreaking] = useState(false);
   const [popup, setPopup] = useState<"speed" | "sound" | null>(null);
@@ -228,7 +227,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     // Straight onto the page as well as into the state: the page asks for this as soon as it has moved the game (see `settle`), and its flight must end at the size it settles at.
     if (host.current) host.current.style.width = `${pixels + 6}px`;
     if (strip_.current) strip_.current.style.maxWidth = `${pixels + 6}px`;
-    if (panelWidth && root.current) root.current.style.width = `${pixels + 20}px`;
+    if (panelWidth && root.current) root.current.style.width = `${pixels + 6}px`;
   };
   const measure = () => {
     const element = root.current;
@@ -236,19 +235,18 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     const full = !!document.fullscreenElement;
     let pixels: number;
     if (stage && !full) {
-      // The middle of Home: as wide as the cards beside it leave room for (all the width on a narrow window, where they go underneath), and as tall as the window has room for,
-      // with the strip of buttons under it, all in view. Whole multiples of the DS's screen when one is hardly smaller than what fits, else what fits.
+      // The middle of Home: as wide as the cards beside it leave room for (all the width on a narrow window, where they go underneath), and as tall as it is itself, which with the
+      // cards beside it is the height the window leaves (CSS: the same with a game and without one), less the strip of buttons under the screen. Whole multiples of the DS's screen when
+      // one is hardly smaller than what fits, else what fits.
       const wide = innerWidth >= 1100;
-      const room = Math.min(STAGE_MAX_PX, wide ? innerWidth - 2 * STAGE_RAIL_MIN_PX - 80 : innerWidth - 24) - 8 - 6;
-      const top = element.getBoundingClientRect().top + scrollY;
-      const strip = (strip_.current?.offsetHeight ?? 84) + 8;
-      const high = (innerHeight - top - strip - STAGE_BOTTOM_PX - 6 - 8) * (256 / 384);
+      const room = Math.min(STAGE_MAX_PX, wide ? innerWidth - 2 * STAGE_RAIL_MIN_PX - 80 : innerWidth - 24) - 6;
+      const strip = strip_.current?.offsetHeight ?? STAGE_STRIP_PX;
+      const height = wide ? element.offsetHeight : innerHeight - (element.getBoundingClientRect().top + scrollY) - STAGE_BOTTOM_PX;
+      // The screen's own 3 px border each side, and the gap between the screen and the strip.
+      const high = (height - 8 - strip - 6) * (256 / 384);
       const fit = Math.max(256, Math.min(room, high));
       const whole = Math.floor(fit / 256) * 256;
       pixels = whole >= fit * 0.93 ? whole : Math.floor(fit);
-      // Without a game the middle would be only as tall as its few lines, and the cards beside it (which are as tall as it is) would be squeezed to slivers: ask for the
-      // whole height the window has left, as a game would take.
-      setStageHeight(wide ? Math.max(380, Math.floor(innerHeight - top - STAGE_BOTTOM_PX)) : undefined);
     } else {
       // Docked: the panel's own padding (4 px each side) and the screen's border (3 px each side) are not the picture; the column is below the bar, so the height is what is left under it.
       const top = full ? 0 : element.getBoundingClientRect().top;
@@ -663,7 +661,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     <section ref={root} aria-label="Play the game" data-playing={playing}
       onDragOver={(event) => { event.preventDefault(); if (idle) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={drop}
       onKeyDown={(event) => { if (event.key === "Escape" && !popup && !controlsOpen) (document.activeElement as HTMLElement | null)?.blur?.(); }}
-      style={stage && !fullscreen ? { width: size + 20, minHeight: playing ? undefined : stageHeight } : undefined}
+      style={stage && !fullscreen ? { width: size + 6 } : undefined}
       className={`emu-panel relative flex flex-col overflow-visible ${stage && playing && !fullscreen ? "" : "panel"} ${fullscreen ? "emu-panel-full" : ""}`}>
       {/* Home with no game up: a plain title. */}
       {!fullscreen && stage && !playing && (
@@ -690,7 +688,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         </div>
       )}
 
-      <div className={stage ? "flex h-full flex-col items-center gap-2 p-1" : "grid justify-items-center gap-2 p-1"}>
+      <div className={stage ? `flex h-full flex-col items-center gap-2 ${playing ? "" : "p-1"}` : "grid justify-items-center gap-2 p-1"}>
         {/* Nothing playing: bring a game. */}
         {idle && (
           <div className={`grid w-full gap-3 rounded-xl border-2 border-dashed p-3 ${dragging ? "border-accent bg-warn-soft" : "border-line bg-white/60"}`}>
