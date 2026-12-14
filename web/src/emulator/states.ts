@@ -129,10 +129,16 @@ export function resumableState(autos: readonly StateRecord[], save: KeptSave | n
   let best: StateRecord | null = null;
   for (const one of autos) {
     if (!isAuto(one.slot)) continue;
-    if (save && one.at < save.modified && !(save.hash && one.saveHash === save.hash)) continue;
+    if (!fitsSave(one.at, one.saveHash, save)) continue;
     if (!best || one.at > best.at) best = one;
   }
   return best;
+}
+
+/** Whether a state taken at `at`, holding a save with this fingerprint, may be started from given the game's own save as kept: it holds that save or a newer one (it was taken after the
+ *  save was read, or holds the very same bytes). With no save kept, any state may. */
+export function fitsSave(at: number, saveHash: string | undefined, save: KeptSave | null): boolean {
+  return !save || at >= save.modified || !!(save.hash && saveHash === save.hash);
 }
 
 /** The quick slot after this one (the keys step through them, 8 back to 1). */
