@@ -32,7 +32,7 @@ function usePictures(records: readonly StateRecord[]): Map<string, string> {
 }
 
 export function SavesDialog({
-  title, states, quickSlot, canUndo, resume, cloud, keys, importing, busy, onSave, onLoad, onDelete, onDownload, onAddFile, onUndo, onQuickSlot, onResume, onGame, onUseImported, onKeepMine, onClose,
+  title, states, quickSlot, canUndo, resume, cloud, keys, importing, busy, onSave, onLoad, onDelete, onDownload, onAddFile, onUndo, onQuickSlot, onResume, onGame, onUseImported, onKeepMine, added, onClose,
 }: {
   title: string;
   states: StateRecord[];
@@ -58,6 +58,8 @@ export function SavesDialog({
   onGame: (action: GameAction) => void;
   onUseImported: () => void;
   onKeepMine: () => void;
+  /** What adding a state from a file just did, and the slot it went into (shown here because the page's toast is behind this window). */
+  added: { text: string; slot: SlotId | null } | null;
   onClose: () => void;
 }) {
   const [confirming, setConfirming] = useState<Confirming>(null);
@@ -86,7 +88,7 @@ export function SavesDialog({
     const record = bySlot.get(slot);
     const quick = number === quickSlot;
     return (
-      <li key={slot} className={`rounded-xl border-2 bg-white p-2 ${quick ? "border-accent" : "border-line"}`}>
+      <li key={slot} className={`rounded-xl border-2 bg-white p-2 ${added?.slot === slot ? "border-ink ring-2 ring-[#ff9f1c]" : quick ? "border-accent" : "border-line"}`}>
         {pictureBox(record, record ? `Slot ${number}, saved ${ago(record.at, now)}` : `Slot ${number} is empty`, "aspect-[8/3] w-full")}
         <div className="mt-1 flex items-center justify-between gap-2">
           <span className="min-w-0 truncate">Slot {number}{record && <span className="text-muted"> · {ago(record.at, now)}</span>}</span>
@@ -130,6 +132,8 @@ export function SavesDialog({
       </div>
 
       <div className="max-h-[calc(100vh-6rem)] space-y-4 overflow-y-auto p-3">
+        {/* What adding a state from a file did, at the top where it is seen (the button that did it is far below). */}
+        {added && <p role="status" className="sticky top-0 z-10 rounded-lg border-2 border-ink bg-warn-soft p-2 shadow-[0_3px_0_#1c2947]">{added.text}</p>}
         {/* A save file the player just chose: asked about at the top, where it cannot be missed (the part of the window it is about is far below). */}
         {importing && (
           <div role="alertdialog" aria-label="Use this save?" className="sticky top-0 z-10 space-y-1 rounded-lg border-2 border-ink bg-warn-soft p-2 shadow-[0_3px_0_#1c2947]">
