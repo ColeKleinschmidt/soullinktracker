@@ -851,6 +851,30 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class FakeCollection:
+    """Just enough of a database collection for the map's route: documents, found by equality, newest first when sorted."""
+
+    def __init__(self, documents=()):
+        self.documents = list(documents)
+
+    def find(self, query=None, projection=None):
+        return [one for one in self.documents if all(one.get(key) == value for key, value in (query or {}).items())]
+
+    def find_one(self, query=None, projection=None, sort=None):
+        found = self.find(query)
+        if sort:
+            found.sort(key=lambda one: one[sort[0][0]], reverse=sort[0][1] == -1)
+        return found[0] if found else None
+
+
+class FakeDatabase:
+    def __init__(self):
+        self.collections = {}
+
+    def __getitem__(self, name):
+        return self.collections.setdefault(name, FakeCollection())
+
+
 class ServerTests(unittest.TestCase):
     def setUp(self):
         self.store = FlakyStore()
@@ -1693,6 +1717,47 @@ class ServerTests(unittest.TestCase):
         self.post("/api/helper/revoke", first[0], id=device["id"])
         with self.assertRaises(helper_uplink.Unpaired):
             up.me()
+
+    def test_the_map_is_kept_by_the_browser_but_asked_about_before_it_is_used(self):
+        extras = FakeCollection()
+        extras.database = FakeDatabase()
+        packs = extras.database["map_packs"]
+        packs.documents.append({"_id": "platinum:a", "game": "platinum", "published": 1,
+                                "pack": {"game": "platinum", "areas": [{"id": 1, "at": [3, 4]}], "trainers": [1, 2]}})
+        self.store = FlakyStore()
+        self.store.extras = extras
+        self.url = self.serve()
+
+        status, body, headers = self.request("/api/map?game=platinum")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["trainers"], [1, 2])
+        # Kept, but never used without asking: not "no-store" like the rest of the API.
+        self.assertEqual(headers["Cache-Control"], "no-cache")
+        tag = headers["ETag"]
+        self.assertTrue(tag.startswith('W/"'))
+
+        # Asked again with the tag: unchanged, and nothing is sent.
+        status, body, headers = self.request("/api/map?game=platinum", headers={"If-None-Match": tag})
+        self.assertEqual((status, body), (304, b""))
+        self.assertEqual((headers["Cache-Control"], headers["ETag"]), ("no-cache", tag))
+
+        # Changed in place with the same id and published time, as update_trainers.py does: a new tag and the new map.
+        packs.documents[0]["pack"]["trainers"] = [1, 2, 3]
+        status, body, headers = self.request("/api/map?game=platinum", headers={"If-None-Match": tag})
+        self.assertEqual(status, 200)
+        self.assertNotEqual(headers["ETag"], tag)
+        self.assertEqual(json.loads(body)["trainers"], [1, 2, 3])
+
+        # A marker the editor moved changes it too.
+        tag = headers["ETag"]
+        extras.database["map_markers"].documents.append({"_id": "platinum:a", "positions": {"1": [9, 9]}})
+        status, body, headers = self.request("/api/map?game=platinum", headers={"If-None-Match": tag})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["areas"][0]["at"], [9, 9])
+
+        # A game with no map is a plain refusal, never kept.
+        status, _, headers = self.request("/api/map?game=nothing")
+        self.assertEqual((status, headers["Cache-Control"]), (404, "no-store"))
 
 
 class ServingTests(unittest.TestCase):
