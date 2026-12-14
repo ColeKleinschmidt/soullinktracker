@@ -12,19 +12,23 @@ import { MeetDialog } from "./MeetDialog";
 import { SavesDialog, type GameAction } from "./SavesDialog";
 import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
 import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
-import { isBusy, library, sha1, supported, type RomEntry } from "./library";
+import { browserId, cloud, cloudAvailable } from "./cloud";
+import { isBusy, library, sha1, supported, type RomEntry, type SaveRecord } from "./library";
 import { describeRom, formatBytes } from "./rom";
 import { EmulatorSession } from "./session";
 import { canFollow } from "./tracked";
 import { useEmulatorSettings } from "./settings";
 import { NORMAL_STEP, SPEED_STEPS, clampStep, speedLabel } from "./speed";
 import { continueFrom, forgetResume, rememberResume, resumeNotes, topScreenOf, type ResumeNote } from "./resume";
-import { ago, firstFreeSlot, isAuto, nextAutoSlot, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type KeptSave, type SlotId, type StateRecord } from "./states";
+import { ago, firstFreeSlot, hashBytes, isAuto, nextAutoSlot, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type KeptSave, type SlotId, type StateRecord } from "./states";
 
 /** How often the game's state is kept by itself while it is played. */
 const AUTO_STATE_MINUTES = 1;
 /** A game that has only just started is at its title screen, which is not worth keeping over a state from the game before. */
 const AUTO_STATE_AFTER_MS = 30_000;
+
+/** After the game saves, how long to wait for another save before sending the game's save to the account (a few in a row go as one). */
+const SEND_SAVE_AFTER_MS = 20_000;
 
 /** A press of the Fast Forward button shorter than this is a tap (it turns Fast Forward on or off); a longer one is a hold. */
 const FAST_TAP_MS = 250;
@@ -162,7 +166,18 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stateFiler = useRef<HTMLInputElement>(null);
   /** The latest of the functions the keys call (the keys are wired once, when a game starts, and would otherwise call the first render's). */
-  const actions = useRef({ quickSave: () => undefined as void, quickLoad: () => undefined as void, nextSlot: () => undefined as void, auto: () => Promise.resolve() });
+  const actions = useRef({ quickSave: () => undefined as void, quickLoad: () => undefined as void, nextSlot: () => undefined as void, auto: () => Promise.resolve(), flush: (_leaving: boolean) => Promise.resolve() });
+  // The game's own save on the player's account (cloud.ts): whether it is kept, what is waiting to be sent, what the account is known to hold, what to say once the game is on, and the
+  // question when two computers have saved differently.
+  const cloudOn = settings.cloudSave && cloudAvailable(player);
+  const cloudOnNow = useRef(false);
+  cloudOnNow.current = cloudOn;
+  const waitingToSend = useRef<{ id: string; title: string; code: string; modified: number; bytes: Uint8Array; hash: string } | null>(null);
+  const sendTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const accountHolds = useRef(new Map<string, string>());
+  const startNote = useRef<string | null>(null);
+  const choose = useRef<((choice: "account" | "browser" | null) => void) | null>(null);
+  const [which, setWhich] = useState<{ title: string; accountAt: number; browserAt: number } | null>(null);
 
   const [phase, setPhase] = useState<"idle" | "loading" | "playing">("idle");
   const [game, setGame] = useState<Playing | null>(null);
@@ -318,11 +333,14 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     const tell = () => {
       session.current?.setShown(document.visibilityState === "visible");
       // Leaving the page is the likeliest moment for it to be closed: keep where the game is.
-      if (document.visibilityState === "hidden") void actions.current.auto();
+      if (document.visibilityState === "hidden") { void actions.current.auto(); void actions.current.flush(true); }
     };
+    // Closing the tab does not always say it was hidden first.
+    const leave = () => void actions.current.flush(true);
+    window.addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", tell);
     tell();
-    return () => document.removeEventListener("visibilitychange", tell);
+    return () => { document.removeEventListener("visibilitychange", tell); window.removeEventListener("pagehide", leave); };
   }, [phase]);
   // Hidden or paused, the game stands still (and the tracker stops hearing from it: the site says so).
   // The other player is drawn over the game when they are where this player is: who they are goes to the game's worker, and their steps come down the live line.
@@ -347,6 +365,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   }, [playing, settings.resume]);
 
   const stop = useCallback(() => {
+    void actions.current.flush(false);
     session.current?.destroy();
     session.current = null;
     host.current?.replaceChildren();
@@ -473,7 +492,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     const record = statesNow.current.find((one) => one.slot === slotId(next));
     flash(`Slot ${next}${record ? `, saved ${ago(record.at, Date.now())}` : " is empty"}.`);
   }
-  actions.current = { quickSave, quickLoad, nextSlot, auto: autoState };
+  actions.current = { quickSave, quickLoad, nextSlot, auto: autoState, flush: sendSave };
 
   async function deleteState(record: StateRecord) {
     await library.removeState(record.key).catch(() => undefined);
@@ -484,6 +503,70 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       if (newest) void noteResume(record.game, newest.at, newest.saveHash, newest.thumb);
       else forgetResume(record.game);
     }
+  }
+
+  // The game's own save on the account ------------------------------------------------------
+
+  /** The game saved: it goes to the account a little after the last save (a few in a row go as one), unless the account is known to hold exactly this already. */
+  function queueSend(id: string, title: string, code: string, bytes: Uint8Array, modified: number) {
+    if (!cloudOnNow.current) return;
+    const hash = hashBytes(bytes);
+    if (accountHolds.current.get(id) === hash) return;
+    waitingToSend.current = { id, title, code, bytes, modified, hash };
+    clearTimeout(sendTimer.current);
+    sendTimer.current = setTimeout(() => void sendSave(false), SEND_SAVE_AFTER_MS);
+  }
+
+  /** Sends what is waiting now. `leaving`: the page is going away, so the request is made to outlive it. What the account refuses (too many games) is said once; a hiccup is tried again at the next save. */
+  async function sendSave(leaving: boolean) {
+    const job = waitingToSend.current;
+    if (!job) return;
+    waitingToSend.current = null;
+    clearTimeout(sendTimer.current);
+    if (!cloudOnNow.current) return;
+    const result = await cloud.put(job.id, { title: job.title, code: job.code, modified: job.modified }, job.bytes, leaving);
+    if (result === "kept") accountHolds.current.set(job.id, job.hash);
+    else if (result === "failed") waitingToSend.current ??= job;
+    else setNote("Your account couldn't keep this game's save. It is kept in this browser.");
+  }
+
+  /** Before a game starts: what the account holds of its save against what this browser holds. The same: nothing to do. Only the account's (a new browser): the game starts from it. Only this
+   *  browser's, or the account's is this browser's own older copy: this browser's goes up. Different, from another computer: the player says which (clocks differ between computers, so
+   *  their times are shown and not used to choose). Returns this browser's save as it should be started from; undefined when the player backed out. */
+  async function settleWithAccount(id: string, title: string, code: string, local: SaveRecord | null): Promise<SaveRecord | null | undefined> {
+    const remote = await cloud.get(id);
+    if (!remote) {
+      // None on the account (null), or it could not be asked (undefined): this browser's goes up when there is a way to.
+      if (remote === null && local) queueSend(id, title, code, local.bytes, local.modified);
+      return local;
+    }
+    const accountHash = hashBytes(remote.bytes);
+    if (local && (local.hash ?? hashBytes(local.bytes)) === accountHash) {
+      accountHolds.current.set(id, accountHash);
+      return local;
+    }
+    // Put at "now", so that no state taken before it is started from over it (see resumableState).
+    const takeTheirs = async () => {
+      await library.putSave(id, remote.bytes, Date.now()).catch(() => undefined);
+      accountHolds.current.set(id, accountHash);
+      startNote.current = `Started from the save on your account (${ago(remote.modified, Date.now())}).`;
+      return (await library.save(id).catch(() => null)) ?? null;
+    };
+    if (!local) return takeTheirs();
+    if (remote.browser === browserId()) {
+      queueSend(id, title, code, local.bytes, local.modified);
+      return local;
+    }
+    const choice = await new Promise<"account" | "browser" | null>((resolve) => {
+      choose.current = resolve;
+      setWhich({ title, accountAt: remote.modified, browserAt: local.modified });
+    });
+    choose.current = null;
+    setWhich(null);
+    if (choice === null) return undefined;
+    if (choice === "account") return takeTheirs();
+    queueSend(id, title, code, local.bytes, local.modified);
+    return local;
   }
 
   function downloadFile(bytes: Uint8Array | Blob, name: string) {
@@ -535,7 +618,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
             .then(refresh, (failure) => { setHeld(isBusy(failure)); setNote(isBusy(failure) ? HELD_NOTE : "This browser couldn't keep the game (it is out of room), so choose it again next time."); });
         }
       }
-      const saved = supported() ? await library.save(id).catch(() => null) : null;
+      let saved = supported() ? await library.save(id).catch(() => null) : null;
+      if (cloudOnNow.current && supported()) {
+        const settled = await settleWithAccount(id, info.title, info.code, saved);
+        if (settled === undefined) { stop(); setPhase("idle"); return; }
+        saved = settled;
+      }
       const playing: Playing = { id, file, title: info.title, code: info.code, tracked: false };
       current.current = playing;
       // Where the player left off: the newest automatic state, if it is newer than the game's own save (see resumableState).
@@ -561,7 +649,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           setGame({ ...playing, ...details, title: playing.title });
           setPhase("playing");
           // Said as soon as the game is on show, not only under it (docked, it has no words): the game can be played, but the run will not follow it.
-          if (!details.tracked) flash("The tracker can't follow this game yet. You can still play it.", undefined, 6000);
+          if (startNote.current) { flash(startNote.current, undefined, 7000); startNote.current = null; }
+          else if (!details.tracked) flash("The tracker can't follow this game yet. You can still play it.", undefined, 6000);
         },
         resumed: (ok) => {
           if (ok && resume) {
@@ -576,7 +665,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         stats: (next) => { (window as unknown as { __emuStats?: unknown }).__emuStats = next; },
         saved: (bytes, at) => {
           if (isBlank(bytes)) return; // the game formatting its memory on its first start: nothing worth keeping
-          if (supported()) library.putSave(id, bytes, at).then(() => setSavedAt(Date.now()), (failure) => setNote(isBusy(failure) ? HELD_NOTE : "This browser couldn't keep your save. Download it from the menu."));
+          if (supported()) library.putSave(id, bytes, at).then(() => { setSavedAt(Date.now()); queueSend(id, playing.title, playing.code, bytes, at); }, (failure) => setNote(isBusy(failure) ? HELD_NOTE : "This browser couldn't keep your save. Download it from the menu."));
           else setNote("This browser can't keep saves. Download yours from the menu.");
         },
         uplink: (status, state) => setUplink({ status, state }),
@@ -637,6 +726,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     const file = current.current?.file;
     if (!id || !file || !importing) return;
     await library.putSave(id, importing).catch(() => setNote("This browser couldn't keep that save."));
+    queueSend(id, current.current?.title ?? "", current.current?.code ?? "", importing, Date.now());
     setImporting(null);
     void launch(file, roms.find((rom) => rom.id === id), { fresh: true });
   }
@@ -653,6 +743,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     if (action === "another") { await autoState(); stop(); setPhase("idle"); return; }
     if (action === "restart" && file) { void launch(file, roms.find((rom) => rom.id === id), { fresh: true }); return; }
     if (!id) return;
+    if (action === "deleteCloud") {
+      const done = await cloud.remove(id);
+      if (done) accountHolds.current.delete(id);
+      setNote(done ? "The copy on your account was deleted." : "The copy on your account couldn't be deleted. Try again.");
+      return;
+    }
     if (action === "remove") { await library.removeRom(id).catch(() => undefined); forgetResume(id); refresh(); setNote("The game is no longer kept in this browser. Its saves are."); }
     if (action === "deleteSave") { await library.removeSave(id).catch(() => undefined); setNote("The game's own save was deleted from this browser. It comes back after you save in the game again."); }
   }
@@ -730,6 +826,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
               <span className="text-muted">or drop it here</span>
             </div>
             <p className="text-muted">You need your own copy of the game (a .nds file). It stays in this browser: it is never sent to anyone.</p>
+            {cloudOn && <p className="text-muted">Your game's save is also kept on your account, so another computer can continue it (the saves window turns that off).</p>}
             {problem && <p role="alert" className="rounded-lg bg-bad-soft p-2">{problem}</p>}
             {held && (
               <div role="alert" className="grid gap-1.5 rounded-lg bg-warn-soft p-2">
@@ -773,7 +870,21 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           </div>
         )}
 
-        {phase === "loading" && <p role="status" className="py-8 text-center text-muted">Starting the game…</p>}
+        {which && (
+          <div role="alertdialog" aria-label="Which save?" className="grid w-full gap-2 rounded-xl border-2 border-ink bg-warn-soft p-3 shadow-[0_3px_0_#1c2947]">
+            <p><b>{which.title}</b> has two different saves: one on your account, sent from another computer, and one in this browser.</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>On your account, saved {ago(which.accountAt, Date.now())}</span>
+              <Button variant="primary" onClick={() => choose.current?.("account")}>Use the account's</Button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>In this browser, saved {ago(which.browserAt, Date.now())}</span>
+              <Button onClick={() => choose.current?.("browser")}>Use this browser's</Button>
+            </div>
+            <div><Button onClick={() => choose.current?.(null)}>Don't start</Button></div>
+          </div>
+        )}
+        {phase === "loading" && !which && <p role="status" className="py-8 text-center text-muted">Starting the game…</p>}
 
         {/* The two screens: the canvas is put here by launch(). */}
         <div ref={host} hidden={!playing} style={{ width: size + 6 }}
@@ -863,7 +974,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       <input ref={stateFiler} type="file" accept=".slstate" hidden onChange={(event) => { void addStateFile(event.target.files); event.target.value = ""; }} />
       {meetOpen && playing && partnerName && <MeetDialog name={partnerName} online={partnerOnline} onClose={() => setMeetOpen(false)} />}
       {savesOpen && playing && (
-        <SavesDialog title={game?.title ?? ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} busy={busy} importing={!!importing}
+        <SavesDialog title={game?.title ?? ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} cloud={cloudAvailable(player) ? { on: settings.cloudSave, onChange: (on) => change({ cloudSave: on }) } : null} busy={busy} importing={!!importing}
           keys={{ save: settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key", load: settings.controls.hotkeys.quickLoad.keys.map(keyName)[0] ?? "no key", next: settings.controls.hotkeys.nextSlot.keys.map(keyName)[0] ?? "no key" }}
           onSave={(slot) => void saveSlot(slot)} onLoad={(record) => void loadRecord(record)} onDelete={(record) => void deleteState(record)} onDownload={(record) => void downloadState(record)}
           onAddFile={() => stateFiler.current?.click()} onUndo={() => void undoLoad()} onQuickSlot={(number) => change({ quickSlot: number })} onResume={(resume) => change({ resume })}

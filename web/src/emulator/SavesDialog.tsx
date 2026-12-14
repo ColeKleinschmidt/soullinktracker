@@ -7,13 +7,14 @@ import { Button } from "../preview/parts";
 import { AUTO_COUNT, SLOT_COUNT, ago, autoId, slotId, type SlotId, type StateRecord } from "./states";
 
 /** What the window asks the panel to do about the game as a whole (the ones that lose something ask the player first, here). */
-export type GameAction = "downloadSav" | "downloadDsv" | "importSave" | "restart" | "another" | "remove" | "deleteSave";
+export type GameAction = "downloadSav" | "downloadDsv" | "importSave" | "restart" | "another" | "remove" | "deleteSave" | "deleteCloud";
 
 const SAYS: Partial<Record<GameAction, string>> = {
   restart: "Start the game again? What you haven't saved in the game is lost. Your save states stay.",
   another: "Close this game? What you haven't saved in the game is lost. Your save states stay.",
   remove: "Stop keeping this game in this browser? You would choose the file again. Its saves and save states stay.",
   deleteSave: "Delete this game's own save from this browser? Your save states stay.",
+  deleteCloud: "Delete the copy of this game's save on your account? The one in this browser stays, and is sent again the next time you save in the game (if keeping a copy is on).",
 };
 
 type Confirming = { kind: "replace" | "delete"; slot: SlotId } | { kind: "game"; action: GameAction } | null;
@@ -31,13 +32,15 @@ function usePictures(records: readonly StateRecord[]): Map<string, string> {
 }
 
 export function SavesDialog({
-  title, states, quickSlot, canUndo, resume, keys, importing, busy, onSave, onLoad, onDelete, onDownload, onAddFile, onUndo, onQuickSlot, onResume, onGame, onUseImported, onKeepMine, onClose,
+  title, states, quickSlot, canUndo, resume, cloud, keys, importing, busy, onSave, onLoad, onDelete, onDownload, onAddFile, onUndo, onQuickSlot, onResume, onGame, onUseImported, onKeepMine, onClose,
 }: {
   title: string;
   states: StateRecord[];
   quickSlot: number;
   canUndo: boolean;
   resume: boolean;
+  /** Keeping a copy of the game's own save on the player's account (null: there is no account here, so nothing to say). */
+  cloud: { on: boolean; onChange: (on: boolean) => void } | null;
   /** The keys, as the player reads them, for Quick save, Quick load and Next slot. */
   keys: { save: string; load: string; next: string };
   /** A save file was chosen and waits for a yes. */
@@ -178,11 +181,18 @@ export function SavesDialog({
         <section aria-label="The game's own save" className="space-y-2 border-t-2 border-line pt-3">
           <h3 className="text-accent">The game's own save</h3>
           <p className="text-muted">What you save with the game's own Save option is kept in this browser by itself, and that is what the tracker reads. A state is kept apart from it.</p>
+          {cloud && (
+            <label className="flex items-start gap-2">
+              <input type="checkbox" checked={cloud.on} onChange={(event) => cloud.onChange(event.target.checked)} className="mt-1 size-4 accent-accent" />
+              <span>Keep a copy on my account, so I can continue on another computer. It is sent to the site each time you save in the game.</span>
+            </label>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {gameButton("downloadSav", "download", "Download (.sav)")}
             {gameButton("downloadDsv", "download", "Download for DeSmuME (.dsv)")}
             {gameButton("importSave", "upload", "Use a save from a file…")}
             {gameButton("deleteSave", "trash", "Delete the save kept here")}
+            {cloud && gameButton("deleteCloud", "trash", "Delete the copy on my account")}
           </div>
         </section>
 

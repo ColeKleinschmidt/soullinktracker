@@ -1719,6 +1719,79 @@ class ServerTests(unittest.TestCase):
         with self.assertRaises(helper_uplink.Unpaired):
             up.me()
 
+    def keep_game_save(self, cookie, rom, raw, method="PUT", page=True, **headers):
+        """Sends a game's save the way the page does: gzipped, with who and what it is. Returns (status, body, headers)."""
+        details = {"X-Modified": str(int(time.time() * 1000)), "X-Code": "CPUE", "X-Title": "POKEMON PL", "X-Browser": "browser-one", **headers}
+        if page:
+            details["X-Soul-Link"] = "1"
+        if cookie:
+            details["Cookie"] = cookie
+        data = raw if isinstance(raw, bytes) and headers.pop("as_is", False) else (gzip.compress(raw) if method == "PUT" else None)
+        request = urllib.request.Request(f"{self.url}/api/game-saves/{rom}", data=data, headers=details, method=method)
+        try:
+            with urllib.request.build_opener(NoRedirects).open(request, timeout=5) as response:
+                return response.status, response.read(), response.headers
+        except urllib.error.HTTPError as error:
+            return error.code, error.read(), error.headers
+        except (ConnectionError, urllib.error.URLError):
+            return None, b"", {}
+
+    def test_a_player_keeps_a_copy_of_a_games_save_for_another_computer(self):
+        mine, theirs = self.sign_in(1), self.sign_in(2)
+        rom = "a" * 40
+        save = bytes(range(256)) * 2050
+        # Only for the signed-in player, and only from the app's own page.
+        self.assertEqual(self.keep_game_save(None, rom, save)[0], 401)
+        self.assertEqual(self.keep_game_save(mine, rom, save, page=False)[0], 403)
+        self.assertEqual(self.keep_game_save(None, rom, None, method="GET")[0], 401)
+        self.assertEqual(self.keep_game_save(mine, rom, None, method="GET")[0], 404)
+
+        self.assertEqual(self.keep_game_save(mine, rom, save)[0], 200)
+        status, body, headers = self.keep_game_save(mine, rom, None, method="GET")
+        self.assertEqual(status, 200)
+        # Sent as kept, gzipped; a browser undoes that by itself.
+        self.assertEqual(headers["Content-Encoding"], "gzip")
+        self.assertEqual(gzip.decompress(body), save)
+        self.assertEqual(headers["X-Browser"], "browser-one")
+        self.assertGreater(int(headers["X-Modified"]), 0)
+        # Another player's account has no such save.
+        self.assertEqual(self.keep_game_save(theirs, rom, None, method="GET")[0], 404)
+
+        # A newer one replaces it, and says which browser sent it.
+        newer = bytes(reversed(save))
+        self.assertEqual(self.keep_game_save(mine, rom, newer, **{"X-Browser": "browser-two"})[0], 200)
+        status, body, headers = self.keep_game_save(mine, rom, None, method="GET")
+        self.assertEqual((gzip.decompress(body), headers["X-Browser"]), (newer, "browser-two"))
+
+        # Removed.
+        self.assertEqual(self.keep_game_save(mine, rom, None, method="DELETE")[0], 200)
+        self.assertEqual(self.keep_game_save(mine, rom, None, method="GET")[0], 404)
+
+    def test_a_game_save_that_is_not_one_is_refused(self):
+        cookie = self.sign_in(1)
+        rom = "b" * 40
+        save = bytes(range(256)) * 2050
+        self.assertEqual(self.keep_game_save(cookie, "not-a-game", save)[0], 400)
+        self.assertEqual(self.keep_game_save(cookie, rom, b"not gzip at all" * 100, as_is=True)[0], 400)
+        self.assertEqual(self.keep_game_save(cookie, rom, b"tiny")[0], 400)
+        # Small packed, huge unpacked: refused before it is unpacked.
+        self.assertEqual(self.keep_game_save(cookie, rom, bytes(1024 * 1024 + 1))[0], 413)
+        self.assertIn(self.keep_game_save(cookie, rom, os.urandom(140 * 1024))[0], (413, None))
+        for bad in ({"X-Code": "cpue"}, {"X-Code": "CPUEX"}, {"X-Modified": "yesterday"}, {"X-Modified": "0"}, {"X-Browser": ""}, {"X-Title": "x" * 41}):
+            self.assertEqual(self.keep_game_save(cookie, rom, save, **bad)[0], 400, bad)
+        self.assertEqual(self.keep_game_save(cookie, rom, None, method="GET")[0], 404)
+
+    def test_an_account_keeps_the_saves_of_twenty_games_and_no_more(self):
+        cookie = self.sign_in(1)
+        save = bytes(range(256)) * 2050
+        for number in range(20):
+            self.assertEqual(self.keep_game_save(cookie, f"{number:040x}", save)[0], 200)
+        self.assertEqual(self.keep_game_save(cookie, "f" * 40, save)[0], 409)
+        # A game it already has can still be saved over, and room can be made.
+        self.assertEqual(self.keep_game_save(cookie, f"{3:040x}", save)[0], 200)
+        self.assertEqual(self.keep_game_save(cookie, f"{3:040x}", None, method="DELETE")[0], 200)
+        self.assertEqual(self.keep_game_save(cookie, "f" * 40, save)[0], 200)
+
     def test_only_the_sprite_keeper_may_fetch_from_the_sprite_site(self):
         status, _, page = self.request("/")
         status_worker, _, worker = self.request("/sw.js")
