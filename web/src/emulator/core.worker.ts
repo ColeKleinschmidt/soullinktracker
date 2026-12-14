@@ -17,6 +17,9 @@ import { PartnerMotion, partnerOnScreen, readView } from "./partner";
 import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame } from "./playerSprites";
+import { loadIcons, type Icons } from "./pokemonIcons";
+import { SfxMixer } from "./sfx";
+import { drawUi, UI_BUTTONS, type UiScreen } from "./ui";
 import { applyTrade, checkTrade, layoutFor, ownedPokemon, type Ram } from "./tradeStorage";
 import { toHex } from "./gameReader";
 import type { FromWorker, InitMessage, Stats, ToWorker, TradeTerms } from "./protocol";
@@ -66,6 +69,13 @@ let player: string | null = null;
 let keys = 0;
 /** Until when the player's keys are held back from the game (a trade is being made), and the state the game goes back to if the other player's game could not take it. */
 let tradeHoldUntil = 0;
+/** The menu inside the game that the page asked for (ui.ts), the keys that were down when it went away (the game does not get them until they are let go), the small sounds, and the
+ *  game's party icons for the lists (pokemonIcons.ts). */
+let uiScreen: UiScreen | null = null;
+let suppressKeys = 0;
+let sfx = new SfxMixer(48000);
+let iconSet: Icons | null = null;
+const iconCanvases = new Map<number, OffscreenCanvas | null>();
 /** The game's own pictures of the player's character, as images to draw (null: this game's are not known, so the stand-in is drawn). */
 let characterFrames: { boy: OffscreenCanvas[]; girl: OffscreenCanvas[] } | null = null;
 /** The pictures of the Pokémon that follow the players (followerArt.ts, handed over by the page), by national number, and the lowest row of each with something in it. */
@@ -146,6 +156,26 @@ function present() {
   const view = readerGame && (partnerShown || followersShown) ? readView(peek, readerGame) : null;
   if (view) drawFollowers(view);
   drawPartner(view);
+  if (uiScreen) {
+    context.save();
+    context.scale(factor, factor);
+    drawUi(context, uiScreen, iconImage);
+    context.restore();
+  }
+}
+
+/** The party icon of a Pokémon as an image to draw (the first of its two frames), made the first time it is wanted. */
+function iconImage(species: number): CanvasImageSource | null {
+  if (!iconCanvases.has(species)) {
+    const icon = iconSet?.of(species);
+    let canvas: OffscreenCanvas | null = null;
+    if (icon) {
+      canvas = new OffscreenCanvas(32, 32);
+      canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(icon.frames[0].rgba), 32, 32), 0, 0);
+    }
+    iconCanvases.set(species, canvas);
+  }
+  return iconCanvases.get(species) ?? null;
 }
 
 /** Draws the picture at a whole multiple of the game's own size (a resized canvas is blank, so the game as it is now is drawn again, also while it is paused). */
@@ -224,8 +254,8 @@ function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[numbe
 function step(wantDraw: boolean) {
   if (!core) return;
   const draw = wantDraw && shown;
-  const held = performance.now() < tradeHoldUntil;
-  core._runFrame(draw ? 1 : 0, held ? 0 : keys, !held && touch ? 1 : 0, held ? 0 : touch?.x ?? 0, held ? 0 : touch?.y ?? 0);
+  const held = performance.now() < tradeHoldUntil || uiScreen !== null;
+  core._runFrame(draw ? 1 : 0, held ? 0 : keys & ~suppressKeys, !held && touch ? 1 : 0, held ? 0 : touch?.x ?? 0, held ? 0 : touch?.y ?? 0);
   statFrames += 1;
   totalFrames += 1;
   // The sound of the frame, always asked for (the emulator's sound queue must be emptied), and kept to be played (also in Fast Forward: it is played as fast as it comes).
@@ -233,7 +263,11 @@ function step(wantDraw: boolean) {
   const wanted = Math.floor(audioCarry);
   audioCarry -= wanted;
   const got = core._fillAudioBuffer(wanted);
-  if (audioPort && got > 0) audioBlocks.push(new Int16Array(core.HEAPU8.buffer, core._getSymbol(6), got * 2).slice());
+  if (audioPort && got > 0) {
+    const block = new Int16Array(core.HEAPU8.buffer, core._getSymbol(6), got * 2).slice();
+    sfx.mixInto(block);
+    audioBlocks.push(block);
+  }
   if (draw) {
     present();
     lastDraw = performance.now();
@@ -475,6 +509,7 @@ function startUplink(who: string) {
 async function init(message: InitMessage) {
   audioPort = message.audioPort;
   sampleRate = message.sampleRate;
+  sfx = new SfxMixer(sampleRate);
   player = message.player;
   roomUrl = message.roomUrl;
   screen = message.canvas;
@@ -520,6 +555,11 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   const game = READER_GAMES.find((one) => one.code === info?.code);
   readerGame = game;
   characterFrames = readCharacterFrames(rom, game);
+  iconSet = null;
+  iconCanvases.clear();
+  if (game?.icons && typeof OffscreenCanvas !== "undefined") {
+    try { iconSet = loadIcons(new Uint8Array(rom), game.icons); } catch { iconSet = null; }
+  }
   post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game });
   running = true;
   statSince = performance.now();
@@ -675,16 +715,37 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       case "load": await load(data.rom, data.save, data.state); break;
       case "input": {
         // A pressed next to the partner (the game takes the press too, and does nothing with an empty tile): open the window about them.
-        const pressed = (data.keys & (1 << BIT.a)) !== 0 && (keys & (1 << BIT.a)) === 0;
+        const newly = data.keys & ~keys;
+        const pressed = (newly & (1 << BIT.a)) !== 0;
         keys = data.keys;
         touch = data.touch;
+        // Buttons let go since a menu went away are the game's again.
+        suppressKeys &= keys;
+        if (uiScreen) {
+          // A menu of the game's is up: its buttons go to the page, which decides what they do; the game gets nothing.
+          for (const button of UI_BUTTONS) {
+            if (!(newly & (1 << BIT[button]))) continue;
+            if (button === "up" || button === "down") sfx.play("move");
+            else if (button === "a") sfx.play("select");
+            else if (button === "b") sfx.play("back");
+            post({ type: "uiPress", button });
+          }
+          break;
+        }
         if (pressed && partnerShown && partnerMotion.present && performance.now() - partnerHeardAt < PARTNER_STALE_MS) {
           const here = ownReader?.where();
           if (here && canMeet(here, partnerMotion.tile)) post({ type: "meet" });
         }
         break;
       }
-      case "click": if (figureBox && hits(figureBox, data.x, data.y)) post({ type: "meet" }); break;
+      case "click": if (!uiScreen && figureBox && hits(figureBox, data.x, data.y)) post({ type: "meet" }); break;
+      case "ui": {
+        const was = uiScreen !== null;
+        uiScreen = data.screen;
+        if (uiScreen && !was) sfx.play("open");
+        if (!uiScreen && was) suppressKeys = keys;
+        break;
+      }
       case "speed":
         scale = data.scale;
         fast = data.fast;
