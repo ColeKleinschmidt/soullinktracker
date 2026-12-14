@@ -65,6 +65,30 @@ def parse_message(text: str) -> dict | None:
             return {"t": "pos", **parse_position(data)}
         except (ValueError, KeyError, TypeError, AttributeError):
             return None
+    if kind == "trade":
+        return parse_trade(data)
+    return None
+
+
+def _whole(value: object) -> bool:
+    return type(value) is int and 0 <= value < 1_000_000_000
+
+
+def parse_trade(data: dict) -> dict | None:
+    """A trade step a page may take (tracker/trades.py): `offer` (a box Pokémon as hex, checked by the desk), `withdraw`, `confirm` (the two offers seen), `ready` and `done` (the
+    trade's number and whether it worked, with a short reason). Anything else, or the wrong kind of value, is not accepted."""
+    what = data.get("what")
+    if what == "offer" and isinstance(data.get("mon"), str):
+        return {"t": "trade", "what": "offer", "mon": data["mon"]}
+    if what == "withdraw":
+        return {"t": "trade", "what": "withdraw"}
+    if what == "confirm" and _whole(data.get("mine")) and _whole(data.get("theirs")):
+        return {"t": "trade", "what": "confirm", "mine": data["mine"], "theirs": data["theirs"]}
+    if what in ("ready", "done") and _whole(data.get("trade")) and type(data.get("ok")) is bool:
+        why = data.get("why", "")
+        if not isinstance(why, str) or len(why) > 120:
+            return None
+        return {"t": "trade", "what": what, "trade": data["trade"], "ok": data["ok"], "why": why}
     return None
 
 

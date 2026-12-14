@@ -28,7 +28,7 @@ from .storage import MongoStore
 DEFAULT_RULES = {
     "autoLink": True, "autoFall": True, "ignoreEarlyDeaths": True, "typeClause": True, "shinyExemption": False, "dupesWarning": True,
     "nicknameWarning": True, "levelCap": 0, "levelCapAuto": True, "showKeyTrainers": True,
-    "firstEncounter": True, "staticsCount": True, "giftsCount": False, "tradesAllowed": False,
+    "firstEncounter": True, "staticsCount": True, "giftsCount": False, "tradesAllowed": False, "partnerTrades": True,
     "setMode": False, "noBattleItems": False, "wipeEndsRun": True,
 }
 
@@ -46,6 +46,11 @@ class RunViews:
         self.links = Links(store, trackers)
         self._given_cache: dict[str, tuple[float, set[tuple[int, int]]]] = {}
         self.extras = store.extras
+
+    def rule(self, run_id: str, name: str):
+        """One of a run's rules as it is now (the default until the players set it)."""
+        app_data = self.extras.find_one({"_id": run_id}) or {}
+        return {**DEFAULT_RULES, **app_data.get("rules", {})}.get(name, DEFAULT_RULES[name])
 
     # Reading ------------------------------------------------------------
 

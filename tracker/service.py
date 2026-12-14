@@ -297,12 +297,30 @@ class TrackerService:
                              else "The game data is old. Is DeSmuME running with the Lua script?")
         return self._game_status, self._game_message
 
+    def describe(self, mon, fields: tuple[str, ...]) -> dict:
+        """What the game's data says of a Pokémon, with only the named fields."""
+        described = self._game_data.describe(mon)
+        return {name: described[name] for name in fields if name in described}
+
+    def mark_traded(self, pokemon_key: str, to: str) -> None:
+        """A Pokémon this player gave to their partner (docs/MULTIPLAYER_PLAN.md, Phase 3): not lost, not missing, and it comes back as it was if it is traded back. The game
+        stops reporting it a moment later, which would otherwise make it "missing"."""
+        with self._lock:
+            document = self._document
+            entry = (document or {}).get("pokemon", {}).get(pokemon_key)
+            if entry is None:
+                return
+            pokemon = copy.deepcopy(document["pokemon"])
+            pokemon[pokemon_key].pop(ABSENT_SINCE, None)
+            pokemon[pokemon_key].update(location="traded", box=None, slot=None, traded_to=to)
+            self._commit({**document, "pokemon": pokemon})
+
     def knows(self, pokemon_key: str) -> bool:
         """Whether this Pokémon is in the current save's party or boxes. One the game no longer has (a catch undone by loading an
         older save) is remembered but "missing", and can't be linked."""
         with self._lock:
             entry = (self._document or {}).get("pokemon", {}).get(pokemon_key)
-            return entry is not None and entry["location"] != "missing"
+            return entry is not None and entry["location"] not in ("missing", "traded")
 
     def status(self) -> tuple[str, str]:
         """Whether the game is connected, and a message about it, without the Pokémon."""

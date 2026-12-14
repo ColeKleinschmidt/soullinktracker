@@ -38,7 +38,7 @@ def apply_snapshot(pokemon: dict[str, dict], state: GameState, game_data: GameDa
             changed = True
 
     for key, entry in pokemon.items():
-        if key in seen or entry["location"] == "missing":
+        if key in seen or entry["location"] in ("missing", "traded"):
             continue
         if state.unreadable:
             # An unreadable slot could be hiding any of the unseen Pokémon.
