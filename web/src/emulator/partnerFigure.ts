@@ -2,6 +2,8 @@
 // player is playing) it is the character itself, walking and running as the game's people do, with a shadow and a name above. For a game whose pictures are not known it is our
 // own simple stand-in: a trainer with a cap in the partner's colour. Nothing of it is kept anywhere but on the screen for as long as it is shown.
 
+import { drawPixelText, drawShadowedText, textWidth } from "./pixelText";
+
 export interface Figure {
   /** The feet's place on the picture, in the game's pixels. */
   x: number;
@@ -100,57 +102,43 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
   draw.restore();
 }
 
-/** The name over the head: a small plate with a pointer to the head, fixed in size whatever the figure's. `top` is the top of the head. When the player is close enough to talk to
- *  them, the plate turns red and shows the button to press. */
+/** The name over the head: a small plate with a pointer to the head, in the site's pixel lettering drawn onto the game's own pixels (so it is crisp at any size the game is shown,
+ *  as the game's own text is). When the player is close enough to talk to them, the plate turns red and shows the button to press. `top` is the top of the head. */
 function nameTag(draw: OffscreenCanvasRenderingContext2D, figure: Figure, x: number, top: number) {
   const label = figure.name.length > 12 ? `${figure.name.slice(0, 11)}…` : figure.name;
   if (!label) return;
-  draw.font = "bold 8px sans-serif";
-  draw.textAlign = "center";
-  draw.textBaseline = "middle";
-  const textWidth = Math.ceil(draw.measureText(label).width);
-  const badge = figure.canMeet ? 12 : 0;
-  const width = textWidth + 8 + badge;
-  const height = 11;
-  const left = Math.round(x - width / 2);
-  const plateTop = top - height - 5;
+  const badge = figure.canMeet ? 11 : 0;
+  const inner = textWidth(label) + 8 + badge;
+  const height = 12;
+  const left = Math.round(x - inner / 2);
+  const plateTop = Math.round(top) - height - 6;
   const accent = figure.canMeet ? "#d23b34" : "#1c2947";
-  // The plate: a dark rounded body with a light edge inside, so it reads on any ground, and a pointer toward the head.
-  draw.fillStyle = "rgba(255,255,255,0.92)";
-  draw.beginPath();
-  draw.roundRect(left - 1, plateTop - 1, width + 2, height + 2, 4);
-  draw.fill();
+  const edge = "#f6f6f6";
+  // The edge, a rectangle with its four corner pixels left out, then the plate inside it.
+  draw.fillStyle = edge;
+  draw.fillRect(left, plateTop - 1, inner, height + 2);
+  draw.fillRect(left - 1, plateTop, inner + 2, height);
   draw.fillStyle = accent;
-  draw.beginPath();
-  draw.roundRect(left, plateTop, width, height, 3);
-  draw.fill();
-  draw.fillStyle = "rgba(255,255,255,0.92)";
-  draw.beginPath();
-  draw.moveTo(Math.round(x) - 3, plateTop + height + 1);
-  draw.lineTo(Math.round(x) + 3, plateTop + height + 1);
-  draw.lineTo(Math.round(x), plateTop + height + 4);
-  draw.closePath();
-  draw.fill();
-  draw.fillStyle = accent;
-  draw.beginPath();
-  draw.moveTo(Math.round(x) - 2, plateTop + height);
-  draw.lineTo(Math.round(x) + 2, plateTop + height);
-  draw.lineTo(Math.round(x), plateTop + height + 2.5);
-  draw.closePath();
-  draw.fill();
-  const centreY = plateTop + height / 2 + 0.5;
+  draw.fillRect(left, plateTop, inner, height);
+  // The pointer: a small triangle under the middle, edged the same way.
+  const middle = Math.round(x);
+  for (let row = 0; row < 3; row++) {
+    draw.fillStyle = edge;
+    draw.fillRect(middle - 3 + row, plateTop + height + row, 7 - 2 * row, 1);
+    draw.fillStyle = accent;
+    draw.fillRect(middle - 2 + row, plateTop + height + row, 5 - 2 * row, 1);
+  }
+  draw.fillStyle = edge;
+  draw.fillRect(middle, plateTop + height + 3, 1, 1);
+  let pen = left + 4;
   if (badge) {
     draw.fillStyle = "#ffffff";
-    draw.beginPath();
-    draw.roundRect(left + 2, plateTop + 2, 9, height - 4, 2);
-    draw.fill();
-    draw.fillStyle = "#d23b34";
-    draw.fillText("A", left + 6.5, centreY);
+    draw.fillRect(left + 2, plateTop + 2, 9, 8);
+    drawPixelText(draw, "A", left + 4, plateTop + 1, "#d23b34");
+    pen = left + 4 + badge;
   }
-  draw.fillStyle = "rgba(0,0,0,0.45)";
-  draw.fillText(label, left + badge + 4 + textWidth / 2 + 0.6, centreY + 0.6);
-  draw.fillStyle = "#ffffff";
-  draw.fillText(label, left + badge + 4 + textWidth / 2, centreY);
+  // Letters start on row 1 of their ten-row cell; the plate is twelve tall, so the cell goes one above the middle.
+  drawShadowedText(draw, label, pen, plateTop + 1, "#ffffff", "rgba(0,0,0,0.6)");
 }
 
 export interface FollowerDrawing {
@@ -158,17 +146,18 @@ export interface FollowerDrawing {
   x: number;
   y: number;
   scale: number;
-  /** The icon picture (32 by 32) and where its art stands (see pokemonIcons.ts). */
-  frame: CanvasImageSource;
-  centre: number;
+  /** The six pictures in a row (followerArt.ts), which one, and the lowest row of them that has anything in it. */
+  sheet: CanvasImageSource;
+  frame: number;
   bottom: number;
-  /** Turned to face right (the icons face left). */
+  /** Turned round (the sheet has left, and a Pokémon facing right is that turned). */
   flip: boolean;
 }
 
-/** A Pokémon following a player: its party icon with a small shadow, its feet on the tile it is on. */
+/** A Pokémon following a player: its picture with a small shadow, its feet on the tile it is on. */
 export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: FollowerDrawing) {
   const k = Math.min(1.3, Math.max(0.8, follower.scale));
+  const size = Math.round(32 * k);
   draw.save();
   draw.beginPath();
   draw.rect(0, 0, 256, 192);
@@ -178,15 +167,13 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   draw.beginPath();
   draw.ellipse(follower.x, follower.y + 1, 7 * k, 3 * k, 0, 0, Math.PI * 2);
   draw.fill();
-  const size = Math.round(32 * k);
-  const top = Math.round(follower.y + 2 - follower.bottom * k);
-  const left = Math.round(follower.x - follower.centre * k);
+  const top = Math.round(follower.y + 3 - follower.bottom * k);
   if (follower.flip) {
     draw.translate(Math.round(follower.x), 0);
     draw.scale(-1, 1);
-    draw.drawImage(follower.frame, Math.round(-follower.centre * k), top, size, size);
+    draw.drawImage(follower.sheet, follower.frame * 32, 0, 32, 32, -Math.round(size / 2), top, size, size);
   } else {
-    draw.drawImage(follower.frame, left, top, size, size);
+    draw.drawImage(follower.sheet, follower.frame * 32, 0, 32, 32, Math.round(follower.x - size / 2), top, size, size);
   }
   draw.restore();
 }

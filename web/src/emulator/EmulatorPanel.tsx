@@ -11,6 +11,7 @@ import { AudioOut } from "./audioOut";
 import { ControlsDialog } from "./ControlsDialog";
 import { MeetDialog } from "./MeetDialog";
 import { TradeController } from "./tradeController";
+import { followerBitmap } from "./followerArt";
 import { SavesDialog, type GameAction } from "./SavesDialog";
 import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
 import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
@@ -363,7 +364,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const partnerLead = partner?.lead ?? null;
   const myLead = partner?.myLead ?? null;
   useEffect(() => {
-    session.current?.setFollowers(playing && settings.showFollowers, myLead, partnerLead);
+    const live = session.current;
+    live?.setFollowers(playing && settings.showFollowers, myLead, partnerLead);
+    if (!live || !playing || !settings.showFollowers) return;
+    for (const species of new Set([myLead, partnerLead])) {
+      if (species) void followerBitmap(species).then((bitmap) => { if (bitmap) { if (session.current === live) live.sendFollowerArt(species, bitmap); else bitmap.close(); } });
+    }
   }, [playing, settings.showFollowers, myLead, partnerLead]);
   // The saves window holds the game too: the moment it opened on is the moment a state saved from it is of.
   useEffect(() => {
