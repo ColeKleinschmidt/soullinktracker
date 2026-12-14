@@ -16,7 +16,7 @@ A Nintendo DS Pokémon soul-link tracker: a Lua reader in DeSmuME, a FastAPI ser
 ## Rules
 
 - **Live database writes belong to the owner.** Claude works on the mock database (`soullink_mock`) and hands the owner the live command (`update_trainers.py ... --database soullink`, `publish_map.py --with-edits`, `drop_run_index.py`). A hook asks before any of them.
-- **Push only when the owner says so.** Commit, push the branch, merge to `main`, push `main`.
+- **Always push finished work, without asking** (the owner, 2026-12-13: "stop asking yes push it, just always push it"): commit, push the branch, fast-forward `main`, push `main`, return to the branch (on this machine git needs `-c http.sslBackend=schannel` to push). A push to `main` deploys the site on Render. Never push anything with a secret in it, and never write to the live database (below).
 - **The tracker must not cause lag in the game** it sits beside: nothing polls near every frame; the Lua reader only uses `emu.registerafter` and never drives the frame loop.
 - **No routine test or browser runs after a change** unless asked (a browser check of a reported problem is fine).
 

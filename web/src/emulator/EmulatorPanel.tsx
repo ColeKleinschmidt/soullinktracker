@@ -31,13 +31,12 @@ const FAST_TAP_MS = 250;
 /** The Play page: the game may be as wide as this, and the cards beside it keep at least this much each (the page puts them on either side of the game). */
 const STAGE_MAX_PX = 790;
 const STAGE_RAIL_MIN_PX = 330;
-/** On the Play page the game may run this far below the window (the page scrolls): a bigger game that needs a little scrolling beats a small one that fits. */
-const STAGE_SCROLL_PX = 150;
+/** On the Play page everything fits the window (the owner: "everything is vertically a bit too long and goes off the bottom of the monitor"): the game is as big as the height left
+ *  allows, and this much is kept under the strip of buttons. */
+const STAGE_BOTTOM_PX = 14;
 
 /** What is around the screen in the panel, so the screen can be sized to leave room for it. */
 const CHROME_PX = 180;
-/** On the Play page the game has no title bar over it. */
-const STAGE_TITLE_PX = 34;
 const CHROME_FULL_SCREEN_PX = 70;
 
 interface Playing {
@@ -195,6 +194,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const idle = phase === "idle";
   /** In the middle of the Play page (big), not in the column beside the other tabs. */
   const stage = where?.place === "stage";
+  const strip_ = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(() => {
     if (supported()) library.roms().then(setRoms, () => setRoms([]));
@@ -219,14 +219,15 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       const chrome = full ? CHROME_FULL_SCREEN_PX : CHROME_PX;
       if (stage && !full) {
         // The middle of the Play page: as wide as the cards beside it leave room for (all the width on a narrow window, where they go underneath), and as tall as the window
-        // allows with a little scrolling. Whole multiples of the DS's screen when one is not much smaller than what fits, else what fits.
+        // has room for, with the strip of buttons under it, all in view. Whole multiples of the DS's screen when one is hardly smaller than what fits, else what fits.
         const wide = innerWidth >= 1100;
         const room = Math.min(STAGE_MAX_PX, wide ? innerWidth - 2 * STAGE_RAIL_MIN_PX - 80 : innerWidth - 24) - 8 - 6;
         const top = element.getBoundingClientRect().top + scrollY;
-        const high = (innerHeight - top - chrome + STAGE_TITLE_PX + STAGE_SCROLL_PX) * (256 / 384);
+        const strip = (strip_.current?.offsetHeight ?? 84) + 8;
+        const high = (innerHeight - top - strip - STAGE_BOTTOM_PX - 6 - 8) * (256 / 384);
         const fit = Math.max(256, Math.min(room, high));
         const whole = Math.floor(fit / 256) * 256;
-        setSize(whole >= fit * 0.8 ? whole : Math.floor(fit));
+        setSize(whole >= fit * 0.93 ? whole : Math.floor(fit));
         return;
       }
       // The column: the panel's own padding (4 px each side) and the screen's border (3 px each side) are not the picture.
@@ -237,10 +238,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     measure();
     const watcher = new ResizeObserver(measure);
     watcher.observe(element);
+    // The strip's own height (its lines of text wrap, or change) is part of what the game's height is worked out from.
+    if (strip_.current) watcher.observe(strip_.current);
     addEventListener("resize", measure);
     document.addEventListener("fullscreenchange", measure);
     return () => { watcher.disconnect(); removeEventListener("resize", measure); document.removeEventListener("fullscreenchange", measure); };
-  }, [stage]);
+  }, [stage, playing]);
   useEffect(() => {
     const onFullscreen = () => setFullscreen(document.fullscreenElement === root.current);
     document.addEventListener("fullscreenchange", onFullscreen);
@@ -603,6 +606,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     else tracking = { text: "Waiting for the game to start before the tracker follows it.", tone: "muted" };
   }
 
+  // On the Play page the lines about the game are one short paragraph, so the strip under the screen stays low.
+  const stageLine = (
+    <p role="status" className={`leading-tight ${tracking?.tone === "good" ? "text-good" : tracking?.tone === "warn" ? "text-warn" : "text-muted"}`}>
+      {[tracking?.text, partnerOnline && partnerName ? `${partnerName} is in the game too.` : null, focused ? null : "Click the game to use the keyboard."].filter(Boolean).join(" ")}
+    </p>
+  );
   const infoLines = (
     <>
       {tracking && <p role="status" className={tracking.tone === "good" ? "text-good" : tracking.tone === "warn" ? "text-warn" : "text-muted"}>{tracking.text}</p>}
@@ -694,7 +703,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
 
         {playing && (
           // On the Play page the buttons are above the screen, so they are in view however much of the page is scrolled.
-          <div className={`relative w-full ${stage ? "panel mt-auto grid gap-1 p-1.5" : ""}`} style={{ maxWidth: size + 6 }}>
+          <div ref={strip_} className={`relative w-full ${stage ? "panel mt-auto grid gap-1 p-1.5" : ""}`} style={{ maxWidth: size + 6 }}>
             <div className="flex items-center justify-between gap-1">
               <IconButton icon={paused ? "play" : "pause"} label={paused ? "Resume" : `Pause (${settings.controls.hotkeys.pause.keys.map(keyName)[0] ?? "no key"})`} onClick={() => setPaused(!paused)} />
               <button type="button" title="Speed of the game" aria-label={`Speed of the game: ${shown}`} aria-pressed={fastOn || scale !== 1 || popup === "speed"}
@@ -745,7 +754,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
               </Popup>
             )}
             {/* On the Play page the lines about the game are in the same strip as the buttons, so the strip's bottom is the game's bottom (the cards beside it end there too). */}
-            {stage && !fullscreen && infoLines}
+            {stage && !fullscreen && stageLine}
           </div>
         )}
 
