@@ -10,7 +10,7 @@ import { GameReader, type Peek } from "./gameReader";
 import { READER_GAMES } from "./games";
 import { describeRom } from "./rom";
 import { DS_FPS, FastBeat, Pacer } from "./speed";
-import { hashBytes, packState, unpackState } from "./states";
+import { hashBytes, unpackState } from "./states";
 import { BIT } from "./input";
 import { canMeet, figureBounds, hits } from "./meet";
 import { PartnerMotion, partnerOnScreen, readView } from "./partner";
@@ -226,8 +226,8 @@ function watchSave() {
 }
 
 // Save states -----------------------------------------------------------------------------
-// A snapshot is the whole machine (emulator/stubs.cpp): the core makes it in a few milliseconds, about eleven megabytes; squeezing it to two takes a tenth of a second, so
-// that is done here with the browser's own compressor, off to the side of the game (see states.ts).
+// A snapshot is the whole machine (emulator/stubs.cpp): the core makes it in about ten milliseconds, about eleven megabytes; squeezing it to two takes a tenth of a second, so
+// that is not done here (it held the game for six or seven frames of every automatic save) but on a thread of its own, once this has handed the snapshot over (see squeeze.ts).
 
 /** What the game was a moment before the last state was put back, as the core makes it (not packed), for undoing. */
 let undo: Uint8Array | null = null;
@@ -272,8 +272,9 @@ async function takeState(ticket: number, picture: boolean) {
   const kept = currentSave();
   const saveHash = kept ? hashBytes(kept) : null;
   const shot = picture ? pictureOfScreens() : Promise.resolve(null);
-  const bytes = await packState(raw);
-  post({ type: "state", ticket, bytes, picture: await shot, at, saveHash }, [bytes.buffer as ArrayBuffer]);
+  // Not packed here: that would hold the game for a tenth of a second. The page has it packed on a thread of its own (squeeze.ts).
+  const screens = await shot;
+  post({ type: "state", ticket, bytes: raw, picture: screens, at, saveHash }, [raw.buffer as ArrayBuffer]);
 }
 
 /** After the game was put back: what was about to be played is stale, and the screen should show where the game now is, also while it is paused. */

@@ -62,7 +62,7 @@ export type FromWorker =
   /** The game wrote its save (sent a moment after the last write). `at` is when the worker read it: a save state taken after that moment holds this save or a newer one. */
   | { type: "save"; bytes: Uint8Array; at: number }
   | { type: "savedCopy"; ticket: number; bytes: Uint8Array }
-  /** A snapshot, packed, and a JPEG of the two screens side by side if one was asked for. `at` is when it was taken. A `failed` snapshot is `bytes: null`. */
+  /** A snapshot as the core makes it (not packed: the page packs it, see squeeze.ts), and a JPEG of the two screens side by side if one was asked for. `at` is when it was taken. A `failed` snapshot is `bytes: null`. */
   | { type: "state"; ticket: number; bytes: Uint8Array | null; picture: Blob | null; at: number; saveHash: string | null }
   /** A snapshot was put back (`ok`), or could not be (the game then carries on as it was). `canUndo`: there is something to go back to. `ticket` 0 is the one a game was
    *  started from: when that fails the game is in no fit state and the page starts it again without. */

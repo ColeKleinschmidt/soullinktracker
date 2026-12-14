@@ -36,8 +36,8 @@ export const stateKey = (game: string, slot: SlotId) => `${game}:${slot}`;
 
 // The packed form ---------------------------------------------------------------------------
 
-/** A snapshot is about eleven megabytes as the core makes it and about two squeezed. Squeezing takes a tenth of a second, so it is done here, off to the side of the game
- *  (a browser's own compressor runs on another thread), not in the core where it would hold up a frame or five. The mark says which kind of bytes these are. */
+/** A snapshot is about eleven megabytes as the core makes it and about two squeezed. Squeezing takes a tenth of a second on the thread that does it (Chrome's compressor holds that
+ *  thread), so it is not done on the one the game runs on: see squeeze.ts. The mark says which kind of bytes these are. */
 const MARK = [0x53, 0x4c, 0x5a, 0x31]; // "SLZ1"
 
 const marked = (bytes: Uint8Array) => bytes.length > MARK.length && MARK.every((byte, index) => bytes[index] === byte);
