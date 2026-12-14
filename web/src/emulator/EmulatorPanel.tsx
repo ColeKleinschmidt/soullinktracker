@@ -169,7 +169,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const [uplink, setUplink] = useState<{ status: SyncStatus; state: string | null } | null>(null);
   const [partnerOnline, setPartnerOnline] = useState(false);
   const [meetOpen, setMeetOpen] = useState(false);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [, setSavedAt] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [fastHeld, setFastHeld] = useState(false);
   /** Fast Forward left on (the toggle key or a tap on its button) as against held. */
@@ -616,23 +616,21 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     else tracking = { text: "Waiting for the game to start before the tracker follows it.", tone: "muted" };
   }
 
-  // On the Play page the lines about the game are one short paragraph, so the strip under the screen stays low.
-  const stageLine = (
-    <p role="status" className={`leading-tight ${tracking?.tone === "good" ? "text-good" : tracking?.tone === "warn" ? "text-warn" : "text-muted"}`}>
-      {[tracking?.text, partnerOnline && partnerName ? `${partnerName} is in the game too.` : null, focused ? null : "Click the game to use the keyboard."].filter(Boolean).join(" ")}
+  // Under the screen there are only words when something needs saying (the owner, 2026-12-13: no "Your run is following this game. Click the game to use the keyboard."):
+  // a game the tracker is not following, a problem, the partner being in the game. When all is well the strip is the buttons alone.
+  const trackingLine = tracking && tracking.tone !== "good" ? tracking : null;
+  const partnerLine = partnerOnline && partnerName ? `${partnerName} is in the game too.` : null;
+  const stageLine = trackingLine || partnerLine ? (
+    <p role="status" className={`leading-tight ${trackingLine?.tone === "warn" ? "text-warn" : trackingLine ? "text-muted" : "text-good"}`}>
+      {[trackingLine?.text, partnerLine].filter(Boolean).join(" ")}
     </p>
-  );
-  const infoLines = (
+  ) : null;
+  const infoLines = trackingLine || partnerLine ? (
     <>
-      {tracking && <p role="status" className={tracking.tone === "good" ? "text-good" : tracking.tone === "warn" ? "text-warn" : "text-muted"}>{tracking.text}</p>}
-      {partnerOnline && partnerName && <p role="status" className="text-good">{partnerName} is in the game too.</p>}
-      <p className="text-muted">
-        {focused ? "Keyboard on. Esc gives it back." : "Click the game to use the keyboard."}
-        {pads > 0 && " Controller connected."}
-        {savedAt && " Save kept here."}
-      </p>
+      {trackingLine && <p role="status" className={trackingLine.tone === "warn" ? "text-warn" : "text-muted"}>{trackingLine.text}</p>}
+      {partnerLine && <p role="status" className="text-good">{partnerLine}</p>}
     </>
-  );
+  ) : null;
 
   return (
     <section ref={root} aria-label="Play the game" data-playing={playing}
@@ -774,7 +772,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           </div>
         )}
 
-        {playing && !fullscreen && !stage && (
+        {playing && !fullscreen && !stage && infoLines && (
           <div className="grid w-full gap-1 px-1" style={{ maxWidth: size + 6 }}>{infoLines}</div>
         )}
       </div>
