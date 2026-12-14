@@ -999,9 +999,34 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 .held-line[data-fit="4"] .held-item { flex-shrink: 1; min-width: 0; }
 .held-line[data-fit="4"] .held-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* The game player (emulator/EmulatorPanel.tsx), in the column DeSmuME mode keeps free on the right of the window. */
-.emu-dock { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; width: var(--emu-right, 0px); overflow-x: hidden; overflow-y: auto; padding: 0.25rem; }
-.emu-dock[hidden] { display: none; }
+/* The game player (emulator/EmulatorPanel.tsx) docked beside the other tabs: a column on the right, below the top bar, which the tab leaves free (`.app-body` gives up the same room).
+   It slides away to the right when put away, and a handle stays on the edge to bring it back. The panel is let out of the column while it flies to and from the middle of Home. */
+.emu-dock { position: fixed; top: var(--header-height, 0px); right: 0; bottom: 0; z-index: 30; width: var(--dock-width, 290px); padding: 0.5rem 0.5rem 0.5rem 0.25rem; pointer-events: none;
+  transition: transform 320ms cubic-bezier(0.22, 0.8, 0.2, 1), visibility 0s linear 0s; }
+.emu-dock > * { pointer-events: auto; }
+.emu-dock[data-state="off"] { display: none; }
+.emu-dock[data-state="closed"] { transform: translateX(calc(100% + 1rem)); visibility: hidden; transition: transform 320ms cubic-bezier(0.22, 0.8, 0.2, 1), visibility 0s linear 320ms; }
+.app-body { transition: padding-right 320ms cubic-bezier(0.22, 0.8, 0.2, 1); }
+.emu-handle { position: fixed; top: calc(var(--header-height, 0px) + 0.75rem); right: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
+  width: 2.5rem; padding: 0.6rem 0; color: #fff; background: #1c2947; border: 3px solid #10182c; border-right: 0; border-radius: 0.9rem 0 0 0.9rem; box-shadow: 0 4px 0 #10182c66, inset 0 0 0 2px #ffffff30;
+  animation: handle-in 320ms cubic-bezier(0.22, 0.8, 0.2, 1) 140ms backwards; transition: background-color 120ms, padding 120ms; }
+.emu-handle:hover { background: #2a3d6b; padding-left: 0.2rem; }
+.emu-handle:active { background: #10182c; }
+.emu-handle:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+@keyframes handle-in { from { transform: translateX(100%); } }
+/* The logo is the way Home. */
+.menu-home { cursor: pointer; transition: filter 120ms, transform 120ms; }
+.menu-home:hover { filter: brightness(1.15); }
+.menu-home:active { transform: translateY(2px); }
+.menu-home[aria-current] { background: #ffffff24; border-color: #10182c; }
+.menu-home:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+/* A tab's screen settles in as it arrives; on Home the two rails slide in from their sides while the game is flying in or out. */
+.run-view > * { animation: tab-in 220ms ease-out; }
+@keyframes tab-in { from { opacity: 0; } }
+.play-stage > .play-rail:first-child { animation: rail-from-left 380ms cubic-bezier(0.22, 0.8, 0.2, 1) backwards; }
+.play-stage > .play-rail:last-child { animation: rail-from-right 380ms cubic-bezier(0.22, 0.8, 0.2, 1) backwards; }
+@keyframes rail-from-left { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes rail-from-right { from { opacity: 0; transform: translateX(28px); } }
 
 /* The Play page: the game in the middle, a rail of cards on either side that follow the game; on a narrow window the game comes first and the rails go under it. */
 .play-main { max-width: 1800px; margin-left: auto; margin-right: auto; }

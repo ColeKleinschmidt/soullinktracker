@@ -16,7 +16,7 @@ import { Icon, type IconName } from "./icons";
 import { Journal } from "./Journal";
 import { CapProvider } from "./levelCap";
 import { Linker } from "./Linker";
-import { EMU_SIZES, EMU_WIDTHS, OPEN_PLAY, scrollToTop, type EmuSize, type PlayPlace } from "./emu";
+import { DOCK_HANDLE_PX, DOCK_MIN_WINDOW, EMU_SIZES, EMU_WIDTHS, FLIGHT_MS, OPEN_PLAY, dockWidth, scrollToTop, type EmuSize, type PlayPlace } from "./emu";
 import { useRemembered } from "./remember";
 import { NavIcon } from "./NavIcon";
 import { PairSheet } from "./PairSheet";
@@ -63,8 +63,21 @@ const TABS = [
 /** The Play page is not one of the tiles of the bar: it is the Play tile at the right of it. */
 type Tab = (typeof TABS)[number][0] | "play";
 
-const tabFromAddress = (): Tab =>
-  location.hash === "#play" ? "play" : TABS.find(([id]) => `#${id}` === location.hash)?.[0] ?? "party";
+/** The page the address names; with none, Home (the game and the cards around it) where there is a game player, else the Party screen. */
+const tabFromAddress = (home: Tab): Tab =>
+  location.hash === "#play" ? "play" : TABS.find(([id]) => `#${id}` === location.hash)?.[0] ?? home;
+
+/** The window's size, kept up to date. */
+function useWindowSize() {
+  const read = () => ({ width: window.innerWidth, height: window.innerHeight });
+  const [size, setSize] = useState(read);
+  useEffect(() => {
+    const onResize = () => setSize((old) => { const next = read(); return old.width === next.width && old.height === next.height ? old : next; });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return size;
+}
 
 /** How often to look for changes, by where the run is read from. The example never changes. */
 const REFRESH_MS = { preview: 5000, live: 2000, example: 60000 };
@@ -469,20 +482,45 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     }
   }, [data.runId, refresh, say]);
 
-  const [tab, setTab] = useState<Tab>(tabFromAddress);
-  // DeSmuME mode: the app is squeezed into the left of the window, with room kept on the right for the emulator.
-  const [emuMode, setEmuMode] = useRemembered<"on" | "off">("emu", "off", ["on", "off"]);
+  const home: Tab = emulator ? "play" : "party";
+  const [emuNode] = useState(() => { const node = document.createElement("div"); node.style.display = "contents"; return node; });
+  const [tab, setTabNow] = useState<Tab>(() => tabFromAddress(home));
+  const tabNow = useRef(tab);
+  tabNow.current = tab;
+  /** Where the game is when the page goes to or from Home, so it can fly from there to where it ends up (the effect below the settings). */
+  const flightFrom = useRef<DOMRect | null>(null);
+  const setTab = useCallback((next: Tab) => {
+    if (emulator && (tabNow.current === "play") !== (next === "play")) {
+      const box = (emuNode.firstElementChild as HTMLElement | null)?.getBoundingClientRect();
+      flightFrom.current = box && box.width > 0 && box.height > 0 ? box : null;
+    }
+    setTabNow(next);
+  }, [emulator, emuNode]);
+  // The game player: with one given, Home has the game big in the middle, and on every other tab it is docked in a column on the right, below the bar (it is one player that is
+  // moved between the two, so it never stops), or put away behind a handle on the right edge. With none given this is the old DeSmuME mode, which squeezes the whole app left.
+  const [emuMode, setEmuMode] = useRemembered<"on" | "off">(emulator ? "emu-dock" : "emu", emulator ? "on" : "off", ["on", "off"]);
   const [emuSize, setEmuSize] = useRemembered<EmuSize>("emu-size", "medium", EMU_SIZES);
-  // The game player: with an emulator given, the Play page has it in the middle, and on the other tabs it sits in the column on the right while the mode is on (it is one
-  // player that is moved between the two, so it never stops); with none given this is the old DeSmuME mode, which only keeps the column free.
   const onPlayPage = !!emulator && tab === "play";
-  const emu = emuMode === "on" && !onPlayPage;
+  /** A game is up (loading or playing): without one there is nothing to dock. */
+  const [gameUp, setGameUp] = useState(false);
+  const windowSize = useWindowSize();
+  const dockPx = dockWidth(windowSize.width, windowSize.height);
+  const roomForDock = windowSize.width >= DOCK_MIN_WINDOW;
+  const docked = !!emulator && gameUp && !onPlayPage && roomForDock && emuMode === "on";
+  const putAway = !!emulator && gameUp && !onPlayPage && !docked;
+  const emu = emulator ? docked : emuMode === "on";
+  /** What is kept free on the right of the window, in pixels: the column, or the handle of a game put away (DeSmuME mode: the emulator's room). */
+  const reserve = emulator ? (docked ? dockPx : putAway ? DOCK_HANDLE_PX : 0) : emu ? EMU_WIDTHS[emuSize] : 0;
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
-  const [emuNode] = useState(() => { const node = document.createElement("div"); node.style.display = "contents"; return node; });
+  const settle = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const slot = onPlayPage && stage ? stage : dock;
-    if (slot && emuNode.parentElement !== slot) slot.appendChild(emuNode);
+    if (slot && emuNode.parentElement !== slot) {
+      slot.appendChild(emuNode);
+      // The game is sized for where it is now at once, so its flight ends at its real size.
+      settle.current?.();
+    }
   }, [onPlayPage, stage, dock, emuNode]);
   // "Play here" on the Run page (and in the banner) asks for the game player.
   useEffect(() => {
@@ -496,12 +534,12 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   }, [setEmuMode, emulator]);
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.emu = emu ? "on" : "off";
-    root.style.setProperty("--emu-right", emu ? `${EMU_WIDTHS[emuSize]}px` : "0px");
+    root.dataset.emu = reserve > 0 ? "on" : "off";
+    root.style.setProperty("--emu-right", `${reserve}px`);
     // Screens that fit themselves to the window measure again.
     window.dispatchEvent(new Event("resize"));
     return () => { delete root.dataset.emu; root.style.removeProperty("--emu-right"); };
-  }, [emu, emuSize]);
+  }, [reserve]);
   const [settings, changeSettings] = useSettings();
   const [menu, setMenu] = useState<Page | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -523,12 +561,35 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   }, [data.runId]);
   const reducedMotion = useReducedMotion();
   const motion = settings.motion && !reducedMotion;
+  // The game flies between the middle of Home and the column (FLIP: it is already where it ends up, so it is drawn back where it was and let go). `flightFrom` was taken when the
+  // tab was chosen; the screen is not painted between that and this frame, so there is no flash of the game in its new place.
+  useLayoutEffect(() => {
+    const from = flightFrom.current;
+    flightFrom.current = null;
+    if (!from || !motion) return;
+    let flight: Animation | undefined;
+    const frame = requestAnimationFrame(() => {
+      const panel = emuNode.firstElementChild as HTMLElement | null;
+      const to = panel?.getBoundingClientRect();
+      if (!panel || !to || to.width < 1 || to.height < 1) return;
+      panel.style.zIndex = "45";
+      flight = panel.animate([
+        { transformOrigin: "0 0", transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+        { transformOrigin: "0 0", transform: "none" },
+      ], { duration: FLIGHT_MS, easing: "cubic-bezier(0.22, 0.8, 0.2, 1)" });
+      const done = () => { panel.style.zIndex = ""; };
+      flight.onfinish = done;
+      flight.oncancel = done;
+    });
+    return () => { cancelAnimationFrame(frame); flight?.cancel(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a flight is for going to or from Home, and nothing else
+  }, [onPlayPage]);
 
   useEffect(() => {
-    const follow = () => setTab(tabFromAddress());
+    const follow = () => setTab(tabFromAddress(home));
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
-  }, []);
+  }, [home, setTab]);
   useEffect(() => {
     paintBackdrop(settings.backdrop);
   }, [settings.backdrop]);
@@ -643,7 +704,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       <CapProvider>
       {/* Always this one box, so switching DeSmuME mode on or off changes how it looks and never remounts the screens: plain, it
           adds nothing to the layout; in the mode it is the frame down the left of the window. */}
-      <div className={emu ? "emu-frame" : "contents"}>
+      <div className={!emulator && emu ? "emu-frame" : "contents"}>
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
       <header ref={header} data-bar="wide" className="top-bar group/bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
@@ -652,7 +713,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
               run's name sits halfway between the logo and the menu. */}
           {/* The logo and the run switcher never get narrower than this: when the bar is too narrow for the account menu beside them, it drops to the next line instead. */}
           <div className="flex min-w-[17.5rem] flex-1 items-center gap-3 group-data-[row=single]/bar:min-w-0 max-sm:min-w-0 max-sm:flex-none">
-            <GameLogo game={state.game} />
+            <GameLogo game={state.game} home={emulator ? { current: onPlayPage, onClick: () => goTo("play") } : undefined} />
             <div className="flex min-w-0 flex-1 items-stretch gap-2">
               <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} maxRuns={maxRuns} />
             </div>
@@ -683,10 +744,10 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           <div className="menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
             {([
-              ["ds", emulator ? "Play" : "DeSmuME", emulator ? "Play the game here: the game in the middle of the page with your party and the map beside it" : "DeSmuME mode: squeeze the app to the left so the emulator can sit on the right", emulator ? onPlayPage : emu,
-                emulator ? () => { setEmuMode("on"); goTo("play"); } : () => setEmuMode(emu ? "off" : "on")],
-              ["gear", "Settings", "Settings", false, () => setMenu("bar")],
-            ] as const).map(([icon, label, title, pressed, onClick]) => (
+              // Home is the logo, so with a game player there is no Play tile; without one, the old DeSmuME-mode tile stays.
+              ...(emulator ? [] : [["ds", "DeSmuME", "DeSmuME mode: squeeze the app to the left so the emulator can sit on the right", emu, () => setEmuMode(emu ? "off" : "on")] as const]),
+              ["gear", "Settings", "Settings", false, () => setMenu("bar")] as const,
+            ]).map(([icon, label, title, pressed, onClick]) => (
               <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
                 className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2 pb-1.5 pt-0.5 ${pressed ? "bg-white/20!" : ""}`}>
                 <span className="grid size-8 place-items-center">
@@ -701,6 +762,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         </div>
       </header>
 
+      {/* Everything under the bar: with the game docked it keeps the room on the right free (and gives it back when the game goes Home or is put away). */}
+      <div className="app-body" style={emulator ? { paddingRight: reserve } : undefined}>
       {/* Not shown while the helper or the browser player is reading the game: the folder it would ask about is not in use. */}
       {setupNeeded && runPage && state.players.mine.via !== "helper" && state.players.mine.via !== "emulator" && (
         <p className="panel mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-3 p-3 text-center">
@@ -752,20 +815,27 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           </p>
         )}
       </div>
+      </div>
 
       {open && <PairSheet key={open} id={open} onClose={() => setOpen(null)} />}
       {species && <SpeciesSheet focus={species} onClose={() => setSpecies(null)} />}
-      {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} emuSize={emuSize} onEmuSize={setEmuSize} />}
+      {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} emuSize={emulator ? undefined : emuSize} onEmuSize={emulator ? undefined : setEmuSize} />}
       {!state.rulesSet && !rulesLater && !menu && <RuleSetup onLater={() => setRulesLater(true)} />}
       {linker && <Linker start={linker.start} onClose={() => setLinker(null)} />}
       {shopSheet !== null && <ShopModal shop={shopSheet} onClose={() => setShopSheet(null)} />}
       {itemSheet !== null && <ItemModal item={itemSheet} onClose={() => setItemSheet(null)} />}
       {moveSheet !== null && <MoveModal move={moveSheet} onClose={() => setMoveSheet(null)} />}
       </div>
-      {/* The game player, in the column the mode keeps free. It stays mounted when the mode is off (hidden, and paused), so turning the mode off and on again never loses the game. */}
-      {emulator && <div className="emu-dock" hidden={!emu} ref={setDock} />}
-      {emulator && createPortal(emulator(emu || onPlayPage, state.players.theirs.name ? { name: state.players.theirs.name, female: state.players.theirs.gender === 1 } : null,
-        { place: onPlayPage ? "stage" : "dock", onHide: () => setEmuMode("off"), onExpand: () => { setEmuMode("on"); goTo("play"); } }), emuNode)}
+      {/* The game player: in the column below the bar while it is docked, slid away behind its handle while it is put away, and out of sight when there is no game or it is Home
+          (where it is in the middle of the page). It stays mounted in all three (paused when not shown), so nothing is ever lost by moving it. */}
+      {emulator && <div className="emu-dock" data-state={docked ? "open" : putAway ? "closed" : "off"} style={{ "--dock-width": `${dockPx}px` } as CSSProperties} ref={setDock} />}
+      {putAway && (
+        <button type="button" aria-label="Bring the game back" className="emu-handle" onClick={roomForDock ? () => setEmuMode("on") : () => goTo("play")}>
+          <Icon name="left" className="size-5" /><Icon name="pad" className="size-6" />
+        </button>
+      )}
+      {emulator && createPortal(emulator(docked || onPlayPage, state.players.theirs.name ? { name: state.players.theirs.name, female: state.players.theirs.gender === 1 } : null,
+        { place: onPlayPage ? "stage" : "dock", onHide: () => setEmuMode("off"), onExpand: () => goTo("play"), onActive: setGameUp, settle }), emuNode)}
       </CapProvider>
     </PreviewContext.Provider>
   );
