@@ -891,6 +891,7 @@ class ServerTests(unittest.TestCase):
         web = Path(folder.name)
         (web / "assets").mkdir()
         (web / "index.html").write_text("<!doctype html><title>test</title>", encoding="utf-8")
+        (web / "sw.js").write_text("// the sprite keeper", encoding="utf-8")
         (web / "assets" / "app-1a2b.js").write_text("//" + "x" * 5000, encoding="utf-8")
         app = create_app(Accounts(self.store), Trackers(self.store), FakeDiscord(),
                          url, web, **options)
@@ -1717,6 +1718,16 @@ class ServerTests(unittest.TestCase):
         self.post("/api/helper/revoke", first[0], id=device["id"])
         with self.assertRaises(helper_uplink.Unpaired):
             up.me()
+
+    def test_only_the_sprite_keeper_may_fetch_from_the_sprite_site(self):
+        status, _, page = self.request("/")
+        status_worker, _, worker = self.request("/sw.js")
+        self.assertEqual((status, status_worker), (200, 200))
+        # The page may show pictures from the sprite site but not fetch from it; the worker file, whose rules are its own, may.
+        self.assertNotIn("connect-src", page["Content-Security-Policy"])
+        self.assertIn("connect-src 'self' https://raw.githubusercontent.com", worker["Content-Security-Policy"])
+        # It is looked at afresh each time, so an update reaches everyone.
+        self.assertEqual(worker["Cache-Control"], "no-store")
 
     def test_the_map_is_kept_by_the_browser_but_asked_about_before_it_is_used(self):
         extras = FakeCollection()

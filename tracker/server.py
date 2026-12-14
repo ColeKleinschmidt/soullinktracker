@@ -66,6 +66,10 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",
 }
 
+# The service worker (web/public/sw.js) keeps the sprites from GitHub, so it may fetch them: a worker's rules are the ones its own file is sent with (the page's are not widened).
+WORKER_PATH = "/sw.js"
+WORKER_CSP = "default-src 'self'; connect-src 'self' https://raw.githubusercontent.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
 
 class HostCheck(TrustedHostMiddleware):
     """Refuses other host names, except for the health check.
@@ -161,6 +165,8 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     async def add_security_headers(request: Request, call_next):
         response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
+        if request.url.path == WORKER_PATH:
+            response.headers["Content-Security-Policy"] = WORKER_CSP
         if secure:
             response.headers["Strict-Transport-Security"] = HSTS
         # Built files have their contents hashed into their names, and a map's pictures
