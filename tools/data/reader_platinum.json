@@ -35,5 +35,17 @@
     "camera_target": "0x20",
     "camera_up": "0x2C",
     "object_pos": "0x70"
+  },
+  "trade": {
+    "_about": "What a trade writes (web/src/emulator/tradeStorage.ts, docs/MULTIPLAYER_PLAN.md Phase 3). Offsets from the save (base pointer + save_from_pointer) unless it says otherwise. Proved on the real game by tools/lab/trade_proof.mjs: a Pokemon written into a box only reaches the game's own save if full_save_required (a word below the save) is set too.",
+    "party_slot_bytes": "0xEC",
+    "party_slots": "0x6",
+    "box_slot_bytes": "0x88",
+    "boxes": "0x12",
+    "slots_per_box": "0x1E",
+    "current_box_below_pc": "0x4",
+    "full_save_required_below_save": "0x8",
+    "field_task": "0x10",
+    "field_running_map": "0x68"
   }
 }

@@ -18,6 +18,8 @@ export interface ReaderGame {
   position: Record<string, number> | null;
   /** Where the camera is kept (offsets from the field system, then inside the camera), for drawing something over the game at a place of its world (see partner.ts). */
   overlay: Record<string, number> | null;
+  /** What a trade writes and where (tradeStorage.ts); the field system offsets are inside the field system, the rest from the save. */
+  trade: Record<string, number> | null;
 }
 
 /** Bytes at a DS address (0x02xxxxxx), or null if they are not readable. The bytes may be a view of the emulator's memory: copy what is kept. */
@@ -30,6 +32,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
   const fields = data.fields as Record<string, [string, string]>;
   const position = data.position as Record<string, string> | undefined;
   const overlay = data.overlay as Record<string, string> | undefined;
+  const trade = data.trade as Record<string, string> | undefined;
   return {
     code: data.game_code as string,
     name: data.name as string,
@@ -41,6 +44,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
     fields: Object.fromEntries(Object.entries(fields).map(([name, [offset, length]]) => [name, [hexNumber(offset), hexNumber(length)]])),
     position: position ? Object.fromEntries(Object.entries(position).map(([name, value]) => [name, hexNumber(value)])) : null,
     overlay: overlay ? Object.fromEntries(Object.entries(overlay).map(([name, value]) => [name, hexNumber(value)])) : null,
+    trade: trade ? Object.fromEntries(Object.entries(trade).filter(([name]) => !name.startsWith("_")).map(([name, value]) => [name, hexNumber(value)])) : null,
   };
 }
 
@@ -165,6 +169,28 @@ export class GameReader {
     this.pcParty = party;
     this.pcAge = 1;
     return this.pcCopy;
+  }
+
+  /** Where the save data starts in memory (what the reader table's offsets count from), or null on a title screen or for a game with no table. */
+  saveBase(): { game: ReaderGame; save: number } | null {
+    const game = this.game();
+    const at = game ? this.saveAddress(game) : null;
+    return game && at ? { game, save: at.save } : null;
+  }
+
+  /** Whether the player stands in the overworld with nothing open: no menu, no talk or script, no battle or other screen. The field system keeps its running task in one place, and it
+   *  is empty exactly then (checked on the real game: empty while idle and walking, set while the menu is open, and the field map is not running while a screen such as the party
+   *  is up). A trade writes the party and the boxes, which the menus hold copies of, so it waits for this. */
+  fieldIdle(): boolean {
+    const game = this.game();
+    const trade = game?.trade;
+    const spec = game?.position;
+    if (!game || !trade || !spec || !("field_task" in trade)) return false;
+    const savePointer = this.dword(game, game.basePointer);
+    if (!this.pointerOk(game, savePointer)) return false;
+    const fieldSystem = this.dword(game, savePointer + spec.field_system);
+    if (!this.pointerOk(game, fieldSystem)) return false;
+    return this.dword(game, fieldSystem + trade.field_task) === 0 && this.dword(game, fieldSystem + trade.field_running_map) === 1;
   }
 
   /** Where the player is right now, as the script writes it ({"map":..,"x":..,"z":..,"facing":..}), or null while it cannot be read (a title screen, a battle being set
