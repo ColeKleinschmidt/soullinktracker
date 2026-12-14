@@ -41,7 +41,7 @@ describe("where a state goes", () => {
   it("fills the automatic places, then replaces the oldest", () => {
     expect(nextAutoSlot([])).toBe("a1");
     expect(nextAutoSlot([record("a1", 10)])).toBe("a2");
-    const full = Array.from({ length: AUTO_COUNT }, (_, index) => record(autoId(index + 1), [50, 10, 30][index]));
+    const full = Array.from({ length: AUTO_COUNT }, (_, index) => record(autoId(index + 1), [50, 10, 30, 20, 40][index]));
     expect(nextAutoSlot(full)).toBe("a2");
   });
 
