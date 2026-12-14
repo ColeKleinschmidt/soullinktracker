@@ -54,6 +54,10 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
           <a href="/auth/discord/login" className={`${BIG} bg-accent text-white`}>Sign in with Discord</a>
           <button type="button" onClick={onExample} className={`${BIG} bg-white`}>View an example run</button>
         </div>
+        <p className="mx-auto mt-3 max-w-xl text-sm text-muted">
+          By signing in you agree to the <a href="/terms" className="underline decoration-dotted underline-offset-2">Terms</a> and the{" "}
+          <a href="/privacy" className="underline decoration-dotted underline-offset-2">Privacy page</a>. Your game file never leaves your browser.
+        </p>
       </section>
 
       <section aria-label="What it does" className="grid gap-4 sm:grid-cols-2">
@@ -92,7 +96,9 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
         </ul>
       </section>
 
-      <p className="on-color text-center">Not affiliated with Nintendo or The Pokémon Company.</p>
+      <p className="on-color text-center">
+        Not affiliated with Nintendo or The Pokémon Company. <a href="/credits" className="underline">Credits</a> · <a href="/privacy" className="underline">Privacy</a> · <a href="/terms" className="underline">Terms</a>
+      </p>
     </main>
   );
 }

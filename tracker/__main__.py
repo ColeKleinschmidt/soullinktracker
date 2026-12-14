@@ -78,7 +78,9 @@ def main() -> None:
     app = create_app(Accounts(store), trackers,
                      DiscordSignIn(client_id, client_secret), where.public_url,
                      admin_ids=tuple(one.strip() for one in setting("ADMIN_DISCORD_IDS").split(",") if one.strip()),
-                     helper_download=download)
+                     helper_download=download,
+                     site={"contact": setting("CONTACT_EMAIL"), "source": setting("SOURCE_URL", "https://github.com/ColeKleinschmidt/soullinktracker"),
+                           "version": setting("RENDER_GIT_COMMIT")})
     # No access log: sign-in codes appear in callback addresses.
     uvicorn.run(app, host=where.host, port=where.port, log_level="warning",
                 access_log=False)

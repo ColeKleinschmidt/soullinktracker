@@ -1,0 +1,74 @@
+{
+  "page": [
+    {
+      "name": "react",
+      "version": "19.3.1",
+      "license": "MIT",
+      "url": "https://react.dev/"
+    },
+    {
+      "name": "react-dom",
+      "version": "19.3.1",
+      "license": "MIT",
+      "url": "https://react.dev/"
+    }
+  ],
+  "builtWith": [
+    {
+      "name": "vite",
+      "version": "8.4.0",
+      "license": "MIT",
+      "url": "https://vite.dev"
+    },
+    {
+      "name": "tailwindcss",
+      "version": "4.3.5",
+      "license": "MIT",
+      "url": "https://tailwindcss.com"
+    },
+    {
+      "name": "typescript",
+      "version": "7.0.2",
+      "license": "Apache-2.0",
+      "url": "https://www.typescriptlang.org/"
+    }
+  ],
+  "server": [
+    {
+      "name": "fastapi",
+      "version": "0.165.0",
+      "license": "MIT",
+      "url": "https://github.com/fastapi/fastapi"
+    },
+    {
+      "name": "uvicorn",
+      "version": "0.54.0",
+      "license": "BSD-3-Clause",
+      "url": "https://uvicorn.dev/"
+    },
+    {
+      "name": "websockets",
+      "version": "17.4",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/python-websockets/websockets"
+    },
+    {
+      "name": "pymongo",
+      "version": "4.20.1",
+      "license": "Apache-2.0",
+      "url": "https://www.mongodb.org"
+    },
+    {
+      "name": "starlette",
+      "version": "1.10.0",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/Kludex/starlette"
+    },
+    {
+      "name": "pydantic",
+      "version": "2.14.4",
+      "license": "MIT",
+      "url": "https://github.com/pydantic/pydantic"
+    }
+  ]
+}
