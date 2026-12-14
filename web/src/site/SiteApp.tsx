@@ -2,7 +2,7 @@
 // then your own run.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { chooseRun, errorText, post } from "../api";
-import { Spinner } from "../components/ui";
+import { Loading } from "../preview/Loading";
 import { useAccount } from "../hooks/useAccount";
 import { useFolderSync } from "../hooks/useFolderSync";
 import { EmulatorPanel } from "../emulator/EmulatorPanel";
@@ -97,7 +97,7 @@ export function SiteApp() {
   if (!me) {
     return error
       ? <p role="alert" className="panel mx-auto mt-20 max-w-xl p-6 text-center">{error}</p>
-      : <Spinner label="Loading…" />;
+      : <Loading kind="page" label="Loading" />;
   }
   return (
     <>
@@ -123,7 +123,7 @@ const MapEditor = lazy(() => import("../admin/MapEditor").then((found) => ({ def
 function AdminPages({ page }: { page: string }) {
   configureApi({ base: "/api", kind: "live" });
   return (
-    <Suspense fallback={<Spinner label="Opening the page" />}>
+    <Suspense fallback={<Loading kind="page" label="Opening the page" />}>
       {page === "#editor"
         ? <MapEditor onExit={() => { location.hash = "#admin"; }} />
         : <AdminDashboard onEditor={() => { location.hash = "#editor"; }} onExit={() => { location.hash = ""; }} />}

@@ -1,4 +1,5 @@
 // Small building blocks shared by every screen.
+import { Loading } from "../preview/Loading";
 import {
   useEffect, useRef,
   type AnchorHTMLAttributes, type ButtonHTMLAttributes, type MouseEvent, type ReactNode,
@@ -38,12 +39,7 @@ export function Alert({ tone = "warn", children }: { tone?: "warn" | "bad"; chil
 }
 
 export function Spinner({ label }: { label: string }) {
-  return (
-    <div role="status" className="flex items-center justify-center gap-3 py-16 text-sm text-muted">
-      <span className="size-4 animate-spin rounded-full border-2 border-line border-t-accent" />
-      {label}
-    </div>
-  );
+  return <Loading kind="bare" label={label.replace(/…$/, "")} />;
 }
 
 export function Avatar({ user, className = "size-8" }: { user: User; className?: string }) {

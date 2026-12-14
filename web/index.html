@@ -11,7 +11,16 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- What shows from the moment the stylesheet has come until the script has drawn the page: the same window as `<Loading kind="page">` (src/preview/Loading.tsx), so nothing moves when the page takes over. -->
+    <div id="root">
+      <div class="boot" role="status">
+        <div class="panel loading">
+          <span class="ball" aria-hidden="true"></span>
+          <span class="loading-shadow" aria-hidden="true"></span>
+          <p class="loading-text">Loading<span class="loading-dots" aria-hidden="true"></span></p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

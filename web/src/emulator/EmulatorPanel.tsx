@@ -1,5 +1,6 @@
 // Play the game here: the Nintendo DS game runs in this page (the emulator core in emulator/, in a worker of its own), the tracker follows it, and nothing has to be
 // installed. It sits in the column on the right that DeSmuME mode keeps free. The player brings their own copy of the game; it stays in this browser.
+import { Loading } from "../preview/Loading";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { apiBase, apiKind } from "../preview/api";
 import { DOCK_BOTTOM_PX, DOCK_CHROME_PX, DOCK_FRACTIONAL, DOCK_MIN_PIXELS, type PlayPlace } from "../preview/emu";
@@ -888,7 +889,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
             <div><Button onClick={() => choose.current?.(null)}>Don't start</Button></div>
           </div>
         )}
-        {phase === "loading" && !which && <p role="status" className="py-8 text-center text-muted">Starting the game…</p>}
+        {phase === "loading" && !which && <Loading kind="bare" label="Starting the game" />}
 
         {/* The two screens: the canvas is put here by launch(). */}
         <div ref={host} hidden={!playing} data-smooth={smooth || undefined} style={{ width: size + 6 }}

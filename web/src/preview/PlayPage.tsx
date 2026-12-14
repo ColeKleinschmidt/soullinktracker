@@ -2,6 +2,7 @@
 // screen's own slots for your party (with the level cap) and the trainer card; the right rail is the Map screen's own panel for the place you are in, or your partner's party (a
 // switch at its top), and the next key trainer. The rails are as tall as the game block and end where it ends. The game itself is not drawn here: it is one player that lives in the
 // column beside the other tabs and is moved into the middle of this page (PreviewApp), so it never stops when you change tab.
+import { Loading } from "./Loading";
 import { NextTrainerCard, TrainerCard } from "./Camp";
 import { AreaPanel } from "./Encounters";
 import { PARTNER } from "./data";
@@ -19,7 +20,7 @@ function WherePanel() {
   return (
     <section aria-label="Where you are now" className="panel flex flex-col overflow-hidden">
       <h3 className="title-bar py-0.5!"><Pokeball className="size-4" />Where you are now</h3>
-      <p className="px-3 py-4 text-center text-muted">{!map ? problem ?? "Loading the map…" : "This follows your game: it shows the place you are in once your game says where that is."}</p>
+      <div className="px-3 py-4 text-center text-muted">{!map ? <Loading kind="bare" label="Loading the map" problem={problem} /> : "This follows your game: it shows the place you are in once your game says where that is."}</div>
     </section>
   );
 }
