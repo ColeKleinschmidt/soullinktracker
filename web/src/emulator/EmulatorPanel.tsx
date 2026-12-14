@@ -15,6 +15,7 @@ import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
 import { isBusy, library, sha1, supported, type RomEntry } from "./library";
 import { describeRom, formatBytes } from "./rom";
 import { EmulatorSession } from "./session";
+import { canFollow } from "./tracked";
 import { useEmulatorSettings } from "./settings";
 import { NORMAL_STEP, SPEED_STEPS, clampStep, speedLabel } from "./speed";
 import { ago, firstFreeSlot, isAuto, nextAutoSlot, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type SlotId, type StateRecord } from "./states";
@@ -531,6 +532,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           startedAt.current = performance.now();
           setGame({ ...playing, ...details, title: playing.title });
           setPhase("playing");
+          // Said as soon as the game is on show, not only under it (docked, it has no words): the game can be played, but the run will not follow it.
+          if (!details.tracked) flash("The tracker can't follow this game yet. You can still play it.", undefined, 6000);
         },
         resumed: (ok) => {
           if (ok && resume) {
@@ -714,6 +717,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
                     <li key={rom.id} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-1">
                       <span className="min-w-0 flex-1 truncate" title={`${rom.title} · ${rom.code} · ${formatBytes(rom.size)}`}>
                         {rom.title}<span className="text-muted"> · {rom.code}</span>
+                      </span>
+                      {/* Whether the tracker can follow this file, from its header (the same answer the running game gives). */}
+                      <span className={`flex shrink-0 items-center gap-1 text-sm ${canFollow(rom.code) ? "text-good" : "text-muted"}`}
+                        title={canFollow(rom.code) ? "The tracker can follow this game." : "The tracker can't follow this game yet. You can still play it."}>
+                        <span aria-hidden className="size-2.5 rounded-full border-2 border-ink" style={{ background: canFollow(rom.code) ? "#2fa65a" : "#aab4c6" }} />
+                        {canFollow(rom.code) ? "Followed" : "Not followed yet"}
                       </span>
                       <Button onClick={() => void playKept(rom)}><Icon name="play" className="size-4" />Play</Button>
                     </li>
