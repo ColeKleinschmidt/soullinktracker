@@ -2,6 +2,7 @@
 // the TM or HM that teaches it, and every Pokémon that learns it. All from the game's own data, so a ROM hack's moves show as they are.
 import { useMemo, useState } from "react";
 import { fuzzyIncludes } from "./fuzzy";
+import { LazyItem } from "./lazy";
 import { type Dex, type LoadedMap } from "./mapPack";
 import { machineLabel } from "./MoveSheet";
 import { Button, usePreview } from "./parts";
@@ -17,7 +18,7 @@ type SortKey = "name" | "type" | "category" | "power" | "accuracy" | "pp" | "des
 function MoveRow({ number, move, text, onOpen }: { number: string; move: Dex["moves"][string]; text: string; onOpen: (move: number) => void }) {
   const [name, type, category, power, accuracy, pp] = move;
   return (
-    <li style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2.5rem" }}>
+    <LazyItem height="2.3125rem" style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2.3125rem" }}>
       <button type="button" onClick={() => onOpen(Number(number))} title={`${name}: open its page`}
         {...moveWash(type)}
         className="move-wash flex w-full items-center gap-2 rounded-lg border-2 border-line px-2 py-1 text-left hover:border-[#9db1d6]">
@@ -29,7 +30,7 @@ function MoveRow({ number, move, text, onOpen }: { number: string; move: Dex["mo
         <span className={`${COLUMNS.pp} text-right tabular-nums text-muted`} title="PP">{pp}</span>
         <span className="min-w-0 flex-1 truncate text-xs text-muted max-md:hidden">{text}</span>
       </button>
-    </li>
+    </LazyItem>
   );
 }
 

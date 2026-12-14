@@ -380,6 +380,39 @@ export function preloadMap(game: string) {
 
 /** The game's map pack: there on the very first render when it has arrived already (it used to start empty on every screen and fill in a moment later, so the level cap and the next key
  *  trainer came in after the rest of the page), else after it arrives. No game, no fetch. */
+// The overworld's overview picture is 3840 by 3200 pixels (twelve million): drawn from an <img> it is decoded on the page's own thread at the first frame of the map (a freeze of the screen
+// as it opens). As a bitmap it is decoded off to the side, and can be ready before the map is asked for (the pointer over the Map tab, `warmOverviews`), so the first frame has it.
+const overviews = new Map<string, Promise<ImageBitmap | null>>();
+const readyOverviews = new Map<string, ImageBitmap>();
+
+/** The overview picture, if it has been decoded already. */
+export const readyOverview = (pack: MapPack): ImageBitmap | undefined => readyOverviews.get(pictureUrl(pack, "overview.png"));
+
+/** The overview picture, decoded (null when this browser cannot, or it could not be fetched). */
+export function loadOverview(pack: MapPack): Promise<ImageBitmap | null> {
+  const url = pictureUrl(pack, "overview.png");
+  let pending = overviews.get(url);
+  if (!pending) {
+    pending = typeof createImageBitmap !== "function" ? Promise.resolve(null)
+      : fetch(url).then((response) => (response.ok ? response.blob() : Promise.reject(new Error("no picture")))).then((blob) => createImageBitmap(blob))
+        .then((bitmap) => { readyOverviews.set(url, bitmap); return bitmap; })
+        // Not remembered when it failed, so the next ask tries again.
+        .catch(() => { overviews.delete(url); return null; });
+    overviews.set(url, pending);
+  }
+  return pending;
+}
+
+/** Decodes the overview of every map that has arrived (the pointer is over the Map tab, or it was just pressed). */
+export function warmOverviews() {
+  for (const { pack } of resolved.values()) void loadOverview(pack);
+}
+
+/** Fetches the overview's bytes into the browser's own cache, without decoding them (nothing is held in memory): done in idle time for everyone, so the decoding has nothing to wait for. */
+export function fetchOverviews() {
+  for (const { pack } of resolved.values()) void fetch(pictureUrl(pack, "overview.png")).then((response) => response.blob()).catch(() => undefined);
+}
+
 export function useMapPack(game: string): { map?: LoadedMap; problem?: string } {
   const known = resolved.get(game);
   const [late, setLate] = useState<{ game: string; map?: LoadedMap; problem?: string } | null>(null);

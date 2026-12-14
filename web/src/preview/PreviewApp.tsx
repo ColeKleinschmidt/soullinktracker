@@ -41,7 +41,7 @@ const BAR_FULL = 1260;
 const BAR_SHORT = 920;
 
 /** The screens that draw in a few milliseconds (measured: under 40), so they are drawn in the same go as the press; the long lists are not (see setTab). */
-const LIGHT_SCREENS = new Set<string>(["play", "party", "boxes", "team", "trainers", "journal"]);
+const LIGHT_SCREENS = new Set<string>(["play", "party", "boxes", "team", "trainers", "journal", "map"]);
 
 const TABS = [
   ["party", "Poke Ball", "#e2483f", "Party", "Party"],

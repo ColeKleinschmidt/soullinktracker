@@ -71,14 +71,20 @@ function washPicture(colour: string): string {
     canvas.height = WASH_HEIGHT;
     const context = canvas.getContext("2d")!;
     const [red, green, blue] = colourParts(colour);
+    // Written into the picture's own pixels (a thousand `fillRect` calls was most of the time).
+    const image = context.createImageData(WASH_WIDTH, WASH_HEIGHT);
     for (let y = 0; y < WASH_HEIGHT; y++) {
       for (let x = 0; x < WASH_WIDTH; x++) {
         const level = washLevel(x, y);
         if (level <= 0) continue;
-        context.fillStyle = `rgba(${red}, ${green}, ${blue}, ${(level / WASH_STEPS) * 0.72})`;
-        context.fillRect(x, y, 1, 1);
+        const at = (y * WASH_WIDTH + x) * 4;
+        image.data[at] = red;
+        image.data[at + 1] = green;
+        image.data[at + 2] = blue;
+        image.data[at + 3] = Math.round((level / WASH_STEPS) * 0.72 * 255);
       }
     }
+    context.putImageData(image, 0, 0);
     url = canvas.toDataURL();
     washPictures.set(colour, url);
   }
@@ -112,31 +118,63 @@ function washSheet(colour: string): string {
   return canvas.toDataURL();
 }
 
-/** The swinging sheets, one rule each in a sheet of their own (a rule written through the script, which the site's content policy allows). Each
- *  is made when the browser has nothing better to do, the first time a type's colour is asked for; until it is there, a row only has the wash at rest. */
-const requested = new Set<string>();
+/** The wash's rules live in a sheet of their own (a rule written through the script, which the site's content policy allows), so a row only carries the name of its colour: the picture
+ *  of the wash at rest is one rule for each colour, made the first time a row of that colour is drawn (it used to be written into the style of every one of four hundred rows, a
+ *  long address each); the swinging sheet (`washSheet`) is made the first time a row of that colour is pointed at or focused, which is the first time it can be seen (it used to be made for
+ *  every colour as the page opened: a hundred and fifty milliseconds of drawing nobody was watching). */
 let sheets: CSSStyleSheet | undefined;
-function wakeWash(key: string, colour: string): void {
-  if (requested.has(key) || typeof document === "undefined" || typeof CSSStyleSheet === "undefined" || !("adoptedStyleSheets" in document)) return;
-  requested.add(key);
-  const make = () => {
-    if (sheets === undefined) {
-      sheets = new CSSStyleSheet();
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheets];
-    }
-    sheets.insertRule(`.move-wash[data-wash="${key}"]::before { background-image: url(${washSheet(colour)}); }`, sheets.cssRules.length);
+const SHEETS_WORK = typeof document !== "undefined" && typeof CSSStyleSheet !== "undefined" && "adoptedStyleSheets" in document;
+function sheet(): CSSStyleSheet {
+  if (sheets === undefined) {
+    sheets = new CSSStyleSheet();
+    sheets.insertRule(`.move-wash { background-color: #fff; background-size: ${WASH_WIDTH * WASH_PIXEL}px ${WASH_HEIGHT * WASH_PIXEL}px; background-repeat: no-repeat; image-rendering: pixelated; `
+      + `--wash-w: ${WASH_WIDTH * WASH_PIXEL}px; --wash-h: ${WASH_HEIGHT * WASH_PIXEL}px; --wash-frames: ${WASH_FRAMES}; }`);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheets];
+  }
+  return sheets;
+}
+
+const resting = new Set<string>();
+const swinging = new Set<string>();
+
+function restWash(key: string, colour: string): void {
+  if (resting.has(key)) return;
+  resting.add(key);
+  sheet().insertRule(`.move-wash[data-wash="${key}"] { background-image: url(${washPicture(colour)}); }`, sheet().cssRules.length);
+}
+
+function swingWash(key: string): void {
+  if (swinging.has(key) || !SHEETS_WORK) return;
+  swinging.add(key);
+  sheet().insertRule(`.move-wash[data-wash="${key}"]::before { background-image: url(${washSheet("#" + key)}); }`, sheet().cssRules.length);
+}
+
+let watching = false;
+/** The first time a row is pointed at or focused, its colour's swing is made. */
+function watchRows(): void {
+  if (watching || !SHEETS_WORK) return;
+  watching = true;
+  const wake = (event: Event) => {
+    const row = (event.target as Element | null)?.closest?.(".move-wash[data-wash]");
+    const key = row?.getAttribute("data-wash");
+    if (key) swingWash(key);
   };
-  if (typeof requestIdleCallback === "function") requestIdleCallback(make, { timeout: 2000 });
-  else setTimeout(make, 300);
+  document.addEventListener("pointerover", wake, { capture: true, passive: true });
+  document.addEventListener("focusin", wake, { capture: true, passive: true });
 }
 
 /** What a move's row has (the Moves tab and a Pokémon's move lists), spread onto it with the `move-wash` class: the wash at rest, the type's
  *  colour fading out from the left in clear, slanted pixels, dithered like a game's gradient, not a blur; and what `.move-wash` in preview.css
  *  needs to swing it while the pointer is on the row. */
-export function moveWash(type: string | null | undefined): { style: CSSProperties; "data-wash": string } {
+export function moveWash(type: string | null | undefined): { style?: CSSProperties; "data-wash": string } {
   const colour = TYPE_COLORS[type ?? ""] ?? "#8da2c8";
   const key = colour.slice(1);
-  wakeWash(key, colour);
+  if (SHEETS_WORK) {
+    restWash(key, colour);
+    watchRows();
+    return { "data-wash": key };
+  }
+  // A browser that cannot write rules this way (an old one) has the picture in the row's own style, and no swing.
   return {
     "data-wash": key,
     style: {

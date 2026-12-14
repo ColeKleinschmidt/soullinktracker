@@ -1,6 +1,7 @@
 // A Pokémon's picture, sized and centered by what's actually drawn in it, so
 // big ones like Onix stay inside their disc and small ones don't shrink away.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { whenNear } from "./near";
 
 interface Bounds {
   width: number;
@@ -101,28 +102,6 @@ function keep() {
     }
     try { localStorage.setItem(KEPT, JSON.stringify(out)); } catch { /* full or not allowed: measured again next time */ }
   }, 1500);
-}
-
-// Pictures far from the window are not loaded or measured until they come near it (a long list, the Pokémon page, would otherwise fetch and measure every picture at once).
-const waiting = new Map<Element, () => void>();
-let watcher: IntersectionObserver | null = null;
-function whenNear(element: Element, then: () => void): () => void {
-  if (typeof IntersectionObserver === "undefined") {
-    then();
-    return () => undefined;
-  }
-  watcher ??= new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      const callback = waiting.get(entry.target);
-      waiting.delete(entry.target);
-      watcher?.unobserve(entry.target);
-      callback?.();
-    }
-  }, { rootMargin: "700px 0px" });
-  waiting.set(element, then);
-  watcher.observe(element);
-  return () => { waiting.delete(element); watcher?.unobserve(element); };
 }
 
 const measuring = new Map<string, Promise<Bounds | null>>();

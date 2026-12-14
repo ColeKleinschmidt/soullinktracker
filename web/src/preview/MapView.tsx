@@ -5,7 +5,7 @@ import {
 } from "react";
 import { Button } from "./parts";
 import type { Building, Door, LoadedMap, MapArea, Person, ShopMarker } from "./mapPack";
-import { partnerFeed, pictureUrl, spotsOf, whereIs } from "./mapPack";
+import { loadOverview, partnerFeed, pictureUrl, readyOverview, spotsOf, whereIs } from "./mapPack";
 import type { Pokemon } from "../types";
 import type { GroundItem } from "./mapItems";
 import { AreaPins, MapMarkers, type AreaStatus } from "./MapMarkers";
@@ -77,15 +77,21 @@ export function MapView({ map, selected, showSelected = true, found, matches, st
   const { pack } = map;
   // The whole overworld, small, is there at once; each square's detailed picture
   // is fetched the first time it's close enough to matter.
-  const overview = useRef<HTMLImageElement | null>(null);
+  const overview = useRef<ImageBitmap | null>(null);
   const details = useRef(new Map<string, HTMLImageElement | "loading">());
   const [drawn, setDrawn] = useState(0);
   useEffect(() => {
-    const image = new Image();
-    image.onload = () => { overview.current = image; setDrawn((count) => count + 1); };
-    image.src = pictureUrl(pack, "overview.png");
+    // Already decoded when the pointer was over the Map tab: the first frame has it. Otherwise it is decoded off to the side and drawn when it is there.
+    let current = true;
+    const ready = readyOverview(pack);
+    if (ready) {
+      overview.current = ready;
+      setDrawn((count) => count + 1);
+    } else {
+      void loadOverview(pack).then((bitmap) => { if (current && bitmap) { overview.current = bitmap; setDrawn((count) => count + 1); } });
+    }
     const loadedDetails = details.current;
-    return () => { image.onload = null; loadedDetails.clear(); };
+    return () => { current = false; loadedDetails.clear(); };
   }, [pack]);
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);

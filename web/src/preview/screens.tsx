@@ -4,6 +4,7 @@
 // and the screen (React's own `lazy` would stop once at its first use even when the file is already here). One that has not come yet holds back the page, which keeps showing the screen
 // you were on until the next is ready (PreviewApp.tsx). The files have their contents in their names, so the browser keeps them for good: a return visit fetches none.
 import type { ComponentType } from "react";
+import { fetchOverviews, warmOverviews } from "./mapPack";
 
 interface Piece {
   /** Starts fetching it (once), and says when it has come. */
@@ -107,6 +108,8 @@ const quietly = (piece: Piece) => piece.fetch().then(() => undefined, () => unde
 /** The moment the pointer is over a tab (or it has the keyboard, or a finger is on it): fetch its screen now, if it has not been. */
 export function prefetchTab(tab: string) {
   for (const one of NEEDS[tab] ?? []) void quietly(one.piece);
+  // The map's big overview picture is decoded now, off to the side, so its first frame has it.
+  if (tab === "map") warmOverviews();
 }
 
 const whenIdle = (run: () => void) => {
@@ -123,7 +126,8 @@ export function prefetchScreens() {
   const queue = [...pieces];
   const next = () => {
     const one = queue.shift();
-    if (!one) return;
+    // The last thing: the map's overview picture is fetched into the browser's cache (not decoded: that waits for the pointer to be over the Map tab).
+    if (!one) { fetchOverviews(); return; }
     void quietly(one).then(() => whenIdle(next));
   };
   whenIdle(next);
