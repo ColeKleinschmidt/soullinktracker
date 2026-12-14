@@ -718,7 +718,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
       {problem && <p role="alert" className="panel mx-auto mt-4 max-w-xl bg-bad-soft! p-3 text-center">{problem}</p>}
 
-      <main className={tab === "play" ? "play-main px-3 pb-6 pt-5 max-sm:px-2" : tab === "boxes" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
+      <main className={tab === "play" ? "play-main px-3 pb-3 pt-3 max-sm:px-2" : tab === "boxes" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
         : tab === "map" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
         : tab === "party" ? "party-main mx-auto max-w-6xl px-4 pb-4 pt-5 max-sm:px-2" : "mx-auto max-w-6xl px-4 pb-4 pt-8 max-sm:px-2"}>
         <div key={state.runId} className={`run-view ${switching ? "run-leaving" : ""}`}>
@@ -737,7 +737,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         </div>
       </main>
       {/* The PC screen fills the window exactly, so nothing goes below it. */}
-      {tab !== "boxes" && tab !== "map" && (
+      {tab !== "boxes" && tab !== "map" && tab !== "play" && (
         <p className={`on-color px-4 pb-24 text-center max-sm:pb-28 ${tab === "party" ? "party-note" : ""}`}>
           {mode === "example"
             ? <>This is an example run, the same for everyone. <a href="/auth/discord/login" className="underline">Sign in with Discord</a> to start your own.</>
