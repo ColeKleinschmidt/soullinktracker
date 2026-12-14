@@ -197,7 +197,7 @@ export function SavesDialog({
 
         {confirming?.kind === "game" && (
           <div role="alertdialog" aria-label="Are you sure?" className="sticky bottom-0 space-y-1 rounded-lg border-2 border-ink bg-white p-2 shadow-[0_3px_0_#1c2947]">
-            <p>{SAYS[confirming.action]}</p>
+            <p>{confirming.action === "another" && resume ? "Close this game? Where you are is kept: the next time you play it, you pick up from here. Your save states stay." : SAYS[confirming.action]}</p>
             <div className="flex gap-2">
               <Button onClick={() => setConfirming(null)}>Keep</Button>
               <Button variant="primary" onClick={() => { const { action } = confirming; setConfirming(null); onGame(action); }}>Yes</Button>

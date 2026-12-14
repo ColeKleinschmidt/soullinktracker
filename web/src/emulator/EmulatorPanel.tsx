@@ -618,7 +618,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     setSavesOpen(false);
     if (action === "downloadSav") { void download("sav"); return; }
     if (action === "downloadDsv") { void download("dsv"); return; }
-    if (action === "another") { stop(); setPhase("idle"); return; }
+    // Leaving the game by the menu keeps where it is first (the game's own save is already kept; the state is what picks up the play since the last automatic one).
+    if (action === "another") { await autoState(); stop(); setPhase("idle"); return; }
     if (action === "restart" && file) { void launch(file, roms.find((rom) => rom.id === id), { fresh: true }); return; }
     if (!id) return;
     if (action === "remove") { await library.removeRom(id).catch(() => undefined); refresh(); setNote("The game is no longer kept in this browser. Its saves are."); }
