@@ -6,6 +6,7 @@ import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
 import { animatedUrl, spriteUrl } from "../lib/sprites";
 import { FittedArt } from "./art";
+import { LazyItem } from "./lazy";
 import { ItemNote } from "./ItemNote";
 import { AreaPlate } from "./AreaPlate";
 import { fuzzyIncludes } from "./fuzzy";
@@ -1010,7 +1011,7 @@ function TabCard({ number, one }: { number: string; one: DexSpecies }) {
   const { motion, openSpecies } = usePreview();
   const [near, setNear] = useState(false);
   return (
-    <li className="w-full max-w-48" style={{ contentVisibility: "auto", containIntrinsicSize: "auto 11rem" }}>
+    <LazyItem height="11rem" className="w-full max-w-48" style={{ contentVisibility: "auto", containIntrinsicSize: "auto 11rem" }}>
       <button type="button" onClick={() => openSpecies({ species: Number(number) })}
         onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)} onFocus={() => setNear(true)} onBlur={() => setNear(false)}
         className={`panel flex w-full flex-col items-center gap-0.5 p-2 text-center hover:border-ink ${one.rarity ? RARITY[one.rarity].cardEdge : ""}`}>
@@ -1019,7 +1020,7 @@ function TabCard({ number, one }: { number: string; one: DexSpecies }) {
         <span className="w-full truncate text-lg leading-tight">{one.name}</span>
         <span className="flex justify-center gap-1">{one.types.map((kind) => <Type key={kind} type={kind} className="h-4 w-12" />)}</span>
       </button>
-    </li>
+    </LazyItem>
   );
 }
 
@@ -1029,16 +1030,21 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
   const [search, setSearch] = useState("");
   const [type, setType] = useState<string | null>(null);
 
+  // What the search looks through is worked out the first time something is typed, not as the page opens (the words of every Pokémon, and where each is found: about 25 ms nobody needs
+  // until they search).
+  const searched = useRef(false);
+  if (search.trim()) searched.current = true;
+  const wanted = searched.current;
   // Where each one is found, so a place name finds them too.
   const found = useMemo(() => {
     const by = new Map<string, string>();
-    if (!dex) return by;
+    if (!dex || !wanted) return by;
     for (const number of Object.keys(dex.species)) by.set(number, [...wherePokemon(map.pack, Number(number)).map((place) => place.name), ...(roamingOf(map.pack, Number(number)) ? ["roaming"] : [])].join("\n").toLowerCase());
     return by;
-  }, [map.pack, dex]);
+  }, [map.pack, dex, wanted]);
   const words = useMemo(() => {
     const by = new Map<string, string>();
-    if (!dex) return by;
+    if (!dex || !wanted) return by;
     for (const [number, one] of Object.entries(dex.species)) {
       by.set(number, [
         one.name, `#${number}`, number, ...one.types, ...one.abilities.map((a) => dex.abilities[String(a)] ?? ""),
@@ -1047,7 +1053,7 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
       ].join("\n").toLowerCase());
     }
     return by;
-  }, [dex]);
+  }, [dex, wanted]);
 
   if (!dex) return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">This game's data doesn't have the Pokémon pages yet. Rebuild its map pack.</p>;
   const query = search.trim().toLowerCase();
