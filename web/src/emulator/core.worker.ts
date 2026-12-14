@@ -49,6 +49,11 @@ const PARTNER_STALE_MS = 12_000;
 
 let core: Core | null = null;
 let context: OffscreenCanvasRenderingContext2D | null = null;
+/** The page's canvas, how many times the game's own size it is drawn at, and the one the game's picture is first put on when that is more than once (see `setResolution`). */
+let screen: OffscreenCanvas | null = null;
+let factor = 1;
+let staging: OffscreenCanvas | null = null;
+let stagingContext: OffscreenCanvasRenderingContext2D | null = null;
 let audioPort: MessagePort | null = null;
 let sampleRate = 48000;
 let player: string | null = null;
@@ -111,8 +116,30 @@ function peek(address: number, length: number): ReturnType<Peek> {
 function present() {
   if (!core || !context) return;
   const heap = core.HEAPU8;
-  context.putImageData(new ImageData(new Uint8ClampedArray(heap.buffer as ArrayBuffer, core._getSymbol(4), WIDTH * HEIGHT * 4), WIDTH, HEIGHT), 0, 0);
+  const picture = new ImageData(new Uint8ClampedArray(heap.buffer as ArrayBuffer, core._getSymbol(4), WIDTH * HEIGHT * 4), WIDTH, HEIGHT);
+  if (factor === 1 || !screen || !staging || !stagingContext) {
+    context.putImageData(picture, 0, 0);
+  } else {
+    // Every pixel of the game a square of the same size, which the page then shows at any size it likes: they stay even, as they would not scaled straight from the game's own size.
+    stagingContext.putImageData(picture, 0, 0);
+    context.imageSmoothingEnabled = false;
+    context.drawImage(staging, 0, 0, screen.width, screen.height);
+  }
   drawPartner();
+}
+
+/** Draws the picture at a whole multiple of the game's own size (a resized canvas is blank, so the game as it is now is drawn again, also while it is paused). */
+function setResolution(wanted: number) {
+  const next = Math.min(4, Math.max(1, Math.round(wanted)));
+  if (!screen || next === factor) return;
+  factor = next;
+  screen.width = WIDTH * factor;
+  screen.height = HEIGHT * factor;
+  if (factor > 1 && !staging) {
+    staging = new OffscreenCanvas(WIDTH, HEIGHT);
+    stagingContext = staging.getContext("2d", { alpha: false });
+  }
+  present();
 }
 
 /** The other player over the picture, if they are where this player is: a few words of memory read and one small figure drawn, only for a frame that is shown. */
@@ -125,7 +152,11 @@ function drawPartner() {
   if (!view) return;
   const spot = partnerOnScreen(view, { map: partnerMotion.map }, partnerMotion.at(now));
   if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return;
+  // Drawn in the game's own pixels, whatever the canvas's size.
+  context.save();
+  context.scale(factor, factor);
   drawFigure(context, { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: partnerMotion.moving(now), now, canMeet: canMeet(view, partnerMotion.tile) });
+  context.restore();
   figureBox = figureBounds(spot);
 }
 
@@ -384,6 +415,8 @@ async function init(message: InitMessage) {
   sampleRate = message.sampleRate;
   player = message.player;
   roomUrl = message.roomUrl;
+  screen = message.canvas;
+  factor = 1;
   message.canvas.width = WIDTH;
   message.canvas.height = HEIGHT;
   context = message.canvas.getContext("2d", { alpha: false });
@@ -524,6 +557,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         if (running) restartPacing();
         break;
       case "shown": shown = data.shown; break;
+      case "resolution": setResolution(data.factor); break;
       case "partner":
         partnerShown = !!data.partner;
         partnerName = data.partner?.name ?? "";

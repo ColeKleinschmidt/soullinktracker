@@ -1013,6 +1013,12 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 .emu-handle:hover { background: #2a3d6b; padding-left: 0.2rem; }
 .emu-handle:active { background: #10182c; }
 .emu-handle:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+/* The grip on the docked game's left edge: a slim bar with dots, bright when it is held or about to be (DockGrip.tsx). */
+.emu-grip { position: fixed; z-index: 31; display: grid; place-items: center; cursor: ew-resize; touch-action: none; border-radius: 6px; }
+.emu-grip::before { content: ""; width: 6px; height: 56px; border-radius: 3px; border: 2px solid #10182c; box-sizing: content-box;
+  background: #f3f6ff radial-gradient(circle at center, #1c2947 1.4px, transparent 1.9px) center / 6px 9px repeat-y; transition: height 120ms, background-color 120ms, transform 120ms; }
+.emu-grip:hover::before, .emu-grip[data-dragging]::before { height: 76px; background-color: #ffd23f; }
+.emu-grip:focus-visible { outline: 3px solid #ffd23f; outline-offset: -2px; }
 @keyframes handle-in { from { transform: translateX(100%); } }
 /* The logo is the way Home. */
 .menu-home { cursor: pointer; transition: filter 120ms, transform 120ms; }
@@ -1058,6 +1064,8 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 }
 .emu-panel-full { height: 100%; justify-content: center; border-radius: 0; background: #000; }
 .emu-screen[hidden] { display: none; }
+/* Not a whole multiple of the DS's screen: the game is drawn at a whole multiple and shown smaller or larger than that, smoothly, so the pixels stay even (a whole multiple stays sharp). */
+.emu-screen[data-smooth] .emu-canvas { image-rendering: auto; }
 .emu-canvas { display: block; width: 100%; height: auto; aspect-ratio: 256 / 384; border: 3px solid #1c2947; border-radius: 0.5rem; background: #000; image-rendering: pixelated; touch-action: none; outline: none; }
 .emu-focused .emu-canvas { box-shadow: 0 0 0 3px #d23b34; }
 .emu-paused .emu-canvas { filter: brightness(0.5); }

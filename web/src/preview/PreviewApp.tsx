@@ -16,7 +16,8 @@ import { Icon, type IconName } from "./icons";
 import { Journal } from "./Journal";
 import { CapProvider } from "./levelCap";
 import { Linker } from "./Linker";
-import { DOCK_HANDLE_PX, DOCK_MIN_WINDOW, EMU_SIZES, EMU_WIDTHS, FLIGHT_MS, OPEN_PLAY, dockWidth, scrollToTop, type EmuSize, type PlayPlace } from "./emu";
+import { DOCK_CHROME_PX, DOCK_EXTRA_PX, DOCK_FRACTIONAL, DOCK_HANDLE_PX, DOCK_MIN_WINDOW, DOCK_TOP_GAP_PX, EMU_SIZES, EMU_WIDTHS, FLIGHT_MS, OPEN_PLAY, dockMaxPixels, dockWidth, scrollToTop, useDockPreference, type EmuSize, type PlayPlace } from "./emu";
+import { DockGrip } from "./DockGrip";
 import { useRemembered } from "./remember";
 import { NavIcon } from "./NavIcon";
 import { PairSheet } from "./PairSheet";
@@ -508,7 +509,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   /** A game is up (loading or playing): without one there is nothing to dock. */
   const [gameUp, setGameUp] = useState(false);
   const windowSize = useWindowSize();
-  const dockPx = dockWidth(windowSize.width, windowSize.height);
+  /** How tall the top bar is (it is two rows on a narrower window): the column starts under it. */
+  const [barHeight, setBarHeight] = useState(107);
+  const dockRoom = { width: windowSize.width, height: windowSize.height, header: barHeight };
+  const [dockPreference, setDockPreference] = useDockPreference();
+  const dockPx = dockWidth(dockRoom, dockPreference);
   const roomForDock = windowSize.width >= DOCK_MIN_WINDOW;
   const docked = !!emulator && gameUp && !onPlayPage && roomForDock && emuMode === "on";
   const putAway = !!emulator && gameUp && !onPlayPage && !docked;
@@ -624,6 +629,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     const watcher = new ResizeObserver(() => {
       const bar = header.current!;
       document.documentElement.style.setProperty("--header-height", `${bar.offsetHeight}px`);
+      setBarHeight(bar.offsetHeight);
       const phone = window.innerWidth < 640;
       bar.dataset.row = !phone && bar.clientWidth >= BAR_SINGLE ? "single" : "double";
       bar.dataset.bar = phone ? "phone" : bar.clientWidth >= BAR_WIDE ? "wide" : bar.clientWidth >= BAR_SINGLE ? "short" : bar.clientWidth >= BAR_FULL ? "full" : bar.clientWidth >= BAR_SHORT ? "short" : "icons";
@@ -843,6 +849,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {/* The game player: in the column below the bar while it is docked, slid away behind its handle while it is put away, and out of sight when there is no game or it is Home
           (where it is in the middle of the page). It stays mounted in all three (paused when not shown), so nothing is ever lost by moving it. */}
       {emulator && <div className="emu-dock" data-state={docked ? "open" : putAway ? "closed" : "off"} style={{ "--dock-width": `${dockPx}px` } as CSSProperties} ref={setDock} />}
+      {docked && DOCK_FRACTIONAL && (
+        <DockGrip pixels={dockPx - DOCK_EXTRA_PX} most={dockMaxPixels(dockRoom)} top={barHeight + DOCK_TOP_GAP_PX}
+          height={Math.min((dockPx - DOCK_EXTRA_PX) * 1.5 + DOCK_CHROME_PX, windowSize.height - barHeight - DOCK_TOP_GAP_PX - 12)}
+          onChange={setDockPreference} onReset={() => setDockPreference(null)} />
+      )}
       {putAway && (
         <button type="button" aria-label="Bring the game back" className="emu-handle" onClick={roomForDock ? () => setEmuMode("on") : () => goTo("play")}>
           <Icon name="left" className="size-5" /><Icon name="pad" className="size-6" />
