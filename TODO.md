@@ -19,6 +19,14 @@ The owner wants this to be a better version of **SoulDew, CatchMMO, Link Cable a
 - [ ] Keep our multiplayer our own design, not copied from Link Cable or GBA-PK (the credits page says so).
 - [ ] Following Pokémon: the owner likes how CatchMMO draws the Pokémon that follows the player and its sprites. Find out which part (style, size, animation, trailing), then make our own version in the game player; draw our own or use art whose licence allows it, and credit it on `/credits`.
 
+## Multiplayer: trading (owner, 2026-12-14: "multiplayer time")
+
+Plan and design: `docs/MULTIPLAYER_PLAN.md`, Phase 3. Notes in memory `trade-build-status`.
+
+- [x] The write path is proved in a headless run of the real game (`tools/lab/trade_proof.mjs`): a Pokémon written into a box persists through the game's own save only with `fullSaveRequired` (the u32 at `save - 8`) set, and a new game loads it.
+- [ ] Prove what a write does while the PC or party menu is open; then the TypeScript Pokémon codec, the worker's storage writes, the server's offer and accept steps with their checks, the Trade flow in the meet window, the tracker side (a trade is a link event, never a release), the `partnerTrades` rule (on by default), and a two-browser end to end.
+- [ ] Owner question: trade evolution (Kadabra, Machoke, Scyther with Metal Coat...). It cannot be run safely by memory, so version 1 would say so; is trading there and back to evolve a must for the first version?
+
 ## Main next task: Pokémon pages, so the site replaces all documentation
 
 The owner wants to click any Pokémon and see everything about it **in this game or ROM hack**, so nobody opens a wiki. Hacks change base stats, types (Renegade Platinum's Luxray is Electric/Dark), abilities, learnsets, evolutions, TMs and moves, so every value must come from the game's own data, not from the vanilla baseline (`tracker/data/gen4.json`, built from PokeAPI) and not from fixed type lists.
