@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import secrets
 import time
 import zlib
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -48,6 +50,14 @@ STATE_SECONDS = 10 * 60
 MAX_SENT_BYTES = 256 * 1024
 MAX_SNAPSHOT_BYTES = 256 * 1024
 MAX_FORM_BYTES = 1024
+
+# A player's copy of a game's own save, so a second computer can continue it: a DeSmuME save is 512 KB and a footer, and gzips to 4 to 7 KB in the saves measured, so these are generous.
+MAX_GAME_SAVE_PACKED = 128 * 1024
+MAX_GAME_SAVE_BYTES = 1024 * 1024
+MIN_GAME_SAVE_BYTES = 1024
+MAX_GAME_SAVES = 20
+GAME_FILE_ID = re.compile(r"^[0-9a-f]{40}$")
+GAME_CODE = re.compile(r"^[A-Z0-9]{4}$")
 
 # What a player may see of their partner's game. The status messages and read
 # errors are about the partner's own setup, so they are left out.
@@ -109,15 +119,15 @@ async def read_fields(request: Request, *names: str) -> list[str]:
     return values
 
 
-def decompress(body: bytes) -> bytes:
+def decompress(body: bytes, limit: int = MAX_SNAPSHOT_BYTES, what: str = "Snapshot") -> bytes:
     """Gunzip without letting a tiny upload expand into a huge one."""
     inflater = zlib.decompressobj(wbits=31)
     try:
-        result = inflater.decompress(body, MAX_SNAPSHOT_BYTES + 1)
+        result = inflater.decompress(body, limit + 1)
     except zlib.error:
         raise HTTPException(400, "Upload is not valid gzip.") from None
-    if len(result) > MAX_SNAPSHOT_BYTES:
-        raise HTTPException(413, "Snapshot is too large.")
+    if len(result) > limit:
+        raise HTTPException(413, f"{what} is too large.")
     if not inflater.eof:
         raise HTTPException(400, "Upload is incomplete.")
     return result
@@ -585,6 +595,62 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         if not helper_download:
             raise HTTPException(404, "The helper isn't published yet.")
         return RedirectResponse(helper_download.url, 302)
+
+    # A player's own copy of a game's save ----------------------------------
+    # So a second computer can continue the game (the page keeps it up to date, see web/src/emulator/cloud.ts). Only ever the signed-in player's own, by the browser's session: a helper's
+    # token does not reach these. The save is kept gzipped, as it came, and sent back the same with `Content-Encoding: gzip`, which the browser undoes by itself.
+
+    def save_owner(request: Request) -> str:
+        player = accounts.player(request.cookies.get(session_cookie))
+        if not player:
+            raise HTTPException(401, "Sign in first.")
+        return player.user["_id"]
+
+    def game_file(rom: str) -> str:
+        if not GAME_FILE_ID.match(rom):
+            raise HTTPException(400, "Not a game.")
+        return rom
+
+    @app.get("/api/game-saves/{rom}")
+    def get_game_save(rom: str, request: Request):
+        found = accounts.store.game_save(save_owner(request), game_file(rom))
+        if not found:
+            raise HTTPException(404, "No save is kept for this game.")
+        return Response(bytes(found["data"]), media_type="application/octet-stream", headers={
+            "Content-Encoding": "gzip", "X-Modified": str(found["modified"]), "X-Browser": found["browser"]})
+
+    @app.put("/api/game-saves/{rom}")
+    async def put_game_save(rom: str, request: Request):
+        # Read first (the size is capped), as for a snapshot.
+        body = await read_body(request, MAX_GAME_SAVE_PACKED)
+        require_own_page(request)
+        user = await run_in_threadpool(save_owner, request)
+        rom = game_file(rom)
+        title, code, browser = (request.headers.get(name, "") for name in ("x-title", "x-code", "x-browser"))
+        try:
+            modified = int(request.headers.get("x-modified", ""))
+        except ValueError:
+            modified = 0
+        # `modified` is the page's own clock in milliseconds (when the game's save was read): only checked to be a time.
+        if not (0 < modified < (time.time() + 86400) * 1000 and GAME_CODE.match(code) and 1 <= len(browser) <= 64 and len(title) <= 40
+                and title.isascii() and title.isprintable() and browser.isascii() and browser.isprintable()):
+            raise HTTPException(400, "Missing save details.")
+        raw = decompress(body, MAX_GAME_SAVE_BYTES, "Save")
+        if len(raw) < MIN_GAME_SAVE_BYTES:
+            raise HTTPException(400, "That does not look like a game's save.")
+        kept = await run_in_threadpool(accounts.store.game_saves_for, user)
+        if len(kept) >= MAX_GAME_SAVES and not any(one["rom"] == rom for one in kept):
+            raise HTTPException(409, f"Your account keeps saves for {MAX_GAME_SAVES} games already. Delete one first.")
+        await run_in_threadpool(accounts.store.put_game_save, {
+            "_id": f"{user}:{rom}", "user_id": user, "rom": rom, "title": title, "code": code, "modified": modified, "size": len(raw),
+            "browser": browser, "updated_at": datetime.now(timezone.utc), "data": body})
+        return {}
+
+    @app.delete("/api/game-saves/{rom}")
+    def delete_game_save(rom: str, request: Request):
+        require_own_page(request)
+        accounts.store.delete_game_save(save_owner(request), game_file(rom))
+        return {}
 
     # Only the script and its instructions, so no sign-in is needed.
     kit = build_kit()

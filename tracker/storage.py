@@ -7,6 +7,7 @@ with its owner: one player's place in one run.
 from __future__ import annotations
 
 import copy
+import re
 import threading
 from datetime import datetime, timezone
 from typing import Protocol
@@ -60,6 +61,12 @@ class Store(Protocol):
     def delete_device(self, user_id: str, device_id: str) -> None: ...
     def delete_devices(self, run_id: str, user_id: str | None = None) -> None: ...
 
+    # The game's own save, kept for a player so a second computer can continue it (see server.py). One per player and game file; `data` is the save, gzipped.
+    def put_game_save(self, save: dict) -> None: ...
+    def game_saves_for(self, user_id: str) -> list[dict]: ...
+    def game_save(self, user_id: str, rom: str) -> dict | None: ...
+    def delete_game_save(self, user_id: str, rom: str) -> None: ...
+
 
 class MemoryStore:
     """Forgets everything on exit. For tests and previews."""
@@ -72,6 +79,7 @@ class MemoryStore:
         self.link_documents: dict[str, dict] = {}
         self.pairings: dict[str, dict] = {}
         self.device_documents: dict[str, dict] = {}
+        self.game_save_documents: dict[str, dict] = {}
         self._links_lock = threading.Lock()
         self._runs_lock = threading.Lock()
 
@@ -212,6 +220,20 @@ class MemoryStore:
         self.device_documents = {key: one for key, one in self.device_documents.items()
                                  if not (one["run_id"] == run_id and (user_id is None or one["user_id"] == user_id))}
 
+    def put_game_save(self, save: dict) -> None:
+        self.game_save_documents[save["_id"]] = copy.deepcopy(save)
+
+    def game_saves_for(self, user_id: str) -> list[dict]:
+        mine = [{key: value for key, value in one.items() if key != "data"}
+                for one in self.game_save_documents.values() if one["user_id"] == user_id]
+        return copy.deepcopy(sorted(mine, key=lambda one: one["updated_at"]))
+
+    def game_save(self, user_id: str, rom: str) -> dict | None:
+        return copy.deepcopy(self.game_save_documents.get(f"{user_id}:{rom}"))
+
+    def delete_game_save(self, user_id: str, rom: str) -> None:
+        self.game_save_documents.pop(f"{user_id}:{rom}", None)
+
 
 class MongoStore:
     def __init__(self, uri: str, database: str, timeout_ms: int = 8000) -> None:
@@ -228,6 +250,8 @@ class MongoStore:
             self._links = db["links"]
             self._pairings = db["pairings"]
             self._devices = db["devices"]
+            # A player's game saves (not `saves`, which holds the tracker's snapshots). Found by the start of `_id` ("user:rom"), so no index of its own is needed.
+            self._game_saves = db["game_saves"]
             # Rules, fallen pairs and missed areas, which no game holds (see runview.py).
             self.extras = db["run_extras"]
             self._free_members_index()
@@ -390,6 +414,19 @@ class MongoStore:
 
     def delete_devices(self, run_id: str, user_id: str | None = None) -> None:
         self._run(self._devices.delete_many, {"run_id": run_id, **({"user_id": user_id} if user_id else {})})
+
+    def put_game_save(self, save: dict) -> None:
+        self._run(self._game_saves.replace_one, {"_id": save["_id"]}, dict(save), upsert=True)
+
+    def game_saves_for(self, user_id: str) -> list[dict]:
+        # An anchored pattern on `_id` is answered from that index.
+        return self._run(lambda: list(self._game_saves.find({"_id": {"$regex": "^" + re.escape(f"{user_id}:")}}, {"data": 0}).sort("updated_at", 1)))
+
+    def game_save(self, user_id: str, rom: str) -> dict | None:
+        return self._run(self._game_saves.find_one, {"_id": f"{user_id}:{rom}"})
+
+    def delete_game_save(self, user_id: str, rom: str) -> None:
+        self._run(self._game_saves.delete_one, {"_id": f"{user_id}:{rom}"})
 
     def close(self) -> None:
         self.client.close()

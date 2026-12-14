@@ -24,7 +24,7 @@ const out = (process.env.SHOTS ?? tmpdir()).replaceAll("\\", "/");
 const port = 9400 + Math.floor(Math.random() * 400);
 mkdirSync(`${out}/profile-${port}`, { recursive: true });
 const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", [
-  "--headless=new", "--disable-gpu", "--hide-scrollbars", `--remote-debugging-port=${port}`, `--user-data-dir=${out}/profile-${port}`,
+  "--headless=new", "--mute-audio", "--disable-gpu", "--hide-scrollbars", `--remote-debugging-port=${port}`, `--user-data-dir=${out}/profile-${port}`,
   `--window-size=${width},${height}`, "about:blank"], { stdio: "ignore" });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
