@@ -135,4 +135,4 @@ export const bondFor = (state: State, key: string) =>
     loading an older save, stays in the tracker's memory but is "missing"). */
 export const unlinkedFor = (state: State, owner: Owner) =>
   Object.values(state.mons)
-    .filter((mon) => ownerOf(mon.key) === owner && mon.location !== "missing" && !bondFor(state, mon.key));
+    .filter((mon) => ownerOf(mon.key) === owner && mon.location !== "missing" && mon.location !== "traded" && !bondFor(state, mon.key));

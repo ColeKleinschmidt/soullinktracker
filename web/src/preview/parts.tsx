@@ -180,7 +180,7 @@ export function Gender({ mon }: { mon: Pokemon }) {
 
 export const placeText = (mon: Pokemon) =>
   mon.location === "party" ? "In party"
-    : mon.location === "box" ? `PC · Box ${mon.box}` : "Not in the party or PC";
+    : mon.location === "box" ? `PC · Box ${mon.box}` : mon.location === "traded" ? `Traded to ${mon.traded_to ?? "your partner"}` : "Not in the party or PC";
 
 /** The HP bar of the games: a square dark frame, an orange "HP" and a two-tone
     fill that turns yellow, then red. Every HP bar in the preview is this one. */
