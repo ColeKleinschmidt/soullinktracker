@@ -468,15 +468,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
 
     hub = RoomHub()
     # Trading between the two players of a run goes over the same line (tracker/trades.py). Whether a run allows it is one of its rules, on until the players turn it off.
-    desk = TradeDesk(hub.tell, lambda run: bool(views.rule(run, "partnerTrades")) if views else True)
-
-    def player_names(*keys: str) -> dict:
-        """The display names of the players behind tracking keys (`run/user`), for telling a partner who a Pokémon went to."""
-        names = {}
-        for key in keys:
-            user = accounts.store.user(key.partition("/")[2])
-            names[key] = (user or {}).get("name") or "your partner"
-        return names
+    desk = TradeDesk(hub.tell, lambda run: bool(views.rule(run, "partnerTrades")) if views else True, hub.online)
 
     @app.websocket("/api/ws")
     async def room_socket(socket: WebSocket):
@@ -509,8 +501,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
                     continue
                 if message["t"] == "trade":
                     if partner:
-                        await desk.handle(player.run["_id"], player.tracking_key, partner, {player.tracking_key: mine, partner: trackers.get(partner)},
-                                          await run_in_threadpool(player_names, player.tracking_key, partner), message)
+                        await desk.handle(player.run["_id"], player.tracking_key, partner, {player.tracking_key: mine, partner: trackers.get(partner)}, message)
                     continue
                 here = {name: message[name] for name in ("map", "x", "z", "facing")}
                 # The same position the page used to post: the map and the status read it too.

@@ -302,9 +302,10 @@ class TrackerService:
         described = self._game_data.describe(mon)
         return {name: described[name] for name in fields if name in described}
 
-    def mark_traded(self, pokemon_key: str, to: str) -> None:
+    def mark_traded(self, pokemon_key: str) -> None:
         """A Pokémon this player gave to their partner (docs/MULTIPLAYER_PLAN.md, Phase 3): not lost, not missing, and it comes back as it was if it is traded back. The game
-        stops reporting it a moment later, which would otherwise make it "missing"."""
+        stops reporting it a moment later, which would otherwise make it "missing". Who it went to is not kept (a run has two players, and a
+        name kept here would end up in this player's export and outlive the partner's account): the screens say "your partner" or "you"."""
         with self._lock:
             document = self._document
             entry = (document or {}).get("pokemon", {}).get(pokemon_key)
@@ -312,7 +313,7 @@ class TrackerService:
                 return
             pokemon = copy.deepcopy(document["pokemon"])
             pokemon[pokemon_key].pop(ABSENT_SINCE, None)
-            pokemon[pokemon_key].update(location="traded", box=None, slot=None, traded_to=to)
+            pokemon[pokemon_key].update(location="traded", box=None, slot=None)
             self._commit({**document, "pokemon": pokemon})
 
     def knows(self, pokemon_key: str) -> bool:

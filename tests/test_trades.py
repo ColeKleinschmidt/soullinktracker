@@ -166,8 +166,8 @@ class FakeTracker:
     def describe(self, mon, fields):
         return {"key": mon.key, "species_id": mon.species, "nickname": f"#{mon.species}"}
 
-    def mark_traded(self, key, to):
-        self.traded.append((key, to))
+    def mark_traded(self, key):
+        self.traded.append(key)
 
 
 class DeskTests(unittest.IsolatedAsyncioTestCase):
@@ -180,14 +180,14 @@ class DeskTests(unittest.IsolatedAsyncioTestCase):
 
         self.on = True
         from tracker.trades import TradeDesk
-        self.desk = TradeDesk(tell, lambda run: self.on)
+        self.online = {A: True, B: True}
+        self.desk = TradeDesk(tell, lambda run: self.on, lambda key: self.online[key], grace=0.01)
         self.mon_a, self.mon_b = make_mon(0x11111111, 25), make_mon(0x22222222, 150)
         self.trackers = {A: FakeTracker({read_offer(self.mon_a.hex())[1].key}), B: FakeTracker({read_offer(self.mon_b.hex())[1].key})}
-        self.names = {A: "Dawn", B: "Sunny"}
 
     async def say(self, who, **message):
         other = B if who == A else A
-        await self.desk.handle("run", who, other, self.trackers, self.names, {"t": "trade", **message})
+        await self.desk.handle("run", who, other, self.trackers, {"t": "trade", **message})
 
     def last(self, who):
         return [message for key, message in self.sent if key == who][-1]
@@ -204,8 +204,8 @@ class DeskTests(unittest.IsolatedAsyncioTestCase):
         for who in (A, B):
             await self.say(who, what="done", trade=trade, ok=True, why="")
         self.assertEqual(self.last(A)["what"], "complete")
-        self.assertEqual(self.trackers[A].traded, [(read_offer(self.mon_a.hex())[1].key, "Sunny")])
-        self.assertEqual(self.trackers[B].traded, [(read_offer(self.mon_b.hex())[1].key, "Dawn")])
+        self.assertEqual(self.trackers[A].traded, [read_offer(self.mon_a.hex())[1].key])
+        self.assertEqual(self.trackers[B].traded, [read_offer(self.mon_b.hex())[1].key])
         self.assertTrue(any(key == B and message["what"] == "offered" for key, message in self.sent))
 
     async def test_a_pokemon_the_players_game_has_not_reported_cannot_be_offered(self):
@@ -224,6 +224,38 @@ class DeskTests(unittest.IsolatedAsyncioTestCase):
         bad[50] ^= 1
         await self.say(A, what="offer", mon=bytes(bad).hex())
         self.assertEqual(self.last(A)["what"], "failed")
+
+    async def agreed_and_committing(self):
+        await self.say(A, what="offer", mon=self.mon_a.hex())
+        await self.say(B, what="offer", mon=self.mon_b.hex())
+        ids = {key: message["id"] for key, message in self.sent if message["what"] == "mine"}
+        await self.say(A, what="confirm", mine=ids[A], theirs=ids[B])
+        await self.say(B, what="confirm", mine=ids[B], theirs=ids[A])
+        trade = self.last(A)["trade"]
+        for who in (A, B):
+            await self.say(who, what="ready", trade=trade, ok=True, why="")
+        return trade
+
+    async def test_a_page_that_drops_while_both_write_is_waited_for_before_the_partner_is_rolled_back(self):
+        await self.agreed_and_committing()
+        self.sent.clear()
+        # It came back in time (a dropped line mends itself): nobody is rolled back.
+        await self.desk.left("run", A, B)
+        self.assertEqual(self.sent, [])
+        self.online[A] = False
+        await self.desk.left("run", A, B)
+        self.assertEqual([message["what"] for key, message in self.sent if key == B], ["rollback", "failed"])
+
+    async def test_a_trade_that_went_quiet_is_not_dropped_silently(self):
+        from tracker.trades import TRADE_SECONDS
+        now = [0.0]
+        self.desk.boards = type(self.desk.boards)(lambda: now[0])
+        await self.say(A, what="offer", mon=self.mon_a.hex())
+        now[0] = TRADE_SECONDS + 5
+        self.sent.clear()
+        await self.say(B, what="offer", mon=self.mon_b.hex())
+        self.assertEqual(sorted(key for key, message in self.sent if message["what"] == "failed"), [A, B])
+        self.assertIn("took too long", self.sent[0][1]["why"])
 
     async def test_a_page_that_closes_cancels_the_trade_for_the_other(self):
         await self.say(A, what="offer", mon=self.mon_a.hex())
@@ -256,12 +288,13 @@ class TradedPokemonTests(unittest.TestCase):
 
     def test_a_traded_pokemon_is_kept_as_traded_to_whom_and_can_no_longer_be_linked(self):
         self.assertTrue(self.service.knows("k1"))
-        self.service.mark_traded("k1", "Sunny")
+        self.service.mark_traded("k1")
         self.assertFalse(self.service.knows("k1"))
         shown = {one["key"]: one for one in self.service.state()["pokemon"]}
-        self.assertEqual((shown["k1"]["location"], shown["k1"]["traded_to"]), ("traded", "Sunny"))
+        self.assertEqual(shown["k1"]["location"], "traded")
+        self.assertNotIn("traded_to", shown["k1"])  # who it went to is not kept
         self.assertEqual(shown["k2"]["location"], "party")
 
     def test_a_pokemon_the_tracker_never_saw_is_ignored(self):
-        self.service.mark_traded("nope", "Sunny")
+        self.service.mark_traded("nope")
         self.assertEqual(len(self.service.state()["pokemon"]), 2)
