@@ -13,11 +13,10 @@ import { SavesDialog, type GameAction } from "./SavesDialog";
 import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
 import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
 import { isBusy, library, sha1, supported, type RomEntry } from "./library";
-import type { Stats } from "./protocol";
 import { describeRom, formatBytes } from "./rom";
 import { EmulatorSession } from "./session";
 import { useEmulatorSettings } from "./settings";
-import { DS_FPS, NORMAL_STEP, SPEED_STEPS, clampStep, speedLabel } from "./speed";
+import { NORMAL_STEP, SPEED_STEPS, clampStep, speedLabel } from "./speed";
 import { ago, firstFreeSlot, isAuto, nextAutoSlot, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type SlotId, type StateRecord } from "./states";
 
 /** How often the game's state is kept by itself while it is played. */
@@ -35,8 +34,8 @@ const STAGE_RAIL_MIN_PX = 330;
  *  allows, and this much is kept under the strip of buttons. */
 const STAGE_BOTTOM_PX = 14;
 
-/** What is around the screen in the panel, so the screen can be sized to leave room for it. */
-const CHROME_PX = 180;
+/** What is around the screen in the docked panel (its bar of two buttons above and the strip of buttons below, with their gaps), so the screen can be sized to leave room for it. */
+const DOCK_CHROME_PX = 116;
 const CHROME_FULL_SCREEN_PX = 70;
 
 interface Playing {
@@ -47,19 +46,23 @@ interface Playing {
   tracked: boolean;
 }
 
-function IconButton({ icon, label, onClick, pressed = false, disabled = false, children }: {
+function IconButton({ icon, label, onClick, pressed = false, disabled = false, quiet = false, compact = false, children }: {
   icon: IconName;
   label: string;
   onClick: () => void;
   pressed?: boolean;
   disabled?: boolean;
+  /** No tooltip: beside the other tabs the game's buttons are pictures and nothing else. */
+  quiet?: boolean;
+  /** A little smaller (the two buttons at the top of the docked game). */
+  compact?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <button type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}
-      className={`inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-lg border-2 px-1.5 transition active:translate-y-0.5 disabled:opacity-45 ${
+    <button type="button" title={quiet ? undefined : label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}
+      className={`inline-flex items-center justify-center gap-1 rounded-lg border-2 px-1.5 transition active:translate-y-0.5 disabled:opacity-45 ${compact ? "h-7 min-w-7" : "h-8 min-w-8"} ${
         pressed ? "border-ink bg-accent text-white" : "border-ink bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>
-      <Icon name={icon} className="size-5" />
+      <Icon name={icon} className={compact ? "size-4" : "size-5"} />
       {children}
     </button>
   );
@@ -165,7 +168,6 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const [roms, setRoms] = useState<RomEntry[]>([]);
   /** The browser's storage is held by another tab of the site (one from before an update): the kept games cannot be listed, and nothing is kept, until it is closed or reloaded. */
   const [held, setHeld] = useState(false);
-  const [stats, setStats] = useState<Stats | null>(null);
   const [uplink, setUplink] = useState<{ status: SyncStatus; state: string | null } | null>(null);
   const [partnerOnline, setPartnerOnline] = useState(false);
   const [meetOpen, setMeetOpen] = useState(false);
@@ -202,6 +204,10 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   /** In the middle of the Play page (big), not in the column beside the other tabs. */
   const stage = where?.place === "stage";
   const strip_ = useRef<HTMLDivElement>(null);
+  const whereNow = useRef(where);
+  whereNow.current = where;
+  // The page docks the game only while one is up (loading or playing).
+  useEffect(() => { whereNow.current?.onActive?.(phase !== "idle"); }, [phase]);
 
   const refresh = useCallback(() => {
     if (supported()) library.roms().then((all) => { setRoms(all); setHeld(false); }, (failure) => { setRoms([]); setHeld(isBusy(failure)); });
@@ -218,42 +224,64 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   }, []);
 
   // The screen's size: the largest whole-number multiple of the DS's 256 by 384 that fits (so the pixels stay crisp), or the largest that fits if not even one does.
+  const paint = (pixels: number, panelWidth: boolean) => {
+    // Straight onto the page as well as into the state: the page asks for this as soon as it has moved the game (see `settle`), and its flight must end at the size it settles at.
+    if (host.current) host.current.style.width = `${pixels + 6}px`;
+    if (strip_.current) strip_.current.style.maxWidth = `${pixels + 6}px`;
+    if (panelWidth && root.current) root.current.style.width = `${pixels + 20}px`;
+  };
+  const measure = () => {
+    const element = root.current;
+    if (!element || element.clientWidth < 1) return;
+    const full = !!document.fullscreenElement;
+    let pixels: number;
+    if (stage && !full) {
+      // The middle of Home: as wide as the cards beside it leave room for (all the width on a narrow window, where they go underneath), and as tall as the window has room for,
+      // with the strip of buttons under it, all in view. Whole multiples of the DS's screen when one is hardly smaller than what fits, else what fits.
+      const wide = innerWidth >= 1100;
+      const room = Math.min(STAGE_MAX_PX, wide ? innerWidth - 2 * STAGE_RAIL_MIN_PX - 80 : innerWidth - 24) - 8 - 6;
+      const top = element.getBoundingClientRect().top + scrollY;
+      const strip = (strip_.current?.offsetHeight ?? 84) + 8;
+      const high = (innerHeight - top - strip - STAGE_BOTTOM_PX - 6 - 8) * (256 / 384);
+      const fit = Math.max(256, Math.min(room, high));
+      const whole = Math.floor(fit / 256) * 256;
+      pixels = whole >= fit * 0.93 ? whole : Math.floor(fit);
+      // Without a game the middle would be only as tall as its few lines, and the cards beside it (which are as tall as it is) would be squeezed to slivers: ask for the
+      // whole height the window has left, as a game would take.
+      setStageHeight(wide ? Math.max(380, Math.floor(innerHeight - top - STAGE_BOTTOM_PX)) : undefined);
+    } else {
+      // Docked: the panel's own padding (4 px each side) and the screen's border (3 px each side) are not the picture; the column is below the bar, so the height is what is left under it.
+      const top = full ? 0 : element.getBoundingClientRect().top;
+      const high = full ? innerHeight - CHROME_FULL_SCREEN_PX : innerHeight - top - DOCK_CHROME_PX - 8;
+      const fit = Math.min(element.clientWidth - 8 - 6, high * (256 / 384));
+      const whole = Math.floor(fit / 256);
+      pixels = whole >= 1 ? 256 * whole : Math.max(128, Math.floor(fit));
+    }
+    paint(pixels, stage && !full);
+    setSize(pixels);
+  };
+  const measureRef = useRef(measure);
+  measureRef.current = measure;
   useEffect(() => {
     const element = root.current;
     if (!element) return;
-    const measure = () => {
-      const full = !!document.fullscreenElement;
-      const chrome = full ? CHROME_FULL_SCREEN_PX : CHROME_PX;
-      if (stage && !full) {
-        // The middle of the Play page: as wide as the cards beside it leave room for (all the width on a narrow window, where they go underneath), and as tall as the window
-        // has room for, with the strip of buttons under it, all in view. Whole multiples of the DS's screen when one is hardly smaller than what fits, else what fits.
-        const wide = innerWidth >= 1100;
-        const room = Math.min(STAGE_MAX_PX, wide ? innerWidth - 2 * STAGE_RAIL_MIN_PX - 80 : innerWidth - 24) - 8 - 6;
-        const top = element.getBoundingClientRect().top + scrollY;
-        const strip = (strip_.current?.offsetHeight ?? 84) + 8;
-        const high = (innerHeight - top - strip - STAGE_BOTTOM_PX - 6 - 8) * (256 / 384);
-        const fit = Math.max(256, Math.min(room, high));
-        const whole = Math.floor(fit / 256) * 256;
-        setSize(whole >= fit * 0.93 ? whole : Math.floor(fit));
-        // Without a game the middle would be only as tall as its few lines, and the cards beside it (which are as tall as it is) would be squeezed to slivers: ask for the
-        // whole height the window has left, as a game would take.
-        setStageHeight(wide ? Math.max(380, Math.floor(innerHeight - top - STAGE_BOTTOM_PX)) : undefined);
-        return;
-      }
-      // The column: the panel's own padding (4 px each side) and the screen's border (3 px each side) are not the picture.
-      const fit = Math.min(element.clientWidth - 8 - 6, ((full ? innerHeight : innerHeight - 8) - chrome) * (256 / 384));
-      const whole = Math.floor(fit / 256);
-      setSize(whole >= 1 ? 256 * whole : Math.max(128, Math.floor(fit)));
-    };
-    measure();
-    const watcher = new ResizeObserver(measure);
+    const run = () => measureRef.current();
+    run();
+    const watcher = new ResizeObserver(run);
     watcher.observe(element);
     // The strip's own height (its lines of text wrap, or change) is part of what the game's height is worked out from.
     if (strip_.current) watcher.observe(strip_.current);
-    addEventListener("resize", measure);
-    document.addEventListener("fullscreenchange", measure);
-    return () => { watcher.disconnect(); removeEventListener("resize", measure); document.removeEventListener("fullscreenchange", measure); };
+    addEventListener("resize", run);
+    document.addEventListener("fullscreenchange", run);
+    return () => { watcher.disconnect(); removeEventListener("resize", run); document.removeEventListener("fullscreenchange", run); };
   }, [stage, playing]);
+  // The page moves the game between the middle of Home and the column, and asks for it to be sized for where it has got to as soon as it has moved.
+  useEffect(() => {
+    const settle = where?.settle;
+    if (!settle) return;
+    settle.current = () => measureRef.current();
+    return () => { settle.current = null; };
+  }, [where?.settle]);
   useEffect(() => {
     const onFullscreen = () => setFullscreen(document.fullscreenElement === root.current);
     document.addEventListener("fullscreenchange", onFullscreen);
@@ -311,7 +339,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     statesNow.current = [];
     resumedFrom.current = false;
     clearTimeout(toastTimer.current);
-    setGame(null); setStats(null); setUplink(null); setPartnerOnline(false); setMeetOpen(false); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
+    setGame(null); setUplink(null); setPartnerOnline(false); setMeetOpen(false); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
     setStates([]); setCanUndo(false); setToast(null); setSavesOpen(false);
   }, []);
 
@@ -516,7 +544,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           }
         },
         failed: (message) => { stop(); setProblem(message); setPhase("idle"); },
-        stats: (next) => { (window as unknown as { __emuStats?: unknown }).__emuStats = next; setStats(next); },
+        stats: (next) => { (window as unknown as { __emuStats?: unknown }).__emuStats = next; },
         saved: (bytes, at) => {
           if (isBlank(bytes)) return; // the game formatting its memory on its first start: nothing worth keeping
           if (supported()) library.putSave(id, bytes, at).then(() => setSavedAt(Date.now()), (failure) => setNote(isBusy(failure) ? HELD_NOTE : "This browser couldn't keep your save. Download it from the menu."));
@@ -604,7 +632,6 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const fastKey = settings.controls.hotkeys.fastForward.keys.map(keyName)[0];
   const fastToggleKey = settings.controls.hotkeys.fastForwardToggle.keys.map(keyName)[0];
   const shown = fastOn ? "Fast" : speedLabel(scale);
-  const speedNow = stats ? Math.round((stats.fps / DS_FPS) * 100) : null;
   let tracking: { text: string; tone: "good" | "warn" | "muted" } | null = null;
   if (game) {
     if (!game.tracked) tracking = { text: "The tracker can't follow this game yet. You can still play it.", tone: "muted" };
@@ -638,22 +665,26 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       onKeyDown={(event) => { if (event.key === "Escape" && !popup && !controlsOpen) (document.activeElement as HTMLElement | null)?.blur?.(); }}
       style={stage && !fullscreen ? { width: size + 20, minHeight: playing ? undefined : stageHeight } : undefined}
       className={`emu-panel relative flex flex-col overflow-visible ${stage && playing && !fullscreen ? "" : "panel"} ${fullscreen ? "emu-panel-full" : ""}`}>
-      {!fullscreen && !(stage && playing) && (
-        <div className="nav-title flex items-center gap-2 rounded-t-[0.6rem] px-3 py-1.5">
-          <span className="min-w-0 flex-1 truncate">{game?.title ? game.title : "Play"}</span>
-          {playing && stats && (
-            <span title={stats.lagging ? "This computer can't run the game as fast as asked." : "Frames of the game each second"}
-              className={`shrink-0 tabular-nums ${stats.lagging ? "text-warn-soft" : "text-white/80"}`}>
-              {speedNow}%
-            </span>
-          )}
-          {/* In the column: a way to the big page, and a way to put the game away. */}
-          {where?.place === "dock" && (
+      {/* Home with no game up: a plain title. */}
+      {!fullscreen && stage && !playing && (
+        <div className="nav-title flex items-center gap-2 rounded-t-[0.6rem] px-3 py-1.5"><span className="min-w-0 flex-1 truncate">Play</span></div>
+      )}
+      {/* Docked beside the other tabs: a bar of pictures and nothing else. The two buttons say what they do by what they show: arrows out (make it big again, which is Home) and an
+          arrow to the right (put it away, to the right). The dots on the left say how the game is doing: the tracker is following it (green), is not (grey) or has a problem (amber),
+          and the partner is in the game too. */}
+      {!fullscreen && !stage && (
+        <div className="flex items-center justify-between gap-2 px-1.5 pt-1">
+          <span className="flex min-w-0 items-center gap-1.5">
+            {tracking && <span role="img" aria-label={tracking.text} className="size-3 shrink-0 rounded-full border-2 border-ink"
+              style={{ background: tracking.tone === "good" ? "#2fa65a" : tracking.tone === "warn" ? "#e0a800" : "#aab4c6" }} />}
+            {partnerOnline && partnerName && <span role="img" aria-label={`${partnerName} is in the game too`} className="size-3 shrink-0 rounded-full border-2 border-ink bg-[#3f86d8]" />}
+            {paused && <Icon name="pause" className="size-4 shrink-0 text-muted" />}
+            {fastOn && <Icon name="fast" className="size-4 shrink-0 text-accent" />}
+          </span>
+          {where && (
             <span className="flex shrink-0 gap-1">
-              <button type="button" aria-label="Open the Play page" title="Open the Play page: the game big, with your party and the map beside it" onClick={where.onExpand}
-                className="grid size-6 place-items-center rounded-md border-2 border-ink bg-white text-ink"><Icon name="expand" className="size-4" /></button>
-              <button type="button" aria-label="Hide the game" title="Hide the game (it pauses until you bring it back with Play)" onClick={where.onHide}
-                className="grid size-6 place-items-center rounded-md border-2 border-ink bg-white text-ink"><Icon name="close" className="size-4" /></button>
+              <IconButton quiet compact icon="expand" label="Make the game big again" onClick={where.onExpand} />
+              <IconButton quiet compact icon="right" label="Put the game away" onClick={where.onHide} />
             </span>
           )}
         </div>
@@ -708,8 +739,9 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           </div>
         )}
         {playing && paused && (
-          <button type="button" onClick={() => setPaused(false)} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-ink bg-white px-4 py-2 shadow-[0_3px_0_#1c2947]">
-            <Icon name="play" className="mr-2 inline size-5" />Paused. Resume
+          <button type="button" aria-label="Resume" onClick={() => setPaused(false)}
+            className="absolute left-1/2 top-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-ink bg-white text-ink shadow-[0_4px_0_#1c2947] transition hover:bg-raised active:translate-y-[calc(-50%+2px)]">
+            <Icon name="play" className="size-8 translate-x-0.5" />
           </button>
         )}
 
@@ -719,14 +751,15 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           // On the Play page the buttons are above the screen, so they are in view however much of the page is scrolled.
           <div ref={strip_} className={`relative w-full ${stage ? "panel mt-auto grid gap-1 p-1.5" : ""}`} style={{ maxWidth: size + 6 }}>
             <div className="flex items-center justify-between gap-1">
-              <IconButton icon={paused ? "play" : "pause"} label={paused ? "Resume" : `Pause (${settings.controls.hotkeys.pause.keys.map(keyName)[0] ?? "no key"})`} onClick={() => setPaused(!paused)} />
-              <button type="button" title="Speed of the game" aria-label={`Speed of the game: ${shown}`} aria-pressed={fastOn || scale !== 1 || popup === "speed"}
+              <IconButton quiet={!stage} icon={paused ? "play" : "pause"} label={paused ? "Resume" : `Pause (${settings.controls.hotkeys.pause.keys.map(keyName)[0] ?? "no key"})`} onClick={() => setPaused(!paused)} />
+              {/* The speed is a number, so it is on Home only; beside the other tabs the buttons are pictures. */}
+              {stage && <button type="button" title="Speed of the game" aria-label={`Speed of the game: ${shown}`} aria-pressed={fastOn || scale !== 1 || popup === "speed"}
                 onClick={() => setPopup(popup === "speed" ? null : "speed")}
                 className={`inline-flex h-8 min-w-14 items-center justify-center rounded-lg border-2 border-ink px-1.5 tabular-nums transition active:translate-y-0.5 ${
-                  fastOn || scale !== 1 || popup === "speed" ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>{shown}</button>
+                  fastOn || scale !== 1 || popup === "speed" ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>{shown}</button>}
               {/* A tap turns Fast Forward on and off; holding it is fast only while it is held. */}
               <button type="button" aria-pressed={fastOn} aria-label={fastLatched ? "Fast forward: on. Tap to turn off" : "Fast forward: tap to turn on, or hold"}
-                title={`Fast forward: tap to turn on or off, or hold${fastKey ? ` (${fastKey} holds, ${fastToggleKey ?? "no key"} turns it on and off)` : ""}`}
+                title={stage ? `Fast forward: tap to turn on or off, or hold${fastKey ? ` (${fastKey} holds, ${fastToggleKey ?? "no key"} turns it on and off)` : ""}` : undefined}
                 onPointerDown={(event) => { event.preventDefault(); fastPressedAt.current = performance.now(); if (!fastLatched) setFastHeld(true); }}
                 onPointerUp={() => {
                   const tap = performance.now() - fastPressedAt.current < FAST_TAP_MS;
@@ -737,10 +770,10 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
                 className={`inline-flex h-8 min-w-8 touch-none select-none items-center justify-center rounded-lg border-2 border-ink px-1.5 ${fastOn ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>
                 <Icon name="fast" className="size-5" />
               </button>
-              <IconButton icon={settings.muted || settings.volume === 0 ? "muted" : "sound"} label="Sound" pressed={popup === "sound"} onClick={() => setPopup(popup === "sound" ? null : "sound")} />
-              <IconButton icon="expand" label={fullscreen ? "Leave full screen" : "Full screen"} pressed={fullscreen} onClick={() => void toggleFullscreen()} />
-              <IconButton icon="pad" label={pads ? "Controls (a controller is connected)" : "Controls"} pressed={pads > 0} onClick={() => setControlsOpen(true)} />
-              <IconButton icon="save" label={`Saves (${settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key"} saves quickly)`} pressed={savesOpen} onClick={() => { setPopup(null); setSavesOpen(true); }} />
+              <IconButton quiet={!stage} icon={settings.muted || settings.volume === 0 ? "muted" : "sound"} label="Sound" pressed={popup === "sound"} onClick={() => setPopup(popup === "sound" ? null : "sound")} />
+              {stage && <IconButton icon="expand" label={fullscreen ? "Leave full screen" : "Full screen"} pressed={fullscreen} onClick={() => void toggleFullscreen()} />}
+              <IconButton quiet={!stage} icon="pad" label={pads ? "Controls (a controller is connected)" : "Controls"} pressed={pads > 0} onClick={() => setControlsOpen(true)} />
+              <IconButton quiet={!stage} icon="save" label={`Saves (${settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key"} saves quickly)`} pressed={savesOpen} onClick={() => { setPopup(null); setSavesOpen(true); }} />
             </div>
 
             {popup === "speed" && (

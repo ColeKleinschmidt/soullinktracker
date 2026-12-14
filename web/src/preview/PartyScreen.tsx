@@ -25,11 +25,13 @@ function Health({ mon }: { mon: Pokemon }) {
   );
 }
 
-function Slot({ mon, side, lit, onPoint }: {
+function Slot({ mon, side, lit, onPoint, rail = false }: {
   mon: Pokemon;
   side: Owner;
   lit: boolean;
   onPoint: (bondId: string | null) => void;
+  /** On Home, where the link is drawn beside the slot: "no link" is said by an empty ring there, not by a tag, and the slot is narrower. */
+  rail?: boolean;
 }) {
   const { state, motion, openBond, openSpecies } = usePreview();
   const cap = useCap();
@@ -60,11 +62,11 @@ function Slot({ mon, side, lit, onPoint }: {
           <span className="slot-meta flex items-center justify-between gap-1">
             <span className="text-[#c9d4e6]">Lv{mon.level}</span>
             {cap && mon.level > cap.cap && (
-              <span className="rounded bg-bad px-1 text-[10px] leading-[14px] sm:text-[20px] sm:leading-[20px]">OVER CAP</span>
+              <span className="whitespace-nowrap rounded bg-bad px-1 text-[10px] leading-[14px] sm:text-[20px] sm:leading-[20px]">OVER CAP</span>
             )}
-            {lost && <span className="rounded bg-bad px-1 text-[10px] leading-[14px] sm:text-[20px] sm:leading-[20px]">KO</span>}
-            {split && <span className="rounded bg-[#ffd23f] px-1 text-[10px] leading-[14px] text-[#3a2b00] [text-shadow:none] sm:text-[20px] sm:leading-[20px]">SPLIT</span>}
-            {!bond && <span className="rounded bg-white/90 px-1 text-[10px] leading-[14px] text-ink [text-shadow:none] sm:text-[20px] sm:leading-[20px]">NO LINK</span>}
+            {lost && <span className="whitespace-nowrap rounded bg-bad px-1 text-[10px] leading-[14px] sm:text-[20px] sm:leading-[20px]">KO</span>}
+            {split && <span className="whitespace-nowrap rounded bg-[#ffd23f] px-1 text-[10px] leading-[14px] text-[#3a2b00] [text-shadow:none] sm:text-[20px] sm:leading-[20px]">SPLIT</span>}
+            {!bond && !rail && <span className="whitespace-nowrap rounded bg-white/90 px-1 text-[10px] leading-[14px] text-ink [text-shadow:none] sm:text-[20px] sm:leading-[20px]">NO LINK</span>}
           </span>
           <span className="slot-hp flex"><Health mon={mon} /></span>
         </span>
@@ -158,7 +160,43 @@ function PlaceTag({ place, top }: { place: string; top: number }) {
   );
 }
 
-/** One party on its own, the way the Party screen draws it (the same slots), for the side of the Play page. Nothing here points at a link: that is for the Party screen. */
+/** On Home, beside one of your party's slots: its soul-linked partner, as a round picture of their Pokémon on the end of a short link cable (the Party screen draws the same cable
+ *  across the two parties). A partner waiting in the PC is a dashed ring with its box; a fallen pair has a broken cable and a grey partner; no link is a faint empty ring. Pressing
+ *  it opens the pair. */
+function LinkChip({ mon }: { mon: Pokemon }) {
+  const { state, openBond } = usePreview();
+  const bond = bondFor(state, mon.key);
+  const partner = bond ? state.mons[bond.theirs] : null;
+  if (!bond || !partner) {
+    return (
+      <div aria-hidden className="grid w-[5.5rem] shrink-0 place-items-center">
+        <span className="size-14 rounded-full border-[3px] border-dashed border-white/25" />
+      </div>
+    );
+  }
+  const fallen = bond.fallen;
+  const boxed = !fallen && partner.location !== "party";
+  return (
+    <div className="flex w-[5.5rem] shrink-0 items-center">
+      <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="h-8 w-6 shrink-0 overflow-visible">
+        {fallen ? <SnappedCable from={50} to={50} faded={false} /> : <Cable path="M0 50 L100 50" lit={false} faded={false} boxed={boxed} />}
+      </svg>
+      <Peek mon={partner} align="end" className="min-w-0 flex-1">
+        <button type="button" onClick={() => openBond(bond.id)}
+          aria-label={`${partner.nickname}, level ${partner.level}, ${fallen ? "fallen" : boxed ? `waiting in Box ${partner.box}` : "in the party"}`}
+          className="group grid w-full justify-items-center gap-0.5">
+          <span className={`relative grid size-14 place-items-center rounded-full border-[3px] ${boxed ? "border-dashed border-[#e0a800] bg-[#fff6d6]" : "border-[#9fc3ee] bg-white/90"} transition group-hover:scale-105 group-focus-visible:scale-105 ${fallen ? "opacity-60 grayscale" : ""}`}>
+            <PetSprite mon={partner} className="size-12" itemClass="size-4" />
+            {boxed && <span className="absolute -bottom-1.5 rounded border border-ink bg-[#ffd23f] px-1 text-[11px] leading-[14px] text-[#3a2b00] [text-shadow:none]">Box {partner.box}</span>}
+          </span>
+          <span className="block w-full truncate text-center text-[13px] leading-none text-[#dbe6fb]">{partner.nickname}</span>
+        </button>
+      </Peek>
+    </div>
+  );
+}
+
+/** One party on its own, the way the Party screen draws it (the same slots), for the side of Home. Yours also shows each Pokémon's link: its partner beside it, on a cable. */
 export function PartyRail({ side }: { side: Owner }) {
   const { state, settings } = usePreview();
   const { mine, theirs } = partyRows(state.mons, state.bonds, settings.partyOrder);
@@ -172,11 +210,16 @@ export function PartyRail({ side }: { side: Owner }) {
         {side === "mine" && <LevelCapBadge />}
       </div>
       <ol className="party-column min-w-0">
-        {rows.map((mon, row) => (
-          <li key={mon?.key ?? `empty-${row}`} className="h-24 py-1">
-            {mon ? <Slot mon={mon} side={side} onPoint={nothing} lit={false} /> : <div className="slot-empty grid h-full place-items-center">Empty</div>}
-          </li>
-        ))}
+        {rows.map((mon, row) => {
+          const slot = mon ? <Slot mon={mon} side={side} onPoint={nothing} lit={false} rail={side === "mine"} /> : <div className="slot-empty grid h-full place-items-center">Empty</div>;
+          return (
+            <li key={mon?.key ?? `empty-${row}`} className="h-24 py-1">
+              {side === "mine"
+                ? <div className="flex h-full min-w-0 items-stretch gap-1"><div className="min-w-0 flex-1">{slot}</div>{mon ? <LinkChip mon={mon} /> : <div className="w-[5.5rem] shrink-0" />}</div>
+                : slot}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
