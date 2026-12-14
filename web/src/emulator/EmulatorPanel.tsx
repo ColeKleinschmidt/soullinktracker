@@ -18,7 +18,8 @@ import { EmulatorSession } from "./session";
 import { canFollow } from "./tracked";
 import { useEmulatorSettings } from "./settings";
 import { NORMAL_STEP, SPEED_STEPS, clampStep, speedLabel } from "./speed";
-import { ago, firstFreeSlot, isAuto, nextAutoSlot, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type SlotId, type StateRecord } from "./states";
+import { continueFrom, forgetResume, rememberResume, resumeNotes, topScreenOf, type ResumeNote } from "./resume";
+import { ago, firstFreeSlot, isAuto, nextAutoSlot, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type KeptSave, type SlotId, type StateRecord } from "./states";
 
 /** How often the game's state is kept by itself while it is played. */
 const AUTO_STATE_MINUTES = 1;
@@ -168,6 +169,9 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [roms, setRoms] = useState<RomEntry[]>([]);
+  /** For the kept games' cards: each game's own save as kept, and the note of where its newest automatic state is (resume.ts). */
+  const [kept, setKept] = useState<Record<string, KeptSave | null>>({});
+  const [notes, setNotes] = useState<Record<string, ResumeNote>>({});
   /** The browser's storage is held by another tab of the site (one from before an update): the kept games cannot be listed, and nothing is kept, until it is closed or reloaded. */
   const [held, setHeld] = useState(false);
   const [uplink, setUplink] = useState<{ status: SyncStatus; state: string | null } | null>(null);
@@ -210,9 +214,21 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   useEffect(() => { whereNow.current?.onActive?.(phase !== "idle"); }, [phase]);
 
   const refresh = useCallback(() => {
-    if (supported()) library.roms().then((all) => { setRoms(all); setHeld(false); }, (failure) => { setRoms([]); setHeld(isBusy(failure)); });
+    if (!supported()) return;
+    library.roms().then(async (all) => {
+      const saves: Record<string, KeptSave | null> = {};
+      await Promise.all(all.map(async (rom) => {
+        const save = await library.save(rom.id).catch(() => null);
+        saves[rom.id] = save ? { modified: save.modified, hash: save.hash } : null;
+      }));
+      setRoms(all);
+      setKept(saves);
+      setNotes(resumeNotes());
+      setHeld(false);
+    }, (failure) => { setRoms([]); setHeld(isBusy(failure)); });
   }, []);
-  useEffect(() => { refresh(); }, [refresh]);
+  // The kept games are listed at the start, and again each time the game is closed (what it left behind changes the cards).
+  useEffect(() => { if (phase === "idle") refresh(); }, [phase, refresh]);
   useEffect(() => {
     audio.current ??= new AudioOut();
     // The sound breaking up (most of a second of it short) means the computer is not keeping up. While paused or fast-forwarding there is no sound to be short of.
@@ -397,9 +413,15 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       flash(isBusy(failure) ? HELD_NOTE : "This browser is out of room for save states. Delete one you don't need.");
       return false;
     }
+    if (isAuto(slot)) void noteResume(now.id, shot.at, shot.saveHash ?? undefined, shot.picture);
     refreshStates(now.id);
     if (say) flash(say);
     return true;
+  }
+
+  /** What the picker's card for this game says it will continue from: the newest automatic state (see resume.ts). */
+  async function noteResume(game: string, at: number, saveHash: string | undefined, picture: Blob | null) {
+    rememberResume(game, { at, saveHash, picture: picture ? await topScreenOf(picture) : null });
   }
 
   /** One save state job at a time: saving or loading while another is under way would race it. */
@@ -456,6 +478,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   async function deleteState(record: StateRecord) {
     await library.removeState(record.key).catch(() => undefined);
     refreshStates(record.game);
+    if (isAuto(record.slot)) {
+      // The picker's card follows the newest automatic state that is left.
+      const newest = statesNow.current.filter((one) => isAuto(one.slot) && one.key !== record.key).sort((a, b) => b.at - a.at)[0];
+      if (newest) void noteResume(record.game, newest.at, newest.saveHash, newest.thumb);
+      else forgetResume(record.game);
+    }
   }
 
   function downloadFile(bytes: Uint8Array | Blob, name: string) {
@@ -625,7 +653,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     if (action === "another") { await autoState(); stop(); setPhase("idle"); return; }
     if (action === "restart" && file) { void launch(file, roms.find((rom) => rom.id === id), { fresh: true }); return; }
     if (!id) return;
-    if (action === "remove") { await library.removeRom(id).catch(() => undefined); refresh(); setNote("The game is no longer kept in this browser. Its saves are."); }
+    if (action === "remove") { await library.removeRom(id).catch(() => undefined); forgetResume(id); refresh(); setNote("The game is no longer kept in this browser. Its saves are."); }
     if (action === "deleteSave") { await library.removeSave(id).catch(() => undefined); setNote("The game's own save was deleted from this browser. It comes back after you save in the game again."); }
   }
 
@@ -713,20 +741,32 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
               <div className="space-y-1.5">
                 <p className="text-muted">Kept in this browser</p>
                 <ul className="space-y-1.5">
-                  {roms.map((rom) => (
-                    <li key={rom.id} className="flex items-center gap-2 rounded-lg border-2 border-line bg-white px-2 py-1">
-                      <span className="min-w-0 flex-1 truncate" title={`${rom.title} · ${rom.code} · ${formatBytes(rom.size)}`}>
-                        {rom.title}<span className="text-muted"> · {rom.code}</span>
-                      </span>
-                      {/* Whether the tracker can follow this file, from its header (the same answer the running game gives). */}
-                      <span className={`flex shrink-0 items-center gap-1 text-sm ${canFollow(rom.code) ? "text-good" : "text-muted"}`}
-                        title={canFollow(rom.code) ? "The tracker can follow this game." : "The tracker can't follow this game yet. You can still play it."}>
-                        <span aria-hidden className="size-2.5 rounded-full border-2 border-ink" style={{ background: canFollow(rom.code) ? "#2fa65a" : "#aab4c6" }} />
-                        {canFollow(rom.code) ? "Followed" : "Not followed yet"}
-                      </span>
-                      <Button onClick={() => void playKept(rom)}><Icon name="play" className="size-4" />Play</Button>
-                    </li>
-                  ))}
+                  {roms.map((rom) => {
+                    // What Continue will start from (the same rule the start uses), and whether the tracker can follow the file (from its header, the same answer the running game gives).
+                    const from = continueFrom(notes[rom.id], kept[rom.id] ?? null, settings.resume);
+                    const followed = canFollow(rom.code);
+                    return (
+                      <li key={rom.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-lg border-2 border-line bg-white p-1.5">
+                        {from.kind === "state" && from.picture && (
+                          <img src={from.picture} alt="Where you left off" className="h-[72px] w-24 shrink-0 rounded border-2 border-ink object-cover [image-rendering:pixelated]" />
+                        )}
+                        <div className="min-w-[8rem] flex-1">
+                          <p className="truncate" title={`${rom.title} · ${rom.code} · ${formatBytes(rom.size)}`}>{rom.title}<span className="text-muted"> · {rom.code}</span></p>
+                          <p className="truncate text-sm text-muted">
+                            {from.kind === "state" ? `Left off ${ago(from.at, Date.now())}` : from.kind === "save" ? `From your save, ${ago(from.at, Date.now())}` : "Nothing saved yet"}
+                          </p>
+                          <p className={`flex items-center gap-1 text-sm ${followed ? "text-good" : "text-muted"}`}
+                            title={followed ? "The tracker can follow this game." : "The tracker can't follow this game yet. You can still play it."}>
+                            <span aria-hidden className="size-2.5 shrink-0 rounded-full border-2 border-ink" style={{ background: followed ? "#2fa65a" : "#aab4c6" }} />
+                            {followed ? "Followed" : "Not followed yet"}
+                          </p>
+                        </div>
+                        <Button variant={from.kind === "new" ? undefined : "primary"} onClick={() => void playKept(rom)}>
+                          <Icon name="play" className="size-4" />{from.kind === "new" ? "Play" : "Continue"}
+                        </Button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
