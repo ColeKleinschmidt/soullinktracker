@@ -900,6 +900,47 @@ dialog::backdrop { background: rgb(8 20 40 / 0.75); }
 .emu-frame { position: fixed; inset: 0 var(--emu-right, 0px) 0 0; overflow-x: hidden; overflow-y: auto; }
 html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw - var(--emu-right, 0px) - 1rem) !important; }
 
+/* Waiting: the Poké Ball, drawn in 16 pixels (tools/make_ball.py), rocking the way a thrown one does: a shake to the left and right, three times, a rest, then a hop. It moves by whole
+   pixels from pose to pose, as the game's sprites do (a pixel picture turned by a few degrees is jagged), and the dots after the words come one at a time. Every one shares a clock
+   (`--phase`, set in Loading.tsx), so a loader that is replaced by another carries on mid-rock. Switched off with all other motion (the rules at the end of this file). */
+.ball {
+  --u: calc(var(--ball, 64px) / 16);
+  display: block; flex: none; width: var(--ball, 64px); height: var(--ball, 64px);
+  background: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2016%2016%22%20shape-rendering=%22crispEdges%22%3E%3Cpath%20fill=%22%231c2947%22%20d=%22M5%200h6v1h-6zM3%201h10v1h-10zM2%202h3v1h-3zM11%202h3v1h-3zM1%203h2v1h-2zM13%203h2v1h-2zM1%204h2v1h-2zM13%204h2v1h-2zM0%205h2v1h-2zM14%205h2v1h-2zM0%206h2v1h-2zM6%206h4v1h-4zM14%206h2v1h-2zM0%207h7v1h-7zM9%207h7v1h-7zM0%208h7v1h-7zM9%208h7v1h-7zM0%209h2v1h-2zM6%209h4v1h-4zM14%209h2v1h-2zM0%2010h2v1h-2zM14%2010h2v1h-2zM1%2011h2v1h-2zM13%2011h2v1h-2zM1%2012h2v1h-2zM13%2012h2v1h-2zM2%2013h3v1h-3zM11%2013h3v1h-3zM3%2014h10v1h-10zM5%2015h6v1h-6z%22/%3E%3Cpath%20fill=%22%23d23b34%22%20d=%22M5%202h6v1h-6zM3%203h1v1h-1zM6%203h6v1h-6zM6%204h5v1h-5zM2%205h10v1h-10zM2%206h4v1h-4zM10%206h2v1h-2z%22/%3E%3Cpath%20fill=%22%23f08a80%22%20d=%22M4%203h2v1h-2zM3%204h3v1h-3z%22/%3E%3Cpath%20fill=%22%23a82a26%22%20d=%22M12%203h1v1h-1zM11%204h2v1h-2zM12%205h2v1h-2zM12%206h2v1h-2z%22/%3E%3Cpath%20fill=%22%23fbf9f1%22%20d=%22M7%207h2v1h-2zM7%208h2v1h-2zM2%209h4v1h-4zM10%209h3v1h-3zM2%2010h10v1h-10zM3%2011h8v1h-8zM3%2012h7v1h-7zM5%2013h4v1h-4z%22/%3E%3Cpath%20fill=%22%23c3cde3%22%20d=%22M13%209h1v1h-1zM12%2010h2v1h-2zM11%2011h2v1h-2zM10%2012h3v1h-3zM9%2013h2v1h-2z%22/%3E%3C/svg%3E") center / 100% 100% no-repeat; image-rendering: pixelated;
+}
+.loading { display: grid; justify-items: center; gap: 0.35rem; }
+.loading .ball, .loading-line .ball { animation: ball-rock 2.4s steps(1, end) infinite; animation-delay: var(--phase, 0ms); }
+.loading-shadow { width: 3.1rem; height: 0.4rem; margin-top: -0.5rem; border-radius: 50%; background: #10182c30; animation: ball-shadow 2.4s steps(1, end) infinite; animation-delay: var(--phase, 0ms); }
+.loading-text { position: relative; width: max-content; margin: 0.2rem 0 0; }
+/* In a block of its own the dots hang off the end of the words, so the words stay in the middle under the ball. */
+.loading-text .loading-dots { position: absolute; left: 100%; }
+.loading-line { display: inline-flex; align-items: center; gap: 0.5rem; }
+/* The dots take room for all three from the start, so the words do not move as they come. */
+.loading-dots { display: inline-block; width: 1.5ch; text-align: left; }
+.loading-dots::after { content: "..."; animation: loading-dots 1.2s steps(1, end) infinite; animation-delay: var(--phase, 0ms); }
+/* The page-sized one: the same in the page before the script has arrived (index.html) and after, so nothing moves when the page takes over. */
+.boot { display: grid; justify-items: center; align-content: start; min-height: 100vh; padding: 18vh 1rem 2rem; }
+.boot .loading { min-width: min(20rem, 100%); padding: 1.5rem 2rem 1.25rem; }
+@keyframes ball-rock {
+  0%, 100% { translate: 0 0; }
+  5% { translate: calc(var(--u) * -2) 0; }
+  10% { translate: 0 0; }
+  15% { translate: calc(var(--u) * 2) 0; }
+  20% { translate: 0 0; }
+  25% { translate: calc(var(--u) * -2) 0; }
+  30% { translate: 0 0; }
+  35% { translate: calc(var(--u) * 2) 0; }
+  40% { translate: 0 0; }
+  45% { translate: calc(var(--u) * -2) 0; }
+  50% { translate: 0 0; }
+  55% { translate: calc(var(--u) * 2) 0; }
+  60% { translate: 0 0; }
+  76% { translate: 0 calc(var(--u) * -3); }
+  82% { translate: 0 0; }
+}
+@keyframes ball-shadow { 0%, 100% { scale: 1 1; } 76% { scale: 0.7 1; } 82% { scale: 1 1; } }
+@keyframes loading-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+
 [data-motion="off"] *, [data-motion="off"] *::before, [data-motion="off"] *::after {
   animation: none !important;
   transition: none !important;

@@ -1,5 +1,6 @@
 // A Pokémon's page, from the game's own data: stats, types, abilities, moves, TMs, evolutions and where it is found.
 // It replaces looking a Pokémon up in a wiki, and it is right for ROM hacks, because it reads the game, not vanilla.
+import { Loading } from "./Loading";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "../components/ui";
 import { ItemIcon } from "../components/PokemonVisuals";
@@ -776,7 +777,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
     return () => window.removeEventListener("keydown", step);
   }, [count, before, after, openSpecies]);
 
-  const body = !pack ? <p className="p-6 text-center">Loading…</p>
+  const body = !pack ? <Loading kind="bare" label="Loading" />
     : !dex || !one ? <p className="p-6 text-center">This game's data doesn't have the Pokémon pages yet. Rebuild its map pack.</p>
     : (
       <div className="space-y-4 px-4 py-[15px]">
@@ -1089,6 +1090,6 @@ export function PokemonTab({ map }: { map: LoadedMap }) {
 export function Pokemon() {
   const { state } = usePreview();
   const { map, problem } = useMapPack(state.game);
-  if (!map) return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">{problem ?? "Loading the Pokémon…"}</p>;
+  if (!map) return <Loading label="Loading the Pokémon" problem={problem} />;
   return <PokemonTab map={map} />;
 }

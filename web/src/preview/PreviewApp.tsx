@@ -23,7 +23,7 @@ import { Button, PreviewContext } from "./parts";
 import { paintBackdrop, useSettings } from "./settings";
 import type { Page } from "./SettingsMenu";
 import { Boxes, ItemModal, Items, Journal, Linker, MapScreen, MoveModal, Moves, PairSheet, Pokemon, RuleSetup, SettingsMenu, SpeciesSheet, TeamBuilder, Trainers, prefetchScreens, prefetchTab, tabIsHere } from "./screens";
-import { Spinner } from "../components/ui";
+import { Loading } from "./Loading";
 import { fromRun, type Action, type State } from "./store";
 import menuDs from "./assets/menu-ds.png";
 import menuPokedex from "./assets/menu-pokedex.png";
@@ -179,11 +179,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmi
   const packSettled = !!pack.map || !!pack.problem;
   useEffect(() => { if (data?.game) { try { localStorage.setItem(LAST_GAME, data.game); } catch { /* not kept */ } } }, [data?.game]);
   if (!data || (!packSettled && !shownOnce.current)) {
-    return (
-      <p role="status" className="panel mx-auto mt-20 max-w-xl p-6 text-center">
-        {problem ?? "Loading the run…"}
-      </p>
-    );
+    return <Loading kind="page" label="Loading your run" problem={problem} />;
   }
   shownOnce.current = true;
   // The frame stays put when the run changes; only the screen inside starts afresh.
@@ -819,7 +815,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         : tab === "map" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
         : tab === "party" ? "party-main mx-auto max-w-6xl px-4 pb-4 pt-5 max-sm:px-2" : "mx-auto max-w-6xl px-4 pb-4 pt-8 max-sm:px-2"}>
         <div key={state.runId} className={`run-view ${switching ? "run-leaving" : ""}`}>
-        <Suspense fallback={<Spinner label="Opening the screen" />}>
+        <Suspense fallback={<Loading label="Opening the screen" />}>
         <ErrorBoundary key={tab}>
         {tab === "play" && emulator && <PlayPage stage={setStage} goTo={goTo} />}
         {tab === "party" && <Camp goTo={goTo} />}

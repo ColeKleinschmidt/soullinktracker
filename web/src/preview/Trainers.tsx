@@ -4,6 +4,7 @@
 // There are hundreds of trainers, so the screen is built to stay light: a trainer's team is only
 // drawn once its card is near the screen and open, cards that aren't changing are not redrawn,
 // and cards far off screen are skipped by the browser.
+import { Loading } from "./Loading";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { spriteUrl } from "../lib/sprites";
 import { AreaPlate } from "./AreaPlate";
@@ -431,7 +432,7 @@ export function Trainers() {
   const { state } = usePreview();
   const { map, problem } = useMapPack(state.game);
   if (!map) {
-    return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">{problem ?? "Loading the trainers…"}</p>;
+    return <Loading label="Loading the trainers" problem={problem} />;
   }
   if (!map.pack.trainers?.list.length) {
     return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">This game's map pack has no trainer data yet.</p>;

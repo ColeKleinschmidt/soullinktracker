@@ -1,5 +1,6 @@
 // The encounter map: the game's own overworld, with what each player has caught,
 // what's still open, and every area's wild Pokémon.
+import { Loading } from "./Loading";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
 import type { Pokemon } from "../types";
 import { AreaPlate } from "./AreaPlate";
@@ -556,7 +557,7 @@ export function MapScreen({ focus = null }: { focus?: MapFocus | null }) {
   const { state } = usePreview();
   const { map, problem } = useMapPack(state.game);
   if (!map) {
-    return <p role="status" className="panel mx-auto max-w-xl p-6 text-center">{problem ?? "Loading the map…"}</p>;
+    return <Loading label="Loading the map" problem={problem} />;
   }
   return <Loaded key={map.pack.fingerprint} map={map} focus={focus} />;
 }

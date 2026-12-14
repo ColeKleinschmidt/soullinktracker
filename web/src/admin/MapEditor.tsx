@@ -5,6 +5,7 @@
 // Keys: B brush, R rectangle, F fill, I pick, S select, P pixel, K markers, G grid, [ ] brush size,
 // M move the selection, Ctrl+Z / Ctrl+Y undo and redo, Ctrl+C copy the selection, Ctrl+S save,
 // arrow keys nudge a block you are placing, Space or right mouse button to drag the view.
+import { Loading } from "../preview/Loading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMapPack, pictureUrl, type Door, type MapArea } from "../preview/mapPack";
 import { apiBase } from "../preview/api";
@@ -52,7 +53,7 @@ export function MapEditor({ game = "platinum", onExit }: { game?: string; onExit
     return <Shell onExit={onExit}><p role="alert" className="panel mx-auto mt-20 max-w-xl p-6 text-center text-ink">{refused}</p></Shell>;
   }
   if (!map || !packs) {
-    return <Shell onExit={onExit}><p role="status" className="panel mx-auto mt-20 max-w-xl p-6 text-center text-ink">{problem ?? "Loading the map…"}</p></Shell>;
+    return <Shell onExit={onExit}><Loading kind="page" label="Loading the map" problem={problem} /></Shell>;
   }
   if (!map.pack.tileset) {
     return (

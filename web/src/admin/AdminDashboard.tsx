@@ -1,4 +1,5 @@
 // The administrator's page: the tools only they can use. Anyone else is refused by the server.
+import { Loading } from "../preview/Loading";
 import { useEffect, useState } from "react";
 import { Button } from "../preview/parts";
 import { listPacks, type PackInfo } from "./editorApi";
@@ -33,7 +34,7 @@ export function AdminDashboard({ onEditor, onExit }: { onEditor: () => void; onE
 
         <section className="panel overflow-hidden">
           <div className="nav-title px-3 py-2"><h2 className="text-lg">Map packs</h2></div>
-          {!packs && !refused && <p role="status" className="p-3 text-muted">Loading…</p>}
+          {!packs && !refused && <Loading kind="bare" label="Loading" />}
           {packs && (
             <table className="w-full text-left">
               <thead>
