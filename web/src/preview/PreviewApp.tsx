@@ -41,7 +41,7 @@ import { HeaderSky } from "./themes";
 
 // Each screen has an icon, mostly an item from the bag, and its own color.
 /** How wide the top bar must be for: everything on one row (wide), the menu's full words (full), its short words (short); narrower, pictures only. */
-/** The bar is ONE row (the logo and the run, the screens, then the account, Play, Settings and the partner) from BAR_SINGLE wide, with the screens' short names until BAR_WIDE; below that
+/** The bar is ONE row (the logo and the run, the screens (Home first), then the account, Settings and the partner) from BAR_SINGLE wide, with the screens' short names until BAR_WIDE; below that
  *  it is two rows. */
 const BAR_WIDE = 1640;
 const BAR_SINGLE = 1400;
@@ -60,7 +60,11 @@ const TABS = [
   ["journal", "Journal", "#8a62c4", "Journal", "Log"],
 ] as const;
 
-/** The Play page is not one of the tiles of the bar: it is the Play tile at the right of it. */
+/** With a game player, Home (the game and the cards around it) is the first tile of the bar: the way back from any screen, with a game up or not (the owner, 2026-12-14: with no game
+ *  loaded, Party and the others left no way back but the logo, which no one tried). Without a player there is no Home page, and the old Play tile (DeSmuME mode) is at the right. */
+const HOME_TILE = ["play", "ds", "#5a6fa8", "Home", "Home"] as const;
+
+/** Home is not one of TABS: it is its own tile, only where there is a game player. */
 type Tab = (typeof TABS)[number][0] | "play";
 
 /** The page the address names; with none, Home (the game and the cards around it) where there is a game player, else the Party screen. */
@@ -719,8 +723,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
             </div>
           </div>
 
-          <nav aria-label="Screens" className="menu-bar order-last grid w-full grid-cols-9 gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! group-data-[row=single]/bar:order-none group-data-[row=single]/bar:flex group-data-[row=single]/bar:w-auto">
-            {TABS.map(([id, item, color, label, short]) => (
+          <nav aria-label="Screens" className={`menu-bar order-last grid w-full ${emulator ? "grid-cols-10" : "grid-cols-9"} gap-1max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! group-data-[row=single]/bar:order-none group-data-[row=single]/bar:flex group-data-[row=single]/bar:w-auto`}>
+            {(emulator ? [HOME_TILE, ...TABS] : TABS).map(([id, item, color, label, short]) => (
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={tab === id ? "page" : undefined}
                 aria-label={label} title={label} style={{ "--tile": color } as CSSProperties}
                 className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-0.5 group-data-[bar=wide]/bar:px-2">
@@ -728,6 +732,9 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
                 <span className="grid size-8 place-items-center">
                   {item === "pc" || item === "versus"
                     ? <NavIcon name={item} className="size-[22px]" />
+                    : item === "ds"
+                      // Home: the DS itself, the same picture the Play tile had.
+                      ? <img src={menuDs} alt="" className="sprite size-6" />
                     : item === "pokedex"
                       // The Pokédex of the game's own Start menu (from the game's graphics), which the bag has no item for.
                       ? <img src={menuPokedex} alt="" className="sprite size-6" />
@@ -744,7 +751,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           <div className="menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
             {([
-              // Home is the logo, so with a game player there is no Play tile; without one, the old DeSmuME-mode tile stays.
+              // Home is the first tile of the screens (and the logo), so with a game player there is no Play tile here; without one, the old DeSmuME-mode tile stays.
               ...(emulator ? [] : [["ds", "DeSmuME", "DeSmuME mode: squeeze the app to the left so the emulator can sit on the right", emu, () => setEmuMode(emu ? "off" : "on")] as const]),
               ["gear", "Settings", "Settings", false, () => setMenu("bar")] as const,
             ]).map(([icon, label, title, pressed, onClick]) => (
