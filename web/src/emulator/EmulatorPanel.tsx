@@ -213,6 +213,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const [savesOpen, setSavesOpen] = useState(false);
   const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
   const [importing, setImporting] = useState<Uint8Array | null>(null);
+  /** What adding a state from a file did, shown in the Saves window itself (the toast is behind it): the words, and the slot it went into. */
+  const [stateAdded, setStateAdded] = useState<{ text: string; slot: SlotId | null } | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [coarse, setCoarse] = useState(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
@@ -597,13 +599,14 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     const file = files?.[0];
     const now = current.current;
     if (!file || !now) return;
+    const tell = (text: string, slot: SlotId | null = null) => { setStateAdded({ text, slot }); flash(text); };
     const parsed = readStateFile(new Uint8Array(await file.arrayBuffer()));
-    if (!parsed) { flash("That isn't a save state file from here."); return; }
-    if (parsed.info.game !== now.id) { flash(`That state is for ${parsed.info.title || "another game"}, not this one.`); return; }
+    if (!parsed) { tell("That isn't a save state file from here."); return; }
+    if (parsed.info.game !== now.id) { tell(`That state was made with a different copy of the game (${parsed.info.title || "another game"}), so it cannot be used with the one you are playing.`); return; }
     const slot = firstFreeSlot(statesNow.current);
-    if (!slot) { flash("All eight slots are full. Delete one first."); return; }
+    if (!slot) { tell("All eight slots are full. Delete one first."); return; }
     await library.putState({ key: stateKey(now.id, slot), game: now.id, slot, at: parsed.info.at, bytes: parsed.bytes, thumb: parsed.thumb, title: now.title })
-      .then(() => { refreshStates(now.id); flash(`Added as slot ${slotNumber(slot)}.`); }, () => flash("This browser is out of room for save states. Delete one you don't need."));
+      .then(() => { refreshStates(now.id); tell(`Added as slot ${slotNumber(slot)}. Press Load on it to go there.`, slot); }, () => tell("This browser is out of room for save states. Delete one you don't need."));
   }
 
   /** Starts a game from its file. Called straight from the player's click, drop or key press, so the sound is allowed to start. `fresh`: from the game's own save, not from
@@ -990,7 +993,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           onSave={(slot) => void saveSlot(slot)} onLoad={(record) => void loadRecord(record)} onDelete={(record) => void deleteState(record)} onDownload={(record) => void downloadState(record)}
           onAddFile={() => stateFiler.current?.click()} onUndo={() => void undoLoad()} onQuickSlot={(number) => change({ quickSlot: number })} onResume={(resume) => change({ resume })}
           onGame={(action) => void gameAction(action)} onUseImported={() => void useImportedSave()} onKeepMine={() => setImporting(null)}
-          onClose={() => { setSavesOpen(false); setImporting(null); }} />
+          added={stateAdded}
+          onClose={() => { setSavesOpen(false); setImporting(null); setStateAdded(null); }} />
       )}
       {controlsOpen && (
         <ControlsDialog controls={settings.controls} pads={pads} onChange={(controls) => change({ controls })} onClose={() => setControlsOpen(false)}
