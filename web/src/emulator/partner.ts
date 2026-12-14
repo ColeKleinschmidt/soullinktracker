@@ -130,14 +130,6 @@ const tileBehind = (tile: { x: number; z: number }, facing: number) => {
   const [dx, dz] = STEP[facing] ?? STEP[1];
   return { x: tile.x - dx, z: tile.z - dz };
 };
-/** The way to face to go from one tile to the next one over, or null when they are the same or not neighbours in a line. */
-const facingToward = (from: { x: number; z: number }, to: { x: number; z: number }): number | null => {
-  const dx = Math.sign(to.x - from.x);
-  const dz = Math.sign(to.z - from.z);
-  const found = STEP.findIndex(([x, z]) => x === dx && z === dz);
-  return found >= 0 && (dx === 0 || dz === 0) ? found : null;
-};
-
 export class PartnerMotion {
   private from = { x: 0, z: 0 };
   private to = { x: 0, z: 0 };
@@ -153,10 +145,14 @@ export class PartnerMotion {
   /** The last few tiles it stood on, the newest last: the Pokémon that follows is always a tile behind. */
   private path: { x: number; z: number }[] = [];
 
-  /** `milliseconds` is the longest a step takes to walk; a step that follows another soon after (the partner is running, or walking steadily) is walked at the pace they came
-   *  at, never faster than `quickest`, so the figure keeps up with the player instead of lagging a step behind. */
-  constructor(private readonly milliseconds = 360, private readonly farTiles = 4, private readonly quickest = 110) {
+  /** How long a tile takes now: a walk (`milliseconds`, the game's sixteen frames) or a run (half of that). The figure moves at this pace whatever the distance, so it goes at
+   *  an even speed: the steps arrive a little early or late (they are read from the game a few times a second), which would otherwise make it hurry and stop. */
+  private pace: number;
+
+  /** `milliseconds` is how long a tile takes to walk; steps that come less than three quarters of that apart are a run, at half of it (never less than `quickest`). */
+  constructor(private readonly milliseconds = 267, private readonly farTiles = 4, private readonly quickest = 110) {
     this.span = milliseconds;
+    this.pace = milliseconds;
   }
 
   push(pose: PartnerPose, now: number) {
@@ -167,9 +163,10 @@ export class PartnerMotion {
     }
     const here = this.at(now);
     const gap = now - this.changedAt;
-    this.span = gap < this.milliseconds * 2 ? Math.min(this.milliseconds, Math.max(this.quickest, gap)) : this.milliseconds;
+    this.pace = gap < this.milliseconds * 0.75 ? Math.max(this.quickest, this.milliseconds / 2) : this.milliseconds;
     this.changedAt = now;
     const far = !this.known || pose.map !== this.map || Math.hypot(pose.x - here.x, pose.z - here.z) > this.farTiles;
+    this.span = far ? 0 : this.pace * Math.hypot(pose.x - here.x, pose.z - here.z);
     this.steps += 1;
     const tile = { x: pose.x, z: pose.z };
     if (far) this.path = [tileBehind(tile, pose.facing), tile];
@@ -193,24 +190,22 @@ export class PartnerMotion {
     return this.known && now - this.startedAt < this.span && (this.from.x !== this.to.x || this.from.z !== this.to.z);
   }
 
-  /** Where the Pokémon that follows is: one tile behind, walking from the tile before that as the figure walks from the last one to the next (so it stands on the tile the figure
-   *  has just left when the figure stops). Null before there is a place to be behind. */
-  follower(now: number): { x: number; z: number; facing: number; moving: boolean } | null {
-    const n = this.path.length;
-    if (!this.known || n < 2) return null;
-    const stand = this.path[n - 2];
-    const before = n >= 3 ? this.path[n - 3] : stand;
-    const facing = facingToward(before, stand) ?? this.facing;
-    if (!this.moving(now) || n < 3) return { x: stand.x, z: stand.z, facing, moving: false };
-    const done = this.span <= 0 ? 1 : Math.min(1, Math.max(0, (now - this.startedAt) / this.span));
-    return { x: before.x + (stand.x - before.x) * done, z: before.z + (stand.z - before.z) * done, facing, moving: before.x !== stand.x || before.z !== stand.z };
+  /** The tile the Pokémon that follows should be on: the one the figure left last (so it stands there when the figure stops), or the one behind it before it has moved. Null before
+   *  there is a figure. */
+  followTarget(): { x: number; z: number } | null {
+    return this.known && this.path.length >= 2 ? this.path[this.path.length - 2] : null;
+  }
+
+  /** How many milliseconds a tile takes the figure now (a walk or a run). */
+  get tileMs(): number {
+    return this.pace;
   }
 
   /** How the figure looks this moment, for the pictures the game's people have: walking or running (a step at the pace of a run), in the first or second half of the tile, and which foot. */
   stride(now: number): { moving: boolean; secondHalf: boolean; odd: boolean; running: boolean } {
     const moving = this.moving(now);
     const done = this.span <= 0 ? 1 : (now - this.startedAt) / this.span;
-    return { moving, secondHalf: done >= 0.5, odd: this.steps % 2 === 1, running: this.span < 200 };
+    return { moving, secondHalf: done >= 0.5, odd: this.steps % 2 === 1, running: this.pace < this.milliseconds };
   }
 
   /** The tile the partner is on (or walking to): where meeting them is decided, not where the figure is drawn this frame. */
@@ -225,5 +220,49 @@ export class PartnerMotion {
 
   get present() {
     return this.known;
+  }
+}
+
+/** A Pokémon following a figure: it walks toward the tile behind the figure at the figure's own pace, an even speed, so it never hurries and stops and never lags a whole step
+ *  behind. It faces the way it is going, and when it has arrived it faces the way the figure does. */
+export class FollowerMotion {
+  private x = 0;
+  private z = 0;
+  private last = 0;
+  private map = -1;
+  private known = false;
+  facing = 1;
+  moving = false;
+
+  /** Moves it for the time that has gone since the last call and says where it is. `map` changing, or the target being far away, puts it on the target at once (a door). */
+  update(now: number, target: { x: number; z: number }, map: number, ownerFacing: number, tileMs: number): { x: number; z: number; facing: number; moving: boolean } {
+    const dx = target.x - this.x;
+    const dz = target.z - this.z;
+    const distance = Math.hypot(dx, dz);
+    if (!this.known || map !== this.map || distance > 3) {
+      this.x = target.x;
+      this.z = target.z;
+      this.known = true;
+      this.map = map;
+      this.moving = false;
+      this.facing = ownerFacing;
+    } else {
+      // A long gap between calls (the page was hidden) must not throw it across the map.
+      const dt = Math.min(100, Math.max(0, now - this.last));
+      const step = dt / Math.max(60, tileMs);
+      if (distance <= step || distance < 0.001) {
+        this.x = target.x;
+        this.z = target.z;
+        this.moving = false;
+        this.facing = ownerFacing;
+      } else {
+        this.x += (dx / distance) * step;
+        this.z += (dz / distance) * step;
+        this.moving = true;
+        this.facing = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 3 : 2) : dz > 0 ? 1 : 0;
+      }
+    }
+    this.last = now;
+    return { x: this.x, z: this.z, facing: this.facing, moving: this.moving };
   }
 }
