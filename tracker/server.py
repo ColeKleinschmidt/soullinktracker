@@ -28,6 +28,7 @@ from .kit import FILENAME as KIT_FILENAME, build_kit
 from .links import Links
 from .rooms import IDLE_SECONDS, PONG, Rate, RoomHub, parse_message, position_message, welcome_message
 from .runview import RunViews, add_run_routes
+from .trades import TradeDesk
 from .service import TrackerService, Trackers, parse_position
 from .storage import StorageError
 
@@ -466,6 +467,16 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     # The live room: the players of a run who have a game open in the browser --------------------
 
     hub = RoomHub()
+    # Trading between the two players of a run goes over the same line (tracker/trades.py). Whether a run allows it is one of its rules, on until the players turn it off.
+    desk = TradeDesk(hub.tell, lambda run: bool(views.rule(run, "partnerTrades")) if views else True)
+
+    def player_names(*keys: str) -> dict:
+        """The display names of the players behind tracking keys (`run/user`), for telling a partner who a Pokémon went to."""
+        names = {}
+        for key in keys:
+            user = accounts.store.user(key.partition("/")[2])
+            names[key] = (user or {}).get("name") or "your partner"
+        return names
 
     @app.websocket("/api/ws")
     async def room_socket(socket: WebSocket):
@@ -496,6 +507,11 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
                 if message["t"] == "ping":
                     await socket.send_text(PONG)
                     continue
+                if message["t"] == "trade":
+                    if partner:
+                        await desk.handle(player.run["_id"], player.tracking_key, partner, {player.tracking_key: mine, partner: trackers.get(partner)},
+                                          await run_in_threadpool(player_names, player.tracking_key, partner), message)
+                    continue
                 here = {name: message[name] for name in ("map", "x", "z", "facing")}
                 # The same position the page used to post: the map and the status read it too.
                 mine.set_position(here, 0.0, "emulator")
@@ -504,6 +520,8 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
             pass
         finally:
             await hub.leave(player.tracking_key, partner, socket)
+            if partner and not hub.online(player.tracking_key):
+                await desk.left(player.run["_id"], player.tracking_key, partner)
 
     # Links, which either partner may change ------------------------------
 

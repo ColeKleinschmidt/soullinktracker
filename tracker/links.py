@@ -49,7 +49,7 @@ def same_place_pairs(mine: dict[str, dict], theirs: dict[str, dict], taken: set[
         areas: dict[int, list[str]] = {}
         for key, entry in pokemon.items():
             # An egg's area is not where it will count as met until it hatches.
-            if (side, key) not in taken and not entry["is_egg"] and entry["location"] != "missing":
+            if (side, key) not in taken and not entry["is_egg"] and entry["location"] not in ("missing", "traded"):
                 area = entry["met_location_id"]
                 areas.setdefault(-area if (area, entry["species_id"]) in given else area, []).append(key)
         return areas
