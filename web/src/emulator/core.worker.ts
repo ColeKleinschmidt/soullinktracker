@@ -15,7 +15,8 @@ import { BIT } from "./input";
 import { canMeet, figureBounds, hits } from "./meet";
 import { PartnerMotion, partnerOnScreen, readView } from "./partner";
 import { RoomClient } from "./room";
-import { drawFigure } from "./partnerFigure";
+import { drawFigure, drawFollower } from "./partnerFigure";
+import { loadIcons, type Icons } from "./pokemonIcons";
 import { loadPlayerSprites, spriteFrame } from "./playerSprites";
 import { applyTrade, checkTrade, layoutFor, ownedPokemon, type Ram } from "./tradeStorage";
 import { toHex } from "./gameReader";
@@ -68,6 +69,15 @@ let keys = 0;
 let tradeHoldUntil = 0;
 /** The game's own pictures of the player's character, as images to draw (null: this game's are not known, so the stand-in is drawn). */
 let characterFrames: { boy: OffscreenCanvas[]; girl: OffscreenCanvas[] } | null = null;
+/** The game's own party icons (pokemonIcons.ts), drawn for the Pokémon that follow the players; null when this game's are not known. */
+let iconSet: Icons | null = null;
+const iconCanvases = new Map<number, { frames: OffscreenCanvas[]; centre: number; bottom: number } | null>();
+/** Whether to draw them, and the national number of the Pokémon behind this player and the one behind the other (null: none). */
+let followersShown = false;
+let followerSelf: number | null = null;
+let followerPartner: number | null = null;
+/** Where this player has been, for the Pokémon that follows them (the partner's steps are in `partnerMotion`). */
+const selfMotion = new PartnerMotion();
 let tradeUndo: Uint8Array | null = null;
 let touch: { x: number; y: number } | null = null;
 let scale = 1;
@@ -135,7 +145,9 @@ function present() {
     context.imageSmoothingEnabled = false;
     context.drawImage(staging, 0, 0, screen.width, screen.height);
   }
-  drawPartner();
+  const view = readerGame && (partnerShown || followersShown) ? readView(peek, readerGame) : null;
+  if (view) drawFollowers(view);
+  drawPartner(view);
 }
 
 /** Draws the picture at a whole multiple of the game's own size (a resized canvas is blank, so the game as it is now is drawn again, also while it is paused). */
@@ -153,13 +165,11 @@ function setResolution(wanted: number) {
 }
 
 /** The other player over the picture, if they are where this player is: a few words of memory read and one small figure drawn, only for a frame that is shown. */
-function drawPartner() {
+function drawPartner(view: ReturnType<typeof readView>) {
   figureBox = null;
-  if (!context || !readerGame || !partnerShown || !partnerMotion.present) return;
+  if (!context || !readerGame || !view || !partnerShown || !partnerMotion.present) return;
   const now = performance.now();
   if (now - partnerHeardAt > PARTNER_STALE_MS) return;
-  const view = readView(peek, readerGame);
-  if (!view) return;
   const spot = partnerOnScreen(view, { map: partnerMotion.map }, partnerMotion.at(now));
   if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return;
   // Drawn in the game's own pixels, whatever the canvas's size.
@@ -171,6 +181,53 @@ function drawPartner() {
   drawFigure(context, { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: stride.moving, now, canMeet: canMeet(view, partnerMotion.tile), frame });
   context.restore();
   figureBox = figureBounds(spot);
+}
+
+function safely<T>(read: () => T | null): T | null {
+  try {
+    return read();
+  } catch {
+    return null;
+  }
+}
+
+/** The icon of a Pokémon as images to draw (made the first time it is wanted). */
+function iconOf(species: number) {
+  if (!iconCanvases.has(species)) {
+    const icon = iconSet?.of(species);
+    iconCanvases.set(species, icon ? {
+      frames: icon.frames.map((picture) => {
+        const canvas = new OffscreenCanvas(picture.width, picture.height);
+        canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(picture.rgba), picture.width, picture.height), 0, 0);
+        return canvas;
+      }),
+      centre: icon.centre,
+      bottom: icon.bottom,
+    } : null);
+  }
+  return iconCanvases.get(species) ?? null;
+}
+
+/** The Pokémon that follow: this player's behind them, and the partner's behind the partner when they are here. Drawn first, so a figure stands in front of its Pokémon. */
+function drawFollowers(view: NonNullable<ReturnType<typeof readView>>) {
+  if (!context || !followersShown || !iconSet) return;
+  const now = performance.now();
+  const one = (owner: PartnerMotion, species: number | null) => {
+    if (species === null || !owner.present) return;
+    const icon = iconOf(species);
+    const follower = owner.follower(now);
+    if (!icon || !follower) return;
+    const spot = partnerOnScreen(view, { map: owner.map }, follower);
+    if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return;
+    // The icons face left; a Pokémon going right is turned round. It bounces while it walks, and now and then when it waits.
+    const frame = icon.frames[Math.floor(now / (follower.moving ? 130 : 480)) % 2];
+    context!.save();
+    context!.scale(factor, factor);
+    drawFollower(context!, { ...spot, frame, centre: icon.centre, bottom: icon.bottom, flip: follower.facing === 3 });
+    context!.restore();
+  };
+  one(selfMotion, followerSelf);
+  if (partnerShown && now - partnerHeardAt <= PARTNER_STALE_MS) one(partnerMotion, followerPartner);
 }
 
 /** The player's character pictures out of the game file (a problem with them is not one for the game: the stand-in is drawn instead). */
@@ -489,6 +546,8 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   const game = READER_GAMES.find((one) => one.code === info?.code);
   readerGame = game;
   characterFrames = readCharacterFrames(rom, game);
+  iconSet = game?.icons && typeof OffscreenCanvas !== "undefined" ? safely(() => loadIcons(new Uint8Array(rom), game.icons!)) : null;
+  iconCanvases.clear();
   post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game });
   running = true;
   statSince = performance.now();
@@ -587,9 +646,12 @@ function startRoom() {
   });
   room.start();
   intervals.push(setInterval(() => {
-    if (paused || !core || !room?.connected) return;
+    if (paused || !core) return;
     const here = reader.where();
-    if (here) room.sendPosition(here);
+    if (!here) return;
+    // Also with the line down: the Pokémon behind this player follows their steps.
+    selfMotion.push(here, performance.now());
+    if (room?.connected) room.sendPosition(here);
   }, POSITION_EVERY_MS));
 }
 
@@ -657,6 +719,11 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         if (running) restartPacing();
         break;
       case "shown": shown = data.shown; break;
+      case "followers":
+        followersShown = data.shown;
+        followerSelf = data.self;
+        followerPartner = data.partner;
+        break;
       case "resolution": setResolution(data.factor); break;
       case "partner":
         partnerShown = !!data.partner;

@@ -33,6 +33,14 @@ import { HeaderSky } from "./themes";
 
 // Each screen has an icon, mostly an item from the bag, and its own color.
 /** How wide the top bar must be for: everything on one row (wide), the menu's full words (full), its short words (short); narrower, pictures only. */
+/** The Pokémon that follows a player in the game's overworld (as in HeartGold and SoulSilver): the first of their party that can still battle (else the first), by its national number. */
+function leadOf(state: State, owner: "mine" | "theirs"): number | null {
+  const party = Object.values(state.mons)
+    .filter((mon) => mon.key.startsWith(`${owner}:`) && mon.location === "party" && !mon.is_egg)
+    .sort((a, b) => (a.slot ?? 99) - (b.slot ?? 99));
+  return (party.find((mon) => mon.hp !== 0) ?? party[0])?.species_id ?? null;
+}
+
 /** The bar is ONE row (the logo and the run, the screens (Home first), then the account, Settings and the partner) from BAR_SINGLE wide, with the screens' short names until BAR_WIDE; below that
  *  it is two rows. */
 const BAR_WIDE = 1640;
@@ -111,7 +119,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmi
   /** The player's game isn't connected yet, so the screens point them to the steps. */
   setupNeeded?: boolean;
   /** The game player for the column on the right (told whether that column is on show, so a hidden game can pause). Without it the column is left free for DeSmuME's own window. */
-  emulator?: (visible: boolean, partner: { name: string; female: boolean } | null, where: PlayPlace) => ReactNode;
+  emulator?: (visible: boolean, partner: { name: string; female: boolean; lead?: number | null; myLead?: number | null } | null, where: PlayPlace) => ReactNode;
 }) {
   const [chosen, setChosen] = useState(() => localStorage.getItem(`${CHOSEN_RUN}:${mode}`) ?? "");
   const [run, setRun] = useState<RunData | null>(null);
@@ -400,7 +408,7 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
 function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, maxRuns, switching, onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, runPage, setupNeeded, emulator }: {
   maxRuns?: number;
   setupNeeded?: boolean;
-  emulator?: (visible: boolean, partner: { name: string; female: boolean } | null, where: PlayPlace) => ReactNode;
+  emulator?: (visible: boolean, partner: { name: string; female: boolean; lead?: number | null; myLead?: number | null } | null, where: PlayPlace) => ReactNode;
   onAdmin?: () => void;
   onHome?: () => void;
   onReconnect?: () => void;
@@ -872,7 +880,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           <Icon name="left" className="size-5" /><Icon name="pad" className="size-6" />
         </button>
       )}
-      {emulator && createPortal(emulator(docked || onPlayPage, state.players.theirs.name ? { name: state.players.theirs.name, female: state.players.theirs.gender === 1 } : null,
+      {emulator && createPortal(emulator(docked || onPlayPage, state.players.theirs.name ? { name: state.players.theirs.name, female: state.players.theirs.gender === 1, lead: leadOf(state, "theirs"), myLead: leadOf(state, "mine") } : null,
         { place: onPlayPage ? "stage" : "dock", onHide: () => setEmuMode("off"), onExpand: () => goTo("play"), onActive: setGameUp, settle }), emuNode)}
       </CapProvider>
     </PreviewContext.Provider>

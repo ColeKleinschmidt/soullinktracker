@@ -225,6 +225,11 @@ export class EmulatorSession {
     this.send({ type: "partner", partner });
   }
 
+  /** The Pokémon that follow the players (see `followers` in protocol.ts). */
+  setFollowers(shown: boolean, self: number | null, partner: number | null) {
+    this.send({ type: "followers", shown, self, partner });
+  }
+
   /** Whether the page can be seen (see `shown` in protocol.ts). */
   setShown(shown: boolean) {
     this.send({ type: "shown", shown });

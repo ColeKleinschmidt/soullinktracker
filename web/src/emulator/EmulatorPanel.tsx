@@ -139,7 +139,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   /** Whether the game is in the column beside the other tabs or in the middle of the Play page, and how to hide the column or open the page (absent: the column). */
   where?: PlayPlace;
   /** The other player of the run, to draw over the game when they are in the same place (null: none to draw). */
-  partner?: { name: string; female: boolean } | null;
+  partner?: { name: string; female: boolean; lead?: number | null; myLead?: number | null } | null;
   /** Who is signed in, for uploading the game's progress to the run (null: nobody, so the tracker does not follow this game). */
   player: string | null;
   /** The panel is on show. Hidden, the game is paused, so it does not run unseen. */
@@ -359,6 +359,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   useEffect(() => {
     session.current?.setPartner(playing && settings.showPartner && partnerName ? { name: partnerName, female: partnerFemale } : null);
   }, [playing, settings.showPartner, partnerName, partnerFemale]);
+  // The first Pokémon of each of us follows behind, drawn over the game from the game's own party icons (the worker finds them in the game file).
+  const partnerLead = partner?.lead ?? null;
+  const myLead = partner?.myLead ?? null;
+  useEffect(() => {
+    session.current?.setFollowers(playing && settings.showFollowers, myLead, partnerLead);
+  }, [playing, settings.showFollowers, myLead, partnerLead]);
   // The saves window holds the game too: the moment it opened on is the moment a state saved from it is of.
   useEffect(() => {
     soundGraceUntil.current = performance.now() + 3000;
@@ -998,7 +1004,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       )}
       {controlsOpen && (
         <ControlsDialog controls={settings.controls} pads={pads} onChange={(controls) => change({ controls })} onClose={() => setControlsOpen(false)}
-          showPartner={settings.showPartner} onShowPartner={(showPartner) => change({ showPartner })} />
+          showPartner={settings.showPartner} onShowPartner={(showPartner) => change({ showPartner })}
+          showFollowers={settings.showFollowers} onShowFollowers={(showFollowers) => change({ showFollowers })} />
       )}
     </section>
   );

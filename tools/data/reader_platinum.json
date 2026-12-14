@@ -42,6 +42,13 @@
     "boy": "pl_boy01c",
     "girl": "pl_girl01c"
   },
+  "icons": {
+    "_about": "The party-screen icons (web/src/emulator/pokemonIcons.ts reads them out of the player's game file, for the Pokemon that follow a player): the archive (a palette file, cell and animation files, then one 32x32 picture in two frames for each icon, the first at member 7), how many there are, and the first entries of the table in the game's program that says which of three palettes each icon uses (to find it).",
+    "narc": "poketool/icongra/pl_poke_icon.narc",
+    "first": "7",
+    "count": "540",
+    "palette_table": "0111000022110122000210022202222222200210"
+  },
   "trade": {
     "_about": "What a trade writes (web/src/emulator/tradeStorage.ts, docs/MULTIPLAYER_PLAN.md Phase 3). Offsets from the save (base pointer + save_from_pointer) unless it says otherwise. Proved on the real game by tools/lab/trade_proof.mjs: a Pokemon written into a box only reaches the game's own save if full_save_required (a word below the save) is set too.",
     "party_slot_bytes": "0xEC",

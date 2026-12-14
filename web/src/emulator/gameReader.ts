@@ -20,6 +20,8 @@ export interface ReaderGame {
   overlay: Record<string, number> | null;
   /** Where the player's own overworld pictures are in the game file (playerSprites.ts), or null for a game with no table for them. */
   sprites: { narc: string; boy: string; girl: string } | null;
+  /** Where the party icons are in the game file (pokemonIcons.ts), or null for a game with no table for them. */
+  icons: { narc: string; first: number; count: number; paletteTable: string } | null;
   /** What a trade writes and where (tradeStorage.ts); the field system offsets are inside the field system, the rest from the save. */
   trade: Record<string, number> | null;
 }
@@ -36,6 +38,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
   const overlay = data.overlay as Record<string, string> | undefined;
   const trade = data.trade as Record<string, string> | undefined;
   const sprites = data.sprites as Record<string, string> | undefined;
+  const icons = data.icons as Record<string, string> | undefined;
   return {
     code: data.game_code as string,
     name: data.name as string,
@@ -47,6 +50,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
     fields: Object.fromEntries(Object.entries(fields).map(([name, [offset, length]]) => [name, [hexNumber(offset), hexNumber(length)]])),
     position: position ? Object.fromEntries(Object.entries(position).map(([name, value]) => [name, hexNumber(value)])) : null,
     overlay: overlay ? Object.fromEntries(Object.entries(overlay).map(([name, value]) => [name, hexNumber(value)])) : null,
+    icons: icons && icons.narc && icons.palette_table ? { narc: icons.narc, first: Number(icons.first), count: Number(icons.count), paletteTable: icons.palette_table } : null,
     sprites: sprites && sprites.narc && sprites.boy && sprites.girl ? { narc: sprites.narc, boy: sprites.boy, girl: sprites.girl } : null,
     trade: trade ? Object.fromEntries(Object.entries(trade).filter(([name]) => !name.startsWith("_")).map(([name, value]) => [name, hexNumber(value)])) : null,
   };
