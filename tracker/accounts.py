@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import re
 import secrets
@@ -281,6 +282,50 @@ class Accounts:
         self._store.delete_run(player.run["_id"])
         self._store.delete_devices(player.run["_id"])
         self._forget_cached()
+
+    # Their own data ------------------------------------------------------
+
+    def delete_account(self, player: Player) -> None:
+        """Removes the player and everything kept about them: their account, sessions, helpers and game saves, what their game reported in each run, the links that name their
+        Pokémon, and their part of what a run keeps beside it. A run with a partner carries on without them (with a new invite, so the old one cannot bring them back
+        unasked); a run they were alone in is deleted. Nothing of the partner's own is touched."""
+        user_id = player.user["_id"]
+        for run in self._store.runs_for(user_id):
+            owner = f"{run['_id']}/{user_id}"
+            self._store.delete_saves_of(owner)
+            self._store.delete_links_of(run["_id"], owner)
+            self._store.forget_extras_of(run["_id"], user_id)
+            # Deletes the run when they were its only player.
+            self._store.leave_run(user_id, run["_id"], new_invite())
+        self._store.delete_user_records(user_id)
+        self._forget_cached()
+
+    def export_account(self, player: Player) -> dict:
+        """What is kept about the player, for them: nothing of anyone else's (a partner's own data is not here, and a link is shown from the player's own side only)."""
+        user = player.user
+        user_id = user["_id"]
+        runs = []
+        for run in self._store.runs_for(user_id):
+            owner = f"{run['_id']}/{user_id}"
+            snapshot = self._store.latest(owner)
+            mine = [{"id": link["_id"], "linked": link.get("created_at"), "yourPokemon": ref.split("|", 1)[1]}
+                    for link in self._store.links(run["_id"]) for ref in link["refs"] if ref.startswith(f"{owner}|")]
+            runs.append({"id": run["_id"], "name": run["name"], "game": run.get("game"), "created": run.get("created_at"), "players": len(run["members"]),
+                         "yourGameAsLastReported": {key: value for key, value in (snapshot or {}).items() if key not in ("_id", "owner")},
+                         "yourLinks": mine})
+        saves = []
+        for one in self._store.game_saves_for(user_id):
+            kept = self._store.game_save(user_id, one["rom"]) or {}
+            saves.append({**{key: value for key, value in one.items() if key not in ("_id", "user_id", "data")},
+                          "gzippedSaveBase64": base64.b64encode(bytes(kept.get("data", b""))).decode("ascii")})
+        return {
+            "about": "What Soul Link Tracker keeps about you. Your game files are not here: they were never sent to the site.",
+            "exported": self._time(),
+            "account": {"id": user_id, "name": user.get("name"), "avatar": user.get("avatar")},
+            "runs": runs,
+            "gameSaves": saves,
+            "helpers": [{"name": one.get("name"), "paired": one.get("created_at")} for one in self._store.devices_for(user_id)],
+        }
 
     # Helpers ------------------------------------------------------------
 

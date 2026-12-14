@@ -14,7 +14,8 @@ from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -36,6 +37,8 @@ LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 CALLBACK_PATH = "/auth/discord/callback"
 HELPER_PATH = "/download/SoulLinkHelperSetup.exe"
 HEALTH_PATH = "/healthz"
+# The pages about the site: what it keeps, the terms, the credits (web/src/site/LegalPages.tsx).
+LEGAL_PATHS = ("/privacy", "/terms", "/credits")
 # The run anyone can look at before signing in (see tools/publish_example.py).
 EXAMPLE_RUN = "examplerun000000000000001"
 EXAMPLE_SECONDS = 30
@@ -153,10 +156,11 @@ def report_fields(headers) -> tuple[str, float]:
 
 def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
                public_url: str, web_dir: Path = WEB_DIR, admin_ids: tuple[str, ...] = (),
-               helper_download: HelperDownload | None = None, helper_fetch=fetch_text) -> FastAPI:
+               helper_download: HelperDownload | None = None, helper_fetch=fetch_text, site: dict | None = None) -> FastAPI:
     """`public_url` is the address players use, such as https://example.com. `admin_ids` are the
     Discord user numbers allowed to edit the map. `helper_download` says where the helper program is;
-    `helper_fetch` reads the small file with its hash beside it (the tests' stand-in)."""
+    `helper_fetch` reads the small file with its hash beside it (the tests' stand-in). `site` is what the policy pages say about the site, from the host's settings:
+    `contact` (where to write about data or a takedown), `source` (where the code is) and `version` (which commit is running)."""
     address = urlsplit(public_url)
     origin = f"{address.scheme}://{address.netloc}"
     secure = address.scheme == "https"
@@ -322,6 +326,47 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         response = RedirectResponse(f"/?signin={problem}" if problem else "/", 303)
         response.delete_cookie(STATE_COOKIE, path="/auth")
         return response
+
+    # Their own data: delete everything, or take a copy (the privacy page promises both) ---------------
+
+    def account_player(request: Request) -> Player:
+        player = accounts.player(request.cookies.get(session_cookie))
+        if not player:
+            raise HTTPException(401, "Sign in first.")
+        return player
+
+    @app.post("/api/account/delete")
+    async def delete_account(request: Request, response: Response):
+        body = await read_body(request, MAX_FORM_BYTES)
+        require_own_page(request)
+        try:
+            sure = json.loads(body).get("confirm") is True
+        except (ValueError, RecursionError, AttributeError):
+            sure = False
+        if not sure:
+            raise HTTPException(400, "Say that you are sure.")
+        await run_in_threadpool(lambda: accounts.delete_account(account_player(request)))
+        response.delete_cookie(session_cookie, path="/", secure=secure, httponly=True, samesite="lax")
+        return {}
+
+    @app.get("/api/account/export")
+    def export_account(request: Request):
+        data = accounts.export_account(account_player(request))
+        return JSONResponse(jsonable_encoder(data), headers={"Content-Disposition": 'attachment; filename="soul-link-tracker-my-data.json"'})
+
+    # What the policy pages say about the site itself: not private, and nothing to sign in for.
+    @app.get("/api/site")
+    def site_info():
+        return {"contact": (site or {}).get("contact") or None, "source": (site or {}).get("source") or None, "version": (site or {}).get("version") or None}
+
+    # The policy pages have addresses of their own (a developer portal asks for them), served by the page that draws them, signed in or not.
+    index_page = web_dir / "index.html"
+
+    def legal_page():
+        return FileResponse(index_page, media_type="text/html")
+
+    for path in LEGAL_PATHS:
+        app.get(path, include_in_schema=False)(legal_page)
 
     @app.post("/auth/logout")
     def logout(request: Request, response: Response):

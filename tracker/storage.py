@@ -67,6 +67,12 @@ class Store(Protocol):
     def game_save(self, user_id: str, rom: str) -> dict | None: ...
     def delete_game_save(self, user_id: str, rom: str) -> None: ...
 
+    # Removing a player altogether (accounts.delete_account). `owner` is a player's place in one run: "<run>/<user>".
+    def delete_saves_of(self, owner: str) -> None: ...
+    def delete_links_of(self, run_id: str, owner: str) -> None: ...
+    def forget_extras_of(self, run_id: str, user_id: str) -> None: ...
+    def delete_user_records(self, user_id: str) -> None: ...
+
 
 class MemoryStore:
     """Forgets everything on exit. For tests and previews."""
@@ -233,6 +239,25 @@ class MemoryStore:
 
     def delete_game_save(self, user_id: str, rom: str) -> None:
         self.game_save_documents.pop(f"{user_id}:{rom}", None)
+
+    def delete_saves_of(self, owner: str) -> None:
+        self.documents = {key: doc for key, doc in self.documents.items() if doc["owner"] != owner}
+
+    def delete_links_of(self, run_id: str, owner: str) -> None:
+        # A link names each Pokémon "<owner>|<identity>" (links.py).
+        with self._links_lock:
+            self.link_documents = {key: link for key, link in self.link_documents.items()
+                                   if not (link["run_id"] == run_id and any(ref.startswith(f"{owner}|") for ref in link["refs"]))}
+
+    def forget_extras_of(self, run_id: str, user_id: str) -> None:
+        """Nothing is kept beside the run in memory."""
+
+    def delete_user_records(self, user_id: str) -> None:
+        self.users.pop(user_id, None)
+        self.sessions = {token: one for token, one in self.sessions.items() if one[0] != user_id}
+        self.pairings = {key: one for key, one in self.pairings.items() if one["user_id"] != user_id}
+        self.device_documents = {key: one for key, one in self.device_documents.items() if one["user_id"] != user_id}
+        self.game_save_documents = {key: one for key, one in self.game_save_documents.items() if one["user_id"] != user_id}
 
 
 class MongoStore:
@@ -427,6 +452,28 @@ class MongoStore:
 
     def delete_game_save(self, user_id: str, rom: str) -> None:
         self._run(self._game_saves.delete_one, {"_id": f"{user_id}:{rom}"})
+
+    def delete_saves_of(self, owner: str) -> None:
+        self._run(self._saves.delete_many, {"owner": owner})
+
+    def delete_links_of(self, run_id: str, owner: str) -> None:
+        # A link names each Pokémon "<owner>|<identity>" (links.py); what the run kept about those links goes with them.
+        match = {"run_id": run_id, "refs": {"$regex": "^" + re.escape(f"{owner}|")}}
+        gone = [one["_id"] for one in self._run(lambda: list(self._links.find(match, {"_id": 1})))]
+        if not gone:
+            return
+        self._run(self._links.delete_many, match)
+        self._run(self.extras.update_one, {"_id": run_id}, {"$unset": {f"fallen.{one}": "" for one in gone}, "$pull": {"dismissed": {"$in": gone}}})
+
+    def forget_extras_of(self, run_id: str, user_id: str) -> None:
+        self._run(self.extras.update_one, {"_id": run_id}, {"$unset": {f"missed.{user_id}": "", f"status.{user_id}": ""}})
+
+    def delete_user_records(self, user_id: str) -> None:
+        self._run(self._users.delete_one, {"_id": user_id})
+        self._run(self._sessions.delete_many, {"user_id": user_id})
+        self._run(self._pairings.delete_many, {"user_id": user_id})
+        self._run(self._devices.delete_many, {"user_id": user_id})
+        self._run(self._game_saves.delete_many, {"_id": {"$regex": "^" + re.escape(f"{user_id}:")}})
 
     def close(self) -> None:
         self.client.close()

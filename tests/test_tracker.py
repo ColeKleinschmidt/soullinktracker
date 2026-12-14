@@ -1792,6 +1792,74 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.keep_game_save(cookie, f"{3:040x}", None, method="DELETE")[0], 200)
         self.assertEqual(self.keep_game_save(cookie, "f" * 40, save)[0], 200)
 
+    def test_a_player_can_take_a_copy_of_their_data_and_delete_all_of_it(self):
+        first, second = self.two_players()
+        run_id = first[1].split("/")[0]
+        self.assertEqual(self.send(first)[0], 200)
+        self.assertEqual(self.send(second)[0], 200)
+        self.assertEqual(self.keep_game_save(first[0], "a" * 40, bytes(range(256)) * 2050)[0], 200)
+        self.assertEqual(self.keep_game_save(second[0], "b" * 40, bytes(range(256)) * 2050)[0], 200)
+        self.store.add_link({"_id": "pair-1", "run_id": run_id, "refs": [f"{first[1]}|mon-a", f"{second[1]}|mon-b"], "created_at": datetime.now(timezone.utc)})
+        first_name, second_name = self.me(first[0])["user"]["name"], self.me(second[0])["user"]["name"]
+        invite = self.me(first[0])["run"]["invite"]
+
+        # A copy: signed in only, from the page or not; nothing of the partner's own.
+        self.assertEqual(self.request("/api/account/export")[0], 401)
+        status, body, headers = self.request("/api/account/export", headers={"Cookie": first[0]})
+        self.assertEqual(status, 200)
+        self.assertIn("attachment", headers["Content-Disposition"])
+        mine = json.loads(body)
+        self.assertEqual((mine["account"]["name"], len(mine["runs"]), mine["runs"][0]["players"]), (first_name, 1, 2))
+        self.assertTrue(mine["runs"][0]["yourGameAsLastReported"]["pokemon"])
+        self.assertEqual([one["yourPokemon"] for one in mine["runs"][0]["yourLinks"]], ["mon-a"])
+        self.assertEqual([one["rom"] for one in mine["gameSaves"]], ["a" * 40])
+        text = body.decode("utf-8")
+        for theirs in (second_name, second[1], "mon-b", "b" * 40):
+            self.assertNotIn(theirs, text)
+
+        # Deleting: only from the page, only when sure, only when signed in.
+        self.assertEqual(self.request("/api/account/delete", json.dumps({"confirm": True}).encode(), {"Cookie": first[0]})[0], 403)
+        self.assertEqual(self.post("/api/account/delete", first[0])[0], 400)
+        self.assertEqual(self.post("/api/account/delete", first[0], confirm="yes")[0], 400)
+        self.assertEqual(self.post("/api/account/delete", "", confirm=True)[0], 401)
+        self.assertEqual(self.post("/api/account/delete", first[0], confirm=True)[0], 200)
+
+        # Everything about them is gone, and they are signed out everywhere.
+        self.assertEqual(self.me(first[0]), {"user": None})
+        self.assertNotIn("discord:1", self.store.users)
+        self.assertEqual([one for one in self.store.game_save_documents.values() if one["rom"] == "a" * 40], [])
+        self.assertEqual([one for one in self.store.documents.values() if one["owner"] == first[1]], [])
+        self.assertEqual(self.store.links(run_id), [])
+        self.assertEqual(self.request("/api/state", headers={"Cookie": first[0]})[0], 401)
+
+        # The partner's run carries on without them, with the partner's own things as they were, and the old invite no longer works.
+        again = self.me(second[0])
+        self.assertEqual((len(again["run"]["players"]), again["run"]["players"][0]["name"]), (1, second_name))
+        self.assertNotEqual(again["run"]["invite"], invite)
+        self.assertTrue(any(one["owner"] == second[1] for one in self.store.documents.values()))
+        self.assertEqual([one["rom"] for one in self.store.game_saves_for("discord:2")], ["b" * 40])
+        self.assertEqual(self.request("/api/state", headers={"Cookie": second[0]})[0], 200)
+
+    def test_a_run_only_the_deleted_player_was_in_goes_with_them(self):
+        alone = self.player(3)
+        self.assertEqual(self.send(alone)[0], 200)
+        run_id = alone[1].split("/")[0]
+        self.assertIn(run_id, self.store.runs)
+        self.assertEqual(self.post("/api/account/delete", alone[0], confirm=True)[0], 200)
+        self.assertNotIn(run_id, self.store.runs)
+        self.assertEqual([one for one in self.store.documents.values() if one["owner"].startswith(run_id)], [])
+
+    def test_the_pages_about_the_site_are_there_for_anyone_and_say_who_to_write_to(self):
+        for path in ("/privacy", "/terms", "/credits"):
+            status, body, headers = self.request(path)
+            self.assertEqual(status, 200, path)
+            self.assertIn("text/html", headers["Content-Type"])
+            self.assertIn(b"<title>test</title>", body)
+        self.assertEqual(json.loads(self.request("/api/site")[1]), {"contact": None, "source": None, "version": None})
+        url = self.serve(site={"contact": "write@example.org", "source": "https://example.org/code", "version": "abc123"})
+        listening = urllib.request.urlopen(url + "/api/site", timeout=5)
+        self.assertEqual(json.loads(listening.read()), {"contact": "write@example.org", "source": "https://example.org/code", "version": "abc123"})
+
     def test_only_the_sprite_keeper_may_fetch_from_the_sprite_site(self):
         status, _, page = self.request("/")
         status_worker, _, worker = self.request("/sw.js")

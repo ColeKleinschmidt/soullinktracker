@@ -4,6 +4,12 @@ Open items are `[ ]`. Finished ones are ticked `[x]` and stay until the owner cl
 
 **Adding a game or a ROM hack is not tracked here.** The process, its gates and the list of Platinum-only places in the code are in the skills: [add-game](.claude/skills/add-game/SKILL.md) (with a reference file for each phase), [find-rom-data](.claude/skills/find-rom-data/SKILL.md) and [add-rom-hack](.claude/skills/add-rom-hack/SKILL.md). Each game's own open gaps are in `docs/games/<id>.md` (Platinum: [docs/games/platinum.md](docs/games/platinum.md)).
 
+## Legal and privacy (owner, 2026-12-14: "credits page first, privacy policy, everything to keep me from getting sued")
+
+- [x] Credits, Privacy and Terms pages at `/credits`, `/privacy`, `/terms` (`web/src/site/LegalPages.tsx`; the date in `legal.ts` changes with the words), links on the landing page, a sign-in notice, Settings "Your data" (download my data, delete my account), server `/api/account/export`, `/api/account/delete`, `/api/site`. Notes in memory `legal-and-privacy-pages`.
+- [ ] Owner: set `CONTACT_EMAIL` in Render (and `SOURCE_URL` if the repo moves); rotate the MongoDB Atlas password (the old one is in git history); put the `/privacy` and `/terms` addresses in the Discord developer portal; decide on replacing the Nintendo-owned art (Platinum logo, menu pictures, map and trainer pictures); no monetization while the Bulbapedia notes are shown; consider a DMCA agent and a lawyer's read of the three pages.
+- [ ] Still to do: a link to Your data in the account menu, links in the in-app footer, a look at the three pages in a muted browser, then trading ("better than Link Cable": soul-link-aware, no lag, account saves, private).
+
 ## Main next task: Pokémon pages, so the site replaces all documentation
 
 The owner wants to click any Pokémon and see everything about it **in this game or ROM hack**, so nobody opens a wiki. Hacks change base stats, types (Renegade Platinum's Luxray is Electric/Dark), abilities, learnsets, evolutions, TMs and moves, so every value must come from the game's own data, not from the vanilla baseline (`tracker/data/gen4.json`, built from PokeAPI) and not from fixed type lists.
