@@ -13,7 +13,7 @@ import { DS_FPS, FastBeat, Pacer } from "./speed";
 import { hashBytes, unpackState } from "./states";
 import { BIT } from "./input";
 import { canMeet, figureBounds, hits } from "./meet";
-import { PartnerMotion, partnerOnScreen, readView } from "./partner";
+import { FollowerMotion, PartnerMotion, partnerOnScreen, readView } from "./partner";
 import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame } from "./playerSprites";
@@ -86,6 +86,8 @@ let followerSelf: number | null = null;
 let followerPartner: number | null = null;
 /** Where this player has been, for the Pokémon that follows them (the partner's steps are in `partnerMotion`). */
 const selfMotion = new PartnerMotion();
+const selfFollower = new FollowerMotion();
+const partnerFollower = new FollowerMotion();
 let tradeUndo: Uint8Array | null = null;
 let touch: { x: number; y: number } | null = null;
 let scale = 1;
@@ -154,8 +156,9 @@ function present() {
     context.drawImage(staging, 0, 0, screen.width, screen.height);
   }
   const view = readerGame && (partnerShown || followersShown) ? readView(peek, readerGame) : null;
-  if (view) drawFollowers(view);
+  if (view) drawFollowers(view, "behind");
   drawPartner(view);
+  if (view) drawFollowers(view, "front");
   if (uiScreen) {
     context.save();
     context.scale(factor, factor);
@@ -212,27 +215,53 @@ function drawPartner(view: ReturnType<typeof readView>) {
 }
 
 /** The Pokémon that follow: this player's behind them, and the partner's behind the partner when they are here. Drawn first, so a figure stands in front of its Pokémon. */
-function drawFollowers(view: NonNullable<ReturnType<typeof readView>>) {
+type View = NonNullable<ReturnType<typeof readView>>;
+
+/** Where a following Pokémon is this moment and which of its pictures to show, or null when there is nothing to draw. `front`: it is south of its owner, so it is nearer the
+ *  camera and stands in front of them. */
+function placeFollower(view: View, owner: PartnerMotion, chaser: FollowerMotion, species: number | null, now: number) {
+  const art = species === null ? undefined : followerArt.get(species);
+  const target = owner.present ? owner.followTarget() : null;
+  if (!art || !target) return null;
+  const follower = chaser.update(now, target, owner.map, owner.facing, owner.tileMs);
+  const spot = partnerOnScreen(view, { map: owner.map }, follower);
+  if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return null;
+  // The picture has two frames for each of down, up and left (right is left turned round); the Pokémon steps while it walks and stands on the first while it waits.
+  const pair = follower.facing === 1 ? 0 : follower.facing === 0 ? 2 : 4;
+  const frame = pair + (follower.moving ? Math.floor(now / 160) % 2 : 0);
+  return { spot, art, frame, flip: follower.facing === 3, front: follower.z > owner.at(now).z + 0.05 };
+}
+
+/** The Pokémon that follow: this player's behind them, and the partner's behind the partner when they are here. The ones north of their owner are drawn first and the
+ *  partner's figure over them; the ones south of it after, in front, as the game draws people nearer the camera. This player's own character is the game's picture, below
+ *  everything drawn here, so a Pokémon behind them is drawn with a gap where they stand. */
+function drawFollowers(view: View, layer: "behind" | "front") {
   if (!context || !followersShown) return;
   const now = performance.now();
-  const one = (owner: PartnerMotion, species: number | null) => {
-    const art = species === null ? undefined : followerArt.get(species);
-    if (!art || !owner.present) return;
-    const follower = owner.follower(now);
-    if (!follower) return;
-    const spot = partnerOnScreen(view, { map: owner.map }, follower);
-    if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return;
-    // The picture has two frames for each of down, up and left (right is left turned round); the Pokémon steps while it walks and stands on the first while it waits.
-    const pair = follower.facing === 1 ? 0 : follower.facing === 0 ? 2 : 4;
-    const frame = pair + (follower.moving ? Math.floor(now / 160) % 2 : 0);
+  const draw = (placed: ReturnType<typeof placeFollower>, hero?: { x: number; y: number }) => {
+    if (!placed) return;
     context!.save();
     context!.scale(factor, factor);
-    drawFollower(context!, { ...spot, sheet: art.sheet, frame, bottom: art.bottom, flip: follower.facing === 3 });
+    // The character's own picture is 18 pixels wide, 25 tall, with its feet at the point the tile is drawn at.
+    const avoid = hero && !placed.front ? { x: hero.x - 8, y: hero.y - 21, width: 18, height: 25 } : undefined;
+    drawFollower(context!, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, flip: placed.flip, avoid });
     context!.restore();
   };
-  one(selfMotion, followerSelf);
-  if (partnerShown && now - partnerHeardAt <= PARTNER_STALE_MS) one(partnerMotion, followerPartner);
+  if (layer === "behind") {
+    const hero = partnerOnScreen(view, { map: view.map }, { x: view.x, z: view.z });
+    const own = placeFollower(view, selfMotion, selfFollower, followerSelf, now);
+    if (own && !own.front) draw(own, hero ?? undefined);
+    else if (own) pendingFront.push(own);
+  }
+  if (partnerShown && now - partnerHeardAt <= PARTNER_STALE_MS) {
+    const theirs = placeFollower(view, partnerMotion, partnerFollower, followerPartner, now);
+    if (theirs && theirs.front === (layer === "front")) draw(theirs);
+  }
+  if (layer === "front") {
+    for (const one of pendingFront.splice(0)) draw(one);
+  }
 }
+const pendingFront: NonNullable<ReturnType<typeof placeFollower>>[] = [];
 
 /** The player's character pictures out of the game file (a problem with them is not one for the game: the stand-in is drawn instead). */
 function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[number] | undefined): typeof characterFrames {

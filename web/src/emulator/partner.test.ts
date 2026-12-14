@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGame, type Peek } from "./gameReader";
 import tableText from "../../../tools/data/reader_platinum.json";
-import { PartnerMotion, partnerOnScreen, pixelsPerUnit, project, readView, tileCentre, type Camera } from "./partner";
+import { FollowerMotion, PartnerMotion, partnerOnScreen, pixelsPerUnit, project, readView, tileCentre, type Camera } from "./partner";
 
 const game = parseGame(tableText as unknown as Record<string, unknown>);
 
@@ -137,13 +137,15 @@ describe("the partner walking", () => {
     expect(motion.at(1400).x).toBeCloseTo(11);
   });
 
-  it("keeps up with a runner: steps that come quickly are walked quickly", () => {
+  it("keeps up with a runner: steps that come quickly are walked at the quick pace, at an even speed", () => {
     const motion = new PartnerMotion(360);
     motion.push({ map: 1, x: 10, z: 10, facing: 3 }, 0);
     motion.push({ map: 1, x: 11, z: 10, facing: 3 }, 1000);
-    motion.push({ map: 1, x: 12, z: 10, facing: 3 }, 1130); // 130 ms after the last: running
+    motion.push({ map: 1, x: 12, z: 10, facing: 3 }, 1130); // 130 ms after the last: running, a tile in 180 ms
     expect(motion.at(1130).x).toBeCloseTo(10.36, 1); // where the figure had got to (130 of 360 ms along the last step)
-    expect(motion.at(1130 + 130).x).toBeCloseTo(12); // and the next step is done in the 130 ms the runner took
+    // The 1.64 tiles to go are covered at the run's pace, all at the same speed.
+    expect(motion.at(1130 + 147.5).x).toBeCloseTo(11.18, 1);
+    expect(motion.at(1130 + 295).x).toBeCloseTo(12);
     // A step long after the last is walked at the usual pace, not hurried.
     motion.push({ map: 1, x: 13, z: 10, facing: 3 }, 5000);
     expect(motion.at(5000 + 180).x).toBeCloseTo(12.5);
@@ -166,34 +168,40 @@ describe("the partner walking", () => {
   });
 });
 
-describe("PartnerMotion.follower", () => {
-  it("stays a tile behind: it starts behind the figure, walks where the figure was, and stops on the tile the figure left", () => {
+describe("the Pokémon that follows", () => {
+  it("aims at the tile the figure left: behind it to start with, then the one it has just walked off", () => {
     const motion = new PartnerMotion();
-    expect(motion.follower(0)).toBeNull();
+    expect(motion.followTarget()).toBeNull();
     motion.push({ map: 3, x: 10, z: 10, facing: 3 }, 0);
-    // Facing right: behind is one tile left.
-    expect(motion.follower(0)).toMatchObject({ x: 9, z: 10, moving: false });
+    expect(motion.followTarget()).toEqual({ x: 9, z: 10 }); // facing right: behind is one tile left
     motion.push({ map: 3, x: 11, z: 10, facing: 3 }, 1000);
-    // The figure walks from 10 to 11; the follower from 9 to 10, at the same pace.
-    expect(motion.follower(1000)).toMatchObject({ x: 9, z: 10, facing: 3 });
-    const half = motion.follower(1180)!;
-    expect(half.x).toBeGreaterThan(9);
-    expect(half.x).toBeLessThan(10);
-    expect(half.moving).toBe(true);
-    // Arrived: the figure is on 11, the follower on 10 (the tile the figure left).
-    expect(motion.follower(2000)).toMatchObject({ x: 10, z: 10, moving: false });
-    // The figure turns up and walks: the follower comes through the corner, one tile late, and faces the way it moves.
-    motion.push({ map: 3, x: 11, z: 9, facing: 0 }, 3000);
-    expect(motion.follower(3000)).toMatchObject({ x: 10, z: 10, facing: 3 });
-    expect(motion.follower(4000)).toMatchObject({ x: 11, z: 10 });
-    motion.push({ map: 3, x: 11, z: 8, facing: 0 }, 4000);
-    expect(motion.follower(5000)).toMatchObject({ x: 11, z: 9, facing: 0 });
+    expect(motion.followTarget()).toEqual({ x: 10, z: 10 });
+    motion.push({ map: 3, x: 11, z: 9, facing: 0 }, 2000);
+    expect(motion.followTarget()).toEqual({ x: 11, z: 10 });
+    // A door or another map: behind the figure again.
+    motion.push({ map: 4, x: 50, z: 50, facing: 0 }, 5000);
+    expect(motion.followTarget()).toEqual({ x: 50, z: 51 });
   });
 
-  it("is put behind again when the figure jumps far (a door, another map)", () => {
-    const motion = new PartnerMotion();
-    motion.push({ map: 3, x: 10, z: 10, facing: 0 }, 0);
-    motion.push({ map: 4, x: 50, z: 50, facing: 0 }, 5000);
-    expect(motion.follower(5000)).toMatchObject({ x: 50, z: 51, moving: false });
+  it("walks to its target at the figure's pace, an even speed, and faces the way it goes, then the way the figure faces", () => {
+    const follower = new FollowerMotion();
+    expect(follower.update(0, { x: 9, z: 10 }, 1, 3, 200)).toMatchObject({ x: 9, z: 10, moving: false, facing: 3 });
+    // The target moves a tile on: 100 ms is half a tile at 200 ms a tile.
+    expect(follower.update(100, { x: 10, z: 10 }, 1, 3, 200)).toMatchObject({ x: 9.5, moving: true, facing: 3 });
+    expect(follower.update(200, { x: 10, z: 10 }, 1, 3, 200)).toMatchObject({ x: 10, moving: false });
+    // Going up the screen, it faces up; arrived, it turns the figure's way.
+    const up = follower.update(300, { x: 10, z: 9 }, 1, 0, 200);
+    expect(up).toMatchObject({ z: 9.5, moving: true, facing: 0 });
+    expect(follower.update(400, { x: 10, z: 9 }, 1, 2, 200)).toMatchObject({ z: 9, moving: false, facing: 2 });
+  });
+
+  it("is put on its target at once for another map or a long way, and a long wait does not throw it across", () => {
+    const follower = new FollowerMotion();
+    follower.update(0, { x: 9, z: 10 }, 1, 3, 200);
+    expect(follower.update(10, { x: 40, z: 10 }, 1, 3, 200)).toMatchObject({ x: 40, moving: false });
+    expect(follower.update(20, { x: 5, z: 5 }, 2, 1, 200)).toMatchObject({ x: 5, z: 5 });
+    // Two tiles away and the page was hidden for a minute: it is one hundred milliseconds along, not there.
+    follower.update(30, { x: 5, z: 5 }, 2, 1, 200);
+    expect(follower.update(60_000, { x: 7, z: 5 }, 2, 3, 200).x).toBeCloseTo(5.5);
   });
 });

@@ -102,43 +102,58 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
   draw.restore();
 }
 
-/** The name over the head: a small plate with a pointer to the head, in the site's pixel lettering drawn onto the game's own pixels (so it is crisp at any size the game is shown,
- *  as the game's own text is). When the player is close enough to talk to them, the plate turns red and shows the button to press. `top` is the top of the head. */
+/** A filled disc of whole pixels, `d` across, its top left at (x, y). */
+function disc(draw: OffscreenCanvasRenderingContext2D, x: number, y: number, d: number, colour: string) {
+  draw.fillStyle = colour;
+  const r = d / 2;
+  for (let j = 0; j < d; j++) {
+    for (let i = 0; i < d; i++) {
+      const dx = i + 0.5 - r;
+      const dy = j + 0.5 - r;
+      if (dx * dx + dy * dy <= r * r) draw.fillRect(x + i, y + j, 1, 1);
+    }
+  }
+}
+
+/** The name over the head: a small navy plate with a pointer to the head, in the site's pixel lettering drawn onto the game's own pixels (so it is crisp at any size the game is
+ *  shown, as the game's own text is). When the player is close enough to talk to them, a round red button with an A on it sits at the start of the plate, as the game shows its
+ *  buttons. `top` is the top of the head. */
 function nameTag(draw: OffscreenCanvasRenderingContext2D, figure: Figure, x: number, top: number) {
   const label = figure.name.length > 12 ? `${figure.name.slice(0, 11)}…` : figure.name;
   if (!label) return;
-  const badge = figure.canMeet ? 11 : 0;
-  const inner = textWidth(label) + 8 + badge;
-  const height = 12;
+  const badge = figure.canMeet ? 14 : 0;
+  const inner = textWidth(label) + 9 + badge;
+  const height = 14;
   const left = Math.round(x - inner / 2);
   const plateTop = Math.round(top) - height - 6;
-  const accent = figure.canMeet ? "#d23b34" : "#1c2947";
   const edge = "#f6f6f6";
+  const plate = "#1c2947";
   // The edge, a rectangle with its four corner pixels left out, then the plate inside it.
   draw.fillStyle = edge;
   draw.fillRect(left, plateTop - 1, inner, height + 2);
   draw.fillRect(left - 1, plateTop, inner + 2, height);
-  draw.fillStyle = accent;
+  draw.fillStyle = plate;
   draw.fillRect(left, plateTop, inner, height);
   // The pointer: a small triangle under the middle, edged the same way.
   const middle = Math.round(x);
   for (let row = 0; row < 3; row++) {
     draw.fillStyle = edge;
     draw.fillRect(middle - 3 + row, plateTop + height + row, 7 - 2 * row, 1);
-    draw.fillStyle = accent;
+    draw.fillStyle = plate;
     draw.fillRect(middle - 2 + row, plateTop + height + row, 5 - 2 * row, 1);
   }
   draw.fillStyle = edge;
   draw.fillRect(middle, plateTop + height + 3, 1, 1);
-  let pen = left + 4;
+  let pen = left + 5;
   if (badge) {
-    draw.fillStyle = "#ffffff";
-    draw.fillRect(left + 2, plateTop + 2, 9, 8);
-    drawPixelText(draw, "A", left + 4, plateTop + 1, "#d23b34");
-    pen = left + 4 + badge;
+    // The button: a white ring, a red face, the letter in white. Eleven across, so the letter (five wide, seven tall) has two clear pixels all round.
+    disc(draw, left + 2, plateTop + 1, 11, edge);
+    disc(draw, left + 3, plateTop + 2, 9, "#d8362f");
+    drawPixelText(draw, "A", left + 5, plateTop + 2, "#ffffff");
+    pen = left + 5 + badge;
   }
-  // Letters start on row 1 of their ten-row cell; the plate is twelve tall, so the cell goes one above the middle.
-  drawShadowedText(draw, label, pen, plateTop + 1, "#ffffff", "rgba(0,0,0,0.6)");
+  // Letters start on row 1 of their ten-row cell, so the cell goes three above the plate's middle line.
+  drawShadowedText(draw, label, pen, plateTop + 3, "#ffffff", "rgba(0,0,0,0.6)");
 }
 
 export interface FollowerDrawing {
@@ -152,6 +167,8 @@ export interface FollowerDrawing {
   bottom: number;
   /** Turned round (the sheet has left, and a Pokémon facing right is that turned). */
   flip: boolean;
+  /** A rectangle (the game's own picture of the player, which is under everything drawn here) that the Pokémon is hidden behind: nothing of it is drawn inside. */
+  avoid?: { x: number; y: number; width: number; height: number };
 }
 
 /** A Pokémon following a player: its picture with a small shadow, its feet on the tile it is on. */
@@ -161,13 +178,14 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   draw.save();
   draw.beginPath();
   draw.rect(0, 0, 256, 192);
-  draw.clip();
+  if (follower.avoid) draw.rect(follower.avoid.x, follower.avoid.y, follower.avoid.width, follower.avoid.height);
+  draw.clip("evenodd");
   draw.imageSmoothingEnabled = false;
   draw.fillStyle = "rgba(0,0,0,0.25)";
   draw.beginPath();
   draw.ellipse(follower.x, follower.y + 1, 7 * k, 3 * k, 0, 0, Math.PI * 2);
   draw.fill();
-  const top = Math.round(follower.y + 3 - follower.bottom * k);
+  const top = Math.round(follower.y + 4 - follower.bottom * k);
   if (follower.flip) {
     draw.translate(Math.round(follower.x), 0);
     draw.scale(-1, 1);

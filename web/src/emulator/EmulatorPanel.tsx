@@ -371,9 +371,18 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     const live = session.current;
     live?.setFollowers(playing && settings.showFollowers, myLead, partnerLead);
     if (!live || !playing || !settings.showFollowers) return;
-    for (const species of new Set([myLead, partnerLead])) {
-      if (species) void followerBitmap(species).then((bitmap) => { if (bitmap) { if (session.current === live) live.sendFollowerArt(species, bitmap); else bitmap.close(); } });
-    }
+    // The pictures come from another site: one that does not arrive (a moment without a connection) is asked for again a few times.
+    let stopped = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const fetchArt = (species: number, tries: number) => {
+      void followerBitmap(species).then((bitmap) => {
+        if (stopped || session.current !== live) { bitmap?.close(); return; }
+        if (bitmap) live.sendFollowerArt(species, bitmap);
+        else if (tries < 5) timers.push(setTimeout(() => fetchArt(species, tries + 1), 2000 * (tries + 1)));
+      });
+    };
+    for (const species of new Set([myLead, partnerLead])) if (species) fetchArt(species, 0);
+    return () => { stopped = true; timers.forEach(clearTimeout); };
   }, [playing, settings.showFollowers, myLead, partnerLead]);
   // The saves window holds the game too: the moment it opened on is the moment a state saved from it is of.
   useEffect(() => {
