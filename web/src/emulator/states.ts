@@ -4,9 +4,9 @@
 /** Slots the player fills by hand, numbered as they see them. */
 export const SLOT_COUNT = 8;
 /** Automatic states kept, the newest replacing the oldest. */
-export const AUTO_COUNT = 3;
+export const AUTO_COUNT = 5;
 
-/** "s1".."s8" for the player's slots, "a1".."a3" for the automatic ones. */
+/** "s1".."s8" for the player's slots, "a1".."a5" for the automatic ones. */
 export type SlotId = string;
 export const slotId = (number: number): SlotId => `s${number}`;
 export const autoId = (number: number): SlotId => `a${number}`;

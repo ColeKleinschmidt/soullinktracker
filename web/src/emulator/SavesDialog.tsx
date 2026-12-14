@@ -156,10 +156,10 @@ export function SavesDialog({
           <h3 className="text-accent">Automatic</h3>
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={resume} onChange={(event) => onResume(event.target.checked)} className="mt-1 size-4 accent-accent" />
-            <span>Pick up where I left off. A state is kept every few minutes and whenever you pause or leave the page, and the game starts from the newest.</span>
+            <span>Pick up where I left off. A state is kept every minute and whenever you pause or leave the page, and the game starts from the newest.</span>
           </label>
           {autos.length === 0
-            ? <p className="text-muted">{resume ? "None yet. The first comes a few minutes into the game." : "Off, so none are kept."}</p>
+            ? <p className="text-muted">{resume ? "None yet. The first comes a minute or so into the game." : "Off, so none are kept."}</p>
             : (
               <ul className="space-y-1.5">
                 {autos.map(({ record, number }) => (

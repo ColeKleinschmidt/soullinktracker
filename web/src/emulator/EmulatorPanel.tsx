@@ -20,7 +20,7 @@ import { NORMAL_STEP, SPEED_STEPS, clampStep, speedLabel } from "./speed";
 import { ago, firstFreeSlot, isAuto, nextAutoSlot, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type SlotId, type StateRecord } from "./states";
 
 /** How often the game's state is kept by itself while it is played. */
-const AUTO_STATE_MINUTES = 3;
+const AUTO_STATE_MINUTES = 1;
 /** A game that has only just started is at its title screen, which is not worth keeping over a state from the game before. */
 const AUTO_STATE_AFTER_MS = 30_000;
 
@@ -322,7 +322,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   }, [paused, visible, phase, savesOpen]);
   // The game has the keyboard as soon as it is on show (it cannot take it before: the screen is hidden until the game has started).
   useEffect(() => { if (phase === "playing") host.current?.querySelector("canvas")?.focus({ preventScroll: true }); }, [phase]);
-  // An automatic save state every few minutes while the game is being played.
+  // An automatic save state every minute while the game is being played (it costs the game about one frame: see squeeze.ts).
   useEffect(() => {
     if (!playing || !settings.resume) return;
     const every = setInterval(() => { if (!pausedNow.current && document.visibilityState === "visible") void actions.current.auto(); }, AUTO_STATE_MINUTES * 60_000);
