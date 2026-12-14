@@ -134,6 +134,8 @@ export class PartnerMotion {
 
   private span: number;
   private changedAt = -Infinity;
+  /** How many steps have been started: the foot that comes next alternates with each. */
+  private steps = 0;
 
   /** `milliseconds` is the longest a step takes to walk; a step that follows another soon after (the partner is running, or walking steadily) is walked at the pace they came
    *  at, never faster than `quickest`, so the figure keeps up with the player instead of lagging a step behind. */
@@ -152,6 +154,7 @@ export class PartnerMotion {
     this.span = gap < this.milliseconds * 2 ? Math.min(this.milliseconds, Math.max(this.quickest, gap)) : this.milliseconds;
     this.changedAt = now;
     const far = !this.known || pose.map !== this.map || Math.hypot(pose.x - here.x, pose.z - here.z) > this.farTiles;
+    this.steps += 1;
     this.from = far ? { x: pose.x, z: pose.z } : here;
     this.to = { x: pose.x, z: pose.z };
     this.startedAt = now;
@@ -169,6 +172,13 @@ export class PartnerMotion {
   /** Whether the figure is still walking. */
   moving(now: number): boolean {
     return this.known && now - this.startedAt < this.span && (this.from.x !== this.to.x || this.from.z !== this.to.z);
+  }
+
+  /** How the figure looks this moment, for the pictures the game's people have: walking or running (a step at the pace of a run), in the first or second half of the tile, and which foot. */
+  stride(now: number): { moving: boolean; secondHalf: boolean; odd: boolean; running: boolean } {
+    const moving = this.moving(now);
+    const done = this.span <= 0 ? 1 : (now - this.startedAt) / this.span;
+    return { moving, secondHalf: done >= 0.5, odd: this.steps % 2 === 1, running: this.span < 200 };
   }
 
   /** The tile the partner is on (or walking to): where meeting them is decided, not where the figure is drawn this frame. */

@@ -16,6 +16,7 @@ import { canMeet, figureBounds, hits } from "./meet";
 import { PartnerMotion, partnerOnScreen, readView } from "./partner";
 import { RoomClient } from "./room";
 import { drawFigure } from "./partnerFigure";
+import { loadPlayerSprites, spriteFrame } from "./playerSprites";
 import { applyTrade, checkTrade, layoutFor, ownedPokemon, type Ram } from "./tradeStorage";
 import { toHex } from "./gameReader";
 import type { FromWorker, InitMessage, Stats, ToWorker, TradeTerms } from "./protocol";
@@ -65,6 +66,8 @@ let player: string | null = null;
 let keys = 0;
 /** Until when the player's keys are held back from the game (a trade is being made), and the state the game goes back to if the other player's game could not take it. */
 let tradeHoldUntil = 0;
+/** The game's own pictures of the player's character, as images to draw (null: this game's are not known, so the stand-in is drawn). */
+let characterFrames: { boy: OffscreenCanvas[]; girl: OffscreenCanvas[] } | null = null;
 let tradeUndo: Uint8Array | null = null;
 let touch: { x: number; y: number } | null = null;
 let scale = 1;
@@ -162,9 +165,29 @@ function drawPartner() {
   // Drawn in the game's own pixels, whatever the canvas's size.
   context.save();
   context.scale(factor, factor);
-  drawFigure(context, { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: partnerMotion.moving(now), now, canMeet: canMeet(view, partnerMotion.tile) });
+  const stride = partnerMotion.stride(now);
+  const frames = characterFrames ? (partnerFemale ? characterFrames.girl : characterFrames.boy) : null;
+  const frame = frames?.[spriteFrame(partnerMotion.facing, stride.moving, stride.secondHalf, stride.odd, stride.running)];
+  drawFigure(context, { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: stride.moving, now, canMeet: canMeet(view, partnerMotion.tile), frame });
   context.restore();
   figureBox = figureBounds(spot);
+}
+
+/** The player's character pictures out of the game file (a problem with them is not one for the game: the stand-in is drawn instead). */
+function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[number] | undefined): typeof characterFrames {
+  if (!game?.sprites || typeof OffscreenCanvas === "undefined") return null;
+  try {
+    const found = loadPlayerSprites(new Uint8Array(rom), game.sprites);
+    if (!found) return null;
+    const canvases = (set: typeof found.boy) => set.map((picture) => {
+      const canvas = new OffscreenCanvas(picture.width, picture.height);
+      canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(picture.rgba), picture.width, picture.height), 0, 0);
+      return canvas;
+    });
+    return { boy: canvases(found.boy), girl: canvases(found.girl) };
+  } catch {
+    return null;
+  }
 }
 
 function step(wantDraw: boolean) {
@@ -465,6 +488,7 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   }
   const game = READER_GAMES.find((one) => one.code === info?.code);
   readerGame = game;
+  characterFrames = readCharacterFrames(rom, game);
   post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game });
   running = true;
   statSince = performance.now();
