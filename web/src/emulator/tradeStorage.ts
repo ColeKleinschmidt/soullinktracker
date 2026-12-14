@@ -111,9 +111,19 @@ export function freeBoxSlot(ram: Ram, layout: Layout): { box: number; slot: numb
 
 export type Trade = { ok: true; received: { box: number; slot: number }; gave: BoxMon; got: BoxMon } | { ok: false; why: string };
 
-/** Hands `give` (what was at `spot` when it was offered) away and puts `incoming` in the game: into the slot that was given up if it was a box slot, else the first free box slot
- *  (the party is never filled by a trade), and marks the boxes as changed. Everything is checked before the first byte is written, so a refusal leaves the game as it was. */
+/** Checks everything a trade needs and writes nothing: the answer a page gives before the server lets both write. Whether `incoming` can be taken in exchange for `give` (what was at
+ *  `spot` when it was offered): the same checks `applyTrade` makes, in the same order. */
+export function checkTrade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array): Trade {
+  return trade(ram, layout, give, incoming, false);
+}
+
+/** Hands `give` away and puts `incoming` in the game: into the slot that was given up if it was a box slot, else the first free box slot (the party is never filled by a trade), and
+ *  marks the boxes as changed. Everything is checked before the first byte is written, so a refusal leaves the game as it was. */
 export function applyTrade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array): Trade {
+  return trade(ram, layout, give, incoming, true);
+}
+
+function trade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array, write: boolean): Trade {
   if (incoming.length !== BOX_SIZE) return { ok: false, why: "what was sent is not a Pokémon" };
   const got = readBoxMon(incoming);
   if (got.kind !== "mon") return { ok: false, why: "what was sent is not a whole Pokémon" };
@@ -140,6 +150,8 @@ export function applyTrade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Ui
     if (!free) return { ok: false, why: "the boxes are full" };
     received = free;
   }
+
+  if (!write) return { ok: true, received, gave: gave.mon, got: got.mon };
 
   // The writes. Party first (shift the rest up, empty the last slot, one fewer), then the box, then the flag that makes the game save the boxes.
   if (give.spot.kind === "party") {

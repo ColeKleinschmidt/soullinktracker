@@ -1,19 +1,101 @@
 // The window about the partner, opened by pressing A next to them in the game or clicking their figure: who they are, whether they are in the game, and their party as
-// their game last reported it, with the soul-link each Pokémon is in. Trading starts here (it is the next step: the button says so).
+// their game last reported it, with the soul-link each Pokémon is in. Trading starts here: pick one of yours, see what the partner offers, and both confirm (tradeController.ts).
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Dialog } from "../components/ui";
 import { Icon } from "../preview/icons";
 import { Gender, HpMeter, PetName, usePreview, Button } from "../preview/parts";
 import { partyRows } from "../preview/party";
 import { PetSprite } from "../preview/pokemon";
 import { bondFor } from "../preview/store";
+import type { TradeController, Summary } from "./tradeController";
 
-export function MeetDialog({ name, online, onClose }: {
+/** A Pokémon in the trade: the tracker's picture of it when the tracker has it, else what the server said of it. */
+function TradeCard({ title, summary, empty }: { title: string; summary: Summary | null; empty: string }) {
+  const { state } = usePreview();
+  const mon = summary?.key ? state.mons[String(summary.key)] : undefined;
+  return (
+    <div className="flex min-h-[4.5rem] flex-1 items-center gap-2 rounded-lg border-2 border-line bg-white p-1.5">
+      <span className="w-full min-w-0">
+        <span className="block text-muted">{title}</span>
+        {summary ? (
+          <span className="flex items-center gap-2">
+            {mon && <PetSprite mon={mon} className="size-12" itemClass="size-4" />}
+            <span className="min-w-0">
+              <span className="block truncate font-display">{String(summary.nickname ?? summary.species ?? "")}</span>
+              <span className="block text-muted">{String(summary.species ?? "")} · Lv {String(summary.level ?? "?")}</span>
+            </span>
+          </span>
+        ) : <span className="block text-muted">{empty}</span>}
+      </span>
+    </div>
+  );
+}
+
+function TradePanel({ name, trade }: { name: string; trade: TradeController }) {
+  const { state } = usePreview();
+  const view = useSyncExternalStore(trade.subscribe, trade.snapshot);
+  // What the game has, and whether this is a moment to trade, looked at while the panel is open.
+  useEffect(() => {
+    void trade.refresh();
+    const timer = setInterval(() => void trade.refresh(), 2000);
+    return () => clearInterval(timer);
+  }, [trade]);
+  const choices = view.owned.filter((one) => state.mons[one.key]);
+  const working = view.stage === "working";
+  return (
+    <section aria-label="Trade" className="space-y-2 rounded-lg border-2 border-ink bg-warn-soft p-2">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <TradeCard title="You give" summary={view.mine?.summary ?? null} empty="Choose one of yours below." />
+        <TradeCard title={`${name} gives`} summary={view.theirs?.summary ?? null} empty={`Waiting for ${name} to choose.`} />
+      </div>
+      {view.note && <p role="status">{view.note}</p>}
+      {!view.idle && <p className="text-muted">Close any menu in the game and stand still in it to trade.</p>}
+      {working && <p role="status">Trading…</p>}
+      {view.mine && view.theirs && !working && (
+        <p className="text-muted">{view.iConfirmed ? (view.theyConfirmed ? "Both of you agreed." : `You agreed. Waiting for ${name}.`) : view.theyConfirmed ? `${name} agreed. Do you?` : "Both of you must agree to trade."}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" disabled={!view.mine || !view.theirs || view.iConfirmed || working || !view.idle} onClick={() => trade.confirm()}>Agree to trade</Button>
+        <Button disabled={(!view.mine && !view.theirs) || working} onClick={() => trade.withdraw()}>Take back</Button>
+      </div>
+      {!working && (
+        <>
+          <p className="text-muted">Your Pokémon (party, then boxes):</p>
+          {choices.length === 0 ? <p className="text-muted">Your game has not reported any Pokémon yet.</p> : (
+            <ul className="grid max-h-56 grid-cols-3 gap-1.5 overflow-y-auto sm:grid-cols-4" aria-label="Your Pokémon">
+              {choices.map((one) => {
+                const mon = state.mons[one.key];
+                const picked = view.mine?.summary.key === one.key;
+                return (
+                  <li key={one.key}>
+                    <button type="button" aria-pressed={picked} onClick={() => trade.offer(one)}
+                      className={`grid w-full justify-items-center rounded-lg border-2 p-1 ${picked ? "border-ink bg-white" : "border-line bg-white hover:border-ink"}`}>
+                      <PetSprite mon={mon} className="size-12" itemClass="size-4" />
+                      <span className="w-full truncate text-center">{mon.nickname}</span>
+                      <span className="text-muted">{one.spot.kind === "party" ? "Party" : `Box ${one.spot.box + 1}`}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function MeetDialog({ name, online, trade, onClose }: {
   name: string;
   /** The partner is connected to the live line (playing right now). */
   online: boolean;
+  /** The page's half of a trade, null while there is no game to trade from. */
+  trade: TradeController | null;
   onClose: () => void;
 }) {
   const { state } = usePreview();
+  const [trading, setTrading] = useState(false);
+  const allowed = state.rules.partnerTrades !== false;
   const { theirs } = partyRows(state.mons, state.bonds, "game");
   const party = theirs.filter((mon): mon is NonNullable<typeof mon> => !!mon);
   const heard = state.players.theirs.status === "ok";
@@ -51,9 +133,11 @@ export function MeetDialog({ name, online, onClose }: {
             })}
           </ul>
         )}
+        {trading && trade && allowed && <TradePanel name={name} trade={trade} />}
         <div className="flex flex-wrap items-center justify-end gap-2 border-t-2 border-line pt-2">
-          <span className="mr-auto text-muted">Trading is the next thing to come.</span>
-          <Button disabled title="Trading is the next thing to come"><Icon name="swap" className="size-4" />Trade</Button>
+          {!allowed && <span className="mr-auto text-muted">Trading between players is turned off in this run's rules.</span>}
+          {allowed && !online && <span className="mr-auto text-muted">{name} has to be in the game to trade.</span>}
+          <Button disabled={!trade || !allowed || !online} aria-pressed={trading} onClick={() => setTrading((on) => !on)}><Icon name="swap" className="size-4" />{trading ? "Hide trade" : "Trade"}</Button>
           <Button variant="primary" onClick={onClose}>Close</Button>
         </div>
       </div>

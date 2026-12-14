@@ -16,6 +16,8 @@ export interface RoomEvents {
   presence(online: boolean): void;
   /** The partner is here, or took a step. */
   partner(position: RoomPosition): void;
+  /** A step of a trade came down the line (tracker/trades.py): offered, confirmed, prepare, commit, complete, failed, rollback... */
+  trade?(message: Record<string, unknown>): void;
 }
 
 /** What of a WebSocket this uses, so a test can stand one in. */
@@ -154,7 +156,7 @@ export class RoomClient {
 
   private heard(data: unknown) {
     if (typeof data !== "string") return;
-    let message: { t?: string; online?: unknown; pos?: unknown } & Partial<RoomPosition>;
+    let message: { t?: string; online?: unknown; pos?: unknown } & Partial<RoomPosition> & Record<string, unknown>;
     try {
       message = JSON.parse(data);
     } catch {
@@ -165,9 +167,22 @@ export class RoomClient {
       if (isPosition(message.pos)) this.events.partner(message.pos);
     } else if (message.t === "presence") {
       this.events.presence(message.online === true);
+    } else if (message.t === "trade") {
+      this.events.trade?.(message);
     } else if (message.t === "pos" && isPosition(message)) {
       this.events.partner({ map: message.map, x: message.x, z: message.z, facing: message.facing });
     }
+  }
+
+  /** Says a step of a trade to the site (it checks it and passes it on). Returns whether the line took it. */
+  sendTrade(step: Record<string, unknown>): boolean {
+    if (!this.up || !this.socket) return false;
+    try {
+      this.socket.send(JSON.stringify({ t: "trade", ...step }));
+    } catch {
+      return false;
+    }
+    return true;
   }
 
   /** Says where the player is. A position that is the same as the last is said again only now and then (see HEARTBEAT_MS). Does nothing while the line is down: the page's

@@ -16,7 +16,9 @@ import { canMeet, figureBounds, hits } from "./meet";
 import { PartnerMotion, partnerOnScreen, readView } from "./partner";
 import { RoomClient } from "./room";
 import { drawFigure } from "./partnerFigure";
-import type { FromWorker, InitMessage, Stats, ToWorker } from "./protocol";
+import { applyTrade, checkTrade, layoutFor, ownedPokemon, type Ram } from "./tradeStorage";
+import { toHex } from "./gameReader";
+import type { FromWorker, InitMessage, Stats, ToWorker, TradeTerms } from "./protocol";
 
 interface Core {
   HEAPU8: Uint8Array;
@@ -44,6 +46,8 @@ const DRAW_EVERY_MS = 14;
 const SAVE_QUIET_MS = 1500;
 /** How often the player's position is looked at for the live line: a step is 130 ms when running, so this catches each one; reading it is a few words of memory. */
 const POSITION_EVERY_MS = 50;
+/** While a trade is being made the player's keys are not given to the game for at most this long (the pages check, then both write: nothing may open a menu in between). */
+const TRADE_HOLD_MS = 6_000;
 /** The partner's figure goes if nothing has been heard of them for this long (the line sends their position again every few seconds while they play). */
 const PARTNER_STALE_MS = 12_000;
 
@@ -59,6 +63,9 @@ let sampleRate = 48000;
 let player: string | null = null;
 
 let keys = 0;
+/** Until when the player's keys are held back from the game (a trade is being made), and the state the game goes back to if the other player's game could not take it. */
+let tradeHoldUntil = 0;
+let tradeUndo: Uint8Array | null = null;
 let touch: { x: number; y: number } | null = null;
 let scale = 1;
 let fast = false;
@@ -163,7 +170,8 @@ function drawPartner() {
 function step(wantDraw: boolean) {
   if (!core) return;
   const draw = wantDraw && shown;
-  core._runFrame(draw ? 1 : 0, keys, touch ? 1 : 0, touch?.x ?? 0, touch?.y ?? 0);
+  const held = performance.now() < tradeHoldUntil;
+  core._runFrame(draw ? 1 : 0, held ? 0 : keys, !held && touch ? 1 : 0, held ? 0 : touch?.x ?? 0, held ? 0 : touch?.y ?? 0);
   statFrames += 1;
   totalFrames += 1;
   // The sound of the frame, always asked for (the emulator's sound queue must be emptied), and kept to be played (also in Fast Forward: it is played as fast as it comes).
@@ -467,6 +475,73 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   if (player && game) startUplink(player);
 }
 
+// Trading (docs/MULTIPLAYER_PLAN.md, Phase 3; the writes are in tradeStorage.ts) -----------------------
+
+const fromHex = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+const memory: Ram = {
+  read: (address, length) => { const raw = peek(address, length); return raw ? raw.slice() : null; },
+  write: (address, bytes) => {
+    const offset = address - RAM_START;
+    if (!core || offset < 0 || offset + bytes.length > RAM_BYTES) return false;
+    core.HEAPU8.set(bytes, core._getSymbol(7) + offset);
+    return true;
+  },
+};
+
+/** The trade's place in the game's memory, and the reader that says whether the game is in a state for it; null when this is not a game with trading (or a title screen). */
+function tradeGround() {
+  const base = ownReader?.saveBase();
+  const layout = base ? layoutFor(base.game, base.save) : null;
+  return ownReader && layout ? { reader: ownReader, layout } : null;
+}
+
+function tradeList(ticket: number) {
+  const ground = tradeGround();
+  const mons = ground ? ownedPokemon(memory, ground.layout).map((one) => ({ key: one.mon.key, spot: one.spot, hex: toHex(one.raw) })) : [];
+  post({ type: "tradeOwned", ticket, idle: !!ground?.reader.fieldIdle(), mons });
+}
+
+function tradeTerms(terms: TradeTerms) {
+  return { give: { spot: terms.give.spot, raw: fromHex(terms.give.hex) }, incoming: fromHex(terms.incoming) };
+}
+
+function tradeCheck(ticket: number, terms: TradeTerms) {
+  const ground = tradeGround();
+  if (!ground) return post({ type: "tradeChecked", ticket, ok: false, why: "this game cannot trade" });
+  if (!ground.reader.fieldIdle()) return post({ type: "tradeChecked", ticket, ok: false, why: "close the menu and stand in the game first" });
+  const { give, incoming } = tradeTerms(terms);
+  const result = checkTrade(memory, ground.layout, give, incoming);
+  // Held from now: the player's keys do not reach the game until the trade is written or called off.
+  if (result.ok) tradeHoldUntil = performance.now() + TRADE_HOLD_MS;
+  post({ type: "tradeChecked", ticket, ok: result.ok, why: result.ok ? "" : result.why });
+}
+
+function tradeApply(ticket: number, terms: TradeTerms) {
+  const ground = tradeGround();
+  const failed = (why: string) => { tradeHoldUntil = 0; post({ type: "tradeApplied", ticket, ok: false, why, gave: null, got: null }); };
+  if (!ground) return failed("this game cannot trade");
+  if (!ground.reader.fieldIdle()) return failed("the game was not in a state to trade");
+  // What the game was a moment ago, to go back to if the other player's game could not take its half.
+  tradeUndo = snapshot();
+  const { give, incoming } = tradeTerms(terms);
+  const result = applyTrade(memory, ground.layout, give, incoming);
+  tradeHoldUntil = 0;
+  if (!result.ok) {
+    tradeUndo = null;
+    return failed(result.why);
+  }
+  post({ type: "tradeApplied", ticket, ok: true, why: "", gave: result.gave.key, got: result.got.key });
+}
+
+function tradeRollback(ticket: number) {
+  const back = tradeUndo;
+  tradeUndo = null;
+  tradeHoldUntil = 0;
+  const ok = !!back && restore(back);
+  if (ok) afterRestore();
+  post({ type: "tradeRolledBack", ticket, ok });
+}
+
 const reportRoom = () => post({ type: "room", line: !!room?.connected, partnerOnline });
 
 /** The live line to the site (room.ts): the player's steps go up it, the partner's come down it. */
@@ -484,6 +559,7 @@ function startRoom() {
       partnerMotion.push(position, performance.now());
       partnerHeardAt = performance.now();
     },
+    trade: (message) => post({ type: "tradeLine", message }),
   });
   room.start();
   intervals.push(setInterval(() => {
@@ -582,6 +658,12 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       case "saveState": await takeState(data.ticket, data.picture); break;
       case "loadState": await putStateBack(data.ticket, data.bytes); break;
       case "undoLoad": undoLoad(data.ticket); break;
+      case "tradeList": tradeList(data.ticket); break;
+      case "tradeSay": room?.sendTrade(data.step); break;
+      case "tradeCheck": tradeCheck(data.ticket, data); break;
+      case "tradeApply": tradeApply(data.ticket, data); break;
+      case "tradeRollback": tradeRollback(data.ticket); break;
+      case "tradeRelease": tradeHoldUntil = 0; break;
       case "stop": stop(); break;
     }
   } catch (problem) {

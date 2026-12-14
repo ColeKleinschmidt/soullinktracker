@@ -10,6 +10,7 @@ import type { SyncStatus } from "../lib/sync";
 import { AudioOut } from "./audioOut";
 import { ControlsDialog } from "./ControlsDialog";
 import { MeetDialog } from "./MeetDialog";
+import { TradeController } from "./tradeController";
 import { SavesDialog, type GameAction } from "./SavesDialog";
 import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
 import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
@@ -151,6 +152,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const importer = useRef<HTMLInputElement>(null);
   const audio = useRef<AudioOut | null>(null);
   const session = useRef<EmulatorSession | null>(null);
+  /** The page's half of a trade with the partner (tradeController.ts), made with each session. */
+  const trade = useRef<TradeController | null>(null);
   const current = useRef<Playing | null>(null);
   const settingsNow = useRef(settings);
   settingsNow.current = settings;
@@ -373,6 +376,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     void actions.current.flush(false);
     session.current?.destroy();
     session.current = null;
+    trade.current = null;
     host.current?.replaceChildren();
     current.current = null;
     statesNow.current = [];
@@ -676,11 +680,13 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         uplink: (status, state) => setUplink({ status, state }),
         room: (_line, online) => setPartnerOnline(online),
         meet: () => setMeetOpen(true),
+        tradeLine: (message) => trade.current?.handle(message),
         hotkey,
         fastForward: setFastHeld,
         pads: setPads,
       }, settingsNow.current.controls);
       session.current = next;
+      trade.current = new TradeController(next);
       await next.start(buffer, saved?.bytes ?? null, player, resume?.bytes ?? null, roomAddress(player));
     } catch (failure) {
       stop();
@@ -977,7 +983,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       <input ref={picker} type="file" accept=".nds,.srl,.dsi,.ids" hidden onChange={(event) => { chooseFile(event.target.files); event.target.value = ""; }} />
       <input ref={importer} type="file" accept=".sav,.dsv,.sav.bak" hidden onChange={(event) => { void chooseSave(event.target.files); event.target.value = ""; }} />
       <input ref={stateFiler} type="file" accept=".slstate" hidden onChange={(event) => { void addStateFile(event.target.files); event.target.value = ""; }} />
-      {meetOpen && playing && partnerName && <MeetDialog name={partnerName} online={partnerOnline} onClose={() => setMeetOpen(false)} />}
+      {meetOpen && playing && partnerName && <MeetDialog name={partnerName} online={partnerOnline} trade={trade.current} onClose={() => setMeetOpen(false)} />}
       {savesOpen && playing && (
         <SavesDialog title={game?.title ?? ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} cloud={cloudAvailable(player) ? { on: settings.cloudSave, onChange: (on) => change({ cloudSave: on }) } : null} busy={busy} importing={!!importing}
           keys={{ save: settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key", load: settings.controls.hotkeys.quickLoad.keys.map(keyName)[0] ?? "no key", next: settings.controls.hotkeys.nextSlot.keys.map(keyName)[0] ?? "no key" }}

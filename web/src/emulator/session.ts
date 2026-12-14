@@ -6,7 +6,7 @@ import { InputHub } from "./inputHub";
 import type { Controls, Hotkey } from "./input";
 import { loadProblem } from "./rom";
 import { squeeze } from "./squeeze";
-import type { FromWorker, Stats, ToWorker } from "./protocol";
+import type { FromWorker, OwnedMon, Stats, ToWorker, TradeTerms } from "./protocol";
 
 export interface SessionHandlers {
   loaded(info: { title: string; code: string; tracked: boolean }): void;
@@ -19,6 +19,8 @@ export interface SessionHandlers {
   room(line: boolean, partnerOnline: boolean): void;
   /** The player pressed A next to the partner, or clicked their figure. */
   meet(): void;
+  /** A step of a trade came down the live line from the other player. */
+  tradeLine(message: Record<string, unknown>): void;
   hotkey(hotkey: Hotkey): void;
   fastForward(held: boolean): void;
   pads(count: number): void;
@@ -43,6 +45,7 @@ export class EmulatorSession {
   private readonly waiting = new Map<number, (bytes: Uint8Array) => void>();
   private readonly waitingStates = new Map<number, (snapshot: Snapshot | null) => void>();
   private readonly waitingLoads = new Map<number, (result: { ok: boolean; canUndo: boolean }) => void>();
+  private readonly answers = new Map<number, (value: never) => void>();
   private ticket = 0;
   private ended = false;
   private scale = 1;
@@ -62,6 +65,47 @@ export class EmulatorSession {
       pads: (count) => handlers.pads(count),
       topClick: (x, y) => this.send({ type: "click", x, y }),
     }, controls);
+  }
+
+  // Trading (see tradeController.ts) --------------------------------------------------
+
+  private answered(ticket: number, value: unknown) {
+    const done = this.answers.get(ticket);
+    this.answers.delete(ticket);
+    (done as ((value: unknown) => void) | undefined)?.(value);
+  }
+
+  private ask<T>(message: (ticket: number) => ToWorker, otherwise: T, seconds = 8): Promise<T> {
+    return new Promise((resolve) => {
+      const ticket = ++this.ticket;
+      this.answers.set(ticket, resolve as (value: never) => void);
+      this.send(message(ticket));
+      setTimeout(() => { if (this.answers.delete(ticket)) resolve(otherwise); }, seconds * 1000);
+    });
+  }
+
+  tradeList(): Promise<{ idle: boolean; mons: OwnedMon[] }> {
+    return this.ask((ticket) => ({ type: "tradeList", ticket }), { idle: false, mons: [] });
+  }
+
+  tradeSay(step: Record<string, unknown>) {
+    this.send({ type: "tradeSay", step });
+  }
+
+  tradeCheck(terms: TradeTerms): Promise<{ ok: boolean; why: string }> {
+    return this.ask((ticket) => ({ type: "tradeCheck", ticket, ...terms }), { ok: false, why: "the game did not answer" });
+  }
+
+  tradeApply(terms: TradeTerms): Promise<{ ok: boolean; why: string; gave: string | null; got: string | null }> {
+    return this.ask((ticket) => ({ type: "tradeApply", ticket, ...terms }), { ok: false, why: "the game did not answer", gave: null, got: null });
+  }
+
+  tradeRollback(): Promise<boolean> {
+    return this.ask((ticket) => ({ type: "tradeRollback", ticket }), false);
+  }
+
+  tradeRelease() {
+    this.send({ type: "tradeRelease" });
   }
 
   private send(message: ToWorker, transfer: Transferable[] = []) {
@@ -90,6 +134,11 @@ export class EmulatorSession {
       case "uplink": this.handlers.uplink(message.status, message.state); break;
       case "room": this.handlers.room(message.line, message.partnerOnline); break;
       case "meet": this.handlers.meet(); break;
+      case "tradeLine": this.handlers.tradeLine(message.message); break;
+      case "tradeOwned": this.answered(message.ticket, { idle: message.idle, mons: message.mons }); break;
+      case "tradeChecked": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
+      case "tradeApplied": this.answered(message.ticket, { ok: message.ok, why: message.why, gave: message.gave, got: message.got }); break;
+      case "tradeRolledBack": this.answered(message.ticket, message.ok); break;
       case "state": {
         const done = this.waitingStates.get(message.ticket);
         this.waitingStates.delete(message.ticket);
