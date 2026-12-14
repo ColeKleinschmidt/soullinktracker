@@ -273,6 +273,10 @@ function Credits({ site }: { site: Site | null }) {
         <List>
           <li><A href="https://pokeapi.co">PokeAPI</A> (BSD-3-Clause): the Pokémon, move, ability and type data.</li>
           <li>
+            The pictures of Pokémon following a player in the game are the overworld sprites of the <A href="https://github.com/rh-hideout/pokeemerald-expansion">pokeemerald-expansion</A> project, made by its community (credited there, among
+            them princess-phoenix, larryturbo and kidkatt). They are loaded from that project's repository while you play and are not kept by this site; the Pokémon they show belong to Nintendo.
+          </li>
+          <li>
             <A href="https://bulbapedia.bulbagarden.net">Bulbapedia</A> and its contributors: the notes on where an item comes from and the notes on gift and egg Pokémon (on the map, items and Pokémon screens) are taken from its pages, under the{" "}
             <A href="https://creativecommons.org/licenses/by-nc-sa/2.5/">Creative Commons Attribution-NonCommercial-ShareAlike 2.5</A> licence. That is why Soul Link Tracker stays non-commercial, and why those notes stay under that licence.
           </li>

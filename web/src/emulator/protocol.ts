@@ -43,6 +43,8 @@ export type ToWorker =
   | { type: "partner"; partner: { name: string; female: boolean } | null }
   /** The Pokémon that follow the players, drawn over the game: whether to show them, and the national number of the one behind this player and the one behind the other (null: none). */
   | { type: "followers"; shown: boolean; self: number | null; partner: number | null }
+  /** The picture of a Pokémon that follows (followerArt.ts: six frames of 32 by 32, facing down, up and left), loaded by the page. */
+  | { type: "followerArt"; species: number; bitmap: ImageBitmap }
   /** The picture is drawn this many times the game's own size in each direction (1 to 4), for a page that shows it at a size that is not a whole multiple: the pixels stay even. */
   | { type: "resolution"; factor: number }
   /** A click on the game's top screen, at this place in the game's pixels (a click on the partner's figure opens the window about them). */

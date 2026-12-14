@@ -230,6 +230,11 @@ export class EmulatorSession {
     this.send({ type: "followers", shown, self, partner });
   }
 
+  /** The picture of a Pokémon that follows (it is handed over, so it cannot be used again here). */
+  sendFollowerArt(species: number, bitmap: ImageBitmap) {
+    this.send({ type: "followerArt", species, bitmap }, [bitmap]);
+  }
+
   /** Whether the page can be seen (see `shown` in protocol.ts). */
   setShown(shown: boolean) {
     this.send({ type: "shown", shown });

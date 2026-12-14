@@ -43,3 +43,7 @@ Other people's work that is used here
 - pokeplatinum (https://github.com/pret/pokeplatinum), PKHeX (https://github.com/kwsch/PKHeX) and community notes on the DS save format were read to check where the game
   keeps its data (the offsets in tools/data/reader_*.json). Nothing of their code is copied.
 - React, Vite, Tailwind CSS, FastAPI and the other packages listed in web/package.json and tracker/requirements.txt keep their own (permissive) licences.
+
+3. Following Pokemon pictures.
+   The pictures of the Pokemon that follow a player in the game are the overworld sprites of the pokeemerald-expansion project (https://github.com/rh-hideout/pokeemerald-expansion), made by
+   its community (credited in that project, among them princess-phoenix, larryturbo and kidkatt). They are loaded from that repository as the page runs and are not part of this repository.

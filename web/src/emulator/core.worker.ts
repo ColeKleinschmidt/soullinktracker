@@ -16,7 +16,6 @@ import { canMeet, figureBounds, hits } from "./meet";
 import { PartnerMotion, partnerOnScreen, readView } from "./partner";
 import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
-import { loadIcons, type Icons } from "./pokemonIcons";
 import { loadPlayerSprites, spriteFrame } from "./playerSprites";
 import { applyTrade, checkTrade, layoutFor, ownedPokemon, type Ram } from "./tradeStorage";
 import { toHex } from "./gameReader";
@@ -69,9 +68,8 @@ let keys = 0;
 let tradeHoldUntil = 0;
 /** The game's own pictures of the player's character, as images to draw (null: this game's are not known, so the stand-in is drawn). */
 let characterFrames: { boy: OffscreenCanvas[]; girl: OffscreenCanvas[] } | null = null;
-/** The game's own party icons (pokemonIcons.ts), drawn for the Pokémon that follow the players; null when this game's are not known. */
-let iconSet: Icons | null = null;
-const iconCanvases = new Map<number, { frames: OffscreenCanvas[]; centre: number; bottom: number } | null>();
+/** The pictures of the Pokémon that follow the players (followerArt.ts, handed over by the page), by national number, and the lowest row of each with something in it. */
+const followerArt = new Map<number, { sheet: ImageBitmap; bottom: number }>();
 /** Whether to draw them, and the national number of the Pokémon behind this player and the one behind the other (null: none). */
 let followersShown = false;
 let followerSelf: number | null = null;
@@ -183,47 +181,23 @@ function drawPartner(view: ReturnType<typeof readView>) {
   figureBox = figureBounds(spot);
 }
 
-function safely<T>(read: () => T | null): T | null {
-  try {
-    return read();
-  } catch {
-    return null;
-  }
-}
-
-/** The icon of a Pokémon as images to draw (made the first time it is wanted). */
-function iconOf(species: number) {
-  if (!iconCanvases.has(species)) {
-    const icon = iconSet?.of(species);
-    iconCanvases.set(species, icon ? {
-      frames: icon.frames.map((picture) => {
-        const canvas = new OffscreenCanvas(picture.width, picture.height);
-        canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(picture.rgba), picture.width, picture.height), 0, 0);
-        return canvas;
-      }),
-      centre: icon.centre,
-      bottom: icon.bottom,
-    } : null);
-  }
-  return iconCanvases.get(species) ?? null;
-}
-
 /** The Pokémon that follow: this player's behind them, and the partner's behind the partner when they are here. Drawn first, so a figure stands in front of its Pokémon. */
 function drawFollowers(view: NonNullable<ReturnType<typeof readView>>) {
-  if (!context || !followersShown || !iconSet) return;
+  if (!context || !followersShown) return;
   const now = performance.now();
   const one = (owner: PartnerMotion, species: number | null) => {
-    if (species === null || !owner.present) return;
-    const icon = iconOf(species);
+    const art = species === null ? undefined : followerArt.get(species);
+    if (!art || !owner.present) return;
     const follower = owner.follower(now);
-    if (!icon || !follower) return;
+    if (!follower) return;
     const spot = partnerOnScreen(view, { map: owner.map }, follower);
     if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return;
-    // The icons face left; a Pokémon going right is turned round. It bounces while it walks, and now and then when it waits.
-    const frame = icon.frames[Math.floor(now / (follower.moving ? 130 : 480)) % 2];
+    // The picture has two frames for each of down, up and left (right is left turned round); the Pokémon steps while it walks and stands on the first while it waits.
+    const pair = follower.facing === 1 ? 0 : follower.facing === 0 ? 2 : 4;
+    const frame = pair + (follower.moving ? Math.floor(now / 160) % 2 : 0);
     context!.save();
     context!.scale(factor, factor);
-    drawFollower(context!, { ...spot, frame, centre: icon.centre, bottom: icon.bottom, flip: follower.facing === 3 });
+    drawFollower(context!, { ...spot, sheet: art.sheet, frame, bottom: art.bottom, flip: follower.facing === 3 });
     context!.restore();
   };
   one(selfMotion, followerSelf);
@@ -546,8 +520,6 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   const game = READER_GAMES.find((one) => one.code === info?.code);
   readerGame = game;
   characterFrames = readCharacterFrames(rom, game);
-  iconSet = game?.icons && typeof OffscreenCanvas !== "undefined" ? safely(() => loadIcons(new Uint8Array(rom), game.icons!)) : null;
-  iconCanvases.clear();
   post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game });
   running = true;
   statSince = performance.now();
@@ -719,6 +691,20 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         if (running) restartPacing();
         break;
       case "shown": shown = data.shown; break;
+      case "followerArt": {
+        // The lowest row with anything in it, to stand the Pokémon's feet on the tile.
+        const scratch = new OffscreenCanvas(data.bitmap.width, data.bitmap.height);
+        const draw = scratch.getContext("2d", { willReadFrequently: true });
+        let bottom = 28;
+        if (draw) {
+          draw.drawImage(data.bitmap, 0, 0);
+          const pixels = draw.getImageData(0, 0, scratch.width, scratch.height).data;
+          bottom = 0;
+          for (let y = scratch.height - 1; y > 0 && !bottom; y--) for (let x = 0; x < scratch.width; x++) if (pixels[(y * scratch.width + x) * 4 + 3] > 0) { bottom = y; break; }
+        }
+        followerArt.set(data.species, { sheet: data.bitmap, bottom });
+        break;
+      }
       case "followers":
         followersShown = data.shown;
         followerSelf = data.self;
