@@ -2,7 +2,8 @@
 // player is playing) it is the character itself, walking and running as the game's people do, with a shadow and a name above. For a game whose pictures are not known it is our
 // own simple stand-in: a trainer with a cap in the partner's colour. Nothing of it is kept anywhere but on the screen for as long as it is shown.
 
-import { drawPixelText, drawShadowedText, textWidth } from "./pixelText";
+import { drawPixelText } from "./pixelText";
+import { pixelLettering, type Lettering } from "./lettering";
 
 export interface Figure {
   /** The feet's place on the picture, in the game's pixels. */
@@ -20,6 +21,8 @@ export interface Figure {
   canMeet?: boolean;
   /** A time in milliseconds, for the legs. */
   now: number;
+  /** What the name plate is lettered with: the game's own font when it was read from the game file (the site's pixel font if not). */
+  lettering?: Lettering;
   /** The game's own picture of the character for this moment (32 by 32, see playerSprites.ts `spriteFrame`); without it the stand-in is drawn. */
   frame?: CanvasImageSource;
 }
@@ -115,19 +118,23 @@ function disc(draw: OffscreenCanvasRenderingContext2D, x: number, y: number, d: 
   }
 }
 
-/** The name over the head: a small navy plate with a pointer to the head, in the site's pixel lettering drawn onto the game's own pixels (so it is crisp at any size the game is
- *  shown, as the game's own text is). When the player is close enough to talk to them, a round red button with an A on it sits at the start of the plate, as the game shows its
- *  buttons. `top` is the top of the head. */
+/** The name over the head: a small plate with a pointer to the head, in the game's own lettering when it could be read from the game file (a white plate with dark letters, as
+ *  the game's own text) else in the site's pixel font (a navy plate with white letters). All whole pixels of the game's own picture, so it is as crisp as the game at any size
+ *  it is shown. When the player is close enough to talk to them, a round red button with an A on it sits at the start of the plate, as the game shows its buttons. `top` is the
+ *  top of the head. */
 function nameTag(draw: OffscreenCanvasRenderingContext2D, figure: Figure, x: number, top: number) {
+  const letters = figure.lettering ?? pixelLettering;
+  const game = letters.kind === "game";
   const label = figure.name.length > 12 ? `${figure.name.slice(0, 11)}…` : figure.name;
   if (!label) return;
   const badge = figure.canMeet ? 14 : 0;
-  const inner = textWidth(label) + 9 + badge;
-  const height = 14;
+  const textW = letters.width(label);
+  const inner = textW + 10 + badge;
+  const height = game ? 19 : 14;
   const left = Math.round(x - inner / 2);
   const plateTop = Math.round(top) - height - 6;
-  const edge = "#f6f6f6";
-  const plate = "#1c2947";
+  const edge = game ? "#4a4a58" : "#f6f6f6";
+  const plate = game ? "#fcfcfc" : "#1c2947";
   // The edge, a rectangle with its four corner pixels left out, then the plate inside it.
   draw.fillStyle = edge;
   draw.fillRect(left, plateTop - 1, inner, height + 2);
@@ -146,14 +153,16 @@ function nameTag(draw: OffscreenCanvasRenderingContext2D, figure: Figure, x: num
   draw.fillRect(middle, plateTop + height + 3, 1, 1);
   let pen = left + 5;
   if (badge) {
-    // The button: a white ring, a red face, the letter in white. Eleven across, so the letter (five wide, seven tall) has two clear pixels all round.
-    disc(draw, left + 2, plateTop + 1, 11, edge);
-    disc(draw, left + 3, plateTop + 2, 9, "#d8362f");
-    drawPixelText(draw, "A", left + 5, plateTop + 2, "#ffffff");
+    // The button: a ring, a red face, the letter in white. Eleven across, so the letter has two clear pixels all round.
+    const discTop = plateTop + Math.round((height - 11) / 2);
+    disc(draw, left + 2, discTop, 11, game ? "#4a4a58" : "#f6f6f6");
+    disc(draw, left + 3, discTop + 1, 9, "#d8362f");
+    drawPixelText(draw, "A", left + 5, discTop + 1, "#ffffff");
     pen = left + 5 + badge;
   }
-  // Letters start on row 1 of their ten-row cell, so the cell goes three above the plate's middle line.
-  drawShadowedText(draw, label, pen, plateTop + 3, "#ffffff", "rgba(0,0,0,0.6)");
+  // The lettering's line is centred in the plate (the pixel font's capitals start a row down its line).
+  const textTop = plateTop + Math.round((height - letters.height) / 2) + (game ? 0 : 1);
+  letters.draw(draw, label, pen, textTop, game ? "#383840" : "#ffffff", game ? "#c4c4cc" : "rgba(0,0,0,0.6)");
 }
 
 export interface FollowerDrawing {

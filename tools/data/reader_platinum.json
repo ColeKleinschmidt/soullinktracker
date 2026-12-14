@@ -49,6 +49,11 @@
     "count": "540",
     "palette_table": "0111000022110122000210022202222222200210"
   },
+  "font": {
+    "_about": "The game's own lettering (web/src/emulator/gameFont.ts reads it out of the player's game file, to draw menus and name plates over the game in the game's look): the archive, and the file in it that is the font the menus use (0: the system font; 1 is the message font, 2 the subscreen's).",
+    "narc": "graphic/pl_font.narc",
+    "member": "0"
+  },
   "trade": {
     "_about": "What a trade writes (web/src/emulator/tradeStorage.ts, docs/MULTIPLAYER_PLAN.md Phase 3). Offsets from the save (base pointer + save_from_pointer) unless it says otherwise. Proved on the real game by tools/lab/trade_proof.mjs: a Pokemon written into a box only reaches the game's own save if full_save_required (a word below the save) is set too.",
     "party_slot_bytes": "0xEC",
