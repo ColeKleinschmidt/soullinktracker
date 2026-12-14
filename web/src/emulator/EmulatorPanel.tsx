@@ -2,7 +2,7 @@
 // installed. It sits in the column on the right that DeSmuME mode keeps free. The player brings their own copy of the game; it stays in this browser.
 import { useCallback, useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { apiBase, apiKind } from "../preview/api";
-import type { PlayPlace } from "../preview/emu";
+import { DOCK_BOTTOM_PX, DOCK_CHROME_PX, DOCK_FRACTIONAL, DOCK_MIN_PIXELS, type PlayPlace } from "../preview/emu";
 import { Icon, type IconName } from "../preview/icons";
 import { Button } from "../preview/parts";
 import type { SyncStatus } from "../lib/sync";
@@ -41,8 +41,7 @@ const STAGE_RAIL_MIN_PX = 330;
 const STAGE_BOTTOM_PX = 14;
 const STAGE_STRIP_PX = 50;
 
-/** What is around the screen in the docked panel (its bar of two buttons above and the strip of buttons below, with their gaps), so the screen can be sized to leave room for it. */
-const DOCK_CHROME_PX = 116;
+/** (What is around the screen in the docked panel is `DOCK_CHROME_PX`, in emu.ts: the page sizes the column from it.) */
 const CHROME_FULL_SCREEN_PX = 70;
 
 interface Playing {
@@ -282,16 +281,21 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     } else {
       // Docked: the panel's own padding (4 px each side) and the screen's border (3 px each side) are not the picture; the column is below the bar, so the height is what is left under it.
       const top = full ? 0 : element.getBoundingClientRect().top;
-      const high = full ? innerHeight - CHROME_FULL_SCREEN_PX : innerHeight - top - DOCK_CHROME_PX - 8;
+      const high = full ? innerHeight - CHROME_FULL_SCREEN_PX : innerHeight - top - DOCK_CHROME_PX - DOCK_BOTTOM_PX;
       const fit = Math.min(element.clientWidth - 8 - 6, high * (256 / 384));
       const whole = Math.floor(fit / 256);
-      pixels = whole >= 1 ? 256 * whole : Math.max(128, Math.floor(fit));
+      // What fits, to the pixel: the column is as wide as the page chose or the player dragged it to (emu.ts), drawn smoothly when that is not a whole multiple. (Off: whole multiples only.)
+      pixels = DOCK_FRACTIONAL ? Math.max(DOCK_MIN_PIXELS, Math.floor(fit)) : whole >= 1 ? 256 * whole : Math.max(128, Math.floor(fit));
     }
     paint(pixels, stage && !full);
     setSize(pixels);
   };
   const measureRef = useRef(measure);
   measureRef.current = measure;
+  // A size that is not a whole multiple of the game's own is drawn at the next whole multiple up and shown smoothly (CSS: data-smooth); a whole one stays as it was, sharp from the game's size.
+  const smooth = DOCK_FRACTIONAL && size % 256 !== 0;
+  const drawnAt = smooth ? Math.min(4, Math.ceil(size / 256)) : 1;
+  useEffect(() => { if (playing) session.current?.setResolution(drawnAt); }, [drawnAt, playing]);
   useEffect(() => {
     const element = root.current;
     if (!element) return;
@@ -887,7 +891,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         {phase === "loading" && !which && <p role="status" className="py-8 text-center text-muted">Starting the game…</p>}
 
         {/* The two screens: the canvas is put here by launch(). */}
-        <div ref={host} hidden={!playing} style={{ width: size + 6 }}
+        <div ref={host} hidden={!playing} data-smooth={smooth || undefined} style={{ width: size + 6 }}
           className={`emu-screen relative ${paused || !visible ? "emu-paused" : ""} ${focused ? "emu-focused" : ""}`} />
         {playing && (toast || soundBreaking || note) && (
           <div role="status" className="absolute inset-x-2 top-12 z-10 flex flex-wrap items-center gap-1.5 rounded-lg border-2 border-ink bg-warn-soft p-1.5 shadow-[0_3px_0_#1c2947]">

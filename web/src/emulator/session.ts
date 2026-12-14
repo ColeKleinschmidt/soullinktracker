@@ -181,6 +181,11 @@ export class EmulatorSession {
     this.send({ type: "shown", shown });
   }
 
+  /** How many times the game's own size the picture is drawn at (see the protocol). */
+  setResolution(factor: number) {
+    this.send({ type: "resolution", factor });
+  }
+
   setPaused(paused: boolean) {
     this.send({ type: "pause", paused });
     if (!paused) this.audio.setSpeed(this.scale, this.fast);
