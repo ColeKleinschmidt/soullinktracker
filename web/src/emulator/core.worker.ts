@@ -18,6 +18,8 @@ import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame } from "./playerSprites";
 import { loadIcons, type Icons } from "./pokemonIcons";
+import { GameFont } from "./gameFont";
+import { pixelLettering, type Lettering } from "./lettering";
 import { SfxMixer } from "./sfx";
 import { drawUi, UI_BUTTONS, type UiScreen } from "./ui";
 import { applyTrade, checkTrade, layoutFor, ownedPokemon, type Ram } from "./tradeStorage";
@@ -75,6 +77,8 @@ let uiScreen: UiScreen | null = null;
 let suppressKeys = 0;
 let sfx = new SfxMixer(48000);
 let iconSet: Icons | null = null;
+/** What menus and name plates are lettered with: the game's own font read from the game file, else the site's pixel font. */
+let lettering: Lettering = pixelLettering;
 const iconCanvases = new Map<number, OffscreenCanvas | null>();
 /** The game's own pictures of the player's character, as images to draw (null: this game's are not known, so the stand-in is drawn). */
 let characterFrames: { boy: OffscreenCanvas[]; girl: OffscreenCanvas[] } | null = null;
@@ -162,7 +166,7 @@ function present() {
   if (uiScreen) {
     context.save();
     context.scale(factor, factor);
-    drawUi(context, uiScreen, iconImage);
+    drawUi(context, uiScreen, iconImage, lettering);
     context.restore();
   }
 }
@@ -209,7 +213,7 @@ function drawPartner(view: ReturnType<typeof readView>) {
   const stride = partnerMotion.stride(now);
   const frames = characterFrames ? (partnerFemale ? characterFrames.girl : characterFrames.boy) : null;
   const frame = frames?.[spriteFrame(partnerMotion.facing, stride.moving, stride.secondHalf, stride.odd, stride.running)];
-  drawFigure(context, { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: stride.moving, now, canMeet: canMeet(view, partnerMotion.tile), frame });
+  drawFigure(context, { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: stride.moving, now, canMeet: canMeet(view, partnerMotion.tile), frame, lettering });
   context.restore();
   figureBox = figureBounds(spot);
 }
@@ -586,6 +590,10 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   characterFrames = readCharacterFrames(rom, game);
   iconSet = null;
   iconCanvases.clear();
+  lettering = pixelLettering;
+  if (game?.font && typeof OffscreenCanvas !== "undefined") {
+    try { lettering = GameFont.load(new Uint8Array(rom), game.font) ?? pixelLettering; } catch { lettering = pixelLettering; }
+  }
   if (game?.icons && typeof OffscreenCanvas !== "undefined") {
     try { iconSet = loadIcons(new Uint8Array(rom), game.icons); } catch { iconSet = null; }
   }
