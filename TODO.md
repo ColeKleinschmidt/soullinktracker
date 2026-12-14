@@ -17,6 +17,7 @@ The owner wants this to be a better version of **SoulDew, CatchMMO, Link Cable a
 - [ ] Compare the four apps feature by feature (what each offers, how many steps each takes, how each looks) and list where ours is behind; use it to choose what to build next (trading first, see `docs/MULTIPLAYER_PLAN.md`).
 - [ ] Nuzlocke as a run mode of its own (one player, the usual rules), next to Soul Link (two players): check what the run, rules and party screens assume about a partner before building it.
 - [ ] Keep our multiplayer our own design, not copied from Link Cable or GBA-PK (the credits page says so).
+- [ ] Following Pokémon: the owner likes how CatchMMO draws the Pokémon that follows the player and its sprites. Find out which part (style, size, animation, trailing), then make our own version in the game player; draw our own or use art whose licence allows it, and credit it on `/credits`.
 
 ## Main next task: Pokémon pages, so the site replaces all documentation
 
