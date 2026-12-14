@@ -156,12 +156,26 @@ describe("RoomClient trade steps", () => {
       open: () => { const socket = { sent: [] as string[], onopen: null, onmessage: null, onclose: null, onerror: null, send(text: string) { this.sent.push(text); }, close() {} }; sockets.push(socket); return socket; },
     });
     client.start();
-    expect(client.sendTrade({ what: "withdraw" })).toBe(false); // the line is not up yet
+    expect(client.sendTrade({ what: "withdraw" })).toBe(false); // the line is not up yet: kept, and said when it is
     sockets[0].onopen!();
     expect(client.sendTrade({ what: "offer", mon: "ab" })).toBe(true);
-    expect(JSON.parse(sockets[0].sent[0])).toEqual({ t: "trade", what: "offer", mon: "ab" });
+    expect(sockets[0].sent.map((text) => JSON.parse(text))).toEqual([{ t: "trade", what: "withdraw" }, { t: "trade", what: "offer", mon: "ab" }]);
     sockets[0].onmessage!({ data: '{"t":"trade","what":"offered","id":4}' });
     expect(heard).toEqual([{ t: "trade", what: "offered", id: 4 }]);
+    client.stop();
+  });
+});
+
+describe("RoomClient keeps trade steps said while the line is down", () => {
+  it("says them when it is up again", () => {
+    const sockets: { sent: string[]; onopen: (() => void) | null; onmessage: ((event: { data: unknown }) => void) | null; onclose: (() => void) | null; onerror: (() => void) | null; send(text: string): void; close(): void }[] = [];
+    const client = new RoomClient("ws://x", { line() {}, presence() {}, partner() {} }, {
+      open: () => { const socket = { sent: [] as string[], onopen: null, onmessage: null, onclose: null, onerror: null, send(text: string) { this.sent.push(text); }, close() {} }; sockets.push(socket); return socket; },
+    });
+    client.start();
+    expect(client.sendTrade({ what: "done", trade: 4, ok: true, why: "" })).toBe(false);
+    sockets[0].onopen!();
+    expect(sockets[0].sent.map((text) => JSON.parse(text))).toEqual([{ t: "trade", what: "done", trade: 4, ok: true, why: "" }]);
     client.stop();
   });
 });

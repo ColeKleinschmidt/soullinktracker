@@ -217,11 +217,19 @@ class Boards:
             board = self._boards[run] = Board(a, b, self._clock)
         return board
 
+    def stale(self, run: str) -> bool:
+        """Whether the run's trade has gone quiet for too long (the next `get` would replace it)."""
+        board = self._boards.get(run)
+        return board is not None and board.stale()
+
     def forget_if_idle(self, run: str) -> None:
         board = self._boards.get(run)
         if board is not None and board.idle():
             del self._boards[run]
 
+
+#: A page that goes away while both are writing is waited for this long before the partner is rolled back.
+LEAVE_GRACE_SECONDS = 20.0
 
 #: What the partner is shown of an offered Pokémon (from the game's data, made here from the bytes).
 SUMMARY_FIELDS = ("key", "species_id", "species", "nickname", "level", "is_shiny", "gender", "form", "types", "held_item", "ability", "nature", "moves", "original_trainer")
@@ -231,9 +239,12 @@ class TradeDesk:
     """What the live line does with a trade message: checks the player may, runs the board, tells people. `tell(key, text)` sends to a player's pages; `trades_on(run)` says whether
     the run's rules allow trading between players; `trackers` are the two players' trackers (they know what each game last reported, and are told when a trade is done)."""
 
-    def __init__(self, tell: Callable[[str, str], Awaitable[None]], trades_on: Callable[[str], bool], clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, tell: Callable[[str, str], Awaitable[None]], trades_on: Callable[[str], bool], online: Callable[[str], bool] = lambda key: False,
+                 clock: Callable[[], float] = time.monotonic, grace: float = LEAVE_GRACE_SECONDS) -> None:
         self._tell = tell
         self._trades_on = trades_on
+        self._online = online
+        self._grace = grace
         self.boards = Boards(clock)
 
     async def _send(self, out: list[Out]) -> None:
@@ -241,8 +252,12 @@ class TradeDesk:
         for key, message in out:
             await self._tell(key, json.dumps(message, separators=(",", ":")))
 
-    async def handle(self, run: str, me: str, partner: str, trackers: dict, names: dict, message: dict) -> None:
-        """`trackers` and `names` are keyed by tracking key (`run/user`); `names` are the display names the partner is told when something of theirs is traded away."""
+    async def handle(self, run: str, me: str, partner: str, trackers: dict, message: dict) -> None:
+        """`trackers` are the two players', keyed by tracking key (`run/user`)."""
+        stale = self.boards.stale(run)
+        if stale:
+            # A trade that went quiet is not silently dropped: both are told, so neither is left on "Trading...".
+            await self._send([(player, _say("failed", why="The trade took too long and was cancelled. If a Pokémon looks wrong in your boxes, do not save the game.")) for player in (me, partner)])
         board = self.boards.get(run, me, partner)
         kind = message["what"]
         if kind == "offer":
@@ -270,12 +285,16 @@ class TradeDesk:
             await self._send(out)
             if result:
                 for key in (me, partner):
-                    other = partner if key == me else me
-                    trackers[key].mark_traded(result["keys"][key], names.get(other, "your partner"))
+                    trackers[key].mark_traded(result["keys"][key])
         self.boards.forget_if_idle(run)
 
     async def left(self, run: str, me: str, partner: str) -> None:
-        """A player's last page closed."""
+        """A player's last page closed. If the two are writing right now the player may be back in a moment (a dropped line mends itself in a second or two), and rolling the partner
+        back at once could leave one Pokémon in both games: so the end waits a little for them to come back."""
         board = self.boards.get(run, me, partner)
+        if board.phase == "committing" and self._grace > 0:
+            await asyncio.sleep(self._grace)
+            if self._online(me):
+                return
         await self._send(board.leave(me))
         self.boards.forget_if_idle(run)

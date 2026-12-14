@@ -83,8 +83,6 @@ export interface Pokemon {
   status: string | null;
   /** "traded": given to the partner in a trade (it comes back to "party" or "box" if it is traded back). */
   location: "party" | "box" | "missing" | "traded";
-  /** Who a traded Pokémon went to. */
-  traded_to?: string;
   box: number | null;
   slot: number | null;
 }

@@ -56,6 +56,8 @@ export class RoomClient {
   private up = false;
   private failures = 0;
   private lastHeard = 0;
+  /** Trade steps said while the line was down, said when it is up again (a step lost between "both wrote" and "I wrote" could leave a Pokémon in two games). */
+  private queued: Record<string, unknown>[] = [];
   private lastSent: RoomPosition | null = null;
   private lastSentAt = -Infinity;
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -111,6 +113,7 @@ export class RoomClient {
       // What is said again after a drop starts afresh: the partner may have missed the last step.
       this.lastSent = null;
       this.events.line(true);
+      for (const step of this.queued.splice(0)) this.sendTrade(step);
       clearInterval(this.ping);
       this.ping = setInterval(() => this.check(), PING_MS);
     };
@@ -174,13 +177,14 @@ export class RoomClient {
     }
   }
 
-  /** Says a step of a trade to the site (it checks it and passes it on). Returns whether the line took it. */
+  /** Says a step of a trade to the site (it checks it and passes it on). Returns whether the line took it now; when it did not, the step is kept and said as soon as the line is up. */
   sendTrade(step: Record<string, unknown>): boolean {
-    if (!this.up || !this.socket) return false;
+    const keep = () => { if (this.queued.length < 20 && !this.stopped) this.queued.push(step); return false; };
+    if (!this.up || !this.socket) return keep();
     try {
       this.socket.send(JSON.stringify({ t: "trade", ...step }));
     } catch {
-      return false;
+      return keep();
     }
     return true;
   }

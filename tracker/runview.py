@@ -158,6 +158,12 @@ class RunViews:
             return
         mine, theirs = self._sides(player)
         taken = {(side, link[side]) for link in self.links.list(player) for side in ("mine", "theirs")}
+        # A Pokémon one player traded to the other is the same Pokémon in both lists (marked traded on the giver's side): it is already part of whatever link it had, so it is not
+        # paired again as the receiver's own catch.
+        given_by_me = {key for key, entry in mine.items() if entry["location"] == "traded"}
+        given_by_them = {key for key, entry in theirs.items() if entry["location"] == "traded"}
+        mine = {key: entry for key, entry in mine.items() if key not in given_by_them}
+        theirs = {key: entry for key, entry in theirs.items() if key not in given_by_me}
 
         def allowed(a: dict, b: dict) -> bool:
             exempt = rules["shinyExemption"] and (a["is_shiny"] or b["is_shiny"])
