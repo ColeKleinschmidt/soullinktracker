@@ -70,9 +70,11 @@ function Cell({ binding, device, waiting, onWait, onClear, label }: { binding: B
   );
 }
 
-export function ControlsDialog({ controls, onChange, onClose, pads, showPartner, onShowPartner }: {
+export function ControlsDialog({ controls, onChange, onClose, pads, showPartner, onShowPartner, showFollowers, onShowFollowers }: {
   /** Whether the other player is drawn over the game when they are in the same place (absent: there is nothing to show). */
   showPartner?: boolean;
+  showFollowers?: boolean;
+  onShowFollowers?: (on: boolean) => void;
   onShowPartner?: (show: boolean) => void;
   controls: Controls;
   onChange: (controls: Controls) => void;
@@ -162,6 +164,12 @@ export function ControlsDialog({ controls, onChange, onClose, pads, showPartner,
           <label className="flex items-start gap-2 border-t-2 border-line pt-2">
             <input type="checkbox" checked={!!showPartner} onChange={(event) => onShowPartner(event.target.checked)} className="mt-1 size-4 accent-accent" />
             <span>Show my partner in the game when we are in the same place. They are drawn over the game; nothing is put into it, so your save is never touched.</span>
+          </label>
+        )}
+        {onShowFollowers && (
+          <label className="flex items-start gap-2">
+            <input type="checkbox" checked={!!showFollowers} onChange={(event) => onShowFollowers(event.target.checked)} className="mt-1 size-4 accent-accent" />
+            <span>Show the first Pokémon of each of us following behind, as the game's own party icon. Drawn over the game like the partner, so your save is never touched.</span>
           </label>
         )}
         <p className="text-muted">The left stick and the D-pad of a controller always move the D-pad. The touch screen is the lower screen: click or touch it.</p>

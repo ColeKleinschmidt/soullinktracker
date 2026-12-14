@@ -165,3 +165,35 @@ describe("the partner walking", () => {
     expect(motion.present).toBe(false);
   });
 });
+
+describe("PartnerMotion.follower", () => {
+  it("stays a tile behind: it starts behind the figure, walks where the figure was, and stops on the tile the figure left", () => {
+    const motion = new PartnerMotion();
+    expect(motion.follower(0)).toBeNull();
+    motion.push({ map: 3, x: 10, z: 10, facing: 3 }, 0);
+    // Facing right: behind is one tile left.
+    expect(motion.follower(0)).toMatchObject({ x: 9, z: 10, moving: false });
+    motion.push({ map: 3, x: 11, z: 10, facing: 3 }, 1000);
+    // The figure walks from 10 to 11; the follower from 9 to 10, at the same pace.
+    expect(motion.follower(1000)).toMatchObject({ x: 9, z: 10, facing: 3 });
+    const half = motion.follower(1180)!;
+    expect(half.x).toBeGreaterThan(9);
+    expect(half.x).toBeLessThan(10);
+    expect(half.moving).toBe(true);
+    // Arrived: the figure is on 11, the follower on 10 (the tile the figure left).
+    expect(motion.follower(2000)).toMatchObject({ x: 10, z: 10, moving: false });
+    // The figure turns up and walks: the follower comes through the corner, one tile late, and faces the way it moves.
+    motion.push({ map: 3, x: 11, z: 9, facing: 0 }, 3000);
+    expect(motion.follower(3000)).toMatchObject({ x: 10, z: 10, facing: 3 });
+    expect(motion.follower(4000)).toMatchObject({ x: 11, z: 10 });
+    motion.push({ map: 3, x: 11, z: 8, facing: 0 }, 4000);
+    expect(motion.follower(5000)).toMatchObject({ x: 11, z: 9, facing: 0 });
+  });
+
+  it("is put behind again when the figure jumps far (a door, another map)", () => {
+    const motion = new PartnerMotion();
+    motion.push({ map: 3, x: 10, z: 10, facing: 0 }, 0);
+    motion.push({ map: 4, x: 50, z: 50, facing: 0 }, 5000);
+    expect(motion.follower(5000)).toMatchObject({ x: 50, z: 51, moving: false });
+  });
+});

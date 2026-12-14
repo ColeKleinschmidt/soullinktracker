@@ -124,6 +124,20 @@ export function partnerOnScreen(view: View, pose: { map: number }, at: { x: numb
 
 /** Walks the partner from tile to tile instead of jumping: a new position starts a short walk from where the figure is now. Further than a few tiles (a door, a fly) is not a
  *  walk, and the figure is there at once. */
+/** One tile in each way a person can face: 0 up the screen, 1 down, 2 left, 3 right. */
+const STEP = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
+const tileBehind = (tile: { x: number; z: number }, facing: number) => {
+  const [dx, dz] = STEP[facing] ?? STEP[1];
+  return { x: tile.x - dx, z: tile.z - dz };
+};
+/** The way to face to go from one tile to the next one over, or null when they are the same or not neighbours in a line. */
+const facingToward = (from: { x: number; z: number }, to: { x: number; z: number }): number | null => {
+  const dx = Math.sign(to.x - from.x);
+  const dz = Math.sign(to.z - from.z);
+  const found = STEP.findIndex(([x, z]) => x === dx && z === dz);
+  return found >= 0 && (dx === 0 || dz === 0) ? found : null;
+};
+
 export class PartnerMotion {
   private from = { x: 0, z: 0 };
   private to = { x: 0, z: 0 };
@@ -136,6 +150,8 @@ export class PartnerMotion {
   private changedAt = -Infinity;
   /** How many steps have been started: the foot that comes next alternates with each. */
   private steps = 0;
+  /** The last few tiles it stood on, the newest last: the Pokémon that follows is always a tile behind. */
+  private path: { x: number; z: number }[] = [];
 
   /** `milliseconds` is the longest a step takes to walk; a step that follows another soon after (the partner is running, or walking steadily) is walked at the pace they came
    *  at, never faster than `quickest`, so the figure keeps up with the player instead of lagging a step behind. */
@@ -155,6 +171,9 @@ export class PartnerMotion {
     this.changedAt = now;
     const far = !this.known || pose.map !== this.map || Math.hypot(pose.x - here.x, pose.z - here.z) > this.farTiles;
     this.steps += 1;
+    const tile = { x: pose.x, z: pose.z };
+    if (far) this.path = [tileBehind(tile, pose.facing), tile];
+    else this.path = [...this.path.slice(-3), tile];
     this.from = far ? { x: pose.x, z: pose.z } : here;
     this.to = { x: pose.x, z: pose.z };
     this.startedAt = now;
@@ -172,6 +191,19 @@ export class PartnerMotion {
   /** Whether the figure is still walking. */
   moving(now: number): boolean {
     return this.known && now - this.startedAt < this.span && (this.from.x !== this.to.x || this.from.z !== this.to.z);
+  }
+
+  /** Where the Pokémon that follows is: one tile behind, walking from the tile before that as the figure walks from the last one to the next (so it stands on the tile the figure
+   *  has just left when the figure stops). Null before there is a place to be behind. */
+  follower(now: number): { x: number; z: number; facing: number; moving: boolean } | null {
+    const n = this.path.length;
+    if (!this.known || n < 2) return null;
+    const stand = this.path[n - 2];
+    const before = n >= 3 ? this.path[n - 3] : stand;
+    const facing = facingToward(before, stand) ?? this.facing;
+    if (!this.moving(now) || n < 3) return { x: stand.x, z: stand.z, facing, moving: false };
+    const done = this.span <= 0 ? 1 : Math.min(1, Math.max(0, (now - this.startedAt) / this.span));
+    return { x: before.x + (stand.x - before.x) * done, z: before.z + (stand.z - before.z) * done, facing, moving: before.x !== stand.x || before.z !== stand.z };
   }
 
   /** How the figure looks this moment, for the pictures the game's people have: walking or running (a step at the pace of a run), in the first or second half of the tile, and which foot. */

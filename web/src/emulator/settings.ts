@@ -17,6 +17,8 @@ export interface EmulatorSettings {
   quickSlot: number;
   /** The other player is drawn over the game when they are in the same place. */
   showPartner: boolean;
+  /** The lead Pokémon of each player follows them in the game, drawn over it like the partner. */
+  showFollowers: boolean;
   /** Pick up where the player left off: automatic save states are kept, and the game starts from the newest. */
   resume: boolean;
   /** The game's own save is also kept on the player's account (when signed in), so another computer can continue the game (cloud.ts). */
@@ -26,7 +28,7 @@ export interface EmulatorSettings {
 const SAVED_AS = "soul-link-emulator";
 
 export function readSettings(text: string | null): EmulatorSettings {
-  const fresh: EmulatorSettings = { volume: 0.8, muted: false, muteFast: false, step: NORMAL_STEP, controls: structuredClone(DEFAULT_CONTROLS), quickSlot: 1, resume: true, showPartner: true, cloudSave: true };
+  const fresh: EmulatorSettings = { volume: 0.8, muted: false, muteFast: false, step: NORMAL_STEP, controls: structuredClone(DEFAULT_CONTROLS), quickSlot: 1, resume: true, showPartner: true, showFollowers: true, cloudSave: true };
   if (!text) return fresh;
   try {
     const saved = JSON.parse(text) as Partial<EmulatorSettings>;
@@ -40,6 +42,7 @@ export function readSettings(text: string | null): EmulatorSettings {
       resume: saved.resume !== false,
       cloudSave: saved.cloudSave !== false,
       showPartner: saved.showPartner !== false,
+      showFollowers: saved.showFollowers !== false,
     };
   } catch {
     return fresh;
