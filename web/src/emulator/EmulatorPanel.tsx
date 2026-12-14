@@ -12,7 +12,7 @@ import { MeetDialog } from "./MeetDialog";
 import { SavesDialog, type GameAction } from "./SavesDialog";
 import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
 import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
-import { library, sha1, supported, type RomEntry } from "./library";
+import { isBusy, library, sha1, supported, type RomEntry } from "./library";
 import type { Stats } from "./protocol";
 import { describeRom, formatBytes } from "./rom";
 import { EmulatorSession } from "./session";
@@ -121,6 +121,9 @@ function roomAddress(player: string | null): string | null {
   return apiKind() === "preview" ? socket : null;
 }
 
+/** What to say, while playing, when the browser's storage is held by another tab of the site (see library.ts). */
+const HELD_NOTE = "Another tab of this site is holding this browser's saves, so nothing is being kept. Close or reload that tab. Meanwhile, download your save from the menu.";
+
 export function EmulatorPanel({ player, visible, partner = null, where }: {
   /** Whether the game is in the column beside the other tabs or in the middle of the Play page, and how to hide the column or open the page (absent: the column). */
   where?: PlayPlace;
@@ -160,6 +163,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [roms, setRoms] = useState<RomEntry[]>([]);
+  /** The browser's storage is held by another tab of the site (one from before an update): the kept games cannot be listed, and nothing is kept, until it is closed or reloaded. */
+  const [held, setHeld] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [uplink, setUplink] = useState<{ status: SyncStatus; state: string | null } | null>(null);
   const [partnerOnline, setPartnerOnline] = useState(false);
@@ -173,6 +178,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const [pads, setPads] = useState(0);
   const [focused, setFocused] = useState(false);
   const [size, setSize] = useState(256);
+  /** On the Play page with the cards beside the game: how tall the middle is while no game is up, so the cards beside it have the room they have when one is (see measure). */
+  const [stageHeight, setStageHeight] = useState<number | undefined>(undefined);
   const [fullscreen, setFullscreen] = useState(false);
   const [soundBreaking, setSoundBreaking] = useState(false);
   const [popup, setPopup] = useState<"speed" | "sound" | null>(null);
@@ -197,7 +204,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const strip_ = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(() => {
-    if (supported()) library.roms().then(setRoms, () => setRoms([]));
+    if (supported()) library.roms().then((all) => { setRoms(all); setHeld(false); }, (failure) => { setRoms([]); setHeld(isBusy(failure)); });
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => {
@@ -228,6 +235,9 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         const fit = Math.max(256, Math.min(room, high));
         const whole = Math.floor(fit / 256) * 256;
         setSize(whole >= fit * 0.93 ? whole : Math.floor(fit));
+        // Without a game the middle would be only as tall as its few lines, and the cards beside it (which are as tall as it is) would be squeezed to slivers: ask for the
+        // whole height the window has left, as a game would take.
+        setStageHeight(wide ? Math.max(380, Math.floor(innerHeight - top - STAGE_BOTTOM_PX)) : undefined);
         return;
       }
       // The column: the panel's own padding (4 px each side) and the screen's border (3 px each side) are not the picture.
@@ -356,8 +366,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     if (!shot) { if (say) flash("The state of the game couldn't be saved."); return false; }
     try {
       await library.putState({ key: stateKey(now.id, slot), game: now.id, slot, at: shot.at, bytes: shot.bytes, saveHash: shot.saveHash ?? undefined, thumb: shot.picture, title: now.title });
-    } catch {
-      flash("This browser is out of room for save states. Delete one you don't need.");
+    } catch (failure) {
+      flash(isBusy(failure) ? HELD_NOTE : "This browser is out of room for save states. Delete one you don't need.");
       return false;
     }
     refreshStates(now.id);
@@ -467,7 +477,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         if (known) void library.played(id).then(refresh, () => undefined);
         else {
           void library.putRom({ id, title: info.title, code: info.code, size: buffer.byteLength, added: Date.now(), played: Date.now() }, file)
-            .then(refresh, () => setNote("This browser couldn't keep the game (it is out of room), so choose it again next time."));
+            .then(refresh, (failure) => { setHeld(isBusy(failure)); setNote(isBusy(failure) ? HELD_NOTE : "This browser couldn't keep the game (it is out of room), so choose it again next time."); });
         }
       }
       const saved = supported() ? await library.save(id).catch(() => null) : null;
@@ -509,7 +519,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         stats: (next) => { (window as unknown as { __emuStats?: unknown }).__emuStats = next; setStats(next); },
         saved: (bytes, at) => {
           if (isBlank(bytes)) return; // the game formatting its memory on its first start: nothing worth keeping
-          if (supported()) library.putSave(id, bytes, at).then(() => setSavedAt(Date.now()), () => setNote("This browser couldn't keep your save. Download it from the menu."));
+          if (supported()) library.putSave(id, bytes, at).then(() => setSavedAt(Date.now()), (failure) => setNote(isBusy(failure) ? HELD_NOTE : "This browser couldn't keep your save. Download it from the menu."));
           else setNote("This browser can't keep saves. Download yours from the menu.");
         },
         uplink: (status, state) => setUplink({ status, state }),
@@ -628,7 +638,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     <section ref={root} aria-label="Play the game" data-playing={playing}
       onDragOver={(event) => { event.preventDefault(); if (idle) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={drop}
       onKeyDown={(event) => { if (event.key === "Escape" && !popup && !controlsOpen) (document.activeElement as HTMLElement | null)?.blur?.(); }}
-      style={stage && !fullscreen ? { width: size + 20 } : undefined}
+      style={stage && !fullscreen ? { width: size + 20, minHeight: playing ? undefined : stageHeight } : undefined}
       className={`emu-panel relative flex flex-col overflow-visible ${stage && playing && !fullscreen ? "" : "panel"} ${fullscreen ? "emu-panel-full" : ""}`}>
       {!fullscreen && !(stage && playing) && (
         <div className="nav-title flex items-center gap-2 rounded-t-[0.6rem] px-3 py-1.5">
@@ -662,6 +672,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
             </div>
             <p className="text-muted">You need your own copy of the game (a .nds file). It stays in this browser: it is never sent to anyone.</p>
             {problem && <p role="alert" className="rounded-lg bg-bad-soft p-2">{problem}</p>}
+            {held && (
+              <div role="alert" className="grid gap-1.5 rounded-lg bg-warn-soft p-2">
+                <p>Your kept games can't be opened right now: another tab of this site, loaded before an update, is holding them. Close that tab (or reload it), then try again. You can still choose a game file above; it just won't be kept until then.</p>
+                <div><Button onClick={refresh}><Icon name="swap" className="size-4" />Try again</Button></div>
+              </div>
+            )}
             {roms.length > 0 && (
               <div className="space-y-1.5">
                 <p className="text-muted">Kept in this browser</p>

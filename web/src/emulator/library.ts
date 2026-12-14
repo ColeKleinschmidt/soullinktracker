@@ -29,24 +29,67 @@ export interface SaveRecord {
 const DATABASE = "soul-link-emulator";
 type StoreName = "roms" | "saves" | "states";
 let opened: Promise<IDBDatabase> | null = null;
+/** The browser could not move the database to this page's version because another tab of the site still has the old one open (a tab loaded before an update). */
+let blocked = false;
+const waiting = new Set<(error: Error) => void>();
+
+/** Thrown, at once, by everything here while another tab of the site holds the database (see `blocked`). The browser waits for that tab, however long that is; the player must not. */
+export class StorageBusy extends Error {
+  constructor() {
+    super("Another tab of this site is holding this browser's games and saves.");
+    this.name = "StorageBusy";
+  }
+}
+
+export const isBusy = (error: unknown): error is StorageBusy => error instanceof StorageBusy;
 
 function open(): Promise<IDBDatabase> {
-  opened ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 2);
-    request.onupgradeneeded = () => {
-      // Version 1 had the games and the saves; version 2 adds the states (what was kept stays).
-      const names = request.result.objectStoreNames;
-      if (!names.contains("roms")) request.result.createObjectStore("roms", { keyPath: "id" });
-      if (!names.contains("saves")) request.result.createObjectStore("saves", { keyPath: "id" });
-      if (!names.contains("states")) request.result.createObjectStore("states", { keyPath: "key" }).createIndex("game", "game");
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => {
-      opened = null;
-      reject(request.error);
-    };
+  if (!opened) {
+    opened = new Promise((resolve, reject) => {
+      let request: IDBOpenDBRequest;
+      try {
+        request = indexedDB.open(DATABASE, 2);
+      } catch (failure) {
+        opened = null;
+        reject(failure);
+        return;
+      }
+      request.onupgradeneeded = () => {
+        // Version 1 had the games and the saves; version 2 adds the states (what was kept stays).
+        const names = request.result.objectStoreNames;
+        if (!names.contains("roms")) request.result.createObjectStore("roms", { keyPath: "id" });
+        if (!names.contains("saves")) request.result.createObjectStore("saves", { keyPath: "id" });
+        if (!names.contains("states")) request.result.createObjectStore("states", { keyPath: "key" }).createIndex("game", "game");
+      };
+      // The request stays open: if the other tab goes (or is reloaded), it completes by itself and the next try finds the database ready.
+      request.onblocked = () => {
+        blocked = true;
+        for (const give of waiting) give(new StorageBusy());
+        waiting.clear();
+      };
+      request.onsuccess = () => {
+        blocked = false;
+        const database = request.result;
+        // A newer page of the site asking for a newer version: let go, so this page never makes another wait.
+        database.onversionchange = () => {
+          database.close();
+          opened = null;
+        };
+        resolve(database);
+      };
+      request.onerror = () => {
+        opened = null;
+        blocked = false;
+        reject(request.error);
+      };
+    });
+  }
+  if (blocked) return Promise.reject(new StorageBusy());
+  const ready = opened;
+  return new Promise((resolve, reject) => {
+    waiting.add(reject);
+    ready.then(resolve, reject).finally(() => waiting.delete(reject));
   });
-  return opened;
 }
 
 async function run<T>(store: StoreName, mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
