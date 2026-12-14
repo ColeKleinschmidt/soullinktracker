@@ -61,6 +61,8 @@ export interface Rules {
   staticsCount: boolean;
   giftsCount: boolean;
   tradesAllowed: boolean;
+  /** Whether the two players may trade Pokémon with each other in the game (on until they turn it off). */
+  partnerTrades: boolean;
   setMode: boolean;
   noBattleItems: boolean;
   wipeEndsRun: boolean;

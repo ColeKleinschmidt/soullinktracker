@@ -147,3 +147,21 @@ describe("the live line", () => {
     room.stop();
   });
 });
+
+describe("RoomClient trade steps", () => {
+  it("hands a trade step that comes down the line to the page, and sends one up", () => {
+    const sockets: { sent: string[]; onopen: (() => void) | null; onmessage: ((event: { data: unknown }) => void) | null; onclose: (() => void) | null; onerror: (() => void) | null; send(text: string): void; close(): void }[] = [];
+    const heard: Record<string, unknown>[] = [];
+    const client = new RoomClient("ws://x", { line() {}, presence() {}, partner() {}, trade: (message) => heard.push(message) }, {
+      open: () => { const socket = { sent: [] as string[], onopen: null, onmessage: null, onclose: null, onerror: null, send(text: string) { this.sent.push(text); }, close() {} }; sockets.push(socket); return socket; },
+    });
+    client.start();
+    expect(client.sendTrade({ what: "withdraw" })).toBe(false); // the line is not up yet
+    sockets[0].onopen!();
+    expect(client.sendTrade({ what: "offer", mon: "ab" })).toBe(true);
+    expect(JSON.parse(sockets[0].sent[0])).toEqual({ t: "trade", what: "offer", mon: "ab" });
+    sockets[0].onmessage!({ data: '{"t":"trade","what":"offered","id":4}' });
+    expect(heard).toEqual([{ t: "trade", what: "offered", id: 4 }]);
+    client.stop();
+  });
+});

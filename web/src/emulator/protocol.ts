@@ -1,5 +1,19 @@
 // What the page and the emulator's worker say to each other.
 import type { SyncStatus } from "../lib/sync";
+import type { Spot } from "./tradeStorage";
+
+/** A Pokémon the player may offer: where it is in their game and its 136 bytes as hex (what goes over the line). */
+export interface OwnedMon {
+  key: string;
+  spot: Spot;
+  hex: string;
+}
+
+/** What a trade is about, as the worker is told it: the player's own Pokémon (where it was and exactly what was offered) and the partner's (136 bytes as hex). */
+export interface TradeTerms {
+  give: { spot: Spot; hex: string };
+  incoming: string;
+}
 
 /** The first thing the page tells a new worker: where to draw, where to send sound, and who is playing (null: nobody is signed in to a run, so nothing is uploaded). */
 export interface InitMessage {
@@ -41,6 +55,18 @@ export type ToWorker =
   | { type: "loadState"; ticket: number; bytes: Uint8Array }
   /** Put back what the game was before the last "loadState". */
   | { type: "undoLoad"; ticket: number }
+  /** Trading (docs/MULTIPLAYER_PLAN.md, Phase 3). List what the player has (answered by "tradeOwned"). */
+  | { type: "tradeList"; ticket: number }
+  /** Say a step of a trade up the live line (offer, confirm, ready, done...). */
+  | { type: "tradeSay"; step: Record<string, unknown> }
+  /** Whether the trade could be taken, writing nothing, and keep the game's input from the player until "tradeApply" or "tradeRelease" (answered by "tradeChecked"). */
+  | ({ type: "tradeCheck"; ticket: number } & TradeTerms)
+  /** Write the trade: take a state to go back to first, then write (answered by "tradeApplied"). */
+  | ({ type: "tradeApply"; ticket: number } & TradeTerms)
+  /** Put the game back as it was before the last "tradeApply" (the other player's page could not write). */
+  | { type: "tradeRollback"; ticket: number }
+  /** Give the player their keys back (the trade was called off). */
+  | { type: "tradeRelease" }
   | { type: "stop" };
 
 export interface Stats {
@@ -74,4 +100,11 @@ export type FromWorker =
   /** The live line to the site went up or down, and whether the other player is playing now. */
   | { type: "room"; line: boolean; partnerOnline: boolean }
   /** The player pressed A next to the partner, or clicked their figure: open the window about them. */
-  | { type: "meet" };
+  | { type: "meet" }
+  /** What the player may offer, and whether the game is in a state to trade now (the overworld, nothing open). */
+  | { type: "tradeOwned"; ticket: number; idle: boolean; mons: OwnedMon[] }
+  /** A step of a trade came down the live line from the other player (see tracker/trades.py for what the steps are). */
+  | { type: "tradeLine"; message: Record<string, unknown> }
+  | { type: "tradeChecked"; ticket: number; ok: boolean; why: string }
+  | { type: "tradeApplied"; ticket: number; ok: boolean; why: string; gave: string | null; got: string | null }
+  | { type: "tradeRolledBack"; ticket: number; ok: boolean };
