@@ -1,7 +1,7 @@
 // A game's map pack: built once from the game file (tools/build_map_pack.py),
 // stored in the database and shared by everyone playing that game. The overworld
 // itself is pictures drawn from the game's own models, fetched as they're needed.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { get } from "../api";
 import { setFormPictures, setOwnPictures } from "../lib/sprites";
 import { apiBase } from "./api";
@@ -370,17 +370,29 @@ function fetchMap(game: string): Promise<LoadedMap> {
   return pending;
 }
 
-export function useMapPack(game: string) {
-  const [result, setResult] = useState<{ map?: LoadedMap; problem?: string }>({});
+/** Starts fetching a game's map without waiting for anything to ask for it (a returning player's page does this before it has drawn anything). */
+/** The game the player was last on, kept so the next visit can fetch its map at once. */
+export const LAST_GAME = "soul-link-game";
+
+export function preloadMap(game: string) {
+  if (game) void fetchMap(game).catch(() => undefined);
+}
+
+/** The game's map pack: there on the very first render when it has arrived already (it used to start empty on every screen and fill in a moment later, so the level cap and the next key
+ *  trainer came in after the rest of the page), else after it arrives. No game, no fetch. */
+export function useMapPack(game: string): { map?: LoadedMap; problem?: string } {
+  const known = resolved.get(game);
+  const [late, setLate] = useState<{ game: string; map?: LoadedMap; problem?: string } | null>(null);
   useEffect(() => {
+    if (!game || resolved.has(game)) return;
     let current = true;
-    setResult({});
     fetchMap(game).then(
-      (map) => current && setResult({ map }),
-      (error: Error) => current && setResult({ problem: error.message }));
+      (map) => current && setLate({ game, map }),
+      (error: Error) => current && setLate({ game, problem: error.message }));
     return () => { current = false; };
   }, [game]);
-  return result;
+  const mine = late && late.game === game ? late : null;
+  return useMemo(() => (known ? { map: known } : mine ? { map: mine.map, problem: mine.problem } : {}), [known, mine]);
 }
 
 /** Whether anything can be met here at all. */

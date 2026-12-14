@@ -27,6 +27,7 @@ import { Spinner } from "../components/ui";
 import { fromRun, type Action, type State } from "./store";
 import menuDs from "./assets/menu-ds.png";
 import menuPokedex from "./assets/menu-pokedex.png";
+import { LAST_GAME, useMapPack } from "./mapPack";
 import { showTrainer } from "./trainerLinks";
 import { HeaderSky } from "./themes";
 
@@ -38,6 +39,9 @@ const BAR_WIDE = 1640;
 const BAR_SINGLE = 1400;
 const BAR_FULL = 1260;
 const BAR_SHORT = 920;
+
+/** The screens that draw in a few milliseconds (measured: under 40), so they are drawn in the same go as the press; the long lists are not (see setTab). */
+const LIGHT_SCREENS = new Set<string>(["play", "party", "boxes", "team", "trainers", "journal"]);
 
 const TABS = [
   ["party", "Poke Ball", "#e2483f", "Party", "Party"],
@@ -168,13 +172,20 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmi
   };
 
   const data = useMemo(() => run && fromRun(run), [run]);
-  if (!data) {
+  // The page is not drawn until what its cards are made from has arrived: the run, and the game's map (the level cap and the next key trainer come out of it). Drawn without it they
+  // came in a moment after the rest of the page (the owner: "page should not load until that is already loaded"). Only for the first showing: later the frame stays put.
+  const pack = useMapPack(data?.game ?? "");
+  const shownOnce = useRef(false);
+  const packSettled = !!pack.map || !!pack.problem;
+  useEffect(() => { if (data?.game) { try { localStorage.setItem(LAST_GAME, data.game); } catch { /* not kept */ } } }, [data?.game]);
+  if (!data || (!packSettled && !shownOnce.current)) {
     return (
       <p role="status" className="panel mx-auto mt-20 max-w-xl p-6 text-center">
         {problem ?? "Loading the run…"}
       </p>
     );
   }
+  shownOnce.current = true;
   // The frame stays put when the run changes; only the screen inside starts afresh.
   return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} emulator={emulator} onNewRun={onNewRun} onDeleteRun={onDeleteRun} onRenameRun={onRenameRun} maxRuns={maxRuns}
     onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount}
@@ -493,8 +504,9 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       flightFrom.current = box && box.width > 0 && box.height > 0 ? box : null;
     }
     setWantedTab(next);
-    // A screen that is here is drawn at once, as before the screens were split. One still on its way holds the page back, which meanwhile keeps the screen you are on.
-    if (tabIsHere(next)) setTabNow(next);
+    // The pressed tab lights at once (above). A light screen that is here is drawn in the same go. A heavy one (the long lists: Moves took a quarter of a second drawn in one go, with the tab
+    // not yet lit) or one still on its way is drawn alongside, in pieces the page can be used between, and replaces the one you were on when it is all there.
+    if (LIGHT_SCREENS.has(next) && tabIsHere(next)) setTabNow(next);
     else startOpening(() => setTabNow(next));
   }, [emulator, emuNode]);
   // Once the page has settled, every other screen is fetched in the background (screens.tsx), so a tab is open the moment it is pressed.

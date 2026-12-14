@@ -179,7 +179,7 @@ function Sparkles({ kind }: { kind: RarityKind }) {
 
 /** A Pokémon in a circle of its types' colours, glowing behind it: fitted and centered, so none is too big or off to one side.
     With `animate` it moves (where the game's art has a moving version). */
-function SpeciesArt({ id, form, types, className, animate = false, rarity, plain = false }: { id: number; /** Which form of the species, when it only changes how it looks (an Unown's letter). */ form?: number; types: string[]; className: string; animate?: boolean; rarity?: RarityKind; /** No soft glow behind it, for a card that is one solid colour. */ plain?: boolean }) {
+function SpeciesArt({ id, form, types, className, animate = false, rarity, plain = false, lazy = false }: { id: number; /** Nothing is loaded until it is near the window (the long list on the Pokémon page). */ lazy?: boolean; /** Which form of the species, when it only changes how it looks (an Unown's letter). */ form?: number; types: string[]; className: string; animate?: boolean; rarity?: RarityKind; /** No soft glow behind it, for a card that is one solid colour. */ plain?: boolean }) {
   // Its first type only, so a whole evolution line glows the same colour.
   const first = colorOf(types[0]);
   const mon = wildPicture(id, form);
@@ -194,7 +194,7 @@ function SpeciesArt({ id, form, types, className, animate = false, rarity, plain
       {!plain && <span aria-hidden className="absolute inset-[4%] rounded-full blur-[3px]" style={glow} />}
       {rarity && <Sparkles kind={rarity} />}
       <span className="relative block size-full">
-        <FittedArt urls={moving ? [moving, still] : [still]} reach={0.44} identity={`${id}:${form ?? 0}`} />
+        <FittedArt urls={moving ? [moving, still] : [still]} reach={0.44} identity={`${id}:${form ?? 0}`} lazy={lazy} />
       </span>
     </span>
   );
@@ -1013,7 +1013,7 @@ function TabCard({ number, one }: { number: string; one: DexSpecies }) {
       <button type="button" onClick={() => openSpecies({ species: Number(number) })}
         onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)} onFocus={() => setNear(true)} onBlur={() => setNear(false)}
         className={`panel flex w-full flex-col items-center gap-0.5 p-2 text-center hover:border-ink ${one.rarity ? RARITY[one.rarity].cardEdge : ""}`}>
-        <SpeciesArt id={Number(number)} types={one.types} className="size-24" animate={motion && near} />
+        <SpeciesArt id={Number(number)} types={one.types} className="size-24" animate={motion && near} lazy />
         <span className="text-muted">#{number.padStart(3, "0")}</span>
         <span className="w-full truncate text-lg leading-tight">{one.name}</span>
         <span className="flex justify-center gap-1">{one.types.map((kind) => <Type key={kind} type={kind} className="h-4 w-12" />)}</span>
