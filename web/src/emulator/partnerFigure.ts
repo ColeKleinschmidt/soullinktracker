@@ -1,6 +1,6 @@
-// The partner's figure, drawn over the game (see partner.ts for where). Our own simple drawing, in the game's own pixels: a trainer with a cap, in the partner's colour, with a
-// shadow and a name above. It is not their character's art from the game (that would have to come out of the player's copy of the game: a later step), so it says nothing
-// but who and where. Nothing of it is kept anywhere but on the screen for as long as it is shown.
+// The partner's figure, drawn over the game (see partner.ts for where). With the game's own pictures of the player's character (playerSprites.ts, read out of the game file the
+// player is playing) it is the character itself, walking and running as the game's people do, with a shadow and a name above. For a game whose pictures are not known it is our
+// own simple stand-in: a trainer with a cap in the partner's colour. Nothing of it is kept anywhere but on the screen for as long as it is shown.
 
 export interface Figure {
   /** The feet's place on the picture, in the game's pixels. */
@@ -18,7 +18,13 @@ export interface Figure {
   canMeet?: boolean;
   /** A time in milliseconds, for the legs. */
   now: number;
+  /** The game's own picture of the character for this moment (32 by 32, see playerSprites.ts `spriteFrame`); without it the stand-in is drawn. */
+  frame?: CanvasImageSource;
 }
+
+/** Where the game's 32 by 32 pictures sit on a person's tile: measured on the real game, the hero's picture has its top left 15 pixels left of and 27 above the point the feet are at. */
+const SPRITE_LEFT = 15;
+const SPRITE_UP = 27;
 
 const FIGURE_SIZE = 0.83;
 const OUTLINE = "#1c2947";
@@ -53,6 +59,15 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
   draw.ellipse(x, y, u(6.5), u(3), 0, 0, Math.PI * 2);
   draw.fill();
 
+  if (figure.frame) {
+    // The game's own picture, at the size the game draws it here (1 on the player's own tile: the picture is 32 pixels for a person two tiles tall).
+    const k = Math.min(1.3, Math.max(0.8, figure.scale));
+    draw.drawImage(figure.frame, Math.round(x - SPRITE_LEFT * k), Math.round(y - SPRITE_UP * k), Math.round(32 * k), Math.round(32 * k));
+    nameTag(draw, figure, x, Math.round(y - SPRITE_UP * k) + 3);
+    draw.restore();
+    return;
+  }
+
   const step = figure.walking ? Math.floor(figure.now / 140) % 2 : 0;
   const legY = y - u(7);
   // The legs, one a little ahead while walking.
@@ -81,29 +96,31 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
     block(draw, x + (side < 0 ? -u(3.2) : u(1.6)), headY + u(5), u(1.4), u(1.6), OUTLINE);
   }
 
-  // The name over the head: fixed size, whatever the figure's.
-  const label = figure.name.length > 12 ? `${figure.name.slice(0, 11)}…` : figure.name;
-  if (label) {
-    draw.font = "bold 8px sans-serif";
-    draw.textAlign = "center";
-    draw.textBaseline = "middle";
-    const textWidth = Math.ceil(draw.measureText(label).width);
-    // A badge with the button to press when the player is close enough to talk to them.
-    const badge = figure.canMeet ? 11 : 0;
-    const width = textWidth + 6 + badge;
-    const tagY = Math.round(headY - u(1) - 8);
-    const left = Math.round(x - width / 2);
-    draw.fillStyle = figure.canMeet ? "rgba(210,59,52,0.92)" : "rgba(28,41,71,0.85)";
-    draw.fillRect(left, tagY - 5, width, 10);
-    draw.fillStyle = "#ffffff";
-    if (badge) {
-      draw.fillStyle = "#ffffff";
-      draw.fillRect(left + 1, tagY - 4, 9, 8);
-      draw.fillStyle = "#d23b34";
-      draw.fillText("A", left + 5.5, tagY);
-      draw.fillStyle = "#ffffff";
-    }
-    draw.fillText(label, left + badge + 3 + textWidth / 2, tagY);
-  }
+  nameTag(draw, figure, x, Math.round(headY - u(1)));
   draw.restore();
+}
+
+/** The name over the head: fixed size, whatever the figure's. `top` is the top of the head. */
+function nameTag(draw: OffscreenCanvasRenderingContext2D, figure: Figure, x: number, top: number) {
+  const label = figure.name.length > 12 ? `${figure.name.slice(0, 11)}…` : figure.name;
+  if (!label) return;
+  draw.font = "bold 8px sans-serif";
+  draw.textAlign = "center";
+  draw.textBaseline = "middle";
+  const textWidth = Math.ceil(draw.measureText(label).width);
+  // A badge with the button to press when the player is close enough to talk to them.
+  const badge = figure.canMeet ? 11 : 0;
+  const width = textWidth + 6 + badge;
+  const tagY = top - 8;
+  const left = Math.round(x - width / 2);
+  draw.fillStyle = figure.canMeet ? "rgba(210,59,52,0.92)" : "rgba(28,41,71,0.85)";
+  draw.fillRect(left, tagY - 5, width, 10);
+  draw.fillStyle = "#ffffff";
+  if (badge) {
+    draw.fillRect(left + 1, tagY - 4, 9, 8);
+    draw.fillStyle = "#d23b34";
+    draw.fillText("A", left + 5.5, tagY);
+    draw.fillStyle = "#ffffff";
+  }
+  draw.fillText(label, left + badge + 3 + textWidth / 2, tagY);
 }

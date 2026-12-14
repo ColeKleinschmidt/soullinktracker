@@ -36,6 +36,12 @@
     "camera_up": "0x2C",
     "object_pos": "0x70"
   },
+  "sprites": {
+    "_about": "Where the player's own overworld pictures are (web/src/emulator/playerSprites.ts reads them out of the player's game file to draw the partner): the archive, and the name the boy's and the girl's pictures share (32 of 32 by 32 pixels, walking then running, four to each way).",
+    "narc": "data/mmodel/mmodel.narc",
+    "boy": "pl_boy01c",
+    "girl": "pl_girl01c"
+  },
   "trade": {
     "_about": "What a trade writes (web/src/emulator/tradeStorage.ts, docs/MULTIPLAYER_PLAN.md Phase 3). Offsets from the save (base pointer + save_from_pointer) unless it says otherwise. Proved on the real game by tools/lab/trade_proof.mjs: a Pokemon written into a box only reaches the game's own save if full_save_required (a word below the save) is set too.",
     "party_slot_bytes": "0xEC",
