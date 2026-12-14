@@ -241,3 +241,27 @@ class MessageParsingTests(unittest.TestCase):
         for bad in ('{"t":"trade"}', '{"t":"trade","what":"confirm","mine":"3","theirs":4}', '{"t":"trade","what":"done","trade":1,"ok":"yes"}', '{"t":"trade","what":"done","trade":1,"ok":false,"why":"' + "x" * 200 + '"}',
                     '{"t":"trade","what":"complete"}', '{"t":"trade","what":"offer","mon":5}'):
             self.assertIsNone(parse_message(bad), bad[:50])
+
+
+class TradedPokemonTests(unittest.TestCase):
+    """What the tracker keeps of a Pokémon that was traded away (TrackerService.mark_traded)."""
+
+    def setUp(self):
+        from tracker.service import Trackers
+        from tracker.storage import MemoryStore
+        store = MemoryStore()
+        entry = {"key": "k1", "species": "Piplup", "nickname": "Pip", "location": "box", "box": 1, "slot": 1, "is_egg": False}
+        store.save({"_id": "run/a:00001-00002", "owner": "run/a", "trainer": {"name": "AA", "id": 1}, "pokemon": {"k1": entry, "k2": {**entry, "key": "k2", "location": "party", "box": None, "slot": 0}}})
+        self.service = Trackers(store).get("run/a")
+
+    def test_a_traded_pokemon_is_kept_as_traded_to_whom_and_can_no_longer_be_linked(self):
+        self.assertTrue(self.service.knows("k1"))
+        self.service.mark_traded("k1", "Sunny")
+        self.assertFalse(self.service.knows("k1"))
+        shown = {one["key"]: one for one in self.service.state()["pokemon"]}
+        self.assertEqual((shown["k1"]["location"], shown["k1"]["traded_to"]), ("traded", "Sunny"))
+        self.assertEqual(shown["k2"]["location"], "party")
+
+    def test_a_pokemon_the_tracker_never_saw_is_ignored(self):
+        self.service.mark_traded("nope", "Sunny")
+        self.assertEqual(len(self.service.state()["pokemon"]), 2)

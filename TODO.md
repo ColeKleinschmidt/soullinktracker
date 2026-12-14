@@ -24,7 +24,8 @@ The owner wants this to be a better version of **SoulDew, CatchMMO, Link Cable a
 Plan and design: `docs/MULTIPLAYER_PLAN.md`, Phase 3. Notes in memory `trade-build-status`.
 
 - [x] The write path is proved in a headless run of the real game (`tools/lab/trade_proof.mjs`): a Pokémon written into a box persists through the game's own save only with `fullSaveRequired` (the u32 at `save - 8`) set, and a new game loads it.
-- [ ] Prove what a write does while the PC or party menu is open; then the TypeScript Pokémon codec, the worker's storage writes, the server's offer and accept steps with their checks, the Trade flow in the meet window, the tracker side (a trade is a link event, never a release), the `partnerTrades` rule (on by default), and a two-browser end to end.
+- [x] Built and checked end to end (2026-12-14): Trade in the meeting window (press A next to your partner), the server as referee (`tracker/trades.py`), a Pokémon given away is kept as "traded", the `partnerTrades` rule (on by default). Checked with two real browsers on the real game, and the writes on the real game through its own save (`web/src/emulator/tradeLab.test.ts`).
+- [ ] Trading, what is left: the Pokédex entry for a received Pokémon, friendship and PP of it, "Traded to X" shown on the Pokémon's own page and in the party and box screens (the tracker types it, the screens only skip it), a soul link follows the original owner (a traded Pokémon's pair is paused until it comes back), a server-level test of the live line, the two-browser script into the repository (it lives in the scratchpad: `play/trade_e2e.mjs`, `trade/gen_states.mjs`).
 - [ ] Owner question: trade evolution (Kadabra, Machoke, Scyther with Metal Coat...). It cannot be run safely by memory, so version 1 would say so; is trading there and back to evolve a must for the first version?
 
 ## Main next task: Pokémon pages, so the site replaces all documentation

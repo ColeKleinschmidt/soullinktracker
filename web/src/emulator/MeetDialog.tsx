@@ -6,13 +6,14 @@ import { Icon } from "../preview/icons";
 import { Gender, HpMeter, PetName, usePreview, Button } from "../preview/parts";
 import { partyRows } from "../preview/party";
 import { PetSprite } from "../preview/pokemon";
+import { keyFor } from "../preview/data";
 import { bondFor } from "../preview/store";
 import type { TradeController, Summary } from "./tradeController";
 
 /** A Pokémon in the trade: the tracker's picture of it when the tracker has it, else what the server said of it. */
-function TradeCard({ title, summary, empty }: { title: string; summary: Summary | null; empty: string }) {
+function TradeCard({ title, summary, empty, owner }: { title: string; summary: Summary | null; empty: string; owner: "mine" | "theirs" }) {
   const { state } = usePreview();
-  const mon = summary?.key ? state.mons[String(summary.key)] : undefined;
+  const mon = summary?.key ? state.mons[keyFor(owner, String(summary.key))] : undefined;
   return (
     <div className="flex min-h-[4.5rem] flex-1 items-center gap-2 rounded-lg border-2 border-line bg-white p-1.5">
       <span className="w-full min-w-0">
@@ -40,16 +41,17 @@ function TradePanel({ name, trade }: { name: string; trade: TradeController }) {
     const timer = setInterval(() => void trade.refresh(), 2000);
     return () => clearInterval(timer);
   }, [trade]);
-  const choices = view.owned.filter((one) => state.mons[one.key]);
+  const choices = view.owned.filter((one) => state.mons[keyFor("mine", one.key)]);
   const working = view.stage === "working";
   return (
     <section aria-label="Trade" className="space-y-2 rounded-lg border-2 border-ink bg-warn-soft p-2">
       <div className="flex flex-col gap-2 sm:flex-row">
-        <TradeCard title="You give" summary={view.mine?.summary ?? null} empty="Choose one of yours below." />
-        <TradeCard title={`${name} gives`} summary={view.theirs?.summary ?? null} empty={`Waiting for ${name} to choose.`} />
+        <TradeCard owner="mine" title="You give" summary={view.mine?.summary ?? null} empty="Choose one of yours below." />
+        <TradeCard owner="theirs" title={`${name} gives`} summary={view.theirs?.summary ?? null} empty={`Waiting for ${name} to choose.`} />
       </div>
       {view.note && <p role="status">{view.note}</p>}
       {!view.idle && <p className="text-muted">Close any menu in the game and stand still in it to trade.</p>}
+      <p className="text-muted">A traded Pokémon goes into a PC box. It does not evolve by trade yet and the Pokédex is not filled in. Save in the game afterwards.</p>
       {working && <p role="status">Trading…</p>}
       {view.mine && view.theirs && !working && (
         <p className="text-muted">{view.iConfirmed ? (view.theyConfirmed ? "Both of you agreed." : `You agreed. Waiting for ${name}.`) : view.theyConfirmed ? `${name} agreed. Do you?` : "Both of you must agree to trade."}</p>
@@ -64,7 +66,7 @@ function TradePanel({ name, trade }: { name: string; trade: TradeController }) {
           {choices.length === 0 ? <p className="text-muted">Your game has not reported any Pokémon yet.</p> : (
             <ul className="grid max-h-56 grid-cols-3 gap-1.5 overflow-y-auto sm:grid-cols-4" aria-label="Your Pokémon">
               {choices.map((one) => {
-                const mon = state.mons[one.key];
+                const mon = state.mons[keyFor("mine", one.key)];
                 const picked = view.mine?.summary.key === one.key;
                 return (
                   <li key={one.key}>

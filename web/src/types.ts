@@ -81,7 +81,10 @@ export interface Pokemon {
   hp: number | null;
   max_hp: number | null;
   status: string | null;
-  location: "party" | "box" | "missing";
+  /** "traded": given to the partner in a trade (it comes back to "party" or "box" if it is traded back). */
+  location: "party" | "box" | "missing" | "traded";
+  /** Who a traded Pokémon went to. */
+  traded_to?: string;
   box: number | null;
   slot: number | null;
 }
