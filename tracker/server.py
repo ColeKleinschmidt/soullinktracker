@@ -168,6 +168,9 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         if response.status_code == 200 and (request.url.path.startswith("/assets/")
                                             or request.url.path == "/api/map-picture"):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif request.url.path == "/api/map" and response.status_code in (200, 304):
+            # The map is the same for everyone and changes when the owner publishes or edits it: a browser keeps it but asks, with the tag, before using it.
+            response.headers["Cache-Control"] = "no-cache"
         return response
 
     @app.exception_handler(StorageError)

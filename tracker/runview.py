@@ -8,13 +8,15 @@ website and the local design preview.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 from datetime import datetime, timezone
 from typing import Callable
 
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse, Response
 
 from .accounts import MAX_RUNS, AccountError, Accounts, Player
 from .links import Links, is_down, same_place_pairs, who_fell_first
@@ -313,7 +315,7 @@ def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callab
 
     # The map of a game is built once and shared by everyone.
     @app.get(f"{prefix}/map")
-    def read_map(game: str):
+    def read_map(game: str, request: Request):
         found = database["map_packs"].find_one({"game": game}, sort=[("published", -1)])
         if not found:
             raise HTTPException(404, "No map has been built for this game yet.")
@@ -338,7 +340,13 @@ def add_run_routes(app: FastAPI, views: RunViews, prefix: str, player_of: Callab
             # The shops' markers move the same way ("shop-" and the shop's number).
             if pack.get("shops"):
                 pack = {**pack, "shops": [{**shop, "at": moved.get(f"shop-{shop['id']}", shop["at"])} for shop in pack["shops"]]}
-        return pack
+        # About three quarters of a megabyte, asked for by every page load. The tag is made from the body itself (not from the pack's id or its published time: update_trainers.py
+        # changes a published pack in place), so a page that has the map gets "unchanged" and nothing else. The server still builds it; what is saved is the sending.
+        body = JSONResponse(jsonable_encoder(pack)).body
+        tag = f'W/"{hashlib.sha1(body).hexdigest()}"'
+        if tag in [one.strip() for one in request.headers.get("if-none-match", "").split(",")]:
+            return Response(status_code=304, headers={"ETag": tag})
+        return Response(body, media_type="application/json", headers={"ETag": tag})
 
     @app.get(f"{prefix}/map-picture")
     def read_map_picture(game: str, fingerprint: str, name: str):
