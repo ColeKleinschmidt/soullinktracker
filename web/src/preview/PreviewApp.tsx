@@ -1,40 +1,30 @@
 // The frame around every screen: the top bar, the current screen and pop-ups.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { itemUrl } from "../lib/sprites";
-import { Boxes } from "./Boxes";
 import { Camp } from "./Camp";
 import { loadRun, send } from "./api";
 import { PARTNER, gameKey, setPartnerName, type RunData } from "./data";
 import { DeleteRunDialog } from "./DeleteRun";
 import { RenameRunDialog } from "./RenameRun";
-import { Encounters } from "./Encounters";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { GameLogo, gameTitle } from "./GameLogo";
 import { Icon, type IconName } from "./icons";
-import { Journal } from "./Journal";
 import { CapProvider } from "./levelCap";
-import { Linker } from "./Linker";
 import { DOCK_CHROME_PX, DOCK_EXTRA_PX, DOCK_FRACTIONAL, DOCK_HANDLE_PX, DOCK_MIN_WINDOW, DOCK_TOP_GAP_PX, EMU_SIZES, EMU_WIDTHS, FLIGHT_MS, OPEN_PLAY, dockMaxPixels, dockWidth, scrollToTop, useDockPreference, type EmuSize, type PlayPlace } from "./emu";
 import { DockGrip } from "./DockGrip";
 import { useRemembered } from "./remember";
 import { NavIcon } from "./NavIcon";
-import { PairSheet } from "./PairSheet";
 import { PlayPage } from "./PlayPage";
-import { Pokemon, SpeciesSheet } from "./Pokedex";
-import { Items, Moves } from "./Pages";
-import { ItemModal } from "./ItemSheet";
 import { ShopModal } from "./ShopSheet";
-import { MoveModal } from "./MoveSheet";
 import type { SpeciesFocus } from "./parts";
 import { Button, PreviewContext } from "./parts";
-import { RuleSetup } from "./RuleSetup";
 import { paintBackdrop, useSettings } from "./settings";
-import { SettingsMenu, type Page } from "./SettingsMenu";
+import type { Page } from "./SettingsMenu";
+import { Boxes, ItemModal, Items, Journal, Linker, MapScreen, MoveModal, Moves, PairSheet, Pokemon, RuleSetup, SettingsMenu, SpeciesSheet, TeamBuilder, Trainers, prefetchScreens, prefetchTab, tabIsHere } from "./screens";
+import { Spinner } from "../components/ui";
 import { fromRun, type Action, type State } from "./store";
-import { TeamBuilder } from "./TeamBuilder";
-import { Trainers } from "./Trainers";
 import menuDs from "./assets/menu-ds.png";
 import menuPokedex from "./assets/menu-pokedex.png";
 import { showTrainer } from "./trainerLinks";
@@ -490,8 +480,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const home: Tab = emulator ? "play" : "party";
   const [emuNode] = useState(() => { const node = document.createElement("div"); node.style.display = "contents"; return node; });
   const [tab, setTabNow] = useState<Tab>(() => tabFromAddress(home));
+  /** The tab the player asked for, at once (the bar lights it as soon as it is pressed); `tab` follows when its screen is ready, and until then the one before stays on show. */
+  const [wantedTab, setWantedTab] = useState<Tab>(tab);
+  const [opening, startOpening] = useTransition();
   const tabNow = useRef(tab);
-  tabNow.current = tab;
+  useLayoutEffect(() => { tabNow.current = tab; });
   /** Where the game is when the page goes to or from Home, so it can fly from there to where it ends up (the effect below the settings). */
   const flightFrom = useRef<DOMRect | null>(null);
   const setTab = useCallback((next: Tab) => {
@@ -499,8 +492,16 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       const box = (emuNode.firstElementChild as HTMLElement | null)?.getBoundingClientRect();
       flightFrom.current = box && box.width > 0 && box.height > 0 ? box : null;
     }
-    setTabNow(next);
+    setWantedTab(next);
+    // A screen that is here is drawn at once, as before the screens were split. One still on its way holds the page back, which meanwhile keeps the screen you are on.
+    if (tabIsHere(next)) setTabNow(next);
+    else startOpening(() => setTabNow(next));
   }, [emulator, emuNode]);
+  // Once the page has settled, every other screen is fetched in the background (screens.tsx), so a tab is open the moment it is pressed.
+  useEffect(() => {
+    const timer = setTimeout(prefetchScreens, 1500);
+    return () => clearTimeout(timer);
+  }, []);
   // The game player: with one given, Home has the game big in the middle, and on every other tab it is docked in a column on the right, below the bar (it is one player that is
   // moved between the two, so it never stops), or put away behind a handle on the right edge. With none given this is the old DeSmuME mode, which squeezes the whole app left.
   const [emuMode, setEmuMode] = useRemembered<"on" | "off">(emulator ? "emu-dock" : "emu", emulator ? "on" : "off", ["on", "off"]);
@@ -733,7 +734,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
           <nav aria-label="Screens" className={`menu-bar order-last grid w-full ${emulator ? "grid-cols-10" : "grid-cols-9"} gap-1max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! group-data-[row=single]/bar:order-none group-data-[row=single]/bar:flex group-data-[row=single]/bar:w-auto`}>
             {(emulator ? [HOME_TILE, ...TABS] : TABS).map(([id, item, color, label, short]) => (
-              <button key={id} type="button" onClick={() => goTo(id)} aria-current={tab === id ? "page" : undefined}
+              <button key={id} type="button" onClick={() => goTo(id)} aria-current={wantedTab === id ? "page" : undefined}
+                onPointerEnter={() => prefetchTab(id)} onFocus={() => prefetchTab(id)} onTouchStart={() => prefetchTab(id)}
                 aria-label={label} title={label} style={{ "--tile": color } as CSSProperties}
                 className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-0.5 group-data-[bar=wide]/bar:px-2">
                 {/* A bag sprite has an empty margin, so the drawn icons are smaller to match. */}
@@ -801,10 +803,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
       {problem && <p role="alert" className="panel mx-auto mt-4 max-w-xl bg-bad-soft! p-3 text-center">{problem}</p>}
 
-      <main className={tab === "play" ? "play-main px-3 pb-3 pt-4 max-sm:px-2" : tab === "boxes" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
+      <main aria-busy={opening || undefined} className={tab === "play" ? "play-main px-3 pb-3 pt-4 max-sm:px-2" : tab === "boxes" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
         : tab === "map" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
         : tab === "party" ? "party-main mx-auto max-w-6xl px-4 pb-4 pt-5 max-sm:px-2" : "mx-auto max-w-6xl px-4 pb-4 pt-8 max-sm:px-2"}>
         <div key={state.runId} className={`run-view ${switching ? "run-leaving" : ""}`}>
+        <Suspense fallback={<Spinner label="Opening the screen" />}>
         <ErrorBoundary key={tab}>
         {tab === "play" && emulator && <PlayPage stage={setStage} goTo={goTo} />}
         {tab === "party" && <Camp goTo={goTo} />}
@@ -814,9 +817,10 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         {tab === "pokemon" && <Pokemon />}
         {tab === "items" && <Items key={itemsFocus?.at ?? 0} focus={itemsFocus} />}
         {tab === "moves" && <Moves key={movesFocus?.at ?? 0} focus={movesFocus} />}
-        {tab === "map" && <Encounters key={mapFocus?.at ?? 0} focus={mapFocus} />}
+        {tab === "map" && <MapScreen key={mapFocus?.at ?? 0} focus={mapFocus} />}
         {tab === "journal" && <Journal />}
         </ErrorBoundary>
+        </Suspense>
         </div>
       </main>
       {/* The PC screen fills the window exactly, so nothing goes below it. */}
@@ -837,14 +841,15 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       </div>
       </div>
 
-      {open && <PairSheet key={open} id={open} onClose={() => setOpen(null)} />}
-      {species && <SpeciesSheet focus={species} onClose={() => setSpecies(null)} />}
-      {menu && <SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} emuSize={emulator ? undefined : emuSize} onEmuSize={emulator ? undefined : setEmuSize} />}
-      {!state.rulesSet && !rulesLater && !menu && <RuleSetup onLater={() => setRulesLater(true)} />}
-      {linker && <Linker start={linker.start} onClose={() => setLinker(null)} />}
+      {/* Each window has a boundary of its own (their files are fetched in the background, so they are nearly always here already): one still on its way must not take away another that is open. */}
+      {open && <Suspense fallback={null}><PairSheet key={open} id={open} onClose={() => setOpen(null)} /></Suspense>}
+      {species && <Suspense fallback={null}><SpeciesSheet focus={species} onClose={() => setSpecies(null)} /></Suspense>}
+      {menu && <Suspense fallback={null}><SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} emuSize={emulator ? undefined : emuSize} onEmuSize={emulator ? undefined : setEmuSize} /></Suspense>}
+      {!state.rulesSet && !rulesLater && !menu && <Suspense fallback={null}><RuleSetup onLater={() => setRulesLater(true)} /></Suspense>}
+      {linker && <Suspense fallback={null}><Linker start={linker.start} onClose={() => setLinker(null)} /></Suspense>}
       {shopSheet !== null && <ShopModal shop={shopSheet} onClose={() => setShopSheet(null)} />}
-      {itemSheet !== null && <ItemModal item={itemSheet} onClose={() => setItemSheet(null)} />}
-      {moveSheet !== null && <MoveModal move={moveSheet} onClose={() => setMoveSheet(null)} />}
+      {itemSheet !== null && <Suspense fallback={null}><ItemModal item={itemSheet} onClose={() => setItemSheet(null)} /></Suspense>}
+      {moveSheet !== null && <Suspense fallback={null}><MoveModal move={moveSheet} onClose={() => setMoveSheet(null)} /></Suspense>}
       </div>
       {/* The game player: in the column below the bar while it is docked, slid away behind its handle while it is put away, and out of sight when there is no game or it is Home
           (where it is in the middle of the page). It stays mounted in all three (paused when not shown), so nothing is ever lost by moving it. */}
