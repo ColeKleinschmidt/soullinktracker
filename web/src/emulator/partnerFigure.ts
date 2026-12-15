@@ -140,36 +140,26 @@ function nameTag(draw: OffscreenCanvasRenderingContext2D, figure: Figure, x: num
   if (!label) return;
   const badge = figure.canMeet ? 14 : 0;
   const textW = letters.width(label);
-  const inner = textW + 10 + badge;
-  const height = game ? 19 : 14;
+  const inner = textW + 8 + badge;
+  const height = game ? 16 : 14;
   const left = Math.round(x - inner / 2);
-  const plateTop = Math.round(top) - height - 6;
+  const plateTop = Math.round(top) - height - 3;
   const edge = game ? "#4a4a58" : "#f6f6f6";
   const plate = game ? "#fcfcfc" : "#1c2947";
-  // The edge, a rectangle with its four corner pixels left out, then the plate inside it.
+  // The edge, a rectangle with its four corner pixels left out, then the plate inside it. No pointer: it sits just over the head.
   draw.fillStyle = edge;
   draw.fillRect(left, plateTop - 1, inner, height + 2);
   draw.fillRect(left - 1, plateTop, inner + 2, height);
   draw.fillStyle = plate;
   draw.fillRect(left, plateTop, inner, height);
-  // The pointer: a small triangle under the middle, edged the same way.
-  const middle = Math.round(x);
-  for (let row = 0; row < 3; row++) {
-    draw.fillStyle = edge;
-    draw.fillRect(middle - 3 + row, plateTop + height + row, 7 - 2 * row, 1);
-    draw.fillStyle = plate;
-    draw.fillRect(middle - 2 + row, plateTop + height + row, 5 - 2 * row, 1);
-  }
-  draw.fillStyle = edge;
-  draw.fillRect(middle, plateTop + height + 3, 1, 1);
-  let pen = left + 5;
+  let pen = left + 4;
   if (badge) {
     // The button: a ring, a red face, the letter in white. Eleven across, so the letter has two clear pixels all round.
     const discTop = plateTop + Math.round((height - 11) / 2);
     disc(draw, left + 2, discTop, 11, game ? "#4a4a58" : "#f6f6f6");
     disc(draw, left + 3, discTop + 1, 9, "#d8362f");
     drawPixelText(draw, "A", left + 5, discTop + 1, "#ffffff");
-    pen = left + 5 + badge;
+    pen = left + 4 + badge;
   }
   // The lettering's line is centred in the plate (the pixel font's capitals start a row down its line).
   const textTop = plateTop + Math.round((height - letters.height) / 2) + (game ? 0 : 1);

@@ -12,7 +12,7 @@ import { describeRom } from "./rom";
 import { DS_FPS, FastBeat, Pacer } from "./speed";
 import { hashBytes, unpackState } from "./states";
 import { BIT } from "./input";
-import { canMeet, figureBounds, hits } from "./meet";
+import { canMeet, figureBounds, hits, stepOf } from "./meet";
 import { PartnerMotion, Trail, partnerOnScreen, readView } from "./partner";
 import { BILLBOARD_NEARER, HIDING_MARGIN, distanceOf, fitDepth, groundSamples, type DepthModel } from "./occlusion";
 import { RoomClient } from "./room";
@@ -119,6 +119,8 @@ let partnerFemale = false;
 /** Whether to draw them (the player may have switched it off, and a partner who has not been heard from lately is not drawn). */
 let partnerShown = false;
 let partnerHeardAt = -Infinity;
+/** What the partner is doing (0 walking or running, 1 on the bike, 2 surfing): their Pokémon is put away unless it is 0. */
+let partnerState = 0;
 let partnerOnline = false;
 let roomUrl: string | null = null;
 let room: RoomClient | null = null;
@@ -229,7 +231,20 @@ function placeFollower(view: View, owner: Trail, species: number | null, now: nu
   const facing = back.moving ? back.heading : owner.facing;
   const pair = facing === 1 ? 0 : facing === 0 ? 2 : 4;
   const frame = pair + (back.moving ? Math.floor(now / 160) % 2 : 0);
-  return { spot, art, frame, flip: facing === 3 };
+  return { spot, art, frame, flip: facing === 3, place };
+}
+
+/** Where each Pokémon that follows stands now (tiles), for pressing A facing it. */
+const standing: { self: { map: number; x: number; z: number } | null; partner: { map: number; x: number; z: number } | null } = { self: null, partner: null };
+
+/** Which of the Pokémon that follow the player is facing, if one: the tile in front of them is where it stands (to within most of a tile). */
+function followerFacing(here: { map: number; x: number; z: number; facing: number }): "self" | "partner" | null {
+  const [dx, dz] = stepOf(here.facing);
+  for (const who of ["self", "partner"] as const) {
+    const at = standing[who];
+    if (at && at.map === here.map && Math.hypot(at.x - (here.x + dx), at.z - (here.z + dz)) < 0.75) return who;
+  }
+  return null;
 }
 
 /** Something drawn over the game: how far it is from the camera (so that what is further is drawn first) and how to draw it. */
@@ -312,16 +327,19 @@ function drawOverlays(view: View) {
   }
   const partnerHere = partnerShown && partnerMotion.present && now - partnerHeardAt <= PARTNER_STALE_MS;
   if (followersShown) {
-    const follower = (placed: ReturnType<typeof placeFollower>) => {
+    const follower = (placed: ReturnType<typeof placeFollower>, who: "self" | "partner") => {
       if (!placed) return;
+      standing[who] = { map: who === "self" ? view.map : partnerMotion.map, x: placed.place.x, z: placed.place.z };
       things.push({
         w: placed.spot.depth - BILLBOARD_NEARER,
         box: { left: Math.round(placed.spot.x) - 32, top: Math.round(placed.spot.y) - 44, size: 64 },
         paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, flip: placed.flip }),
       });
     };
-    if (view.state === 0) follower(placeFollower(view, selfTrail, followerSelf, now));
-    if (partnerHere) follower(placeFollower(view, partnerTrail, followerPartner, now));
+    standing.self = null;
+    standing.partner = null;
+    if (view.state === 0) follower(placeFollower(view, selfTrail, followerSelf, now), "self");
+    if (partnerHere && partnerState === 0) follower(placeFollower(view, partnerTrail, followerPartner, now), "partner");
   }
 
   let plate: (() => void) | null = null;
@@ -774,6 +792,7 @@ function startRoom() {
       reportRoom();
     },
     partner: (position) => {
+      partnerState = position.state ?? 0;
       partnerMotion.push(position, performance.now());
       partnerHeardAt = performance.now();
     },
@@ -855,7 +874,12 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         }
         if (pressed && partnerShown && partnerMotion.present && performance.now() - partnerHeardAt < PARTNER_STALE_MS) {
           const here = ownReader?.where();
-          if (here && canMeet(here, partnerMotion.tile)) post({ type: "meet" });
+          if (here && canMeet(here, partnerMotion.tile)) { post({ type: "meet" }); break; }
+        }
+        if (pressed && followersShown) {
+          const here = ownReader?.where();
+          const who = here ? followerFacing(here) : null;
+          if (who) post({ type: "followerTalk", who });
         }
         break;
       }

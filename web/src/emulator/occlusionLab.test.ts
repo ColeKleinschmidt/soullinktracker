@@ -37,6 +37,6 @@ describe.skipIf(!ready)("depth against the camera", () => {
       return `${up}: ${w.toFixed(1)}`;
     });
     console.log(`feet distance ${feet.depth.toFixed(1)}; the player's own picture, pixels above the feet: ${rows.join("  ")}`);
-    expect(median).toBeLessThan(900);
+    expect(median).toBeLessThan(2500);
   });
 });

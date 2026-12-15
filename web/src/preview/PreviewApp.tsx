@@ -25,6 +25,7 @@ import type { Page } from "./SettingsMenu";
 import { Boxes, ItemModal, Items, Journal, Linker, MapScreen, MoveModal, Moves, PairSheet, Pokemon, RuleSetup, SettingsMenu, SpeciesSheet, TeamBuilder, Trainers, prefetchScreens, prefetchTab, tabIsHere } from "./screens";
 import { Loading } from "./Loading";
 import { fromRun, type Action, type State } from "./store";
+import { leadMon } from "./lead";
 import menuDs from "./assets/menu-ds.png";
 import menuPokedex from "./assets/menu-pokedex.png";
 import { LAST_GAME, useMapPack } from "./mapPack";
@@ -33,13 +34,7 @@ import { HeaderSky } from "./themes";
 
 // Each screen has an icon, mostly an item from the bag, and its own color.
 /** How wide the top bar must be for: everything on one row (wide), the menu's full words (full), its short words (short); narrower, pictures only. */
-/** The Pokémon that follows a player in the game's overworld (as in HeartGold and SoulSilver): the first of their party that can still battle (else the first), by its national number. */
-function leadOf(state: State, owner: "mine" | "theirs"): number | null {
-  const party = Object.values(state.mons)
-    .filter((mon) => mon.key.startsWith(`${owner}:`) && mon.location === "party" && !mon.is_egg)
-    .sort((a, b) => (a.slot ?? 99) - (b.slot ?? 99));
-  return (party.find((mon) => mon.hp !== 0) ?? party[0])?.species_id ?? null;
-}
+const leadOf = (state: State, owner: "mine" | "theirs") => leadMon(state, owner)?.species_id ?? null;
 
 /** The bar is ONE row (the logo and the run, the screens (Home first), then the account, Settings and the partner) from BAR_SINGLE wide, with the screens' short names until BAR_WIDE; below that
  *  it is two rows. */

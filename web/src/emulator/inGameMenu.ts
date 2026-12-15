@@ -3,12 +3,20 @@
 import type { TradeView } from "./tradeController";
 import type { UiButton, UiRow, UiScreen } from "./ui";
 
-export type Stage = "closed" | "interact" | "party" | "pick" | "trade";
+export type Stage = "closed" | "interact" | "party" | "pick" | "trade" | "talk";
 
 export interface MenuState {
   stage: Stage;
-  /** Which row or choice the cursor is on in the screen shown. */
+  /** Which row or choice the cursor is on in the screen shown (for "talk": which of the things the Pokémon may do it shows). */
   cursor: number;
+  /** For "talk": whose Pokémon it is. */
+  who?: "self" | "partner";
+}
+
+/** A Pokémon that follows a player, as far as what it says needs. */
+export interface Lead {
+  name: string;
+  friendship: number | null;
 }
 
 export interface ShownMon {
@@ -34,11 +42,27 @@ export interface MenuContext {
   /** What the player has that can be offered, with the key the trade knows each by. */
   owned: (ShownMon & { key: string })[];
   trade: TradeView;
+  /** The Pokémon that follow the player and the partner. */
+  leads: { self: Lead | null; partner: Lead | null };
 }
 
 export type Action = { kind: "refresh" } | { kind: "offer"; key: string } | { kind: "confirm" } | { kind: "withdraw" } | { kind: "close" };
 
 export const CLOSED: MenuState = { stage: "closed", cursor: 0 };
+
+/** What a Pokémon that follows a player does when they talk to it: one of a few, by how fond it is of them (`variant` picks which, so tests can say). */
+export function talkLines(lead: Lead, whose: "self" | "partner", partner: string, variant: number): string[] {
+  const n = lead.name;
+  const own = lead.friendship === null ? 1 : lead.friendship >= 200 ? 2 : lead.friendship >= 100 ? 1 : 0;
+  const mine = [
+    [`${n} is keeping an eye on you.`, `${n} is staying close.`, `${n} looks around.`],
+    [`${n} is walking along with you.`, `${n} seems to be enjoying the walk.`, `${n} looks at you and waits.`],
+    [`${n} is looking up at you happily!`, `${n} is so happy to be with you!`, `${n} nuzzles up to you.`],
+  ][own];
+  const theirs = [`${partner}'s ${n} looks at you.`, `${partner}'s ${n} seems happy to see you.`, `${partner}'s ${n} stays close to ${partner}.`];
+  const pool = whose === "self" ? mine : theirs;
+  return [pool[Math.abs(variant) % pool.length]];
+}
 
 const describe = (mon: { nickname?: unknown; species?: unknown; level?: unknown }) => `${String(mon.nickname ?? mon.species ?? "?")} Lv${String(mon.level ?? "?")}`;
 
@@ -90,6 +114,10 @@ export function screenFor(state: MenuState, ctx: MenuContext): UiScreen | null {
     case "party": return { kind: "list", title: `${ctx.partner}'s party`, rows: ctx.theirParty.map(row), cursor: state.cursor, empty: `${ctx.partner} has no Pokemon reported yet.`, hint: "B: back" };
     case "pick": return { kind: "list", title: "Offer which Pokemon?", rows: ctx.owned.map(row), cursor: state.cursor, empty: "Your game has not reported any Pokemon yet.", hint: "A: offer" };
     case "trade": return { kind: "message", title: `Trade with ${ctx.partner}`, lines: tradeLines(ctx.trade, ctx.partner), choices: tradeChoices(ctx.trade), cursor: state.cursor };
+    case "talk": {
+      const lead = state.who ? ctx.leads[state.who] : null;
+      return lead && state.who ? { kind: "message", lines: talkLines(lead, state.who, ctx.partner, state.cursor) } : null;
+    }
   }
 }
 
@@ -106,6 +134,7 @@ export function press(state: MenuState, button: UiButton, ctx: MenuContext): { s
   const go = (stage: Stage, cursor = 0, actions: Action[] = []) => ({ state: { stage, cursor }, actions });
   switch (state.stage) {
     case "closed": return stay;
+    case "talk": return button === "a" || button === "b" ? go("closed", 0, [{ kind: "close" }]) : stay;
     case "interact": {
       const items = interactItems(ctx);
       const moved = move(items.length);

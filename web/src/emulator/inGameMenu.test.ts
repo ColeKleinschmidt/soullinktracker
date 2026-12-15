@@ -5,11 +5,23 @@ import type { TradeView } from "./tradeController";
 const view = (more: Partial<TradeView> = {}): TradeView => ({ stage: "choosing", mine: null, theirs: null, iConfirmed: false, theyConfirmed: false, note: null, owned: [], idle: true, ...more });
 const context = (more: Partial<MenuContext> = {}): MenuContext => ({
   partner: "Jeff", online: true, allowed: true, canTrade: true, trade: view(),
+  leads: { self: { name: "Pip", friendship: 250 }, partner: { name: "Mew", friendship: 70 } },
   theirParty: [{ name: "Pip", level: 9, species: 393, place: "Party", hp: 28, maxHp: 28 }],
   owned: [{ key: "a", name: "Pip", level: 9, species: 393, place: "Party" }, { key: "b", name: "Rattata", level: 3, species: 19, place: "Box 1" }],
   ...more,
 });
 const at = (stage: MenuState["stage"], cursor = 0): MenuState => ({ stage, cursor });
+
+describe("talking to a Pokémon that follows", () => {
+  it("says something fond of a fond Pokémon, something about the partner's of theirs, and closes on A or B", () => {
+    expect(screenFor({ stage: "talk", cursor: 0, who: "self" }, context())).toMatchObject({ kind: "message", lines: ["Pip is looking up at you happily!"] });
+    expect(screenFor({ stage: "talk", cursor: 2, who: "self" }, context({ leads: { self: { name: "Pip", friendship: 10 }, partner: null } }))).toMatchObject({ lines: ["Pip looks around."] });
+    expect(screenFor({ stage: "talk", cursor: 1, who: "partner" }, context())).toMatchObject({ lines: ["Jeff's Mew seems happy to see you."] });
+    expect(screenFor({ stage: "talk", cursor: 0, who: "partner" }, context({ leads: { self: null, partner: null } }))).toBeNull();
+    for (const button of ["a", "b"] as const) expect(press({ stage: "talk", cursor: 0, who: "self" }, button, context())).toMatchObject({ state: { stage: "closed" }, actions: [{ kind: "close" }] });
+    expect(press({ stage: "talk", cursor: 0, who: "self" }, "down", context()).state.stage).toBe("talk");
+  });
+});
 
 describe("the menu inside the game", () => {
   it("is nothing while closed, and the partner's menu when opened", () => {

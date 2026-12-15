@@ -213,7 +213,7 @@ export class GameReader {
   }
 
   /** The same as `position`, as numbers (read often: the live line sends it each time the player takes a step). */
-  where(): { map: number; x: number; z: number; facing: number } | null {
+  where(): { map: number; x: number; z: number; facing: number; state?: number } | null {
     const game = this.game();
     const spec = game?.position;
     if (!game || !spec) return null;
@@ -229,6 +229,8 @@ export class GameReader {
     const numbers = [this.dword(game, location), this.dword(game, mapObject + spec.x), this.dword(game, mapObject + spec.z), this.dword(game, mapObject + spec.facing)];
     if (numbers.includes(null)) return null;
     const [map, x, z, facing] = numbers as number[];
-    return { map, x, z, facing };
+    // What the player is doing (walking, on the bike, surfing...), where the table says it is kept.
+    const state = game.overlay?.avatar_state === undefined ? null : this.dword(game, avatar + game.overlay.avatar_state);
+    return state === null ? { map, x, z, facing } : { map, x, z, facing, state };
   }
 }

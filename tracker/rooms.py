@@ -62,9 +62,14 @@ def parse_message(text: str) -> dict | None:
         return {"t": "ping"}
     if kind == "pos":
         try:
-            return {"t": "pos", **parse_position(data)}
+            message = {"t": "pos", **parse_position(data)}
         except (ValueError, KeyError, TypeError, AttributeError):
             return None
+        # What the player is doing (walking, on the bike, surfing...), if they say: the partner's page puts their Pokémon away while they ride or surf.
+        state = data.get("state")
+        if type(state) is int and 0 <= state < 64:
+            message["state"] = state
+        return message
     if kind == "trade":
         return parse_trade(data)
     return None
@@ -93,7 +98,10 @@ def parse_trade(data: dict) -> dict | None:
 
 
 def position_message(position: dict) -> str:
-    return json.dumps({"t": "pos", "map": position["map"], "x": position["x"], "z": position["z"], "facing": position["facing"]}, separators=(",", ":"))
+    message = {"t": "pos", "map": position["map"], "x": position["x"], "z": position["z"], "facing": position["facing"]}
+    if position.get("state") is not None:
+        message["state"] = position["state"]
+    return json.dumps(message, separators=(",", ":"))
 
 
 def presence_message(online: bool) -> str:

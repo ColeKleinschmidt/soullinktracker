@@ -24,6 +24,14 @@ class MessageTests(unittest.TestCase):
         # The facing is optional, as the reader's is; anything else the page adds is left out.
         self.assertEqual(parse_message('{"t":"pos","map":3,"x":1,"z":2,"extra":"x"}'), {"t": "pos", "map": 3, "x": 1, "z": 2, "facing": 0})
 
+    def test_how_the_player_travels_is_passed_on_when_it_is_a_small_number(self):
+        # 0 walking, 1 on the bike, 2 surfing: the partner's page hides a Pokemon that follows when it is not 0.
+        self.assertEqual(parse_message('{"t":"pos","map":3,"x":1,"z":2,"state":2}'), {"t": "pos", "map": 3, "x": 1, "z": 2, "facing": 0, "state": 2})
+        for bad in ('"x"', "64", "-1", "1.5", "true", "null"):
+            self.assertNotIn("state", parse_message('{"t":"pos","map":3,"x":1,"z":2,"state":' + bad + '}'), bad)
+        self.assertEqual(json.loads(position_message({"map": 3, "x": 1, "z": 2, "facing": 0, "state": 1}))["state"], 1)
+        self.assertNotIn("state", json.loads(position_message({"map": 3, "x": 1, "z": 2, "facing": 0, "state": None})))
+
     def test_a_ping_is_a_ping(self):
         self.assertEqual(parse_message('{"t":"ping","more":1}'), {"t": "ping"})
 

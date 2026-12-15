@@ -7,6 +7,8 @@ export interface RoomPosition {
   x: number;
   z: number;
   facing: number;
+  /** What they are doing: 0 walking or running, 1 on the bike, 2 surfing, more for fishing and the like (absent: not said). */
+  state?: number;
 }
 
 export interface RoomEvents {
@@ -173,7 +175,7 @@ export class RoomClient {
     } else if (message.t === "trade") {
       this.events.trade?.(message);
     } else if (message.t === "pos" && isPosition(message)) {
-      this.events.partner({ map: message.map, x: message.x, z: message.z, facing: message.facing });
+      this.events.partner({ map: message.map, x: message.x, z: message.z, facing: message.facing, ...(typeof message.state === "number" ? { state: message.state } : {}) });
     }
   }
 
@@ -194,10 +196,10 @@ export class RoomClient {
   sendPosition(position: RoomPosition): boolean {
     if (!this.up || !this.socket) return false;
     const now = this.now();
-    const same = !!this.lastSent && this.lastSent.map === position.map && this.lastSent.x === position.x && this.lastSent.z === position.z && this.lastSent.facing === position.facing;
+    const same = !!this.lastSent && this.lastSent.map === position.map && this.lastSent.x === position.x && this.lastSent.z === position.z && this.lastSent.facing === position.facing && this.lastSent.state === position.state;
     if (same ? now - this.lastSentAt < HEARTBEAT_MS : now - this.lastSentAt < SEND_EVERY_MS) return false;
     try {
-      this.socket.send(JSON.stringify({ t: "pos", map: position.map, x: position.x, z: position.z, facing: position.facing }));
+      this.socket.send(JSON.stringify({ t: "pos", map: position.map, x: position.x, z: position.z, facing: position.facing, ...(position.state === undefined ? {} : { state: position.state }) }));
     } catch {
       return false;
     }
