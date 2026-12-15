@@ -129,9 +129,9 @@ export function readView(peek: Peek, game: ReaderGame): View | null {
 
 /** Where the partner's feet are on the top screen, in the game's pixels, and how big a unit of the world is there; null when they are not in the same place as the player (another
  *  map), or are not in front of the camera. `at` is the tile they are on, which can be between two (see PartnerMotion). */
-export function partnerOnScreen(view: View, pose: { map: number }, at: { x: number; z: number }): { x: number; y: number; scale: number; depth: number } | null {
+export function partnerOnScreen(view: View, pose: { map: number }, at: { x: number; z: number }, height: number = view.height): { x: number; y: number; scale: number; depth: number } | null {
   if (pose.map !== view.map) return null;
-  const spot = project(view.camera, [tileCentre(at.x), view.height, tileCentre(at.z)]);
+  const spot = project(view.camera, [tileCentre(at.x), height, tileCentre(at.z)]);
   return spot ? { x: spot.x, y: spot.y, scale: pixelsPerUnit(view.camera, spot.depth), depth: spot.depth } : null;
 }
 
@@ -225,7 +225,7 @@ export class PartnerMotion {
 /** The path a figure has walked, as it happened (the exact positions, a frame at a time), so that the Pokémon following it can be put exactly a given distance back along it: it
  *  goes where the figure went, at the figure's own speed, never hurries or stops by itself, and when the figure stops it stands where it was, that far behind. */
 export class Trail {
-  private points: { x: number; z: number }[] = [];
+  private points: { x: number; z: number; y: number }[] = [];
   private map = -1;
   private movedAt = -Infinity;
   private way = 1;
@@ -235,11 +235,11 @@ export class Trail {
   facing = 1;
 
   /** The figure is here now. Another map, or a long way from the last place (a door, a fly), starts the path again. */
-  push(map: number, x: number, z: number, facing: number, now: number) {
+  push(map: number, x: number, z: number, facing: number, now: number, y = 0) {
     const last = this.points[this.points.length - 1];
     this.facing = facing;
     if (!last || map !== this.map || Math.hypot(x - last.x, z - last.z) > 3) {
-      this.points = [{ x, z }];
+      this.points = [{ x, z, y }];
       this.map = map;
       this.way = facing;
       this.movedAt = -Infinity;
@@ -248,7 +248,7 @@ export class Trail {
     }
     if (Math.hypot(x - last.x, z - last.z) < 0.02) return;
     this.walked += Math.hypot(x - last.x, z - last.z);
-    this.points.push({ x, z });
+    this.points.push({ x, z, y });
     this.movedAt = now;
     // Only as much of the path as can be reached is kept.
     let length = 0;
@@ -273,13 +273,13 @@ export class Trail {
   }
 
   /** Where the figure is now, in tiles. */
-  get head(): { x: number; z: number } | null {
+  get head(): { x: number; z: number; y: number } | null {
     return this.points[this.points.length - 1] ?? null;
   }
 
   /** The place `distance` tiles back along the path, which way the figure was going there (0 up, 1 down, 2 left, 3 right), and whether the figure is walking now. When the path is
    *  shorter than that (the figure has only just arrived) it goes on straight back the way the figure first faced. */
-  behind(distance: number, now: number): { x: number; z: number; heading: number; moving: boolean } | null {
+  behind(distance: number, now: number): { x: number; z: number; y: number; heading: number; moving: boolean } | null {
     const n = this.points.length;
     if (!n) return null;
     const heading = (from: { x: number; z: number }, to: { x: number; z: number }) => (Math.abs(to.x - from.x) > Math.abs(to.z - from.z) ? (to.x > from.x ? 3 : 2) : to.z > from.z ? 1 : 0);
@@ -291,13 +291,13 @@ export class Trail {
       const length = Math.hypot(to.x - from.x, to.z - from.z);
       if (remaining <= length) {
         const t = length ? remaining / length : 0;
-        return { x: to.x + (from.x - to.x) * t, z: to.z + (from.z - to.z) * t, heading: heading(from, to), moving };
+        return { x: to.x + (from.x - to.x) * t, z: to.z + (from.z - to.z) * t, y: to.y + (from.y - to.y) * t, heading: heading(from, to), moving };
       }
       remaining -= length;
     }
     const first = this.points[0];
     const [dx, dz] = STEP[n > 1 ? heading(first, this.points[1]) : this.way] ?? STEP[1];
-    return { x: first.x - dx * remaining, z: first.z - dz * remaining, heading: n > 1 ? heading(first, this.points[1]) : this.way, moving };
+    return { x: first.x - dx * remaining, z: first.z - dz * remaining, y: first.y, heading: n > 1 ? heading(first, this.points[1]) : this.way, moving };
   }
 }
 
@@ -305,13 +305,21 @@ export class Trail {
 export const FOLLOW_DISTANCE = 1;
 export const FOLLOW_SIDE = 0;
 
-/** Where a Pokémon that follows `owner` is this moment (tiles), which way it is going, whether it is walking, and which way it faces: a set distance back along the path its owner
- *  walked, and to the side when the owner goes up or down the screen. It faces the way it is going, and the way its owner faces when they have stopped. Null before the owner is known. */
-export function followPlace(owner: Trail, now: number): { place: { x: number; z: number }; heading: number; moving: boolean; facing: number; step: boolean } | null {
+/** Where a Pokémon that follows `owner` is this moment (tiles), how high the ground is there, which way it is going, whether it is walking, and which way it faces: a set distance
+ *  back along the path its owner walked, as the game's own does (HeartGold and SoulSilver: it steps into the tile its owner left). It faces the way it last walked, and turns only
+ *  when it walks: its owner turning on the spot, or stopping, does not turn it. `toward` is a tile it looks at instead (the player who is talking to it). Null before the owner is known. */
+export function followPlace(owner: Trail, now: number, toward?: { x: number; z: number } | null): { place: { x: number; z: number }; height: number; heading: number; moving: boolean; facing: number; step: boolean } | null {
   const back = owner.head ? owner.behind(FOLLOW_DISTANCE, now) : null;
   if (!back) return null;
   const vertical = back.heading === 0 || back.heading === 1;
   // Its feet keep time with the ground it covers: the standing picture for the first half of every tile, the stepping one for the second.
   const step = back.moving && Math.floor(Math.max(0, owner.distance - FOLLOW_DISTANCE) * 2) % 2 === 1;
-  return { place: { x: back.x + (vertical ? FOLLOW_SIDE : 0), z: back.z }, heading: back.heading, moving: back.moving, facing: back.moving ? back.heading : owner.facing, step };
+  const place = { x: back.x + (vertical ? FOLLOW_SIDE : 0), z: back.z };
+  let facing = back.heading;
+  if (toward) {
+    const dx = toward.x - place.x;
+    const dz = toward.z - place.z;
+    if (Math.hypot(dx, dz) > 0.01) facing = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 3 : 2) : dz > 0 ? 1 : 0;
+  }
+  return { place, height: back.y, heading: back.heading, moving: back.moving, facing, step };
 }

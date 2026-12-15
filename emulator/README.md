@@ -74,3 +74,7 @@ untouched. States belong to the core's build: one that changes DeSmuME's state v
 game uses w-buffering) and `getSymbol(11)` points at two words (is it a w-buffer, how wide a row is). The page uses it to leave out the pixels of what it draws over the game (the
 partner, the Pokémon that follow) where the game drew something nearer: `web/src/emulator/occlusion.ts` finds how the game's depth values go with distance from the camera
 (a + b / w) from the ground in view, and compares. Tested on the real game by `web/src/emulator/occlusionLab.test.ts`.
+
+`getSymbol(12)` is the 3D layer's colours as the rasterizer made them, before the 2D layers go over (RGBA, a pixel as `u32`, 6 bits a colour, 5 of opacity, the same layout as the depth). The
+picture the core shows is that layer with the game's menus and message boxes on top, so a pixel that differs from it is one the game covered, and the page keeps what it draws over the
+game out of those (`web/src/emulator/layers.ts`, tested on the real game by `menuCoverLab.test.ts`: with the Start menu open the pixels that differ are exactly its panel).
