@@ -67,3 +67,10 @@ untouched. States belong to the core's build: one that changes DeSmuME's state v
   37.5%, 50%, 75%, **100%**, 125%, 150%, 175%, 200% and **400%** (239.3 frames a second); and Fast Forward (held key) is **unthrottled** and draws one frame in ten.
 - Like the upstream port it cannot decrypt a ROM's secure area (that needs key tables from a real DS's BIOS), so a dump that is still encrypted is refused (error
   -1001); the usual already-readable dumps load.
+
+## Our own change to the core: the 3D's depth (`patches/soullink-depth.patch`)
+
+`getSymbol(10)` is the depth the 3D rasterizer kept for the last frame (a `u32` for each pixel of the top screen: the 22-bit z-buffer value shifted two, or w times 4096 when the
+game uses w-buffering) and `getSymbol(11)` points at two words (is it a w-buffer, how wide a row is). The page uses it to leave out the pixels of what it draws over the game (the
+partner, the Pokémon that follow) where the game drew something nearer: `web/src/emulator/occlusion.ts` finds how the game's depth values go with distance from the camera
+(a + b / w) from the ground in view, and compares. Tested on the real game by `web/src/emulator/occlusionLab.test.ts`.

@@ -34,7 +34,8 @@
     "camera_eye": "0x14",
     "camera_target": "0x20",
     "camera_up": "0x2C",
-    "object_pos": "0x70"
+    "object_pos": "0x70",
+    "avatar_state": "0x1C"
   },
   "sprites": {
     "_about": "Where the player's own overworld pictures are (web/src/emulator/playerSprites.ts reads them out of the player's game file to draw the partner): the archive, and the name the boy's and the girl's pictures share (32 of 32 by 32 pixels, walking then running, four to each way).",

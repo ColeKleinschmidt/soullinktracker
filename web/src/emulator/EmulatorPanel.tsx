@@ -267,6 +267,13 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     if (strip_.current) strip_.current.style.maxWidth = `${pixels + 6}px`;
     if (panelWidth && root.current) root.current.style.width = `${pixels + 6}px`;
   };
+  /** The widest picture that fits and is a whole number of the DS's own pixels on the screen itself, not just in the page's units (on a screen scaled to 125 or 150 percent a width that
+   *  is two of the game's pixels in the page's units comes out uneven in the screen's: some pixels wider than others, which is not crisp). If not even one fits, what fits. */
+  const crisp = (fit: number) => {
+    const ratio = window.devicePixelRatio || 1;
+    const times = Math.floor((fit * ratio) / 256 + 1e-6);
+    return times >= 1 ? (256 * times) / ratio : Math.floor(fit);
+  };
   const measure = () => {
     const element = root.current;
     if (!element || element.clientWidth < 1) return;
@@ -283,8 +290,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       // The screen's own 3 px border each side, and the gap between the screen and the strip.
       const high = (height - 8 - strip - 6) * (256 / 384);
       const fit = Math.max(256, Math.min(room, high));
-      const whole = Math.floor(fit / 256) * 256;
-      pixels = whole >= fit * 0.93 ? whole : Math.floor(fit);
+      pixels = crisp(fit);
     } else {
       // Docked: the panel's own padding (4 px each side) and the screen's border (3 px each side) are not the picture; the column is below the bar, so the height is what is left under it.
       const top = full ? 0 : element.getBoundingClientRect().top;
@@ -292,7 +298,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       const fit = Math.min(element.clientWidth - 8 - 6, high * (256 / 384));
       const whole = Math.floor(fit / 256);
       // What fits, to the pixel: the column is as wide as the page chose or the player dragged it to (emu.ts), drawn smoothly when that is not a whole multiple. (Off: whole multiples only.)
-      pixels = DOCK_FRACTIONAL ? Math.max(DOCK_MIN_PIXELS, Math.floor(fit)) : whole >= 1 ? 256 * whole : Math.max(128, Math.floor(fit));
+      pixels = DOCK_FRACTIONAL ? Math.max(DOCK_MIN_PIXELS, Math.floor(fit)) : whole >= 1 ? crisp(fit) : Math.max(128, Math.floor(fit));
     }
     paint(pixels, stage && !full);
     setSize(pixels);
