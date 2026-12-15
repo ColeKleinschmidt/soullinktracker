@@ -4,7 +4,7 @@ import type { TradeView } from "./tradeController";
 
 const view = (more: Partial<TradeView> = {}): TradeView => ({ stage: "choosing", mine: null, theirs: null, iConfirmed: false, theyConfirmed: false, note: null, owned: [], idle: true, ...more });
 const context = (more: Partial<MenuContext> = {}): MenuContext => ({
-  partner: "Jeff", online: true, allowed: true, canTrade: true, trade: view(),
+  partner: "Jeff", online: true, allowed: true, canTrade: true, trade: view(), hour: 14,
   leads: { self: { name: "Pip", friendship: 250 }, partner: { name: "Mew", friendship: 70 } },
   theirParty: [{ name: "Pip", level: 9, species: 393, place: "Party", hp: 28, maxHp: 28 }],
   owned: [{ key: "a", name: "Pip", level: 9, species: 393, place: "Party" }, { key: "b", name: "Rattata", level: 3, species: 19, place: "Box 1" }],
@@ -13,13 +13,24 @@ const context = (more: Partial<MenuContext> = {}): MenuContext => ({
 const at = (stage: MenuState["stage"], cursor = 0): MenuState => ({ stage, cursor });
 
 describe("talking to a Pokémon that follows", () => {
-  it("says something fond of a fond Pokémon, something about the partner's of theirs, and closes on A or B", () => {
-    expect(screenFor({ stage: "talk", cursor: 0, who: "self" }, context())).toMatchObject({ kind: "message", more: true, lines: ["Pip is looking up at you happily!"] });
-    expect(screenFor({ stage: "talk", cursor: 2, who: "self" }, context({ leads: { self: { name: "Pip", friendship: 10 }, partner: null } }))).toMatchObject({ lines: ["Pip looks around."] });
-    expect(screenFor({ stage: "talk", cursor: 1, who: "partner" }, context())).toMatchObject({ lines: ["Jeff's Mew seems happy to see you."] });
+  it("shows what it says and the bubble over its head in the game's message box, and closes on A or B", () => {
+    const screen = screenFor({ stage: "talk", cursor: 3, who: "self" }, context());
+    expect(screen).toMatchObject({ kind: "message", more: true, emote: "heart" });
+    expect(screen && screen.kind === "message" && screen.lines[0]).toContain("Pip");
+    const theirs = screenFor({ stage: "talk", cursor: 1, who: "partner" }, context());
+    expect(theirs && theirs.kind === "message" && theirs.lines[0]).toContain("Jeff's Mew");
     expect(screenFor({ stage: "talk", cursor: 0, who: "partner" }, context({ leads: { self: null, partner: null } }))).toBeNull();
     for (const button of ["a", "b"] as const) expect(press({ stage: "talk", cursor: 0, who: "self" }, button, context())).toMatchObject({ state: { stage: "closed" }, actions: [{ kind: "close" }] });
     expect(press({ stage: "talk", cursor: 0, who: "self" }, "down", context()).state.stage).toBe("talk");
+  });
+
+  it("is a different thing for a different variant", () => {
+    const said = new Set<string>();
+    for (let variant = 0; variant < 40; variant++) {
+      const screen = screenFor({ stage: "talk", cursor: variant, who: "self" }, context());
+      if (screen && screen.kind === "message") said.add(screen.lines[0]);
+    }
+    expect(said.size).toBeGreaterThan(4);
   });
 });
 

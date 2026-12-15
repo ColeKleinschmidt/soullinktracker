@@ -68,6 +68,8 @@ export interface View {
   at: { x: number; z: number };
   /** What the player is doing: 0 walking or running, 1 on the bike, 2 surfing, 16 and up fishing, using a field move and the like (PlayerAvatar.playerAvatarState). */
   state: number;
+  /** The game's world is on the screen (not a battle, not a screen such as the party): the camera and positions are only meaningful then. */
+  running: boolean;
   /** How high the player stands (the partner is drawn at this height: their own is not known, and the ground is mostly level). */
   height: number;
   camera: Camera;
@@ -113,6 +115,8 @@ export function readView(peek: Peek, game: ReaderGame): View | null {
   const facing = dword(object + spec.facing);
   const height = read(object + overlay.object_pos + 4);
   const state = overlay.avatar_state === undefined ? 0 : dword(avatar + overlay.avatar_state);
+  const trade = game.trade;
+  const running = trade && typeof trade.field_running_map === "number" ? dword(fieldSystem + trade.field_running_map) === 1 : true;
   const exactX = read(object + overlay.object_pos);
   const exactZ = read(object + overlay.object_pos + 8);
   if (!eye || !target || !up || sin === null || cos === null || aspect === null || map === null || x === null || z === null || facing === null || height === null || exactX === null || exactZ === null || state === null) return null;
@@ -124,7 +128,7 @@ export function readView(peek: Peek, game: ReaderGame): View | null {
   const drawn = { x: (target[0] - TILE / 2) / TILE, z: (target[2] - TILE / 2) / TILE };
   const memory = { x: (exactX - TILE / 2) / TILE, z: (exactZ - TILE / 2) / TILE };
   const at = Math.hypot(drawn.x - memory.x, drawn.z - memory.z) <= 0.6 ? drawn : memory;
-  return { map, x, z, facing, height, state, at, camera: { eye, target, up, cot: cos / sin, aspect } };
+  return { map, x, z, facing, height, state, running, at, camera: { eye, target, up, cot: cos / sin, aspect } };
 }
 
 /** Where the partner's feet are on the top screen, in the game's pixels, and how big a unit of the world is there; null when they are not in the same place as the player (another

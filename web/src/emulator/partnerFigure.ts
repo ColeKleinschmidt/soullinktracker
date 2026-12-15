@@ -177,6 +177,9 @@ export interface FollowerDrawing {
   bottom: number;
   /** The middle of what is drawn in this picture, from the picture's left edge (a Pokémon is not always in the middle of its square), so it stands on its tile's middle. */
   centre?: number;
+  /** The top row of what is drawn in the sheet (where its head is), to put a bubble over, and how far off the ground it is (a hop), in pixels. */
+  head?: number;
+  lift?: number;
   /** Turned round (the sheet has left, and a Pokémon facing right is that turned). */
   flip: boolean;
 }
@@ -194,7 +197,7 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   draw.beginPath();
   draw.ellipse(follower.x, follower.y + 1, 7 * k, 3 * k, 0, 0, Math.PI * 2);
   draw.fill();
-  const top = Math.round(follower.y + 4 - follower.bottom * k);
+  const top = Math.round(follower.y + 4 - follower.bottom * k) - Math.round((follower.lift ?? 0) * k);
   const centre = (follower.centre ?? 16) * k;
   if (follower.flip) {
     draw.translate(Math.round(follower.x), 0);
