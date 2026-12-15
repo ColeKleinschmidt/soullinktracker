@@ -1,0 +1,33 @@
+diff --git a/desmume/wasm-port/main.cpp b/desmume/wasm-port/main.cpp
+index fa3e86a1..daf08bf2 100644
+--- a/desmume/wasm-port/main.cpp
++++ b/desmume/wasm-port/main.cpp
+@@ -188,6 +188,11 @@ static void wide_sides_to_rgb() {
+   }
+ }
+ 
++// soullink: the 3D's depth for the frame last drawn (getSymbol(10)): a u32 for each pixel of the top screen, as the rasterizer keeps it (the 22-bit z shifted two, or w times 4096 when
++// the game uses w-buffering), so the page can tell where something it draws over the picture would be behind a tree, a wall or a person. getSymbol(11) points at two words:
++// whether the depth is a w-buffer, and how many pixels a row of it has.
++static u32 depthInfo[2] = {0, 256};
++
+ unsigned cpu_features_get_core_amount(void) { return 1; }
+ 
+ void setSampleRate(int r) {
+@@ -244,6 +249,16 @@ void *getSymbol(int id) {
+   if (id == 9) {
+     return wideSides; // Widescreen: the top screen's sides (wide_sides_to_rgb)
+   }
++  if (id == 10 && CurrentRenderer) {
++    // The software rasterizer is the only renderer this core uses (main).
++    SoftRasterizerRenderer *soft = static_cast<SoftRasterizerRenderer *>(CurrentRenderer);
++    depthInfo[0] = gfx3d.renderState.wbuffer ? 1 : 0;
++    depthInfo[1] = (u32)CurrentRenderer->GetFramebufferWidth();
++    return soft->_framebufferAttributes ? soft->_framebufferAttributes->depth : 0;
++  }
++  if (id == 11) {
++    return depthInfo;
++  }
+ 
+   if (id == 6) {
+     return audioBuffer;

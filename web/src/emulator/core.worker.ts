@@ -13,7 +13,8 @@ import { DS_FPS, FastBeat, Pacer } from "./speed";
 import { hashBytes, unpackState } from "./states";
 import { BIT } from "./input";
 import { canMeet, figureBounds, hits } from "./meet";
-import { FollowerMotion, PartnerMotion, partnerOnScreen, readView } from "./partner";
+import { PartnerMotion, Trail, partnerOnScreen, readView } from "./partner";
+import { BILLBOARD_NEARER, HIDING_MARGIN, distanceOf, fitDepth, groundSamples, type DepthModel } from "./occlusion";
 import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame } from "./playerSprites";
@@ -28,6 +29,7 @@ import type { FromWorker, InitMessage, Stats, ToWorker, TradeTerms } from "./pro
 
 interface Core {
   HEAPU8: Uint8Array;
+  HEAPU32: Uint32Array;
   _prepareRomBuffer(length: number): number;
   _loadROM(length: number): number;
   _runFrame(draw: number, keys: number, touched: number, x: number, y: number): number;
@@ -89,9 +91,12 @@ let followersShown = false;
 let followerSelf: number | null = null;
 let followerPartner: number | null = null;
 /** Where this player has been, for the Pokémon that follows them (the partner's steps are in `partnerMotion`). */
-const selfMotion = new PartnerMotion();
-const selfFollower = new FollowerMotion();
-const partnerFollower = new FollowerMotion();
+const selfTrail = new Trail();
+const partnerTrail = new Trail();
+/** How far behind its owner a following Pokémon stands, in tiles, and how far to the side (toward the right of the screen) it stands when its owner goes up or down the screen: straight
+ *  behind it there it would be hidden by the owner's body, with only the top of its head showing over theirs. */
+const FOLLOW_DISTANCE = 1.15;
+const FOLLOW_SIDE = 0.6;
 let tradeUndo: Uint8Array | null = null;
 let touch: { x: number; y: number } | null = null;
 let scale = 1;
@@ -147,7 +152,14 @@ function peek(address: number, length: number): ReturnType<Peek> {
 
 // Running ---------------------------------------------------------------------------------
 
-function present() {
+/** What is drawn over the game: the camera is read as it was when the frame being shown began. The picture a frame makes is of the game as the frame before it left it (the DS draws a
+ *  frame's 3D a frame late; measured on the real game: the picture follows the memory with a lag of one frame), so a figure placed by the memory as it is now slides against the ground
+ *  by a frame's worth of the camera's movement, which is several pixels when running. */
+function overlaysWanted() {
+  return !!readerGame && (partnerShown || followersShown);
+}
+
+function present(seen?: ReturnType<typeof readView>) {
   if (!core || !context) return;
   const heap = core.HEAPU8;
   const picture = new ImageData(new Uint8ClampedArray(heap.buffer as ArrayBuffer, core._getSymbol(4), WIDTH * HEIGHT * 4), WIDTH, HEIGHT);
@@ -159,10 +171,9 @@ function present() {
     context.imageSmoothingEnabled = false;
     context.drawImage(staging, 0, 0, screen.width, screen.height);
   }
-  const view = readerGame && (partnerShown || followersShown) ? readView(peek, readerGame) : null;
-  if (view) drawFollowers(view, "behind");
-  drawPartner(view);
-  if (view) drawFollowers(view, "front");
+  const view = seen !== undefined ? seen : readerGame && overlaysWanted() ? readView(peek, readerGame) : null;
+  figureBox = null;
+  if (view) drawOverlays(view);
   if (uiScreen) {
     context.save();
     context.scale(factor, factor);
@@ -200,72 +211,146 @@ function setResolution(wanted: number) {
 }
 
 /** The other player over the picture, if they are where this player is: a few words of memory read and one small figure drawn, only for a frame that is shown. */
-function drawPartner(view: ReturnType<typeof readView>) {
-  figureBox = null;
-  if (!context || !readerGame || !view || !partnerShown || !partnerMotion.present) return;
-  const now = performance.now();
-  if (now - partnerHeardAt > PARTNER_STALE_MS) return;
-  const spot = partnerOnScreen(view, { map: partnerMotion.map }, partnerMotion.at(now));
-  if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return;
-  // Drawn in the game's own pixels, whatever the canvas's size.
-  context.save();
-  context.scale(factor, factor);
-  const stride = partnerMotion.stride(now);
-  const frames = characterFrames ? (partnerFemale ? characterFrames.girl : characterFrames.boy) : null;
-  const frame = frames?.[spriteFrame(partnerMotion.facing, stride.moving, stride.secondHalf, stride.odd, stride.running)];
-  drawFigure(context, { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: stride.moving, now, canMeet: canMeet(view, partnerMotion.tile), frame, lettering });
-  context.restore();
-  figureBox = figureBounds(spot);
-}
-
-/** The Pokémon that follow: this player's behind them, and the partner's behind the partner when they are here. Drawn first, so a figure stands in front of its Pokémon. */
 type View = NonNullable<ReturnType<typeof readView>>;
 
-/** Where a following Pokémon is this moment and which of its pictures to show, or null when there is nothing to draw. `front`: it is south of its owner, so it is nearer the
- *  camera and stands in front of them. */
-function placeFollower(view: View, owner: PartnerMotion, chaser: FollowerMotion, species: number | null, now: number) {
+/** Where a following Pokémon is this moment and which of its pictures to show, or null when there is nothing to draw: it is a set distance back along the path its owner walked,
+ *  and to the side when the owner goes up or down the screen (straight behind them there it would be hidden by their body, with only the top of its head showing over theirs). */
+function placeFollower(view: View, owner: Trail, species: number | null, now: number) {
   const art = species === null ? undefined : followerArt.get(species);
-  const target = owner.present ? owner.followTarget() : null;
-  if (!art || !target) return null;
-  const follower = chaser.update(now, target, owner.map, owner.facing, owner.tileMs);
-  const spot = partnerOnScreen(view, { map: owner.map }, follower);
+  const head = owner.head;
+  const back = art && head ? owner.behind(FOLLOW_DISTANCE, now) : null;
+  if (!art || !head || !back) return null;
+  const vertical = back.heading === 0 || back.heading === 1;
+  const place = { x: back.x + (vertical ? FOLLOW_SIDE : 0), z: back.z };
+  const spot = partnerOnScreen(view, { map: owner.currentMap }, place);
   if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return null;
-  // The picture has two frames for each of down, up and left (right is left turned round); the Pokémon steps while it walks and stands on the first while it waits.
-  const pair = follower.facing === 1 ? 0 : follower.facing === 0 ? 2 : 4;
-  const frame = pair + (follower.moving ? Math.floor(now / 160) % 2 : 0);
-  return { spot, art, frame, flip: follower.facing === 3, front: follower.z > owner.at(now).z + 0.05 };
+  // It faces the way it is going, and the way its owner faces when they have stopped. The picture has two frames for each of down, up and left (right is left turned round); the
+  // Pokémon steps while it walks and stands on the first while it waits.
+  const facing = back.moving ? back.heading : owner.facing;
+  const pair = facing === 1 ? 0 : facing === 0 ? 2 : 4;
+  const frame = pair + (back.moving ? Math.floor(now / 160) % 2 : 0);
+  return { spot, art, frame, flip: facing === 3 };
 }
 
-/** The Pokémon that follow: this player's behind them, and the partner's behind the partner when they are here. The ones north of their owner are drawn first and the
- *  partner's figure over them; the ones south of it after, in front, as the game draws people nearer the camera. This player's own character is the game's picture, below
- *  everything drawn here, so a Pokémon behind them is drawn with a gap where they stand. */
-function drawFollowers(view: View, layer: "behind" | "front") {
-  if (!context || !followersShown) return;
-  const now = performance.now();
-  const draw = (placed: ReturnType<typeof placeFollower>, hero?: { x: number; y: number }) => {
-    if (!placed) return;
-    context!.save();
-    context!.scale(factor, factor);
-    // The character's own picture is 18 pixels wide, 25 tall, with its feet at the point the tile is drawn at.
-    const avoid = hero && !placed.front ? { x: hero.x - 8, y: hero.y - 21, width: 18, height: 25 } : undefined;
-    drawFollower(context!, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, flip: placed.flip, avoid });
-    context!.restore();
-  };
-  if (layer === "behind") {
-    const hero = partnerOnScreen(view, { map: view.map }, { x: view.x, z: view.z });
-    const own = placeFollower(view, selfMotion, selfFollower, followerSelf, now);
-    if (own && !own.front) draw(own, hero ?? undefined);
-    else if (own) pendingFront.push(own);
-  }
-  if (partnerShown && now - partnerHeardAt <= PARTNER_STALE_MS) {
-    const theirs = placeFollower(view, partnerMotion, partnerFollower, followerPartner, now);
-    if (theirs && theirs.front === (layer === "front")) draw(theirs);
-  }
-  if (layer === "front") {
-    for (const one of pendingFront.splice(0)) draw(one);
-  }
+/** Something drawn over the game: how far it is from the camera (so that what is further is drawn first) and how to draw it. */
+interface Drawable {
+  /** The distance of the thing from the camera, the way the game's own pictures of people are (see occlusion.ts). */
+  w: number;
+  /** Its picture covers this square of the top screen (the game's pixels). */
+  box: { left: number; top: number; size: number };
+  paint: (draw: OffscreenCanvasRenderingContext2D) => void;
 }
-const pendingFront: NonNullable<ReturnType<typeof placeFollower>>[] = [];
+
+/** What the picture's depth says this frame: the model of the game's depth values, and a way to read them (null when the core does not keep the depth, or no ground could be seen). */
+let depthNow: { model: DepthModel; at: (x: number, y: number) => number } | null = null;
+const scratch = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(96, 96);
+const scratchDraw = scratch?.getContext("2d", { willReadFrequently: true }) ?? null;
+
+function readDepth(view: View) {
+  depthNow = null;
+  if (!core) return;
+  const pointer = core._getSymbol(10);
+  if (!pointer) return;
+  const base = pointer >> 2;
+  const heap = core.HEAPU32;
+  const at = (x: number, y: number) => heap[base + y * 256 + x];
+  const model = fitDepth(groundSamples(view, at));
+  if (model) depthNow = { model, at };
+}
+
+/** Draws one thing over the game, leaving out every pixel where the game drew something nearer than it (a tree, a wall, a person), so it goes behind them as the game's own
+ *  pictures do. Without depth it is drawn whole. */
+function paintOne(thing: Drawable) {
+  if (!context) return;
+  if (!depthNow || !scratch || !scratchDraw) {
+    context.save();
+    context.scale(factor, factor);
+    thing.paint(context);
+    context.restore();
+    return;
+  }
+  const { left, top, size } = thing.box;
+  scratchDraw.clearRect(0, 0, size, size);
+  scratchDraw.save();
+  scratchDraw.translate(-left, -top);
+  thing.paint(scratchDraw);
+  scratchDraw.restore();
+  const picture = scratchDraw.getImageData(0, 0, size, size);
+  const data = picture.data;
+  const limit = thing.w - HIDING_MARGIN;
+  for (let y = 0; y < size; y++) {
+    const screenY = top + y;
+    if (screenY < 0 || screenY > 191) continue;
+    for (let x = 0; x < size; x++) {
+      const alpha = 4 * (y * size + x) + 3;
+      const screenX = left + x;
+      if (!data[alpha] || screenX < 0 || screenX > 255) continue;
+      if (distanceOf(depthNow.model, depthNow.at(screenX, screenY)) < limit) data[alpha] = 0;
+    }
+  }
+  scratchDraw.putImageData(picture, 0, 0);
+  context.save();
+  context.scale(factor, factor);
+  context.imageSmoothingEnabled = false;
+  context.drawImage(scratch, 0, 0, size, size, left, top, size, size);
+  context.restore();
+}
+
+/** The partner and the Pokémon that follow, over the picture: each at its distance from the camera, the further ones first, each hidden where the game drew something nearer; then the
+ *  partner's name plate, which is never hidden. */
+function drawOverlays(view: View) {
+  if (!context) return;
+  const now = performance.now();
+  readDepth(view);
+  const things: Drawable[] = [];
+
+  // Where each owner is, exactly, a frame at a time: this player from the game's memory (and nothing follows them on a bike or surfing), the partner from their steps.
+  selfTrail.push(view.map, view.at.x, view.at.z, view.facing, now);
+  if (partnerMotion.present) {
+    const at = partnerMotion.at(now);
+    partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now);
+  }
+  const partnerHere = partnerShown && partnerMotion.present && now - partnerHeardAt <= PARTNER_STALE_MS;
+  if (followersShown) {
+    const follower = (placed: ReturnType<typeof placeFollower>) => {
+      if (!placed) return;
+      things.push({
+        w: placed.spot.depth - BILLBOARD_NEARER,
+        box: { left: Math.round(placed.spot.x) - 32, top: Math.round(placed.spot.y) - 44, size: 64 },
+        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, flip: placed.flip }),
+      });
+    };
+    if (view.state === 0) follower(placeFollower(view, selfTrail, followerSelf, now));
+    if (partnerHere) follower(placeFollower(view, partnerTrail, followerPartner, now));
+  }
+
+  let plate: (() => void) | null = null;
+  if (partnerHere) {
+    const spot = partnerOnScreen(view, { map: partnerMotion.map }, partnerMotion.at(now));
+    if (spot && spot.x >= -30 && spot.x <= 286 && spot.y >= -10 && spot.y <= 262) {
+      const stride = partnerMotion.stride(now);
+      const frames = characterFrames ? (partnerFemale ? characterFrames.girl : characterFrames.boy) : null;
+      const frame = frames?.[spriteFrame(partnerMotion.facing, stride.moving, stride.secondHalf, stride.odd, stride.running)];
+      const figure = { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: stride.moving, now, canMeet: canMeet(view, partnerMotion.tile), frame, lettering };
+      things.push({
+        w: spot.depth - BILLBOARD_NEARER,
+        box: { left: Math.round(spot.x) - 32, top: Math.round(spot.y) - 44, size: 64 },
+        paint: (draw) => drawFigure(draw, { ...figure, part: "body" }),
+      });
+      plate = () => {
+        context!.save();
+        context!.scale(factor, factor);
+        drawFigure(context!, { ...figure, part: "plate" });
+        context!.restore();
+      };
+      figureBox = figureBounds(spot);
+    }
+  }
+
+  things.sort((a, b) => b.w - a.w);
+  for (const thing of things) paintOne(thing);
+  plate?.();
+}
 
 /** The player's character pictures out of the game file (a problem with them is not one for the game: the stand-in is drawn instead). */
 function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[number] | undefined): typeof characterFrames {
@@ -287,6 +372,7 @@ function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[numbe
 function step(wantDraw: boolean) {
   if (!core) return;
   const draw = wantDraw && shown;
+  const seen = draw && overlaysWanted() ? readView(peek, readerGame!) : undefined;
   const held = performance.now() < tradeHoldUntil || uiScreen !== null;
   core._runFrame(draw ? 1 : 0, held ? 0 : keys & ~suppressKeys, !held && touch ? 1 : 0, held ? 0 : touch?.x ?? 0, held ? 0 : touch?.y ?? 0);
   statFrames += 1;
@@ -302,7 +388,7 @@ function step(wantDraw: boolean) {
     audioBlocks.push(block);
   }
   if (draw) {
-    present();
+    present(seen);
     lastDraw = performance.now();
     drawTimes.push(lastDraw);
     drawFrames.push(totalFrames);
@@ -698,8 +784,6 @@ function startRoom() {
     if (paused || !core) return;
     const here = reader.where();
     if (!here) return;
-    // Also with the line down: the Pokémon behind this player follows their steps.
-    selfMotion.push(here, performance.now());
     if (room?.connected) room.sendPosition(here);
   }, POSITION_EVERY_MS));
 }

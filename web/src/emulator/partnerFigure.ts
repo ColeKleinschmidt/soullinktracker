@@ -21,6 +21,8 @@ export interface Figure {
   canMeet?: boolean;
   /** A time in milliseconds, for the legs. */
   now: number;
+  /** Which part to draw: the person with their shadow (which is hidden where the game draws something nearer), the name plate (which is always shown), or both. */
+  part?: "body" | "plate";
   /** What the name plate is lettered with: the game's own font when it was read from the game file (the site's pixel font if not). */
   lettering?: Lettering;
   /** The game's own picture of the character for this moment (32 by 32, see playerSprites.ts `spriteFrame`); without it the stand-in is drawn. */
@@ -58,17 +60,26 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
   draw.clip();
   draw.imageSmoothingEnabled = false;
 
+  const wantBody = figure.part !== "plate";
+  const wantPlate = figure.part !== "body";
   // The shadow.
-  draw.fillStyle = "rgba(0,0,0,0.28)";
-  draw.beginPath();
-  draw.ellipse(x, y, u(6.5), u(3), 0, 0, Math.PI * 2);
-  draw.fill();
+  if (wantBody) {
+    draw.fillStyle = "rgba(0,0,0,0.28)";
+    draw.beginPath();
+    draw.ellipse(x, y, u(6.5), u(3), 0, 0, Math.PI * 2);
+    draw.fill();
+  }
 
   if (figure.frame) {
     // The game's own picture, at the size the game draws it here (1 on the player's own tile: the picture is 32 pixels for a person two tiles tall).
     const k = Math.min(1.3, Math.max(0.8, figure.scale));
-    draw.drawImage(figure.frame, Math.round(x - SPRITE_LEFT * k), Math.round(y - SPRITE_UP * k), Math.round(32 * k), Math.round(32 * k));
-    nameTag(draw, figure, x, Math.round(y - SPRITE_UP * k) + 3);
+    if (wantBody) draw.drawImage(figure.frame, Math.round(x - SPRITE_LEFT * k), Math.round(y - SPRITE_UP * k), Math.round(32 * k), Math.round(32 * k));
+    if (wantPlate) nameTag(draw, figure, x, Math.round(y - SPRITE_UP * k) + 3);
+    draw.restore();
+    return;
+  }
+  if (!wantBody) {
+    nameTag(draw, figure, x, Math.round(y - u(26)));
     draw.restore();
     return;
   }
@@ -101,7 +112,7 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
     block(draw, x + (side < 0 ? -u(3.2) : u(1.6)), headY + u(5), u(1.4), u(1.6), OUTLINE);
   }
 
-  nameTag(draw, figure, x, Math.round(headY - u(1)));
+  if (wantPlate) nameTag(draw, figure, x, Math.round(headY - u(1)));
   draw.restore();
 }
 
@@ -176,8 +187,6 @@ export interface FollowerDrawing {
   bottom: number;
   /** Turned round (the sheet has left, and a Pokémon facing right is that turned). */
   flip: boolean;
-  /** A rectangle (the game's own picture of the player, which is under everything drawn here) that the Pokémon is hidden behind: nothing of it is drawn inside. */
-  avoid?: { x: number; y: number; width: number; height: number };
 }
 
 /** A Pokémon following a player: its picture with a small shadow, its feet on the tile it is on. */
@@ -187,8 +196,7 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   draw.save();
   draw.beginPath();
   draw.rect(0, 0, 256, 192);
-  if (follower.avoid) draw.rect(follower.avoid.x, follower.avoid.y, follower.avoid.width, follower.avoid.height);
-  draw.clip("evenodd");
+  draw.clip();
   draw.imageSmoothingEnabled = false;
   draw.fillStyle = "rgba(0,0,0,0.25)";
   draw.beginPath();

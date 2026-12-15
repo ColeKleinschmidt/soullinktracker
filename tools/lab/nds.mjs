@@ -10,7 +10,7 @@ export const STATE = process.env.SOULLINK_STATE ?? "";
 export const RAM_START = 0x02000000;
 export async function boot({ save = null, state = STATE } = {}) {
   globalThis.wasmReady = () => undefined;
-  const { default: create } = await import(pathToFileURL(`${REPO}/web/public/emulator/nds.js`).href);
+  const { default: create } = await import(pathToFileURL(process.env.SOULLINK_CORE ?? `${REPO}/web/public/emulator/nds.js`).href);
   const core = await create({ print: () => undefined, printErr: () => undefined });
   core._setSampleRate(48000);
   if (!ROM) throw new Error("set SOULLINK_ROM to the game file");

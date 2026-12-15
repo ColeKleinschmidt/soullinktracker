@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGame, type Peek } from "./gameReader";
 import tableText from "../../../tools/data/reader_platinum.json";
-import { FollowerMotion, PartnerMotion, partnerOnScreen, pixelsPerUnit, project, readView, tileCentre, type Camera } from "./partner";
+import { PartnerMotion, Trail, partnerOnScreen, pixelsPerUnit, project, readView, tileCentre, type Camera } from "./partner";
 
 const game = parseGame(tableText as unknown as Record<string, unknown>);
 
@@ -46,7 +46,7 @@ describe("where a point of the world is on the screen", () => {
 });
 
 describe("the partner on the screen", () => {
-  const view = { map: 45, x: 174, z: 777, facing: 1, height: 32, camera };
+  const view = { map: 45, x: 174, z: 777, facing: 1, height: 32, state: 0, at: { x: 174, z: 777 }, camera };
   it("is drawn only when they are on the same map", () => {
     expect(partnerOnScreen(view, { map: 46 }, { x: 174, z: 776 })).toBeNull();
     const spot = partnerOnScreen(view, { map: 45 }, { x: 174, z: 776 })!;
@@ -72,7 +72,9 @@ function fakeMemory(map: number, camera: { sin: number; cos: number; eye: number
   set(location, map);
   set(object + game.position!.x, 174);
   set(object + game.position!.z, 777);
+  set(object + game.overlay!.object_pos, fx(174 * 16 + 8));
   set(object + game.overlay!.object_pos + 4, fx(32));
+  set(object + game.overlay!.object_pos + 8, fx(777 * 16 + 8));
   set(cameraAt + game.overlay!.camera_sin_fov, fx(camera.sin));
   set(cameraAt + game.overlay!.camera_cos_fov, fx(camera.cos));
   set(cameraAt + game.overlay!.camera_aspect, fx(1.3333));
@@ -169,39 +171,39 @@ describe("the partner walking", () => {
 });
 
 describe("the Pokémon that follows", () => {
-  it("aims at the tile the figure left: behind it to start with, then the one it has just walked off", () => {
-    const motion = new PartnerMotion();
-    expect(motion.followTarget()).toBeNull();
-    motion.push({ map: 3, x: 10, z: 10, facing: 3 }, 0);
-    expect(motion.followTarget()).toEqual({ x: 9, z: 10 }); // facing right: behind is one tile left
-    motion.push({ map: 3, x: 11, z: 10, facing: 3 }, 1000);
-    expect(motion.followTarget()).toEqual({ x: 10, z: 10 });
-    motion.push({ map: 3, x: 11, z: 9, facing: 0 }, 2000);
-    expect(motion.followTarget()).toEqual({ x: 11, z: 10 });
-    // A door or another map: behind the figure again.
-    motion.push({ map: 4, x: 50, z: 50, facing: 0 }, 5000);
-    expect(motion.followTarget()).toEqual({ x: 50, z: 51 });
+  it("stays a set distance back along the path the figure walked, whatever its speed", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 3, 0);
+    // Standing: behind, the way it faces (facing right: to the left).
+    expect(trail.behind(1, 0)).toMatchObject({ x: 9, z: 10, moving: false });
+    // Walks right two tiles, a fifth of a tile a frame: the follower is always exactly one tile back on the same line.
+    for (let i = 1; i <= 10; i++) trail.push(3, 10 + i * 0.2, 10, 3, i * 16);
+    const back = trail.behind(1, 160)!;
+    expect(back.x).toBeCloseTo(11, 5);
+    expect(back).toMatchObject({ z: 10, heading: 3, moving: true });
+    // The figure has stopped: it stays where it was, one tile back, and is not moving.
+    expect(trail.behind(1, 160 + 1000)).toMatchObject({ x: expect.closeTo(11, 5), moving: false });
   });
 
-  it("walks to its target at the figure's pace, an even speed, and faces the way it goes, then the way the figure faces", () => {
-    const follower = new FollowerMotion();
-    expect(follower.update(0, { x: 9, z: 10 }, 1, 3, 200)).toMatchObject({ x: 9, z: 10, moving: false, facing: 3 });
-    // The target moves a tile on: 100 ms is half a tile at 200 ms a tile.
-    expect(follower.update(100, { x: 10, z: 10 }, 1, 3, 200)).toMatchObject({ x: 9.5, moving: true, facing: 3 });
-    expect(follower.update(200, { x: 10, z: 10 }, 1, 3, 200)).toMatchObject({ x: 10, moving: false });
-    // Going up the screen, it faces up; arrived, it turns the figure's way.
-    const up = follower.update(300, { x: 10, z: 9 }, 1, 0, 200);
-    expect(up).toMatchObject({ z: 9.5, moving: true, facing: 0 });
-    expect(follower.update(400, { x: 10, z: 9 }, 1, 2, 200)).toMatchObject({ z: 9, moving: false, facing: 2 });
+  it("goes round a corner the way the figure did, and faces the way it goes", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 3, 0);
+    for (let i = 1; i <= 5; i++) trail.push(3, 10 + i * 0.2, 10, 3, i * 16); // right one tile to 11
+    for (let i = 1; i <= 5; i++) trail.push(3, 11, 10 - i * 0.2, 0, 100 + i * 16); // then up one tile to z 9
+    // The figure is at (11, 9); one tile back along the path is (11, 10), which it reached going up.
+    expect(trail.behind(1, 190)).toMatchObject({ z: expect.closeTo(10, 5), heading: 0 });
+    // Half a tile on up, the follower is half way round: a half tile back from the corner.
+    trail.push(3, 11, 8.5, 0, 220);
+    const part = trail.behind(1, 225)!;
+    expect(part.z).toBeCloseTo(9.5, 4);
+    expect(part.x).toBeCloseTo(11, 4);
   });
 
-  it("is put on its target at once for another map or a long way, and a long wait does not throw it across", () => {
-    const follower = new FollowerMotion();
-    follower.update(0, { x: 9, z: 10 }, 1, 3, 200);
-    expect(follower.update(10, { x: 40, z: 10 }, 1, 3, 200)).toMatchObject({ x: 40, moving: false });
-    expect(follower.update(20, { x: 5, z: 5 }, 2, 1, 200)).toMatchObject({ x: 5, z: 5 });
-    // Two tiles away and the page was hidden for a minute: it is one hundred milliseconds along, not there.
-    follower.update(30, { x: 5, z: 5 }, 2, 1, 200);
-    expect(follower.update(60_000, { x: 7, z: 5 }, 2, 3, 200).x).toBeCloseTo(5.5);
+  it("starts again for another map or a long way, behind the figure", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 0, 0);
+    trail.push(4, 50, 50, 0, 100);
+    expect(trail.behind(1, 100)).toMatchObject({ x: 50, z: 51, moving: false });
+    expect(trail.currentMap).toBe(4);
   });
 });
