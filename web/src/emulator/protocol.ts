@@ -87,7 +87,7 @@ export interface Stats {
    *  pictures and how much that varied. Even is smooth: a picture every 16 ms, with the same number of frames of the game between each. Null before there are enough. */
   smooth: { gapMs: number; gapSd: number; frames: number; framesSd: number } | null;
   /** What making a picture costs on average lately, in milliseconds: the whole picture, of which the figures drawn over the game, of which the depth, the light and the painting. */
-  cost?: { present: number; overlay: number; depth: number; light: number; paint: number; frame: number; picture: number; beatFrames: number };
+  cost?: { present: number; overlay: number; depth: number; light: number; paint: number; frame: number; picture: number; beatFrames: number; withDepth: number; withLayers: number; hiddenByDepth: number; hiddenBy2D: number; fade: number; tone: number[]; lightKnown: boolean };
 }
 
 export type FromWorker =

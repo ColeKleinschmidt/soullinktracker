@@ -27,8 +27,8 @@ describe("where a Pokémon is drawn in its picture", () => {
     expect(centres[2]).toBe(12);
   });
 
-  it("is the square's middle for a picture with nothing drawn", () => {
+  it("is the usual middle for a picture with nothing drawn", () => {
     const { pixels, width } = sheet([null, null]);
-    expect(frameCentres(pixels, width, 2)).toEqual([16, 16]);
+    expect(frameCentres(pixels, width, 2)).toEqual([15.5, 15.5]);
   });
 });

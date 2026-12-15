@@ -2,7 +2,7 @@
 // what is drawn, not of the square.
 
 /** The middle, side to side, of what is drawn in each of the `count` pictures of a sheet (RGBA pixels, `width` wide), in pixels from the picture's left edge; the two pictures of a
- *  way (walking) share their average, so the Pokémon does not slide from side to side as it steps. An empty picture is the middle of the square. */
+ *  way (walking) share their average, so the Pokémon does not slide from side to side as it steps. An empty picture is the usual middle (15.5). */
 export function frameCentres(pixels: ArrayLike<number>, width: number, count: number, size = 32): number[] {
   const rows = Math.floor(pixels.length / 4 / width);
   const own: (number | null)[] = [];
@@ -21,7 +21,7 @@ export function frameCentres(pixels: ArrayLike<number>, width: number, count: nu
   }
   return own.map((centre, frame) => {
     const pair = [own[frame - (frame % 2)], own[frame - (frame % 2) + 1]].filter((value): value is number => value !== null);
-    if (!pair.length) return size / 2;
+    if (!pair.length) return size / 2 - 0.5;
     return centre === null ? pair[0] : pair.reduce((sum, value) => sum + value, 0) / pair.length;
   });
 }

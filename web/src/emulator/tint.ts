@@ -22,7 +22,7 @@ export const MOST_ERROR = 0.2;
 
 /** The light on the picture at (`left`, `top`) of an RGBA screen `width` pixels wide, found by trying each of `candidates` (RGBA pictures, 32 by 32) and keeping the closest; null when
  *  none of them is. */
-export function measureLight(screen: ArrayLike<number>, width: number, left: number, top: number, candidates: readonly { rgba: ArrayLike<number> }[], size = 32): Measure | null {
+export function measureLight(screen: ArrayLike<number>, width: number, left: number, top: number, candidates: readonly { rgba: ArrayLike<number> }[], size = 32, scale = 1): Measure | null {
   let best: Measure | null = null;
   const own: number[] = [];
   for (let index = 0; index < candidates.length; index++) {
@@ -35,7 +35,8 @@ export function measureLight(screen: ArrayLike<number>, width: number, left: num
       for (let x = 0; x < size; x++) {
         const i = (y * size + x) * 4;
         if (picture[i + 3] < 128) continue;
-        const at = ((top + y) * width + left + x) * 4;
+        // The picture may be drawn larger or smaller (the camera of a room is not the town's): each of its pixels is looked for where the scaled picture has it.
+        const at = ((top + Math.round(y * scale)) * width + left + Math.round(x * scale)) * 4;
         if (at < 0 || at + 3 >= screen.length) continue;
         for (let c = 0; c < 3; c++) {
           seen[c] += screen[at + c];
@@ -46,6 +47,8 @@ export function measureLight(screen: ArrayLike<number>, width: number, left: num
       }
     }
     if (count < 100 || made.some((sum) => sum < 1)) continue;
+    // A screen that is (nearly) black where the picture should be is the black of a room's edge or a fade, not a light: it would "match" every picture with a light of nothing.
+    if (seen[0] + seen[1] + seen[2] < 0.2 * (made[0] + made[1] + made[2])) continue;
     const ratio = [seen[0] / made[0], seen[1] / made[1], seen[2] / made[2]];
     let miss = 0;
     for (let k = 0; k < own.length; k += 2) {
@@ -59,7 +62,7 @@ export function measureLight(screen: ArrayLike<number>, width: number, left: num
 
 /** `light` kept within what the game could give (a wild measurement from a bad match never takes the colour out of the people drawn). */
 export function clampLight(light: Light): Light {
-  const keep = (value: number) => Math.min(1.25, Math.max(0.15, value));
+  const keep = (value: number) => Math.min(1.25, Math.max(0.2, value));
   return { r: keep(light.r), g: keep(light.g), b: keep(light.b) };
 }
 

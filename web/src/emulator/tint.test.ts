@@ -59,7 +59,33 @@ describe("the light the game puts on its people", () => {
   });
 
   it("is kept within what the game could give, and eased toward a new measurement", () => {
-    expect(clampLight({ r: 0, g: 3, b: 0.5 })).toEqual({ r: 0.15, g: 1.25, b: 0.5 });
+    expect(clampLight({ r: 0, g: 3, b: 0.5 })).toEqual({ r: 0.2, g: 1.25, b: 0.5 });
     expect(easeLight({ r: 1, g: 1, b: 1 }, { r: 0.5, g: 0.5, b: 0.5 }, 0.5)).toEqual({ r: 0.75, g: 0.75, b: 0.75 });
+  });
+
+  it("is found when the picture is drawn larger on the screen (a room's camera), if told how much larger", () => {
+    const scaled = new Uint8ClampedArray(256 * 192 * 4);
+    for (let i = 0; i < scaled.length; i += 4) { scaled[i] = 90; scaled[i + 1] = 90; scaled[i + 2] = 100; scaled[i + 3] = 255; }
+    // The character drawn at 1.25 times, every colour lit by (0.6, 0.7, 0.9).
+    for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
+      const from = (Math.min(31, Math.floor(y / 1.25)) * 32 + Math.min(31, Math.floor(x / 1.25))) * 4;
+      if (mine.rgba[from + 3] < 128) continue;
+      const at = ((50 + y) * 256 + 100 + x) * 4;
+      scaled[at] = mine.rgba[from] * 0.6; scaled[at + 1] = mine.rgba[from + 1] * 0.7; scaled[at + 2] = mine.rgba[from + 2] * 0.9;
+    }
+    const found = measureLight(scaled, 256, 100, 50, [mine], 32, 1.25)!;
+    expect(found.light.r).toBeCloseTo(0.6, 1);
+    expect(found.light.b).toBeCloseTo(0.9, 1);
+    // Without being told, it does not match well.
+    expect(measureLight(scaled, 256, 100, 50, [mine])!.error).toBeGreaterThan(found.error);
+  });
+
+  it("is not a light where the screen is black (the edge of a room, a fade): nothing is not what lit the picture", () => {
+    const black = new Uint8ClampedArray(256 * 192 * 4);
+    for (let i = 3; i < black.length; i += 4) black[i] = 255;
+    expect(measureLight(black, 256, 113, 69, [mine])).toBeNull();
+    // Dark but real (a night): a third of the colours is a light.
+    const dusk = screenWith(mine, 113, 69, [0.3, 0.3, 0.35]);
+    expect(measureLight(dusk, 256, 113, 69, [mine])!.light.r).toBeCloseTo(0.3, 1);
   });
 });

@@ -182,7 +182,7 @@ export interface FollowerDrawing {
   sheet: CanvasImageSource;
   frame: number;
   bottom: number;
-  /** The middle of what is drawn in this picture, from the picture's left edge (a Pokémon is not always in the middle of its square), so it stands on its tile's middle. */
+  /** The middle of what is drawn in this picture, from the picture's left edge (the usual is 15.5: a Pokémon drawn off to one side is moved back), so it stands where the player does. */
   centre?: number;
   /** The top row of what is drawn in the sheet (where its head is), to put a bubble over, and how far off the ground it is (a hop), in pixels. */
   head?: number;
@@ -202,13 +202,15 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   draw.imageSmoothingEnabled = false;
   drawShadow(draw, follower.x, follower.y, k);
   const top = Math.round(follower.y + 4 - follower.bottom * k) - Math.round((follower.lift ?? 0) * k);
-  const centre = (follower.centre ?? 16) * k;
+  // Stood as the game stands its own people: a picture's left edge 15 pixels left of the feet's point (so that what is drawn in a picture centred at 15.5 has its middle half a pixel to the
+  // right of the feet, as the player's is: the two line up when one is behind the other), moved by how far this picture's drawing is from that middle.
+  const drift = ((follower.centre ?? 15.5) - 15.5) * k;
   if (follower.flip) {
     draw.translate(Math.round(follower.x), 0);
     draw.scale(-1, 1);
-    draw.drawImage(follower.sheet, follower.frame * 32, 0, 32, 32, -Math.round(centre), top, size, size);
+    draw.drawImage(follower.sheet, follower.frame * 32, 0, 32, 32, -Math.round(16 * k + drift), top, size, size);
   } else {
-    draw.drawImage(follower.sheet, follower.frame * 32, 0, 32, 32, Math.round(follower.x - centre), top, size, size);
+    draw.drawImage(follower.sheet, follower.frame * 32, 0, 32, 32, Math.round(follower.x - 15 * k - drift), top, size, size);
   }
   draw.restore();
 }
