@@ -46,7 +46,7 @@ describe("where a point of the world is on the screen", () => {
 });
 
 describe("the partner on the screen", () => {
-  const view = { map: 45, x: 174, z: 777, facing: 1, height: 32, state: 0, at: { x: 174, z: 777 }, camera };
+  const view = { map: 45, x: 174, z: 777, facing: 1, height: 32, state: 0, running: true, at: { x: 174, z: 777 }, camera };
   it("is drawn only when they are on the same map", () => {
     expect(partnerOnScreen(view, { map: 46 }, { x: 174, z: 776 })).toBeNull();
     const spot = partnerOnScreen(view, { map: 45 }, { x: 174, z: 776 })!;
@@ -57,7 +57,7 @@ describe("the partner on the screen", () => {
 });
 
 /** A made-up piece of the DS's memory with the pointers the game keeps, laid out as the table says, to read the camera from. */
-function fakeMemory(map: number, camera: { sin: number; cos: number; eye: number[]; target: number[] }, exact?: { x: number; z: number }) {
+function fakeMemory(map: number, camera: { sin: number; cos: number; eye: number[]; target: number[] }, exact?: { x: number; z: number }, running = 1) {
   const ram = new Uint8Array(0x400000);
   const view = new DataView(ram.buffer);
   const set = (address: number, value: number) => view.setUint32(address - 0x02000000, value >>> 0, true);
@@ -69,6 +69,7 @@ function fakeMemory(map: number, camera: { sin: number; cos: number; eye: number
   set(fieldSystem + game.position!.location, location);
   set(fieldSystem + game.overlay!.camera, cameraAt);
   set(avatar + game.position!.map_object, object);
+  set(fieldSystem + game.trade!.field_running_map, running);
   set(location, map);
   set(object + game.position!.x, 174);
   set(object + game.position!.z, 777);
@@ -313,5 +314,13 @@ describe("a Pokémon that follows, as in HeartGold and SoulSilver", () => {
     // The owner is at 48 now; a tile back along the path (eight steps of an eighth of a tile) the ground was at 40.
     expect(place.height).toBeCloseTo(40, 3);
     expect(place.height).toBeLessThan(48);
+  });
+});
+
+describe("whether the game's world is on the screen", () => {
+  const camera = { sin: 0.140625, cos: 0.98999, eye: [2792, 603.5, 12782.9], target: [2792, 32, 12440] };
+  it("is read from the field system's running flag: a battle or the party screen leaves the camera where it was, so nothing may be drawn by it", () => {
+    expect(readView(fakeMemory(3, camera), game)!.running).toBe(true);
+    expect(readView(fakeMemory(3, camera, undefined, 0), game)!.running).toBe(false);
   });
 });

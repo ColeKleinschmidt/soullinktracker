@@ -3,6 +3,7 @@
 // the bottom (white, with the brown edges of the game's window), and both are lettered in the game's own font (gameFont.ts) when it could be read out of the game file. The sizes and
 // colours are measured off the real game's screen (Platinum: the Start menu and a person's message window), not guessed. The page decides what is on a screen (a `UiScreen`) and the
 // worker only draws it and says which buttons were pressed, so what the player sees is the game's screen, not the page's. Nothing here touches the game's memory.
+import type { Emote } from "./followerTalk";
 import type { Lettering } from "./gameFont";
 
 export interface UiRow {
@@ -21,7 +22,7 @@ export type UiScreen =
   /** A tall list (Pokémon) a few rows at a time, with words in the dialog box under it. */
   | { kind: "list"; rows: UiRow[]; cursor: number; empty?: string; prompt?: string[] }
   /** Words in the dialog box, with a panel of rows above it at the left (what each side gives) and choices at the right when there are some. `more` shows the arrow of a message that waits for a button. */
-  | { kind: "message"; lines: string[]; more?: boolean; rows?: UiRow[]; choices?: string[]; cursor?: number };
+  | { kind: "message"; lines: string[]; more?: boolean; rows?: UiRow[]; choices?: string[]; cursor?: number; emote?: Emote };
 
 export const UI_BUTTONS = ["up", "down", "left", "right", "a", "b"] as const;
 export type UiButton = (typeof UI_BUTTONS)[number];

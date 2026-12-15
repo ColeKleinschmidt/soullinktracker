@@ -39,9 +39,11 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
     });
     const lead = (owner: "mine" | "theirs"): Lead | null => {
       const mon = leadMon(state, owner);
-      return mon ? { name: mon.nickname, friendship: mon.friendship ?? null } : null;
+      return mon
+        ? { name: mon.nickname, friendship: mon.friendship ?? null, level: mon.level, hp: mon.hp, maxHp: mon.max_hp, status: mon.status, shiny: mon.is_shiny, item: mon.held_item, types: mon.types }
+        : null;
     };
-    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, theirParty, owned, trade: view, leads: { self: lead("mine"), partner: lead("theirs") } };
+    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, theirParty, owned, trade: view, leads: { self: lead("mine"), partner: lead("theirs") }, hour: new Date().getHours() };
   }, [state.mons, state.rules.partnerTrades, view, trade, partner, online]);
   const contextNow = useRef(context);
   contextNow.current = context;
@@ -71,10 +73,10 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
     void trade?.refresh();
   }, [playing, partner, trade]);
 
-  /** A was pressed facing a Pokémon that follows: it does one of the things it does (which one changes with the minute). */
+  /** A was pressed facing a Pokémon that follows: it does one of the things it does (picked at random, so it is not the same every time). */
   const talk = useCallback((who: "self" | "partner") => {
     if (!playing || menuNow.current.stage !== "closed") return;
-    const next: MenuState = { stage: "talk", cursor: Math.floor(Date.now() / 7000) % 3, who };
+    const next: MenuState = { stage: "talk", cursor: Math.floor(Math.random() * 100000), who };
     menuNow.current = next;
     setMenu(next);
   }, [playing]);

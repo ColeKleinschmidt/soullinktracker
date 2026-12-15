@@ -9,13 +9,46 @@ const shown = (value6: number) => {
   return (five << 3) | (five >> 2);
 };
 
-/** Whether the pixel at `finalAt` of the picture (RGBA bytes) is not the pixel at `colourAt` of the 3D layer (RGBA, 6 bits a colour) lit as the 3D put it: something went over it. A
- *  pixel the 3D did not draw fully is not asked (what is behind it is not known). */
-export function coveredBy2D(bytes: ArrayLike<number>, finalAt: number, colourAt: number): boolean {
-  if (bytes[colourAt + 3] < 31) return false;
+/** Whether the pixel at `finalAt` of the picture (`picture`, RGBA bytes) is not the pixel at `layerAt` of the 3D layer (`layer`, RGBA, 6 bits a colour) lit as the 3D put it: something
+ *  went over it. A pixel the 3D did not draw fully is not asked (what is behind it is not known). The layer must be the one the picture was made from (see `LayerKeeper`). */
+export function coveredBy2D(picture: ArrayLike<number>, finalAt: number, layer: ArrayLike<number>, layerAt: number): boolean {
+  if (layer[layerAt + 3] < 31) return false;
   return (
-    Math.abs(shown(bytes[colourAt]) - bytes[finalAt]) > 1 ||
-    Math.abs(shown(bytes[colourAt + 1]) - bytes[finalAt + 1]) > 1 ||
-    Math.abs(shown(bytes[colourAt + 2]) - bytes[finalAt + 2]) > 1
+    Math.abs(shown(layer[layerAt]) - picture[finalAt]) > 1 ||
+    Math.abs(shown(layer[layerAt + 1]) - picture[finalAt + 1]) > 1 ||
+    Math.abs(shown(layer[layerAt + 2]) - picture[finalAt + 2]) > 1
   );
+}
+
+/** The 3D's colours and depth for each pixel of the top screen (the core's, or a copy of them). */
+export interface Layers {
+  colour: Uint8Array;
+  depth: Uint32Array;
+}
+
+const PIXELS = 256 * 192;
+
+/** Which frame's 3D goes with the picture on show. The core renders the 3D of the next picture at the end of a frame it draws, so after a frame the picture is made from the 3D as
+ *  it was one frame earlier when that frame was drawn too (every frame, the usual): the keeper copies them after each drawn frame and gives that copy back for the next picture.
+ *  After a frame that was not drawn (fast forward) the core renders the picture's own 3D during the frame, and the core's buffers are the ones. Measured on the real game: with
+ *  this the picture and the 3D layer agree on every pixel while walking, which they do for one frame in two without it. */
+export class LayerKeeper {
+  private readonly saved: Layers = { colour: new Uint8Array(PIXELS * 4), depth: new Uint32Array(PIXELS) };
+  private valid = false;
+
+  /** The layers of the picture just made, given the core's own (`live`) after it. */
+  forPicture(live: Layers): Layers {
+    return this.valid ? this.saved : live;
+  }
+
+  /** Called after each frame: a drawn one keeps a copy of `live` for the next picture, one not drawn forgets. */
+  after(drawn: boolean, live: Layers | null) {
+    if (!drawn || !live) {
+      this.valid = false;
+      return;
+    }
+    this.saved.colour.set(live.colour);
+    this.saved.depth.set(live.depth);
+    this.valid = true;
+  }
 }

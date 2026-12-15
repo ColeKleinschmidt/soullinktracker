@@ -19,8 +19,9 @@ import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame, type PlayerSprites } from "./playerSprites";
 import { MOST_ERROR, clampLight, easeLight, measureLight, type Light } from "./tint";
-import { coveredBy2D } from "./layers";
+import { LayerKeeper, coveredBy2D, type Layers } from "./layers";
 import { frameCentres } from "./spriteBounds";
+import { drawEmote, hopHeight } from "./emotes";
 import { loadIcons, type Icons } from "./pokemonIcons";
 import { GameFont } from "./gameFont";
 import { pixelLettering, type Lettering } from "./lettering";
@@ -97,9 +98,11 @@ let light: Light = { r: 1, g: 1, b: 1 };
 let lightAt = -Infinity;
 let lightMap = -1;
 /** The pictures of the Pokémon that follow the players (followerArt.ts, handed over by the page), by national number, and the lowest row of each with something in it. */
-const followerArt = new Map<number, { sheet: ImageBitmap; bottom: number; centres: number[] }>();
+const followerArt = new Map<number, { sheet: ImageBitmap; bottom: number; head: number; centres: number[] }>();
 /** Who the player is talking to (the Pokémon that follows them or their partner's): it looks at the player until they have done. */
 let talking: "self" | "partner" | null = null;
+/** When the player spoke to it (performance.now), for its hop and the bubble over its head. */
+let talkSince = 0;
 /** Whether to draw them, and the national number of the Pokémon behind this player and the one behind the other (null: none). */
 let followersShown = false;
 let followerSelf: number | null = null;
@@ -173,7 +176,17 @@ function overlaysWanted() {
   return !!readerGame && (partnerShown || followersShown);
 }
 
-function present(seen?: ReturnType<typeof readView>) {
+/** The core's own 3D colours and depth for the frame last run (null for a core that does not export them), and the keeper of the copy that goes with the picture (see LayerKeeper). */
+const layerKeeper = new LayerKeeper();
+function liveLayers(): Layers | null {
+  if (!core) return null;
+  const colour = core._getSymbol(12);
+  const depth = core._getSymbol(10);
+  if (!colour || !depth) return null;
+  return { colour: new Uint8Array(core.HEAPU8.buffer, colour, 256 * 192 * 4), depth: new Uint32Array(core.HEAPU8.buffer, depth, 256 * 192) };
+}
+
+function present(seen?: ReturnType<typeof readView>, layers?: Layers | null) {
   if (!core || !context) return;
   const began = performance.now();
   cost.pictures += 1;
@@ -189,7 +202,7 @@ function present(seen?: ReturnType<typeof readView>) {
   }
   const view = seen !== undefined ? seen : readerGame && overlaysWanted() ? readView(peek, readerGame) : null;
   figureBox = null;
-  if (view) drawOverlays(view);
+  if (view) drawOverlays(view, layers === undefined ? liveLayers() : layers);
   if (uiScreen) {
     context.save();
     context.scale(factor, factor);
@@ -279,27 +292,33 @@ const scratchDraw = scratch?.getContext("2d", { willReadFrequently: true }) ?? n
 /** Whether the game drew something over its 3D at a pixel of the top screen this picture (a menu, a message box), when the core says (see layers.ts). */
 const menus = { ready: false, covers: (_x: number, _y: number) => false };
 
-function readLayers() {
+function readLayers(layers: Layers | null) {
   menus.ready = false;
-  if (!core) return;
-  const colour = core._getSymbol(12);
-  if (!colour) return;
+  if (!core || !layers) return;
   const bytes = core.HEAPU8;
   const picture = core._getSymbol(4);
+  const colour = layers.colour;
   menus.ready = true;
-  menus.covers = (x, y) => coveredBy2D(bytes, picture + (y * 256 + x) * 4, colour + (y * 256 + x) * 4);
+  menus.covers = (x, y) => coveredBy2D(bytes, picture + (y * 256 + x) * 4, colour, (y * 256 + x) * 4);
 }
 
-function readDepth(view: View) {
+/** The last good fit of how the game's depth values go with distance, and the camera it was fitted for. The relation belongs to the game's projection, which does not change from place to
+ *  place (measured: the same to a fraction of a percent in a town and on a route), but it can only be fitted where the ground is in view: in tall grass or under trees it cannot, and
+ *  without it the figures would be drawn whole on one frame and hidden on the next. So a fit that works is kept, eased toward the next that works, and used when one does not. */
+let fitted: { model: DepthModel; cot: number; reach: number } | null = null;
+
+function readDepth(view: View, layers: Layers | null) {
   depthNow = null;
-  if (!core) return;
-  const pointer = core._getSymbol(10);
-  if (!pointer) return;
-  const base = pointer >> 2;
-  const heap = core.HEAPU32;
-  const at = (x: number, y: number) => heap[base + y * 256 + x];
-  const model = fitDepth(groundSamples(view, at));
-  if (model) depthNow = { model, at };
+  if (!core || !layers) return;
+  const depth = layers.depth;
+  const at = (x: number, y: number) => depth[y * 256 + x];
+  const reach = Math.hypot(view.camera.eye[0] - view.camera.target[0], view.camera.eye[1] - view.camera.target[1], view.camera.eye[2] - view.camera.target[2]);
+  // Another camera (another game, a closer view) is another projection: what was fitted for the old is not used.
+  if (fitted && (Math.abs(fitted.cot - view.camera.cot) > 0.01 * fitted.cot || Math.abs(fitted.reach - reach) > 0.02 * fitted.reach)) fitted = null;
+  const fresh = fitDepth(groundSamples(view, at));
+  // A fit far from the kept one is a bad one (a figure in front of the ground, a wall): it does not move the kept.
+  if (fresh && (!fitted || Math.abs(fresh.b / fitted.model.b - 1) < 0.03)) fitted = { model: fitted ? { a: fitted.model.a + (fresh.a - fitted.model.a) * 0.25, b: fitted.model.b + (fresh.b - fitted.model.b) * 0.25 } : fresh, cot: view.camera.cot, reach };
+  if (fitted) depthNow = { model: fitted.model, at };
 }
 
 /** Draws one thing over the game, leaving out every pixel where the game drew something nearer than it (a tree, a wall, a person), so it goes behind them as the game's own
@@ -386,11 +405,15 @@ function updateLight(view: View, now: number) {
 
 /** The partner and the Pokémon that follow, over the picture: each at its distance from the camera, the further ones first, each hidden where the game drew something nearer; then the
  *  partner's name plate, which is never hidden. */
-function drawOverlays(view: View) {
+function drawOverlays(view: View, layers: Layers | null) {
   if (!context) return;
   const now = performance.now();
-  readLayers();
-  readDepth(view);
+  standing.self = null;
+  standing.partner = null;
+  // Not while the game's world is not on the screen (a battle, the party screen): nothing of it is where the camera says.
+  if (!view.running) return;
+  readLayers(layers);
+  readDepth(view, layers);
   cost.depth += performance.now() - now;
   const lightFrom = performance.now();
   updateLight(view, now);
@@ -408,14 +431,27 @@ function drawOverlays(view: View) {
     const follower = (placed: ReturnType<typeof placeFollower>, who: "self" | "partner") => {
       if (!placed) return;
       standing[who] = { map: who === "self" ? view.map : partnerMotion.map, x: placed.place.x, z: placed.place.z };
+      // Talked to: it hops, and a bubble (a heart, a note...) shows over its head while the message is up.
+      const emote = talking === who && uiScreen?.kind === "message" ? uiScreen.emote : undefined;
+      const age = talking === who ? now - talkSince : 0;
+      const lift = talking === who ? hopHeight(age, emote === "heart") : 0;
       things.push({
         w: placed.spot.depth - BILLBOARD_NEARER,
         box: { left: Math.round(placed.spot.x) - 32, top: Math.round(placed.spot.y) - 44, size: 64 },
-        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame] ?? 16, flip: placed.flip }),
+        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame] ?? 16, flip: placed.flip, lift }),
       });
+      if (emote) {
+        const k = Math.min(1.3, Math.max(0.8, placed.spot.scale));
+        const headY = Math.round(placed.spot.y + 4 - placed.art.bottom * k) + Math.round(placed.art.head * k) - Math.round(lift * k);
+        things.push({
+          w: -1e9,
+          flat: true,
+          unlit: true,
+          box: { left: Math.round(placed.spot.x) - 32, top: headY - 28, size: 64 },
+          paint: (draw) => drawEmote(draw, emote, Math.round(placed.spot.x), headY - 1, age),
+        });
+      }
     };
-    standing.self = null;
-    standing.partner = null;
     if (view.state === 0) follower(placeFollower(view, selfTrail, followerSelf, now, talking === "self" ? view.at : null), "self");
     if (partnerHere && partnerState === 0) follower(placeFollower(view, partnerTrail, followerPartner, now, talking === "partner" ? view.at : null), "partner");
   }
@@ -490,13 +526,16 @@ function step(wantDraw: boolean) {
     sfx.mixInto(block);
     audioBlocks.push(block);
   }
+  // The 3D that goes with the picture (the core's own, or the copy of the frame before's when that was drawn too: layers.ts), and a copy of the core's for the next.
+  const live = draw && overlaysWanted() ? liveLayers() : null;
   if (draw) {
-    present(seen);
+    present(seen, overlaysWanted() ? (live ? layerKeeper.forPicture(live) : null) : undefined);
     lastDraw = performance.now();
     drawTimes.push(lastDraw);
     drawFrames.push(totalFrames);
     if (drawTimes.length > 120) { drawTimes.shift(); drawFrames.shift(); }
   }
+  layerKeeper.after(draw, live);
 }
 
 function sendAudio() {
@@ -968,6 +1007,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
           const who = here ? followerFacing(here) : null;
           if (who) {
             talking = who;
+            talkSince = performance.now();
             post({ type: "followerTalk", who });
           }
         }
@@ -993,6 +1033,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         const scratch = new OffscreenCanvas(data.bitmap.width, data.bitmap.height);
         const draw = scratch.getContext("2d", { willReadFrequently: true });
         let bottom = 28;
+        let head = 4;
         const centres: number[] = [];
         if (draw) {
           draw.drawImage(data.bitmap, 0, 0);
@@ -1000,8 +1041,10 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
           bottom = 0;
           for (let y = scratch.height - 1; y > 0 && !bottom; y--) for (let x = 0; x < scratch.width; x++) if (pixels[(y * scratch.width + x) * 4 + 3] > 0) { bottom = y; break; }
           centres.push(...frameCentres(pixels, scratch.width, Math.floor(scratch.width / 32)));
+          head = scratch.height;
+          for (let y = 0; y < scratch.height && head === scratch.height; y++) for (let x = 0; x < scratch.width; x++) if (pixels[(y * scratch.width + x) * 4 + 3] > 0) { head = y; break; }
         }
-        followerArt.set(data.species, { sheet: data.bitmap, bottom, centres });
+        followerArt.set(data.species, { sheet: data.bitmap, bottom, head, centres });
         break;
       }
       case "followers":
