@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGame } from "./gameReader";
 import { PARTY_SIZE, BOX_SIZE, blockOrder, checksum, crypt, emptyBoxMon, emptyPartyMon, readBoxMon } from "./pokemonBytes";
-import { applyTrade, freeBoxSlot, layoutFor, ownedPokemon, readSpot, type Layout, type Ram } from "./tradeStorage";
+import { applyTrade, freeBoxSlot, layoutFor, ownedPokemon, partyLook, readSpot, type Layout, type Ram } from "./tradeStorage";
 import reader from "../../../tools/data/reader_platinum.json";
 
 const START = 0x02000000;
@@ -134,5 +134,62 @@ describe("applyTrade", () => {
     const result = applyTrade(t.ram, t.layout, { spot: { kind: "party", slot: 1 }, raw: B }, IN);
     expect(result).toEqual({ ok: false, why: "the boxes are full" });
     expect(identical(t.ram.bytes, before)).toBe(true);
+  });
+});
+
+/** A party form with its battle half set: level, HP and most HP, encrypted with the PID as the game keeps it (or in the clear, as it does for a moment). */
+function withVitals(box: Uint8Array, hp: number, maxHp = 30, clear = false): Uint8Array {
+  const out = partyForm(box);
+  const stats = new Uint8Array(100);
+  const view = new DataView(stats.buffer);
+  view.setUint8(4, 12);
+  view.setUint16(6, hp, true);
+  view.setUint16(8, maxHp, true);
+  const pid = new DataView(box.buffer, box.byteOffset).getUint32(0, true);
+  out.set(clear ? stats : crypt(stats, pid), BOX_SIZE);
+  return out;
+}
+
+describe("which Pokémon follows the player", () => {
+  const setup = (...forms: Uint8Array[]) => {
+    const { ram, layout } = game();
+    ram.write(layout.partyHeader, Uint8Array.of(6, 0, 0, 0, forms.length, 0, 0, 0));
+    forms.forEach((form, slot) => ram.write(layout.party + slot * PARTY_SIZE, form));
+    return { ram, layout };
+  };
+
+  it("is the first of the party, and every Pokémon of it is named for its picture to be got", () => {
+    const { ram, layout } = setup(withVitals(makeMon(0x1111, 393), 20), withVitals(makeMon(0x2222, 25), 9), withVitals(makeMon(0x3333, 19), 12));
+    expect(partyLook(ram, layout)).toEqual({ species: [393, 25, 19], lead: 393 });
+  });
+
+  it("is the first that can still battle when the one in front has fainted", () => {
+    const { ram, layout } = setup(withVitals(makeMon(0x1111, 393), 0), withVitals(makeMon(0x2222, 25), 9));
+    expect(partyLook(ram, layout)).toEqual({ species: [393, 25], lead: 25 });
+  });
+
+  it("is the first that is not an egg, and the first of all if every one has fainted", () => {
+    const egg = withVitals(makeMon(0x1111, 175, 1234, 55, true), 10);
+    const { ram, layout } = setup(egg, withVitals(makeMon(0x2222, 25), 9));
+    expect(partyLook(ram, layout)).toEqual({ species: [0, 25], lead: 25 });
+    const fainted = setup(withVitals(makeMon(0x1111, 393), 0), withVitals(makeMon(0x2222, 25), 0));
+    expect(partyLook(fainted.ram, fainted.layout)).toEqual({ species: [393, 25], lead: 393 });
+  });
+
+  it("reads the battle half in the clear too (the game leaves it so for a moment), and does not call an unreadable one fainted", () => {
+    const clear = setup(withVitals(makeMon(0x1111, 393), 0, 30, true), withVitals(makeMon(0x2222, 25), 9, 30, true));
+    expect(partyLook(clear.ram, clear.layout)?.lead).toBe(25);
+    // Nothing believable in the battle half: it is taken as able, not as fainted.
+    const odd = partyForm(makeMon(0x1111, 393));
+    odd.set(new Uint8Array(100).fill(0xff), BOX_SIZE);
+    const unreadable = setup(odd);
+    expect(partyLook(unreadable.ram, unreadable.layout)?.lead).toBe(393);
+  });
+
+  it("is nothing to say while a slot is being rewritten (so the next look is believed)", () => {
+    const { ram, layout } = setup(withVitals(makeMon(0x1111, 393), 20));
+    const broken = new Uint8Array(PARTY_SIZE).fill(0x5a);
+    ram.write(layout.party, broken);
+    expect(partyLook(ram, layout)).toBeNull();
   });
 });

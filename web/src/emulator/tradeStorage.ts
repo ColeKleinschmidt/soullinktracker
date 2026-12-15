@@ -5,7 +5,7 @@
 // 30 BoxPokemon of 136 bytes }` in the boxes block. Proved on the real game (tools/lab/trade_proof.mjs): the game saves the boxes block only when `SaveData.fullSaveRequired`
 // is set, and sets it itself whenever a box changes, so a write by memory sets it too, and nothing else (the save's own checksum is made by the game when it saves).
 import type { ReaderGame } from "./gameReader";
-import { BOX_SIZE, PARTY_SIZE, emptyPartyMon, isEmptySlot, readBoxMon, type BoxMon } from "./pokemonBytes";
+import { BOX_SIZE, PARTY_SIZE, emptyPartyMon, isEmptySlot, readBoxMon, readVitals, type BoxMon } from "./pokemonBytes";
 
 export interface Ram {
   read(address: number, length: number): Uint8Array | null;
@@ -166,4 +166,32 @@ function trade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, 
   ram.write(boxAddress(layout, received.box, received.slot), incoming);
   ram.write(layout.fullSaveRequired, word(1));
   return { ok: true, received, gave: gave.mon, got: got.mon };
+}
+
+export interface PartyLook {
+  /** The national number of each Pokémon in the party, in order (eggs 0), and which of them follows the player: the first that is not an egg and can still battle, else the first that is not an egg. Null when it cannot be told now. */
+  species: number[];
+  lead: number | null;
+}
+
+/** The party as far as the Pokémon that follows needs it, read straight from the game's memory (null while a slot is being rewritten, so that the next look is believed instead). */
+export function partyLook(ram: Ram, layout: Layout): PartyLook | null {
+  const count = partyCount(ram, layout);
+  if (count === null) return null;
+  const species: number[] = [];
+  let alive: number | null = null;
+  let first: number | null = null;
+  for (let slot = 0; slot < count; slot++) {
+    const raw = ram.read(partyAddress(layout, slot), PARTY_SIZE);
+    const mon = raw ? readBoxMon(raw.subarray(0, BOX_SIZE)) : null;
+    if (!raw || !mon) return null;
+    if (mon.kind === "bad") return null;
+    if (mon.kind === "empty") { species.push(0); continue; }
+    if (mon.mon.isEgg) { species.push(0); continue; }
+    species.push(mon.mon.species);
+    if (first === null) first = mon.mon.species;
+    const vitals = readVitals(raw);
+    if (alive === null && (!vitals || vitals.hp > 0)) alive = mon.mon.species;
+  }
+  return { species, lead: alive ?? first };
 }

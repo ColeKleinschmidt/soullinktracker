@@ -110,7 +110,7 @@ describe("reading the view from the game's memory", () => {
 
 describe("the partner walking", () => {
   it("starts where they are, then walks to each new tile over a short time", () => {
-    const motion = new PartnerMotion(400);
+    const motion = new PartnerMotion(400, 4, 110, 0);
     motion.push({ map: 1, x: 10, z: 10, facing: 1 }, 0);
     expect(motion.at(0)).toEqual({ x: 10, z: 10 });
     motion.push({ map: 1, x: 11, z: 10, facing: 3 }, 1000);
@@ -124,16 +124,19 @@ describe("the partner walking", () => {
   });
 
   it("carries on from where the figure is when a new tile comes mid-walk", () => {
-    const motion = new PartnerMotion(400);
+    const motion = new PartnerMotion(400, 4, 110, 0);
     motion.push({ map: 1, x: 10, z: 10, facing: 1 }, 0);
     motion.push({ map: 1, x: 11, z: 10, facing: 3 }, 1000);
     motion.push({ map: 1, x: 12, z: 10, facing: 3 }, 1200); // half way to 11
     expect(motion.at(1200).x).toBeCloseTo(10.5);
+    // The step to 12 follows the one to 11 at once it ends (no jump, no stop), at the quick pace it came at (a tile in 200 ms).
+    expect(motion.at(1400).x).toBeCloseTo(11);
+    expect(motion.at(1500).x).toBeCloseTo(11.5);
     expect(motion.at(1600).x).toBeCloseTo(12);
   });
 
   it("does not start a walk over when told the same tile again", () => {
-    const motion = new PartnerMotion(400);
+    const motion = new PartnerMotion(400, 4, 110, 0);
     motion.push({ map: 1, x: 10, z: 10, facing: 1 }, 0);
     motion.push({ map: 1, x: 11, z: 10, facing: 3 }, 1000);
     motion.push({ map: 1, x: 11, z: 10, facing: 3 }, 1200);
@@ -141,21 +144,21 @@ describe("the partner walking", () => {
   });
 
   it("keeps up with a runner: steps that come quickly are walked at the quick pace, at an even speed", () => {
-    const motion = new PartnerMotion(360);
+    const motion = new PartnerMotion(360, 4, 110, 0);
     motion.push({ map: 1, x: 10, z: 10, facing: 3 }, 0);
     motion.push({ map: 1, x: 11, z: 10, facing: 3 }, 1000);
     motion.push({ map: 1, x: 12, z: 10, facing: 3 }, 1130); // 130 ms after the last: running, a tile in 180 ms
     expect(motion.at(1130).x).toBeCloseTo(10.36, 1); // where the figure had got to (130 of 360 ms along the last step)
-    // The 1.64 tiles to go are covered at the run's pace, all at the same speed.
-    expect(motion.at(1130 + 147.5).x).toBeCloseTo(11.18, 1);
-    expect(motion.at(1130 + 295).x).toBeCloseTo(12);
+    // The step that came quickly is shown when the one before ends, at the run's pace (a tile in 180 ms), all at the same speed.
+    expect(motion.at(1360 + 90).x).toBeCloseTo(11.5, 1);
+    expect(motion.at(1360 + 180).x).toBeCloseTo(12);
     // A step long after the last is walked at the usual pace, not hurried.
     motion.push({ map: 1, x: 13, z: 10, facing: 3 }, 5000);
     expect(motion.at(5000 + 180).x).toBeCloseTo(12.5);
   });
 
   it("is there at once after a door, a fly or a change of map", () => {
-    const motion = new PartnerMotion(400);
+    const motion = new PartnerMotion(400, 4, 110, 0);
     motion.push({ map: 1, x: 10, z: 10, facing: 1 }, 0);
     motion.push({ map: 1, x: 60, z: 10, facing: 1 }, 1000);
     expect(motion.at(1000)).toEqual({ x: 60, z: 10 });
@@ -200,12 +203,17 @@ describe("the Pokémon that follows", () => {
     expect(part.x).toBeCloseTo(11, 4);
   });
 
-  it("starts again for another map or a long way, behind the figure", () => {
+  it("starts again for another map (in the doorway) or a long way (behind the figure)", () => {
     const trail = new Trail();
     trail.push(3, 10, 10, 0, 0);
     trail.push(4, 50, 50, 0, 100);
-    expect(trail.behind(1, 100)).toMatchObject({ x: 50, z: 51, moving: false });
+    // Another map is a door: what follows comes out of it, so it is where the figure came in, until they have gone a tile on.
+    expect(trail.behind(1, 100)).toMatchObject({ x: 50, z: 50, moving: false });
     expect(trail.currentMap).toBe(4);
+    const far = new Trail();
+    far.push(3, 10, 10, 0, 0);
+    far.push(3, 50, 50, 0, 100);
+    expect(far.behind(1, 100)).toMatchObject({ x: 50, z: 51, moving: false });
   });
 });
 
@@ -322,5 +330,72 @@ describe("whether the game's world is on the screen", () => {
   it("is read from the field system's running flag: a battle or the party screen leaves the camera where it was, so nothing may be drawn by it", () => {
     expect(readView(fakeMemory(3, camera), game)!.running).toBe(true);
     expect(readView(fakeMemory(3, camera, undefined, 0), game)!.running).toBe(false);
+  });
+});
+
+describe("the partner walking smoothly", () => {
+  /** A walk whose steps come each 267 ms apart plus a wobble (late and early, as a line's are), played in the order things happen: the speed of the figure at each 16 ms. */
+  function walk(delay: number, wobble: number[]) {
+    const motion = new PartnerMotion(267, 4, 110, delay);
+    motion.push({ map: 1, x: 10, z: 10, facing: 3 }, 0);
+    const arrivals = wobble.map((late, i) => ({ at: 1000 + i * 267 + late, x: 11 + i }));
+    const speeds: number[] = [];
+    let last = 10;
+    for (let t = 16; t < 1000 + 267 * wobble.length; t += 16) {
+      for (const one of arrivals) if (one.at > t - 16 && one.at <= t) motion.push({ map: 1, x: one.x, z: 10, facing: 3 }, one.at);
+      const now = motion.at(t).x;
+      // Only the middle of the walk: the start (it waits for the first step) and the end are not what is asked about.
+      if (t > 1000 + 267 * 3 && t < 1000 + 267 * (wobble.length - 2)) speeds.push((now - last) / 16);
+      last = now;
+    }
+    return speeds;
+  }
+
+  it("goes at an even speed when the steps come at uneven times", () => {
+    const wobble = [0, 40, -20, 60, 10, -30, 50, 0, 35, -10, 45, 5];
+    const buffered = walk(90, wobble);
+    const unbuffered = walk(0, wobble);
+    const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+    // With the wait, the figure never stops and never hurries: its speed stays one number. Without it, it stops for the late steps.
+    expect(spread(buffered)).toBeLessThan(1e-3);
+    expect(Math.min(...buffered)).toBeGreaterThan(0.0035);
+    expect(Math.min(...unbuffered)).toBeLessThan(0.001);
+  });
+
+  it("does not fall behind a player who is faster than its pace: it hurries to catch up and never more than a few tiles behind", () => {
+    const motion = new PartnerMotion(267, 4, 110, 90);
+    motion.push({ map: 1, x: 10, z: 10, facing: 3 }, 0);
+    // Six steps arrive within a second (a run on top of a slow line).
+    for (let i = 0; i < 6; i++) motion.push({ map: 1, x: 11 + i, z: 10, facing: 3 }, 1000 + i * 150);
+    expect(motion.tile.x).toBe(16);
+    expect(motion.at(1000 + 5 * 150 + 1200).x).toBeCloseTo(16, 1);
+  });
+});
+
+describe("a Pokémon that follows through a door", () => {
+  it("is not there on the other side until the figure has taken a step, then comes out of the doorway after them", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 0, 0, 32);
+    // Through a door: another map, the figure facing up on the tile inside.
+    trail.push(6, 8, 12, 0, 1000, 32);
+    expect(followPlace(trail, 1000)).toBeNull();
+    // A step on (an eighth of a tile at a time, the game's own): still not there until a good part of a tile.
+    for (let i = 1; i <= 2; i++) trail.push(6, 8, 12 - i * 0.125, 0, 1000 + i * 33, 32);
+    expect(followPlace(trail, 1100)).toBeNull();
+    for (let i = 3; i <= 5; i++) trail.push(6, 8, 12 - i * 0.125, 0, 1000 + i * 33, 32);
+    // Half a tile on it is in the doorway, where the figure came in, facing the way they walked.
+    expect(followPlace(trail, 1170)).toMatchObject({ place: { x: 8, z: 12 }, facing: 0 });
+    // A whole tile and more on, it walks behind them as usual.
+    for (let i = 6; i <= 12; i++) trail.push(6, 8, 12 - i * 0.125, 0, 1000 + i * 33, 32);
+    const behind = followPlace(trail, 1400)!;
+    expect(behind.place.x).toBe(8);
+    expect(behind.place.z).toBeCloseTo(trail.head!.z + 1, 3);
+  });
+
+  it("is put straight behind the figure after a jump on the same map (a fly, a teleport), not in a doorway", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 0, 0, 32);
+    trail.push(3, 80, 40, 0, 1000, 32);
+    expect(followPlace(trail, 1000)).toMatchObject({ place: { x: 80, z: 41 } });
   });
 });

@@ -144,59 +144,109 @@ export function partnerOnScreen(view: View, pose: { map: number }, at: { x: numb
 /** One tile in each way a person can face: 0 up the screen, 1 down, 2 left, 3 right. */
 const STEP = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
 
+/** A step the partner took, waiting to be shown. */
+interface Waiting {
+  x: number;
+  z: number;
+  facing: number;
+  /** When it came (milliseconds), and how long a tile takes at the pace it came at. */
+  arrived: number;
+  pace: number;
+}
+
 export class PartnerMotion {
   private from = { x: 0, z: 0 };
   private to = { x: 0, z: 0 };
-  private startedAt = 0;
+  private startedAt = -Infinity;
+  private span = 0;
   private known = false;
+  /** Which way the figure faces: the way of the step it is on, or, standing, the way the player last said they face. */
   facing = 1;
   map = -1;
 
-  private span: number;
-  private changedAt = -Infinity;
+  /** The steps that have come and not been shown yet. They are shown one after the other at an even pace, each starting when the one before ends (or, if it came later, when it came plus
+   *  `delay` when the figure had stopped): the steps come down the line a little early or late (the player's game is looked at a few times a second, the line has its own delays), and a figure that starts each
+   *  at the moment it hears of it hurries and stops by turns. A short wait before showing them is what makes the walk even. */
+  private queue: Waiting[] = [];
+  private lastArrival = -Infinity;
   /** How many steps have been started: the foot that comes next alternates with each. */
   private steps = 0;
-
-  /** How long a tile takes now: a walk (`milliseconds`, the game's sixteen frames) or a run (half of that). The figure moves at this pace whatever the distance, so it goes at
-   *  an even speed: the steps arrive a little early or late (they are read from the game a few times a second), which would otherwise make it hurry and stop. */
+  /** How long a tile takes in the step on now: a walk (`milliseconds`, the game's sixteen frames) or a run (half of that). */
   private pace: number;
 
-  /** `milliseconds` is how long a tile takes to walk; steps that come less than three quarters of that apart are a run, at half of it (never less than `quickest`). */
-  constructor(private readonly milliseconds = 267, private readonly farTiles = 4, private readonly quickest = 110) {
-    this.span = milliseconds;
+  /** `milliseconds` is how long a tile takes to walk; steps that come less than three quarters of that apart are a run, at half of it (never less than `quickest`). `delay` is the wait
+   *  before a step that came when the figure was not busy is shown. */
+  constructor(private readonly milliseconds = 267, private readonly farTiles = 4, private readonly quickest = 110, private readonly delay = 90) {
     this.pace = milliseconds;
   }
 
+  /** Where the figure is going to be when everything that has come has been shown. */
+  private get last(): { x: number; z: number } {
+    return this.queue.length ? this.queue[this.queue.length - 1] : this.to;
+  }
+
   push(pose: PartnerPose, now: number) {
-    // The same tile again (the position is asked for more often than it changes): the walk in hand is not started over.
-    if (this.known && pose.map === this.map && pose.x === this.to.x && pose.z === this.to.z) {
-      this.facing = pose.facing;
+    // What was due to be shown before this one came is shown first (so that how far behind the figure is, which sets how it hurries, is judged at the right time).
+    this.advance(now);
+    const tail = this.last;
+    // The same tile again (the position is asked for more often than it changes): nothing starts over; they may only have turned.
+    if (this.known && pose.map === this.map && pose.x === tail.x && pose.z === tail.z) {
+      if (this.queue.length) this.queue[this.queue.length - 1].facing = pose.facing;
+      else if (!this.moving(now)) this.facing = pose.facing;
       return;
     }
-    const here = this.at(now);
-    const gap = now - this.changedAt;
-    this.pace = gap < this.milliseconds * 0.75 ? Math.max(this.quickest, this.milliseconds / 2) : this.milliseconds;
-    this.changedAt = now;
-    const far = !this.known || pose.map !== this.map || Math.hypot(pose.x - here.x, pose.z - here.z) > this.farTiles;
-    this.span = far ? 0 : this.pace * Math.hypot(pose.x - here.x, pose.z - here.z);
-    this.steps += 1;
-    this.from = far ? { x: pose.x, z: pose.z } : here;
-    this.to = { x: pose.x, z: pose.z };
-    this.startedAt = now;
-    this.known = true;
-    this.facing = pose.facing;
-    this.map = pose.map;
+    const far = !this.known || pose.map !== this.map || Math.hypot(pose.x - tail.x, pose.z - tail.z) > this.farTiles;
+    if (far) {
+      // A door, a fly, a change of map: they are there at once.
+      this.from = { x: pose.x, z: pose.z };
+      this.to = { x: pose.x, z: pose.z };
+      this.queue = [];
+      this.span = 0;
+      this.startedAt = now;
+      this.known = true;
+      this.facing = pose.facing;
+      this.map = pose.map;
+      this.lastArrival = now;
+      return;
+    }
+    const gap = now - this.lastArrival;
+    this.lastArrival = now;
+    this.queue.push({ x: pose.x, z: pose.z, facing: pose.facing, arrived: now, pace: gap < this.milliseconds * 0.75 ? Math.max(this.quickest, this.milliseconds / 2) : this.milliseconds });
+  }
+
+  /** Starts the steps whose time has come. */
+  private advance(now: number) {
+    while (this.queue.length) {
+      const next = this.queue[0];
+      // A step that came while the figure was still busy follows the one before at once it ends. One that came after the figure had stopped (the start of a walk, or a late step) waits a
+      // moment first, so that the steps after it have time to come.
+      const free = this.startedAt + this.span;
+      const begin = free >= next.arrived ? free : next.arrived + this.delay;
+      if (now < begin) break;
+      // Behind (steps came faster than they could be shown): the figure hurries a little to catch up, so it never falls far behind the player.
+      const behind = this.queue.length - 1;
+      this.queue.shift();
+      this.from = this.to;
+      this.to = { x: next.x, z: next.z };
+      this.startedAt = begin;
+      this.pace = next.pace;
+      this.span = next.pace * Math.hypot(next.x - this.from.x, next.z - this.from.z) * (behind >= 2 ? 0.6 : behind === 1 ? 0.85 : 1);
+      this.facing = next.facing;
+      this.steps += 1;
+    }
   }
 
   /** Where the figure is (in tiles, between two while it walks). */
   at(now: number): { x: number; z: number } {
+    this.advance(now);
     const done = this.span <= 0 ? 1 : Math.min(1, Math.max(0, (now - this.startedAt) / this.span));
     return { x: this.from.x + (this.to.x - this.from.x) * done, z: this.from.z + (this.to.z - this.from.z) * done };
   }
 
   /** Whether the figure is still walking. */
   moving(now: number): boolean {
-    return this.known && now - this.startedAt < this.span && (this.from.x !== this.to.x || this.from.z !== this.to.z);
+    this.advance(now);
+    return this.known && now < this.startedAt + this.span && (this.from.x !== this.to.x || this.from.z !== this.to.z);
   }
 
   /** How many milliseconds a tile takes the figure now (a walk or a run). */
@@ -213,12 +263,14 @@ export class PartnerMotion {
 
   /** The tile the partner is on (or walking to): where meeting them is decided, not where the figure is drawn this frame. */
   get tile(): { map: number; x: number; z: number } {
-    return { map: this.map, x: this.to.x, z: this.to.z };
+    const last = this.last;
+    return { map: this.map, x: last.x, z: last.z };
   }
 
   clear() {
     this.known = false;
     this.map = -1;
+    this.queue = [];
   }
 
   get present() {
@@ -235,6 +287,8 @@ export class Trail {
   private way = 1;
   /** How far the figure has walked since the path began, in tiles (the Pokémon's steps are counted from it, so its feet keep time with the ground it covers). */
   private walked = 0;
+  /** The path began at a door (the figure came onto this map from another): the Pokémon that follows it comes out of the door after it, instead of being somewhere behind. */
+  private through = false;
   /** Which way the figure faces now. */
   facing = 1;
 
@@ -243,6 +297,8 @@ export class Trail {
     const last = this.points[this.points.length - 1];
     this.facing = facing;
     if (!last || map !== this.map || Math.hypot(x - last.x, z - last.z) > 3) {
+      // Another map the figure walked onto is a door; a long way on the same map (a fly, a teleport, a state loaded) is not, and what follows is put behind the figure at once.
+      this.through = !!last && map !== this.map;
       this.points = [{ x, z, y }];
       this.map = map;
       this.way = facing;
@@ -276,6 +332,11 @@ export class Trail {
     return this.walked;
   }
 
+  /** Whether the path began at a door. */
+  get cameThroughDoor(): boolean {
+    return this.through;
+  }
+
   /** Where the figure is now, in tiles. */
   get head(): { x: number; z: number; y: number } | null {
     return this.points[this.points.length - 1] ?? null;
@@ -300,8 +361,11 @@ export class Trail {
       remaining -= length;
     }
     const first = this.points[0];
-    const [dx, dz] = STEP[n > 1 ? heading(first, this.points[1]) : this.way] ?? STEP[1];
-    return { x: first.x - dx * remaining, z: first.z - dz * remaining, y: first.y, heading: n > 1 ? heading(first, this.points[1]) : this.way, moving };
+    const way = n > 1 ? heading(first, this.points[1]) : this.way;
+    // Out of a door: what follows is in the doorway until the figure is a tile on, not behind it in a wall.
+    if (this.through && this.walked < FOLLOW_DISTANCE + 0.001) return { x: first.x, z: first.z, y: first.y, heading: way, moving };
+    const [dx, dz] = STEP[way] ?? STEP[1];
+    return { x: first.x - dx * remaining, z: first.z - dz * remaining, y: first.y, heading: way, moving };
   }
 }
 
@@ -315,6 +379,8 @@ export const FOLLOW_SIDE = 0;
 export function followPlace(owner: Trail, now: number, toward?: { x: number; z: number } | null): { place: { x: number; z: number }; height: number; heading: number; moving: boolean; facing: number; step: boolean } | null {
   const back = owner.head ? owner.behind(FOLLOW_DISTANCE, now) : null;
   if (!back) return null;
+  // Through a door: it is not there until the figure has taken a step away from the doorway (then it steps out of it).
+  if (owner.cameThroughDoor && owner.distance < 0.4) return null;
   const vertical = back.heading === 0 || back.heading === 1;
   // Its feet keep time with the ground it covers: the standing picture for the first half of every tile, the stepping one for the second.
   const step = back.moving && Math.floor(Math.max(0, owner.distance - FOLLOW_DISTANCE) * 2) % 2 === 1;

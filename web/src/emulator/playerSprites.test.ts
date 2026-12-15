@@ -24,8 +24,9 @@ describe("PartnerMotion.stride", () => {
     expect(motion.stride(1300).secondHalf).toBe(true);
     motion.push({ map: 3, x: 12, z: 10, facing: 3 }, 1300);
     expect(motion.stride(1500).odd).toBe(!first.odd);
-    // Steps arriving about 130 ms apart are a run.
+    // Steps arriving about 130 ms apart are a run, shown (at the pace of a run) when the step before has ended.
     motion.push({ map: 3, x: 13, z: 10, facing: 3 }, 1430);
-    expect(motion.stride(1440).running).toBe(true);
+    expect(motion.stride(1440).running).toBe(false);
+    expect(motion.stride(1650).running).toBe(true);
   });
 });

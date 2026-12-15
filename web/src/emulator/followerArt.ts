@@ -50,3 +50,8 @@ export async function followerBitmap(species: number): Promise<ImageBitmap | nul
   }
   return createImageBitmap(canvas);
 }
+
+/** Starts loading the picture of a species so that it is there when it is wanted (the party's others: the one put in front next is the one that follows at once). */
+export function prefetchFollower(species: number): void {
+  if (!sheets.has(species)) sheets.set(species, load(species));
+}
