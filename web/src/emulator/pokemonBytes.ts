@@ -100,3 +100,24 @@ export function isEmptySlot(raw: Uint8Array): boolean {
   if (!raw.some((byte) => byte !== 0)) return true;
   return readBoxMon(raw).kind === "empty";
 }
+
+export interface Vitals {
+  hp: number;
+  maxHp: number;
+  level: number;
+}
+
+/** What a party Pokémon's battle half (the 100 bytes after the 136 of a box Pokémon) says of how it is: its HP and level, or null when it cannot be read. The half is encrypted with
+ *  the Pokémon's own PID, but the game leaves it in the clear for a moment while it works on it, so both ways are tried and the one that is believable (no checksum here) is taken, as
+ *  tracker/pk4.py does. */
+export function readVitals(raw: Uint8Array): Vitals | null {
+  if (raw.length < PARTY_SIZE) return null;
+  const region = raw.subarray(BOX_SIZE, PARTY_SIZE);
+  for (const stats of [crypt(region, u32(raw, 0)), region]) {
+    const level = stats[4];
+    const hp = u16(stats, 6);
+    const maxHp = u16(stats, 8);
+    if (level >= 1 && level <= 100 && maxHp >= 1 && maxHp <= 1000 && hp <= maxHp) return { hp, maxHp, level };
+  }
+  return null;
+}

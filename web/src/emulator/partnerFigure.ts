@@ -5,13 +5,16 @@
 import { drawPixelText } from "./pixelText";
 import { pixelLettering, type Lettering } from "./lettering";
 
-/** The shadow under a person or a Pokémon, as the game draws its own: a flat ellipse of seven rows (15 pixels wide at the widest), the middle row two pixels under the feet, the ground
- *  a quarter darker. Measured off the real game's screen under the player (Platinum), not guessed: a rounder one drawn higher looks like another game's. `k` is the picture's scale. */
-const SHADOW_ROWS = [11, 13, 15, 15, 15, 13, 11];
-export function drawShadow(draw: OffscreenCanvasRenderingContext2D, x: number, y: number, k = 1) {
+/** The shadow under a person or a Pokémon, as the game draws its own: a flat ellipse of seven rows, about 15 pixels at its widest, the middle row two pixels under the feet, the ground a
+ *  quarter darker. Measured off the real game's screen under the player (Platinum), row by row, not guessed: facing sideways the last rows below the feet are 13 and 11 wide, facing up
+ *  or down they are 11 and 7 (the game's shadow is not the same for every picture of the player), and a rounder one drawn higher looks like another game's. `facing` is the way the
+ *  person faces (0 up, 1 down, 2 left, 3 right); `k` is the picture's scale. */
+const SHADOW_SIDEWAYS = [11, 13, 15, 15, 15, 13, 11];
+const SHADOW_VERTICAL = [11, 13, 15, 15, 15, 11, 7];
+export function drawShadow(draw: OffscreenCanvasRenderingContext2D, x: number, y: number, k = 1, facing = 3) {
   draw.fillStyle = "rgba(0,0,0,0.26)";
   const left = Math.round(x);
-  SHADOW_ROWS.forEach((width, row) => {
+  (facing === 0 || facing === 1 ? SHADOW_VERTICAL : SHADOW_SIDEWAYS).forEach((width, row) => {
     const w = Math.max(1, Math.round(width * k));
     draw.fillRect(Math.round(left - w / 2), Math.round(y + (row - 1) * k), w, Math.max(1, Math.round(k)));
   });
@@ -75,7 +78,7 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
   const wantBody = figure.part !== "plate";
   const wantPlate = figure.part !== "body";
   // The shadow.
-  if (wantBody) drawShadow(draw, x, y, Math.min(1.3, Math.max(0.8, figure.scale)));
+  if (wantBody) drawShadow(draw, x, y, Math.min(1.3, Math.max(0.8, figure.scale)), figure.facing);
 
   if (figure.frame) {
     // The game's own picture, at the size the game draws it here (1 on the player's own tile: the picture is 32 pixels for a person two tiles tall).
@@ -187,6 +190,8 @@ export interface FollowerDrawing {
   /** The top row of what is drawn in the sheet (where its head is), to put a bubble over, and how far off the ground it is (a hop), in pixels. */
   head?: number;
   lift?: number;
+  /** Which way it faces (0 up, 1 down, 2 left, 3 right), for the shape of its shadow. */
+  facing?: number;
   /** Turned round (the sheet has left, and a Pokémon facing right is that turned). */
   flip: boolean;
 }
@@ -200,7 +205,7 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   draw.rect(0, 0, 256, 192);
   draw.clip();
   draw.imageSmoothingEnabled = false;
-  drawShadow(draw, follower.x, follower.y, k);
+  drawShadow(draw, follower.x, follower.y, k, follower.facing);
   const top = Math.round(follower.y + 4 - follower.bottom * k) - Math.round((follower.lift ?? 0) * k);
   // Stood as the game stands its own people: a picture's left edge 15 pixels left of the feet's point (so that what is drawn in a picture centred at 15.5 has its middle half a pixel to the
   // right of the feet, as the player's is: the two line up when one is behind the other), moved by how far this picture's drawing is from that middle.

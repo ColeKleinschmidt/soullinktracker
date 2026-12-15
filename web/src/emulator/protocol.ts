@@ -114,6 +114,8 @@ export type FromWorker =
   | { type: "uiPress"; button: UiButton }
   /** A was pressed facing a Pokémon that follows (the player's own, or the partner's). */
   | { type: "followerTalk"; who: "self" | "partner" }
+  /** The player's party as the game has it now (national numbers, eggs 0), and which of them follows them: sent when it changes. */
+  | { type: "party"; species: number[]; lead: number | null }
   /** What the player may offer, and whether the game is in a state to trade now (the overworld, nothing open). */
   | { type: "tradeOwned"; ticket: number; idle: boolean; mons: OwnedMon[] }
   /** A step of a trade came down the live line from the other player (see tracker/trades.py for what the steps are). */

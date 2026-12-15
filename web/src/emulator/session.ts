@@ -26,6 +26,8 @@ export interface SessionHandlers {
   uiPress(button: UiButton): void;
   /** A was pressed facing a Pokémon that follows. */
   followerTalk(who: "self" | "partner"): void;
+  /** The party changed in the game (a Pokémon put in front, caught, fainted): the national numbers of it, and which follows the player. */
+  party(species: number[], lead: number | null): void;
   hotkey(hotkey: Hotkey): void;
   fastForward(held: boolean): void;
   pads(count: number): void;
@@ -142,6 +144,7 @@ export class EmulatorSession {
       case "tradeLine": this.handlers.tradeLine(message.message); break;
       case "uiPress": this.handlers.uiPress(message.button); break;
       case "followerTalk": this.handlers.followerTalk(message.who); break;
+      case "party": this.handlers.party(message.species, message.lead); break;
       case "tradeOwned": this.answered(message.ticket, { idle: message.idle, mons: message.mons }); break;
       case "tradeChecked": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
       case "tradeApplied": this.answered(message.ticket, { ok: message.ok, why: message.why, gave: message.gave, got: message.got }); break;

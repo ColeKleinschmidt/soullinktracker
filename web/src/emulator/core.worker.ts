@@ -27,7 +27,7 @@ import { GameFont } from "./gameFont";
 import { pixelLettering, type Lettering } from "./lettering";
 import { SfxMixer } from "./sfx";
 import { drawUi, UI_BUTTONS, type UiScreen } from "./ui";
-import { applyTrade, checkTrade, layoutFor, ownedPokemon, type Ram } from "./tradeStorage";
+import { applyTrade, checkTrade, layoutFor, ownedPokemon, partyLook, type Ram } from "./tradeStorage";
 import { toHex } from "./gameReader";
 import type { FromWorker, InitMessage, Stats, ToWorker, TradeTerms } from "./protocol";
 
@@ -57,7 +57,9 @@ const DRAW_EVERY_MS = 14;
 /** The game's save is sent this long after the game last wrote it (it writes in many small pieces while saving). */
 const SAVE_QUIET_MS = 1500;
 /** How often the player's position is looked at for the live line: a step is 130 ms when running, so this catches each one; reading it is a few words of memory. */
-const POSITION_EVERY_MS = 50;
+const POSITION_EVERY_MS = 33;
+/** How often the party is looked at, for the Pokémon that follows. */
+const PARTY_EVERY_MS = 250;
 /** While a trade is being made the player's keys are not given to the game for at most this long (the pages check, then both write: nothing may open a menu in between). */
 const TRADE_HOLD_MS = 6_000;
 /** The partner's figure goes if nothing has been heard of them for this long (the line sends their position again every few seconds while they play). */
@@ -101,6 +103,10 @@ let lightMap = -1;
 let lightKnown = false;
 /** How much the screen is faded to black now (1: not): the DS fades between maps and into battles, and what is drawn over the game fades with it. */
 let fadeNow = 1;
+/** The map the last picture was of, and since when: the first moments on a new map (a door, the end of a battle) have the camera and the positions still settling, and nothing is drawn over them. */
+let seenMap = -1;
+let mapSince = 0;
+const MAP_SETTLE_MS = 220;
 /** The pictures of the Pokémon that follow the players (followerArt.ts, handed over by the page), by national number, and the lowest row of each with something in it. */
 const followerArt = new Map<number, { sheet: ImageBitmap; bottom: number; head: number; centres: number[] }>();
 /** Who the player is talking to (the Pokémon that follows them or their partner's): it looks at the player until they have done. */
@@ -259,7 +265,7 @@ function placeFollower(view: View, owner: Trail, species: number | null, now: nu
   // The picture has two frames for each of down, up and left (right is left turned round); the Pokémon steps while it walks and stands on the first while it waits.
   const pair = found.facing === 1 ? 0 : found.facing === 0 ? 2 : 4;
   const frame = pair + (found.step ? 1 : 0);
-  return { spot, art, frame, flip: found.facing === 3, place };
+  return { spot, art, frame, flip: found.facing === 3, place, facing: found.facing };
 }
 
 /** Where each Pokémon that follows stands now (tiles), for pressing A facing it. */
@@ -458,6 +464,11 @@ function drawOverlays(view: View, layers: Layers | null) {
     const at = partnerMotion.at(now);
     partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now, view.height);
   }
+  if (view.map !== seenMap) {
+    seenMap = view.map;
+    mapSince = now;
+  }
+  if (now - mapSince < MAP_SETTLE_MS) return;
   const partnerHere = partnerShown && partnerMotion.present && now - partnerHeardAt <= PARTNER_STALE_MS;
   if (followersShown) {
     const follower = (placed: ReturnType<typeof placeFollower>, who: "self" | "partner") => {
@@ -470,7 +481,7 @@ function drawOverlays(view: View, layers: Layers | null) {
       things.push({
         w: placed.spot.depth - BILLBOARD_NEARER,
         box: { left: Math.round(placed.spot.x) - 32, top: Math.round(placed.spot.y) - 44, size: 64 },
-        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame] ?? 15.5, flip: placed.flip, lift }),
+        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame] ?? 15.5, flip: placed.flip, lift, facing: placed.facing }),
       });
       if (emote) {
         const k = Math.min(1.3, Math.max(0.8, placed.spot.scale));
@@ -863,6 +874,8 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   restartPacing();
   intervals.push(setInterval(watchSave, 500), setInterval(reportStats, 500));
   ownReader = game ? new GameReader(peek, READER_GAMES) : null;
+  lastParty = "";
+  if (game) intervals.push(setInterval(watchParty, PARTY_EVERY_MS));
   if (game) startRoom();
   if (player && game) startUplink(player);
 }
@@ -885,6 +898,23 @@ function tradeGround() {
   const base = ownReader?.saveBase();
   const layout = base ? layoutFor(base.game, base.save) : null;
   return ownReader && layout ? { reader: ownReader, layout } : null;
+}
+
+/** What the party was when it was last told to the page (as text, to see a change). */
+let lastParty = "";
+
+/** The Pokémon that follows is read from the game's memory here, a few times a second, not waited for from the site (which hears of a party change in seconds): the page is told the
+ *  moment the one in front changes, and which others are in the party so that their pictures are ready. Cheap: a few words of memory and a Pokémon or six. */
+function watchParty() {
+  if (paused || !core) return;
+  const ground = tradeGround();
+  if (!ground) return;
+  const look = partyLook(memory, ground.layout);
+  if (!look) return;
+  const text = `${look.lead}|${look.species.join(",")}`;
+  if (text === lastParty) return;
+  lastParty = text;
+  post({ type: "party", species: look.species, lead: look.lead });
 }
 
 function tradeList(ticket: number) {

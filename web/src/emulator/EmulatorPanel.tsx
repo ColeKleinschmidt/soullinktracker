@@ -11,7 +11,7 @@ import { AudioOut } from "./audioOut";
 import { ControlsDialog } from "./ControlsDialog";
 import { useInGameMenu } from "./useInGameMenu";
 import { TradeController } from "./tradeController";
-import { followerBitmap } from "./followerArt";
+import { followerBitmap, prefetchFollower } from "./followerArt";
 import { SavesDialog, type GameAction } from "./SavesDialog";
 import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
 import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
@@ -373,7 +373,9 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   }, [playing, settings.showPartner, partnerName, partnerFemale]);
   // The first Pokémon of each of us follows behind, drawn over the game from the game's own party icons (the worker finds them in the game file).
   const partnerLead = partner?.lead ?? null;
-  const myLead = partner?.myLead ?? null;
+  // The Pokémon that follows is the one the game says is in front now (read from its memory a few times a second), not what the site last heard, which is seconds late.
+  const [liveParty, setLiveParty] = useState<{ species: number[]; lead: number | null } | null>(null);
+  const myLead = liveParty ? liveParty.lead : partner?.myLead ?? null;
   useEffect(() => {
     const live = session.current;
     live?.setFollowers(playing && settings.showFollowers, myLead, partnerLead);
@@ -389,8 +391,10 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       });
     };
     for (const species of new Set([myLead, partnerLead])) if (species) fetchArt(species, 0);
+    // The rest of the party's pictures are fetched now, so that the one put in front next is there the moment it is.
+    for (const species of liveParty?.species ?? []) if (species) prefetchFollower(species);
     return () => { stopped = true; timers.forEach(clearTimeout); };
-  }, [playing, settings.showFollowers, myLead, partnerLead]);
+  }, [playing, settings.showFollowers, myLead, partnerLead, liveParty?.species.join(",")]);
   // The saves window holds the game too: the moment it opened on is the moment a state saved from it is of.
   useEffect(() => {
     soundGraceUntil.current = performance.now() + 3000;
@@ -416,7 +420,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     statesNow.current = [];
     resumedFrom.current = false;
     clearTimeout(toastTimer.current);
-    setGame(null); setUplink(null); setPartnerOnline(false); setTradeNow(null); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
+    setGame(null); setLiveParty(null); setUplink(null); setPartnerOnline(false); setTradeNow(null); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
     setStates([]); setCanUndo(false); setToast(null); setSavesOpen(false);
   }, []);
 
@@ -717,6 +721,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         meet: () => menuApi.current.open(),
         uiPress: (button) => menuApi.current.pressed(button),
         followerTalk: (who) => menuApi.current.talk(who),
+        party: (species, lead) => setLiveParty({ species, lead }),
         tradeLine: (message) => trade.current?.handle(message),
         hotkey,
         fastForward: setFastHeld,
