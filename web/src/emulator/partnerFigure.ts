@@ -5,6 +5,18 @@
 import { drawPixelText } from "./pixelText";
 import { pixelLettering, type Lettering } from "./lettering";
 
+/** The shadow under a person or a Pokémon, as the game draws its own: a flat ellipse of seven rows (15 pixels wide at the widest), the middle row two pixels under the feet, the ground
+ *  a quarter darker. Measured off the real game's screen under the player (Platinum), not guessed: a rounder one drawn higher looks like another game's. `k` is the picture's scale. */
+const SHADOW_ROWS = [11, 13, 15, 15, 15, 13, 11];
+export function drawShadow(draw: OffscreenCanvasRenderingContext2D, x: number, y: number, k = 1) {
+  draw.fillStyle = "rgba(0,0,0,0.26)";
+  const left = Math.round(x);
+  SHADOW_ROWS.forEach((width, row) => {
+    const w = Math.max(1, Math.round(width * k));
+    draw.fillRect(Math.round(left - w / 2), Math.round(y + (row - 1) * k), w, Math.max(1, Math.round(k)));
+  });
+}
+
 export interface Figure {
   /** The feet's place on the picture, in the game's pixels. */
   x: number;
@@ -63,12 +75,7 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
   const wantBody = figure.part !== "plate";
   const wantPlate = figure.part !== "body";
   // The shadow.
-  if (wantBody) {
-    draw.fillStyle = "rgba(0,0,0,0.28)";
-    draw.beginPath();
-    draw.ellipse(x, y, u(6.5), u(3), 0, 0, Math.PI * 2);
-    draw.fill();
-  }
+  if (wantBody) drawShadow(draw, x, y, Math.min(1.3, Math.max(0.8, figure.scale)));
 
   if (figure.frame) {
     // The game's own picture, at the size the game draws it here (1 on the player's own tile: the picture is 32 pixels for a person two tiles tall).
@@ -193,10 +200,7 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   draw.rect(0, 0, 256, 192);
   draw.clip();
   draw.imageSmoothingEnabled = false;
-  draw.fillStyle = "rgba(0,0,0,0.25)";
-  draw.beginPath();
-  draw.ellipse(follower.x, follower.y + 1, 7 * k, 3 * k, 0, 0, Math.PI * 2);
-  draw.fill();
+  drawShadow(draw, follower.x, follower.y, k);
   const top = Math.round(follower.y + 4 - follower.bottom * k) - Math.round((follower.lift ?? 0) * k);
   const centre = (follower.centre ?? 16) * k;
   if (follower.flip) {
