@@ -14,7 +14,7 @@ index fa3e86a1..daf08bf2 100644
  unsigned cpu_features_get_core_amount(void) { return 1; }
  
  void setSampleRate(int r) {
-@@ -244,6 +249,16 @@ void *getSymbol(int id) {
+@@ -244,6 +249,21 @@ void *getSymbol(int id) {
    if (id == 9) {
      return wideSides; // Widescreen: the top screen's sides (wide_sides_to_rgb)
    }
@@ -27,6 +27,11 @@ index fa3e86a1..daf08bf2 100644
 +  }
 +  if (id == 11) {
 +    return depthInfo;
++  }
++  if (id == 12 && CurrentRenderer) {
++    // The 3D layer's colours as the rasterizer made them (before the 2D layers go over them), the same size and layout as the depth: where the picture differs from this,
++    // the game drew a menu, a message box or the like on top, and what the page draws over the picture must stay behind it.
++    return CurrentRenderer->GetRenderColor();
 +  }
  
    if (id == 6) {

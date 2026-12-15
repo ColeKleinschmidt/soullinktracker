@@ -261,3 +261,57 @@ describe("where the Pokémon that follows is placed", () => {
     expect(readView(fakeMemory(3, camera, { x: 190 * 16 + 8, z: 777 * 16 + 8 }), game)!.at.x).toBeCloseTo(190, 5);
   });
 });
+
+describe("a Pokémon that follows, as in HeartGold and SoulSilver", () => {
+  const walkRight = (trail: Trail, tiles: number, from = 10) => {
+    for (let i = 1; i <= tiles * 8; i++) trail.push(3, from + i * 0.125, 10, 3, i * 33);
+    return tiles * 8 * 33;
+  };
+
+  it("keeps facing the way it last walked when its owner stops and turns on the spot", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 3, 0);
+    const now = walkRight(trail, 2);
+    // The owner stops, then turns to face up and then left without moving: the Pokémon is not turned by it.
+    for (const facing of [3, 0, 2, 1]) {
+      trail.push(3, 12, 10, facing, now + 1000);
+      expect(followPlace(trail, now + 1000)).toMatchObject({ facing: 3, moving: false });
+    }
+  });
+
+  it("turns when it walks: up after the owner goes up", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 3, 0);
+    let now = walkRight(trail, 1);
+    for (let i = 1; i <= 16; i++) trail.push(3, 11, 10 - i * 0.125, 0, now + i * 33);
+    now += 16 * 33 + 1000;
+    expect(followPlace(trail, now)).toMatchObject({ facing: 0 });
+  });
+
+  it("looks at the player talking to it, and goes back to the way it walked after", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 3, 0);
+    const now = walkRight(trail, 2);
+    const owner = trail.head!;
+    // It is a tile to the left of its owner: toward the owner is right.
+    expect(followPlace(trail, now + 1000, owner)).toMatchObject({ facing: 3 });
+    // A tile above its owner, it looks down.
+    const up = new Trail();
+    up.push(3, 10, 10, 0, 0);
+    for (let i = 1; i <= 16; i++) up.push(3, 10, 10 - i * 0.125, 0, i * 33);
+    expect(followPlace(up, 5000, up.head!)).toMatchObject({ facing: 0 });
+    expect(followPlace(up, 5000, { x: 10, z: 7 })).toMatchObject({ facing: 0 });
+    expect(followPlace(up, 5000, { x: 10, z: 20 })).toMatchObject({ facing: 1 });
+  });
+
+  it("stands as high as the ground it is on: the height the owner had where it is, not the height the owner has now", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 0, 0, 32);
+    // Climbs a stair: two tiles, rising from 32 to 48.
+    for (let i = 1; i <= 16; i++) trail.push(3, 10, 10 - i * 0.125, 0, i * 33, 32 + i);
+    const place = followPlace(trail, 16 * 33 + 1000)!;
+    // The owner is at 48 now; a tile back along the path (eight steps of an eighth of a tile) the ground was at 40.
+    expect(place.height).toBeCloseTo(40, 3);
+    expect(place.height).toBeLessThan(48);
+  });
+});

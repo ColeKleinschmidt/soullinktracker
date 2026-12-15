@@ -19,6 +19,8 @@ import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame, type PlayerSprites } from "./playerSprites";
 import { MOST_ERROR, clampLight, easeLight, measureLight, type Light } from "./tint";
+import { coveredBy2D } from "./layers";
+import { frameCentres } from "./spriteBounds";
 import { loadIcons, type Icons } from "./pokemonIcons";
 import { GameFont } from "./gameFont";
 import { pixelLettering, type Lettering } from "./lettering";
@@ -95,7 +97,9 @@ let light: Light = { r: 1, g: 1, b: 1 };
 let lightAt = -Infinity;
 let lightMap = -1;
 /** The pictures of the Pokémon that follow the players (followerArt.ts, handed over by the page), by national number, and the lowest row of each with something in it. */
-const followerArt = new Map<number, { sheet: ImageBitmap; bottom: number }>();
+const followerArt = new Map<number, { sheet: ImageBitmap; bottom: number; centres: number[] }>();
+/** Who the player is talking to (the Pokémon that follows them or their partner's): it looks at the player until they have done. */
+let talking: "self" | "partner" | null = null;
 /** Whether to draw them, and the national number of the Pokémon behind this player and the one behind the other (null: none). */
 let followersShown = false;
 let followerSelf: number | null = null;
@@ -137,6 +141,8 @@ let ownReader: GameReader | null = null;
 let readerGame: (typeof READER_GAMES)[number] | undefined;
 
 let statFrames = 0;
+/** What making a picture costs, milliseconds added up over the pictures since the last stats (shown by the stats, so a slow picture shows what in it is slow). */
+const cost = { pictures: 0, present: 0, overlay: 0, depth: 0, light: 0, paint: 0 };
 /** When each of the last pictures was made (milliseconds) and how many frames of the game had been run by then: the evenness of the pictures is measured from these. */
 const drawTimes: number[] = [];
 const drawFrames: number[] = [];
@@ -169,6 +175,8 @@ function overlaysWanted() {
 
 function present(seen?: ReturnType<typeof readView>) {
   if (!core || !context) return;
+  const began = performance.now();
+  cost.pictures += 1;
   const heap = core.HEAPU8;
   const picture = new ImageData(new Uint8ClampedArray(heap.buffer as ArrayBuffer, core._getSymbol(4), WIDTH * HEIGHT * 4), WIDTH, HEIGHT);
   if (factor === 1 || !screen || !staging || !stagingContext) {
@@ -188,6 +196,7 @@ function present(seen?: ReturnType<typeof readView>) {
     drawUi(context, uiScreen, iconImage, lettering);
     context.restore();
   }
+  cost.present += performance.now() - began;
 }
 
 /** The party icon of a Pokémon as an image to draw (the first of its two frames), made the first time it is wanted. */
@@ -221,14 +230,14 @@ function setResolution(wanted: number) {
 /** The other player over the picture, if they are where this player is: a few words of memory read and one small figure drawn, only for a frame that is shown. */
 type View = NonNullable<ReturnType<typeof readView>>;
 
-/** Where a following Pokémon is this moment and which of its pictures to show, or null when there is nothing to draw: it is a set distance back along the path its owner walked,
- *  and to the side when the owner goes up or down the screen (straight behind them there it would be hidden by their body, with only the top of its head showing over theirs). */
-function placeFollower(view: View, owner: Trail, species: number | null, now: number) {
+/** Where a following Pokémon is this moment and which of its pictures to show, or null when there is nothing to draw: it is a tile back along the path its owner walked (partner.ts
+ *  followPlace), at the height of the ground there, and looks at the player when they are talking to it. */
+function placeFollower(view: View, owner: Trail, species: number | null, now: number, looksAt: { x: number; z: number } | null) {
   const art = species === null ? undefined : followerArt.get(species);
-  const found = art ? followPlace(owner, now) : null;
+  const found = art ? followPlace(owner, now, looksAt) : null;
   if (!art || !found) return null;
   const place = found.place;
-  const spot = partnerOnScreen(view, { map: owner.currentMap }, place);
+  const spot = partnerOnScreen(view, { map: owner.currentMap }, place, found.height || view.height);
   if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return null;
   // The picture has two frames for each of down, up and left (right is left turned round); the Pokémon steps while it walks and stands on the first while it waits.
   const pair = found.facing === 1 ? 0 : found.facing === 0 ? 2 : 4;
@@ -256,12 +265,30 @@ interface Drawable {
   /** Its picture covers this square of the top screen (the game's pixels). */
   box: { left: number; top: number; size: number };
   paint: (draw: OffscreenCanvasRenderingContext2D) => void;
+  /** Not hidden by what the game's 3D drew nearer (a name plate). */
+  flat?: boolean;
+  /** Not lit as the game lights its people (a name plate). */
+  unlit?: boolean;
 }
 
 /** What the picture's depth says this frame: the model of the game's depth values, and a way to read them (null when the core does not keep the depth, or no ground could be seen). */
 let depthNow: { model: DepthModel; at: (x: number, y: number) => number } | null = null;
-const scratch = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(96, 96);
+const scratch = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(128, 128);
 const scratchDraw = scratch?.getContext("2d", { willReadFrequently: true }) ?? null;
+
+/** Whether the game drew something over its 3D at a pixel of the top screen this picture (a menu, a message box), when the core says (see layers.ts). */
+const menus = { ready: false, covers: (_x: number, _y: number) => false };
+
+function readLayers() {
+  menus.ready = false;
+  if (!core) return;
+  const colour = core._getSymbol(12);
+  if (!colour) return;
+  const bytes = core.HEAPU8;
+  const picture = core._getSymbol(4);
+  menus.ready = true;
+  menus.covers = (x, y) => coveredBy2D(bytes, picture + (y * 256 + x) * 4, colour + (y * 256 + x) * 4);
+}
 
 function readDepth(view: View) {
   depthNow = null;
@@ -279,8 +306,8 @@ function readDepth(view: View) {
  *  pictures do. Without depth it is drawn whole. */
 function paintOne(thing: Drawable) {
   if (!context) return;
-  const lit = light.r < 0.995 || light.g < 0.995 || light.b < 0.995 || light.r > 1.005 || light.g > 1.005 || light.b > 1.005;
-  if ((!depthNow && !lit) || !scratch || !scratchDraw) {
+  const lit = !thing.unlit && (light.r < 0.995 || light.g < 0.995 || light.b < 0.995 || light.r > 1.005 || light.g > 1.005 || light.b > 1.005);
+  if ((!depthNow && !lit && !menus.ready) || !scratch || !scratchDraw) {
     context.save();
     context.scale(factor, factor);
     thing.paint(context);
@@ -304,7 +331,12 @@ function paintOne(thing: Drawable) {
       const screenX = left + x;
       const on = screenX >= 0 && screenX <= 255 && screenY >= 0 && screenY <= 191;
       // Left out where the game drew something nearer than it (a tree, a wall, a person), so it goes behind them as the game's own pictures do.
-      if (depthNow && on && distanceOf(depthNow.model, depthNow.at(screenX, screenY)) < limit) {
+      if (!thing.flat && depthNow && on && distanceOf(depthNow.model, depthNow.at(screenX, screenY)) < limit) {
+        data[at + 3] = 0;
+        continue;
+      }
+      // Left out where the game drew something over its 3D (a menu, a message box).
+      if (on && menus.covers(screenX, screenY)) {
         data[at + 3] = 0;
         continue;
       }
@@ -357,15 +389,19 @@ function updateLight(view: View, now: number) {
 function drawOverlays(view: View) {
   if (!context) return;
   const now = performance.now();
+  readLayers();
   readDepth(view);
+  cost.depth += performance.now() - now;
+  const lightFrom = performance.now();
   updateLight(view, now);
+  cost.light += performance.now() - lightFrom;
   const things: Drawable[] = [];
 
   // Where each owner is, exactly, a frame at a time: this player from the game's memory (and nothing follows them on a bike or surfing), the partner from their steps.
-  selfTrail.push(view.map, view.at.x, view.at.z, view.facing, now);
+  selfTrail.push(view.map, view.at.x, view.at.z, view.facing, now, view.height);
   if (partnerMotion.present) {
     const at = partnerMotion.at(now);
-    partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now);
+    partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now, view.height);
   }
   const partnerHere = partnerShown && partnerMotion.present && now - partnerHeardAt <= PARTNER_STALE_MS;
   if (followersShown) {
@@ -375,16 +411,15 @@ function drawOverlays(view: View) {
       things.push({
         w: placed.spot.depth - BILLBOARD_NEARER,
         box: { left: Math.round(placed.spot.x) - 32, top: Math.round(placed.spot.y) - 44, size: 64 },
-        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, flip: placed.flip }),
+        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame] ?? 16, flip: placed.flip }),
       });
     };
     standing.self = null;
     standing.partner = null;
-    if (view.state === 0) follower(placeFollower(view, selfTrail, followerSelf, now), "self");
-    if (partnerHere && partnerState === 0) follower(placeFollower(view, partnerTrail, followerPartner, now), "partner");
+    if (view.state === 0) follower(placeFollower(view, selfTrail, followerSelf, now, talking === "self" ? view.at : null), "self");
+    if (partnerHere && partnerState === 0) follower(placeFollower(view, partnerTrail, followerPartner, now, talking === "partner" ? view.at : null), "partner");
   }
 
-  let plate: (() => void) | null = null;
   if (partnerHere) {
     const spot = partnerOnScreen(view, { map: partnerMotion.map }, partnerMotion.at(now));
     if (spot && spot.x >= -30 && spot.x <= 286 && spot.y >= -10 && spot.y <= 262) {
@@ -397,19 +432,24 @@ function drawOverlays(view: View) {
         box: { left: Math.round(spot.x) - 32, top: Math.round(spot.y) - 44, size: 64 },
         paint: (draw) => drawFigure(draw, { ...figure, part: "body" }),
       });
-      plate = () => {
-        context!.save();
-        context!.scale(factor, factor);
-        drawFigure(context!, { ...figure, part: "plate" });
-        context!.restore();
-      };
+      // The name plate is above everything of the game's 3D (never hidden by a tree), but not above what the game draws in 2D (its menus and message boxes), and it is not lit.
+      things.push({
+        w: -1e9,
+        flat: true,
+        unlit: true,
+        box: { left: Math.round(spot.x) - 64, top: Math.round(spot.y) - 96, size: 128 },
+        paint: (draw) => drawFigure(draw, { ...figure, part: "plate" }),
+      });
       figureBox = figureBounds(spot);
     }
   }
 
   things.sort((a, b) => b.w - a.w);
+  const paintFrom = performance.now();
   for (const thing of things) paintOne(thing);
-  plate?.();
+  const done = performance.now();
+  cost.paint += done - paintFrom;
+  cost.overlay += done - now;
 }
 
 /** The player's character pictures out of the game file (a problem with them is not one for the game: the stand-in is drawn instead). */
@@ -879,7 +919,9 @@ function reportStats() {
   statSince = now;
   const wanted = DS_FPS * scale;
   const ratio = fps / wanted;
-  post({ type: "stats", stats: { fps, ratio, lagging: !fast && ratio < 0.94, smooth: smoothness() } });
+  const per = (total: number) => (cost.pictures ? total / cost.pictures : 0);
+  post({ type: "stats", stats: { fps, ratio, lagging: !fast && ratio < 0.94, smooth: smoothness(), cost: { present: per(cost.present), overlay: per(cost.overlay), depth: per(cost.depth), light: per(cost.light), paint: per(cost.paint), frame: beat.costs.frame, picture: beat.costs.picture, beatFrames: beat.frames } } });
+  Object.assign(cost, { pictures: 0, present: 0, overlay: 0, depth: 0, light: 0, paint: 0 });
 }
 
 function stop() {
@@ -924,7 +966,10 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         if (pressed && followersShown) {
           const here = ownReader?.where();
           const who = here ? followerFacing(here) : null;
-          if (who) post({ type: "followerTalk", who });
+          if (who) {
+            talking = who;
+            post({ type: "followerTalk", who });
+          }
         }
         break;
       }
@@ -933,6 +978,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         const was = uiScreen !== null;
         uiScreen = data.screen;
         if (uiScreen && !was) sfx.play("open");
+        if (!uiScreen) talking = null;
         if (!uiScreen && was) suppressKeys = keys;
         break;
       }
@@ -947,13 +993,15 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         const scratch = new OffscreenCanvas(data.bitmap.width, data.bitmap.height);
         const draw = scratch.getContext("2d", { willReadFrequently: true });
         let bottom = 28;
+        const centres: number[] = [];
         if (draw) {
           draw.drawImage(data.bitmap, 0, 0);
           const pixels = draw.getImageData(0, 0, scratch.width, scratch.height).data;
           bottom = 0;
           for (let y = scratch.height - 1; y > 0 && !bottom; y--) for (let x = 0; x < scratch.width; x++) if (pixels[(y * scratch.width + x) * 4 + 3] > 0) { bottom = y; break; }
+          centres.push(...frameCentres(pixels, scratch.width, Math.floor(scratch.width / 32)));
         }
-        followerArt.set(data.species, { sheet: data.bitmap, bottom });
+        followerArt.set(data.species, { sheet: data.bitmap, bottom, centres });
         break;
       }
       case "followers":

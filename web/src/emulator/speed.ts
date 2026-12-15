@@ -88,6 +88,11 @@ export class FastBeat {
   private pictureMs = 2;
   private workMs = 10;
 
+  /** What a frame of the game costs and what making a picture costs on top of one, in milliseconds as the beat last smoothed them (what it works the number of frames from). */
+  get costs(): { frame: number; picture: number } {
+    return { frame: this.frameMs, picture: this.pictureMs };
+  }
+
   /** Starts the beat afresh (a new speed, a resume): the number of frames is kept, it was what suited this computer. */
   reset() {
     this.next = 0;
