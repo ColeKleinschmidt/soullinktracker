@@ -75,19 +75,25 @@ export function tradeChoices(trade: TradeView): string[] {
   return ["CHANGE", "CANCEL"];
 }
 
+/** What the dialog box says on the trade screen (two lines at most; the game's own box holds no more): where the trade has got to. */
 export function tradeLines(trade: TradeView, partner: string): string[] {
   if (trade.stage === "done") return [(trade.note ?? "Traded.").replace(/ ?Save the game now so it is kept\.$/, ""), "Save the game now so it is kept."];
-  const lines = [
-    `You give: ${trade.mine ? describe(trade.mine.summary) : "..."}`,
-    `${partner} gives: ${trade.theirs ? describe(trade.theirs.summary) : "not chosen yet"}`,
-  ];
-  if (trade.stage === "working") lines.push("Trading...");
-  else if (trade.note) lines.push(trade.note);
-  else if (trade.iConfirmed) lines.push(trade.theyConfirmed ? "Both of you agreed." : `You agreed. Waiting for ${partner}.`);
-  else if (trade.theyConfirmed) lines.push(`${partner} agreed. Do you?`);
-  else if (trade.mine && trade.theirs) lines.push("Both of you must agree.");
-  if (!trade.idle && trade.stage !== "working") lines.push("Stand still in the game to trade.");
-  return lines;
+  if (trade.stage === "working") return ["Trading..."];
+  if (!trade.idle) return ["Stand still in the game to trade."];
+  if (trade.note) return [trade.note];
+  if (trade.iConfirmed) return [trade.theyConfirmed ? "Both of you agreed." : `You agreed. Waiting for ${partner}.`];
+  if (trade.theyConfirmed) return [`${partner} agreed. Do you?`];
+  if (trade.mine && trade.theirs) return ["Both of you must agree."];
+  return [trade.mine ? `Waiting for ${partner} to choose.` : `${partner} has offered. Choose yours.`];
+}
+
+const speciesOf = (mon: Record<string, unknown>) => (typeof mon.species_id === "number" ? mon.species_id : null);
+
+/** The two Pokémon in the trade, one row each, for the panel above the dialog box. */
+export function tradeRows(trade: TradeView, partner: string): UiRow[] {
+  const side = (offer: TradeView["mine"], whose: string, empty: string): UiRow =>
+    offer ? { label: describe(offer.summary), sub: whose, icon: speciesOf(offer.summary) } : { label: empty, sub: whose, dim: true };
+  return [side(trade.mine, "You give", "Not chosen yet"), side(trade.theirs, `${partner} gives`, "Not chosen yet")];
 }
 
 export function interactItems(ctx: MenuContext): { label: string; enabled: boolean }[] {
@@ -110,13 +116,13 @@ const row = (mon: ShownMon): UiRow => ({
 export function screenFor(state: MenuState, ctx: MenuContext): UiScreen | null {
   switch (state.stage) {
     case "closed": return null;
-    case "interact": return { kind: "menu", title: ctx.partner, items: interactItems(ctx), cursor: state.cursor };
-    case "party": return { kind: "list", title: `${ctx.partner}'s party`, rows: ctx.theirParty.map(row), cursor: state.cursor, empty: `${ctx.partner} has no Pokemon reported yet.`, hint: "B: back" };
-    case "pick": return { kind: "list", title: "Offer which Pokemon?", rows: ctx.owned.map(row), cursor: state.cursor, empty: "Your game has not reported any Pokemon yet.", hint: "A: offer" };
-    case "trade": return { kind: "message", title: `Trade with ${ctx.partner}`, lines: tradeLines(ctx.trade, ctx.partner), choices: tradeChoices(ctx.trade), cursor: state.cursor };
+    case "interact": return { kind: "menu", items: interactItems(ctx), cursor: state.cursor, prompt: [`What would you like to do with ${ctx.partner}?`] };
+    case "party": return { kind: "list", rows: ctx.theirParty.map(row), cursor: state.cursor, empty: `${ctx.partner} has no POKéMON reported yet.`, prompt: [`${ctx.partner}'s POKéMON.`, "Press B to go back."] };
+    case "pick": return { kind: "list", rows: ctx.owned.map(row), cursor: state.cursor, empty: "Your game has not reported any POKéMON yet.", prompt: [`Which POKéMON will you offer ${ctx.partner}?`] };
+    case "trade": return { kind: "message", rows: ctx.trade.stage === "done" ? undefined : tradeRows(ctx.trade, ctx.partner), lines: tradeLines(ctx.trade, ctx.partner), choices: tradeChoices(ctx.trade), cursor: state.cursor };
     case "talk": {
       const lead = state.who ? ctx.leads[state.who] : null;
-      return lead && state.who ? { kind: "message", lines: talkLines(lead, state.who, ctx.partner, state.cursor) } : null;
+      return lead && state.who ? { kind: "message", more: true, lines: talkLines(lead, state.who, ctx.partner, state.cursor) } : null;
     }
   }
 }

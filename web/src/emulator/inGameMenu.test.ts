@@ -14,7 +14,7 @@ const at = (stage: MenuState["stage"], cursor = 0): MenuState => ({ stage, curso
 
 describe("talking to a Pokémon that follows", () => {
   it("says something fond of a fond Pokémon, something about the partner's of theirs, and closes on A or B", () => {
-    expect(screenFor({ stage: "talk", cursor: 0, who: "self" }, context())).toMatchObject({ kind: "message", lines: ["Pip is looking up at you happily!"] });
+    expect(screenFor({ stage: "talk", cursor: 0, who: "self" }, context())).toMatchObject({ kind: "message", more: true, lines: ["Pip is looking up at you happily!"] });
     expect(screenFor({ stage: "talk", cursor: 2, who: "self" }, context({ leads: { self: { name: "Pip", friendship: 10 }, partner: null } }))).toMatchObject({ lines: ["Pip looks around."] });
     expect(screenFor({ stage: "talk", cursor: 1, who: "partner" }, context())).toMatchObject({ lines: ["Jeff's Mew seems happy to see you."] });
     expect(screenFor({ stage: "talk", cursor: 0, who: "partner" }, context({ leads: { self: null, partner: null } }))).toBeNull();
@@ -27,7 +27,7 @@ describe("the menu inside the game", () => {
   it("is nothing while closed, and the partner's menu when opened", () => {
     expect(screenFor(CLOSED, context())).toBeNull();
     const screen = screenFor(at("interact"), context());
-    expect(screen).toMatchObject({ kind: "menu", title: "Jeff", cursor: 0 });
+    expect(screen).toMatchObject({ kind: "menu", cursor: 0, prompt: ["What would you like to do with Jeff?"] });
     expect(screen && screen.kind === "menu" && screen.items.map((item) => item.label)).toEqual(["TRADE", "PARTY", "CANCEL"]);
   });
 
@@ -57,7 +57,9 @@ describe("the menu inside the game", () => {
     const both = context({ trade: view({ mine: { id: 1, summary: { nickname: "Rattata", level: 3 } }, theirs: { id: 2, summary: { nickname: "Mew", level: 5 } } }) });
     const screen = screenFor(at("trade", 0), both);
     expect(screen).toMatchObject({ kind: "message", choices: ["AGREE", "CHANGE", "CANCEL"] });
-    expect(screen && screen.kind === "message" && screen.lines.join("|")).toContain("Jeff gives: Mew Lv5");
+    // The two Pokémon are rows above the dialog box, the box says only where the trade has got to.
+    expect(screen && screen.kind === "message" && screen.rows).toMatchObject([{ label: "Rattata Lv3", sub: "You give" }, { label: "Mew Lv5", sub: "Jeff gives" }]);
+    expect(screen && screen.kind === "message" && screen.lines).toEqual(["Both of you must agree."]);
     expect(press(at("trade", 0), "a", both).actions).toEqual([{ kind: "confirm" }]);
     expect(press(at("trade", 1), "a", both)).toMatchObject({ state: { stage: "pick" }, actions: [{ kind: "withdraw" }, { kind: "refresh" }] });
     expect(press(at("trade", 2), "a", both)).toMatchObject({ state: { stage: "interact" }, actions: [{ kind: "withdraw" }] });
@@ -72,7 +74,7 @@ describe("the menu inside the game", () => {
     expect(press(at("trade"), "a", working)).toMatchObject({ actions: [] });
     expect(press(at("trade"), "b", working).actions).toEqual([]);
     const done = context({ trade: view({ stage: "done", note: "Traded: Pip for Mew." }) });
-    expect(screenFor(at("trade"), done)).toMatchObject({ choices: ["OK"] });
+    expect(screenFor(at("trade"), done)).toMatchObject({ choices: ["OK"], rows: undefined });
     const noted = context({ trade: view({ stage: "done", note: "Traded: Pip for Mew. Save the game now so it is kept." }) });
     expect(screenFor(at("trade"), noted)).toMatchObject({ lines: ["Traded: Pip for Mew.", "Save the game now so it is kept."] });
     expect(press(at("trade"), "a", done)).toMatchObject({ state: { stage: "closed" }, actions: [{ kind: "close" }] });
@@ -84,5 +86,27 @@ describe("the menu inside the game", () => {
     const theirs = context({ trade: view({ theirs: { id: 2, summary: {} } }) });
     const screen = screenFor(at("interact"), theirs);
     expect(screen && screen.kind === "menu" && screen.items[0].label).toBe("TRADE !");
+  });
+});
+
+describe("what the dialog box says on the trade screen", () => {
+  const line = (more: Partial<TradeView>) => {
+    const screen = screenFor(at("trade"), context({ trade: view(more) }));
+    return screen && screen.kind === "message" ? screen.lines : null;
+  };
+  it("is one short line about where the trade has got to, never more than the game's box holds", () => {
+    expect(line({})).toEqual(["Jeff has offered. Choose yours."]);
+    expect(line({ mine: { id: 1, summary: {} } })).toEqual(["Waiting for Jeff to choose."]);
+    expect(line({ mine: { id: 1, summary: {} }, theirs: { id: 2, summary: {} } })).toEqual(["Both of you must agree."]);
+    expect(line({ mine: { id: 1, summary: {} }, theirs: { id: 2, summary: {} }, theyConfirmed: true })).toEqual(["Jeff agreed. Do you?"]);
+    expect(line({ mine: { id: 1, summary: {} }, theirs: { id: 2, summary: {} }, iConfirmed: true })).toEqual(["You agreed. Waiting for Jeff."]);
+    expect(line({ stage: "working" })).toEqual(["Trading..."]);
+    expect(line({ idle: false })).toEqual(["Stand still in the game to trade."]);
+    expect(line({ note: "The boxes are full." })).toEqual(["The boxes are full."]);
+  });
+
+  it("shows an empty side as not chosen yet, and the icon of a chosen one", () => {
+    const screen = screenFor(at("trade"), context({ trade: view({ mine: { id: 1, summary: { nickname: "Pip", level: 9, species_id: 393 } } }) }));
+    expect(screen && screen.kind === "message" && screen.rows).toMatchObject([{ label: "Pip Lv9", icon: 393 }, { label: "Not chosen yet", sub: "Jeff gives", dim: true }]);
   });
 });

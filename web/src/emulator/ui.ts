@@ -1,6 +1,8 @@
-// The menus the page shows inside the game (meeting the partner, trading): drawn by the game's worker onto the top screen in the game's own pixels, in windows made to look like
-// the game's, with the game's own lettering (gameFont.ts) when it could be read out of the game file. The page decides what is on them (a `UiScreen`) and the worker only draws and
-// says which buttons were pressed, so what the player sees is the game's screen, not the page's. Nothing here touches the game's memory.
+// The menus the page shows inside the game (meeting the partner, trading): drawn by the game's worker onto the top screen in the game's own pixels, made like the game's own: the
+// list is the look of the game's Start menu (a white panel with a pale green frame and a dark edge, an orange outline on the row the cursor is on), the words are in the dialog box at
+// the bottom (white, with the brown edges of the game's window), and both are lettered in the game's own font (gameFont.ts) when it could be read out of the game file. The sizes and
+// colours are measured off the real game's screen (Platinum: the Start menu and a person's message window), not guessed. The page decides what is on a screen (a `UiScreen`) and the
+// worker only draws it and says which buttons were pressed, so what the player sees is the game's screen, not the page's. Nothing here touches the game's memory.
 import type { Lettering } from "./gameFont";
 
 export interface UiRow {
@@ -14,51 +16,101 @@ export interface UiRow {
 }
 
 export type UiScreen =
-  /** A short list of choices in a window at the right, like the game's own menu. */
-  | { kind: "menu"; title?: string; items: { label: string; enabled?: boolean }[]; cursor: number }
-  /** A tall list (Pokémon), a few rows at a time, with a title bar. */
-  | { kind: "list"; title: string; rows: UiRow[]; cursor: number; empty?: string; hint?: string }
-  /** Words in the game's text window at the bottom, with choices above it when there are some. */
-  | { kind: "message"; title?: string; lines: string[]; choices?: string[]; cursor?: number };
+  /** A short list of choices in a panel at the right, like the game's Start menu, with words in the dialog box under it when there are some. */
+  | { kind: "menu"; items: { label: string; enabled?: boolean }[]; cursor: number; prompt?: string[] }
+  /** A tall list (Pokémon) a few rows at a time, with words in the dialog box under it. */
+  | { kind: "list"; rows: UiRow[]; cursor: number; empty?: string; prompt?: string[] }
+  /** Words in the dialog box, with a panel of rows above it at the left (what each side gives) and choices at the right when there are some. `more` shows the arrow of a message that waits for a button. */
+  | { kind: "message"; lines: string[]; more?: boolean; rows?: UiRow[]; choices?: string[]; cursor?: number };
 
 export const UI_BUTTONS = ["up", "down", "left", "right", "a", "b"] as const;
 export type UiButton = (typeof UI_BUTTONS)[number];
 
 type Context = OffscreenCanvasRenderingContext2D;
 
-const INK = "#383840";
-const INK_SHADOW = "#b8b8c4";
-const PAPER = "#f8f8f4";
-const FRAME = "#6e93be";
-const FRAME_DARK = "#33527f";
-const ORANGE = "#f08a1c";
-const DIM = "#9aa2b4";
-const SCREEN_W = 256;
+// What the real game's windows are made of (read off its screen).
+const INK = "#52525a";
+const INK_SHADOW = "#a5a5ad";
+const DIM_INK = "#a5a5ad";
+const DIM_SHADOW = "#d6d6de";
+const WHITE = "#ffffff";
+const EDGE = "#314a63";
+const GREEN = "#a5e7de";
+const ORANGE = "#ff6b10";
+const DIALOG_EDGE = "#293129";
+const BROWN = "#94735a";
+const BROWN_LIGHT = "#b5a594";
+const BROWN_PALE = "#ded6ce";
+const ARROW_SHADOW = "#423121";
 
-/** A window of the game's look: a dark edge, a blue frame, paper inside, with its corners cut. */
-function windowBox(draw: Context, x: number, y: number, w: number, h: number) {
-  draw.fillStyle = FRAME_DARK;
-  draw.fillRect(x + 1, y, w - 2, h);
-  draw.fillRect(x, y + 1, w, h - 2);
-  draw.fillStyle = FRAME;
-  draw.fillRect(x + 2, y + 1, w - 4, h - 2);
-  draw.fillRect(x + 1, y + 2, w - 2, h - 4);
-  draw.fillStyle = PAPER;
-  draw.fillRect(x + 3, y + 3, w - 6, h - 6);
-  // A lighter line along the top of the frame.
-  draw.fillStyle = "rgba(255,255,255,0.35)";
-  draw.fillRect(x + 3, y + 1, w - 6, 1);
+const SCREEN_W = 256;
+const SCREEN_H = 192;
+/** The dialog box: its place on the top screen (the game's own), and where the words start in it. */
+const DIALOG = { x: 2, y: 146, w: 252, h: 44, textX: 14, textY: 5, lineStep: 16 };
+/** A row of the Start menu's list is 24 pixels apart, its outline 26 tall; a row with a Pokémon icon is 32 apart. */
+const ROW = 24;
+const ICON_ROW = 32;
+/** The frame of a panel: a two pixel dark edge and a three pixel green band. */
+const FRAME = 5;
+
+const fill = (draw: Context, colour: string, x: number, y: number, w: number, h: number) => {
+  draw.fillStyle = colour;
+  draw.fillRect(x, y, w, h);
+};
+
+/** A rectangle with its corners rounded as the game's windows are: the first two rows (and the last two) of a window start a little in. */
+function rounded(draw: Context, colour: string, x: number, y: number, w: number, h: number, insets: readonly number[]) {
+  draw.fillStyle = colour;
+  for (let r = 0; r < h; r++) {
+    const inset = r < insets.length ? insets[r] : h - 1 - r < insets.length ? insets[h - 1 - r] : 0;
+    draw.fillRect(x + inset, y + r, w - 2 * inset, 1);
+  }
 }
 
-/** The cursor of the game's menus: an orange outline round the row, two pixels thick, corners cut. */
+/** The game's list window: a dark edge, a green band, white inside. Returns where the inside starts and how big it is. */
+function panel(draw: Context, x: number, y: number, w: number, h: number) {
+  rounded(draw, EDGE, x, y, w, h, [2, 1]);
+  rounded(draw, GREEN, x + 2, y + 2, w - 4, h - 4, [2, 1]);
+  fill(draw, WHITE, x + FRAME, y + FRAME, w - 2 * FRAME, h - 2 * FRAME);
+  return { x: x + FRAME, y: y + FRAME, w: w - 2 * FRAME, h: h - 2 * FRAME };
+}
+
+/** The orange outline round the row the cursor is on: two pixels thick on top and bottom, three at the sides, a corner cut. */
 function cursorBox(draw: Context, x: number, y: number, w: number, h: number) {
-  draw.fillStyle = ORANGE;
-  draw.fillRect(x + 1, y, w - 2, 2);
-  draw.fillRect(x + 1, y + h - 2, w - 2, 2);
-  draw.fillRect(x, y + 1, 2, h - 2);
-  draw.fillRect(x + w - 2, y + 1, 2, h - 2);
-  draw.fillStyle = "rgba(255,226,170,0.55)";
-  draw.fillRect(x + 2, y + 2, w - 4, h - 4);
+  fill(draw, ORANGE, x + 1, y, w - 2, 2);
+  fill(draw, ORANGE, x + 1, y + h - 2, w - 2, 2);
+  fill(draw, ORANGE, x, y + 1, 3, h - 2);
+  fill(draw, ORANGE, x + w - 3, y + 1, 3, h - 2);
+  fill(draw, ORANGE, x + 3, y + 2, 1, 1);
+  fill(draw, ORANGE, x + w - 4, y + 2, 1, 1);
+  fill(draw, ORANGE, x + 3, y + h - 3, 1, 1);
+  fill(draw, ORANGE, x + w - 4, y + h - 3, 1, 1);
+}
+
+/** The game's dialog box at the bottom of the screen, with up to two lines of words, and the arrow that waits for a button when `more`. */
+function dialog(draw: Context, letters: Lettering, lines: readonly string[], more = false) {
+  const { x, y, w, h } = DIALOG;
+  rounded(draw, WHITE, x, y, w, h, [1]);
+  rounded(draw, DIALOG_EDGE, x + 1, y + 1, w - 2, h - 2, [1]);
+  fill(draw, WHITE, x + 3, y + 3, w - 6, h - 6);
+  // The brown edges: a wide one on the right with a pale step in front of it, a narrow one on the left.
+  const inside = h - 6;
+  fill(draw, BROWN, x + 3, y + 3, 4, inside);
+  fill(draw, BROWN_LIGHT, x + 7, y + 3, 1, inside);
+  fill(draw, BROWN_PALE, x + 8, y + 3, 2, inside);
+  fill(draw, BROWN_PALE, x + w - 20, y + 3, 2, inside);
+  fill(draw, BROWN_LIGHT, x + w - 18, y + 3, 2, inside);
+  fill(draw, BROWN, x + w - 16, y + 3, 13, inside);
+  lines.slice(0, 2).forEach((text, i) => text && ink(draw, letters, fit(text, w - 40, letters), x + DIALOG.textX + 0, y + DIALOG.textY + i * DIALOG.lineStep));
+  if (more) {
+    // The arrow: a white triangle pointing down, with a dark shadow to its right and under it.
+    const widths = [8, 8, 6, 6, 4, 4, 2, 2];
+    const centre = x + w - 9;
+    widths.forEach((width, row) => {
+      fill(draw, ARROW_SHADOW, centre - width / 2 + 1, y + 32 + row, width, 1);
+      fill(draw, WHITE, centre - width / 2, y + 32 + row, width, 1);
+    });
+  }
 }
 
 /** `text` cut to fit `width` pixels, with "..." if it had to be. */
@@ -75,116 +127,90 @@ export function listTop(cursor: number, count: number, visible: number): number 
   return Math.min(count - visible, Math.max(0, cursor - Math.floor(visible / 2)));
 }
 
-/** How the screens are laid out for a lettering: the rows of a list are two lines and an icon tall, and as many fit as the top screen has room for. */
-export function layout(letters: Pick<Lettering, "height">) {
-  const line = letters.height;
-  const header = line + 4;
-  const rowHeight = Math.max(32, 2 * line + 3);
-  return { line, header, rowHeight, choiceHeight: line + 5, visible: Math.max(3, Math.floor((192 - 14 - header - 8) / rowHeight)) };
+/** How many rows of Pokémon the tall list shows: the panel runs from the top of the screen to the dialog box. */
+export const LIST_VISIBLE = Math.floor((DIALOG.y - 4 - 2 * FRAME - 2) / ICON_ROW);
+
+/** How wide a panel of short choices is: the widest word, the room the game leaves either side of its words, and the frame. */
+export function choicesWidth(words: readonly string[], letters: Pick<Lettering, "width">): number {
+  return Math.max(66, Math.max(0, ...words.map((word) => letters.width(word))) + 24 + 2 * FRAME);
 }
 
-const ink = (draw: Context, letters: Lettering, text: string, x: number, y: number, colour = INK) => letters.draw(draw, text, x, y, colour, letters.kind === "game" ? INK_SHADOW : "rgba(0,0,0,0.25)");
-const onBlue = (draw: Context, letters: Lettering, text: string, x: number, y: number) => letters.draw(draw, text, x, y, "#ffffff", "rgba(20,40,80,0.85)");
+const ink = (draw: Context, letters: Lettering, text: string, x: number, y: number, dim = false) =>
+  letters.draw(draw, text, x, y, dim ? DIM_INK : INK, letters.kind === "game" ? (dim ? DIM_SHADOW : INK_SHADOW) : "rgba(0,0,0,0.25)");
 
-function drawMenu(draw: Context, screen: Extract<UiScreen, { kind: "menu" }>, letters: Lettering) {
-  const { header, choiceHeight } = layout(letters);
-  const widest = Math.max(letters.width(screen.title ?? ""), ...screen.items.map((item) => letters.width(item.label)));
-  const w = Math.min(176, widest + 34);
-  const top = screen.title ? header + 1 : 0;
-  const h = top + screen.items.length * choiceHeight + 10;
-  const x = SCREEN_W - 8 - w;
-  const y = 8;
-  windowBox(draw, x, y, w, h);
-  if (screen.title) {
-    draw.fillStyle = FRAME;
-    draw.fillRect(x + 3, y + 3, w - 6, header - 2);
-    onBlue(draw, letters, fit(screen.title, w - 16, letters), x + 8, y + 3);
-  }
-  screen.items.forEach((item, i) => {
-    const rowTop = y + 5 + top + i * choiceHeight;
-    if (i === screen.cursor) cursorBox(draw, x + 5, rowTop, w - 10, choiceHeight - 1);
-    ink(draw, letters, item.label, x + 13, rowTop + 2, item.enabled === false ? DIM : INK);
+/** A panel of short choices ending at the right of the screen, its bottom at `bottom` (the top of the screen when that is null), the cursor on `cursor`. */
+function choices(draw: Context, letters: Lettering, items: { label: string; enabled?: boolean }[], cursor: number, bottom: number | null) {
+  const w = choicesWidth(items.map((item) => item.label), letters);
+  const h = items.length * ROW + 2 + 2 * FRAME;
+  const x = SCREEN_W - 2 - w;
+  const y = bottom === null ? 2 : Math.max(2, bottom - h);
+  const inner = panel(draw, x, y, w, h);
+  items.forEach((item, i) => {
+    const top = inner.y + i * ROW;
+    if (i === cursor) cursorBox(draw, inner.x - 1, top, inner.w + 2, ROW + 2);
+    ink(draw, letters, item.label, inner.x + 12, top + 5, item.enabled === false);
   });
 }
 
-function drawList(draw: Context, screen: Extract<UiScreen, { kind: "list" }>, icon: (species: number) => CanvasImageSource | null, letters: Lettering) {
-  const { header, rowHeight, visible, line } = layout(letters);
-  const x = 8;
-  const y = 6;
-  const w = 240;
-  const h = header + 6 + visible * rowHeight + 8;
-  windowBox(draw, x, y, w, h);
-  draw.fillStyle = FRAME;
-  draw.fillRect(x + 3, y + 3, w - 6, header - 2);
-  onBlue(draw, letters, screen.title, x + 8, y + 3);
-  if (screen.hint) letters.draw(draw, screen.hint, x + w - 8 - letters.width(screen.hint), y + 3, "#dce8f6", "rgba(20,40,80,0.85)");
-  if (!screen.rows.length) {
-    ink(draw, letters, screen.empty ?? "Nothing here.", x + 12, y + header + 10, DIM);
+/** A panel of Pokémon, an icon and two lines each, from `x` and `y`, `visible` rows at a time (the cursor on row `cursor` of the whole list, or none). */
+function rowsPanel(draw: Context, letters: Lettering, rows: readonly UiRow[], icon: (species: number) => CanvasImageSource | null, x: number, y: number, w: number, visible: number, cursor: number | null, empty?: string) {
+  const shown = Math.max(1, Math.min(visible, rows.length));
+  const h = shown * ICON_ROW + 2 + 2 * FRAME;
+  const inner = panel(draw, x, y, w, h);
+  if (!rows.length) {
+    ink(draw, letters, fit(empty ?? "Nothing here.", inner.w - 16, letters), inner.x + 8, inner.y + 8, true);
     return;
   }
-  const first = listTop(screen.cursor, screen.rows.length, visible);
-  for (let i = 0; i < visible; i++) {
-    const row = screen.rows[first + i];
+  const first = cursor === null ? 0 : listTop(cursor, rows.length, visible);
+  for (let i = 0; i < shown; i++) {
+    const row = rows[first + i];
     if (!row) break;
-    const rowY = y + header + 5 + i * rowHeight;
-    if (first + i === screen.cursor) cursorBox(draw, x + 5, rowY, w - 10, rowHeight - 1);
+    const top = inner.y + i * ICON_ROW;
+    if (cursor !== null && first + i === cursor) cursorBox(draw, inner.x - 1, top, inner.w + 2, ICON_ROW + 2);
     const picture = row.icon ? icon(row.icon) : null;
     if (picture) {
       draw.imageSmoothingEnabled = false;
-      draw.drawImage(picture, x + 8, rowY + Math.round((rowHeight - 32) / 2), 32, 32);
+      draw.drawImage(picture, inner.x + 3, top + 1, 32, 32);
     }
-    const colour = row.dim ? DIM : INK;
-    ink(draw, letters, fit(row.label, w - 58, letters), x + 44, rowY + 1, colour);
-    if (row.sub) ink(draw, letters, fit(row.sub, w - 58, letters), x + 44, rowY + 1 + line, DIM);
+    const textX = inner.x + (row.icon ? 40 : 10);
+    ink(draw, letters, fit(row.label, inner.w - (textX - inner.x) - 12, letters), textX, top + 1, row.dim);
+    if (row.sub) ink(draw, letters, fit(row.sub, inner.w - (textX - inner.x) - 12, letters), textX, top + 17, true);
   }
-  // A mark at the edge when there are more rows above or below.
+  // Small arrows at the right edge when there are more rows above or below.
   draw.fillStyle = INK;
-  if (first > 0) { draw.fillRect(x + w - 14, y + header + 6, 7, 1); draw.fillRect(x + w - 13, y + header + 5, 5, 1); draw.fillRect(x + w - 12, y + header + 4, 3, 1); draw.fillRect(x + w - 11, y + header + 3, 1, 1); }
-  if (first + visible < screen.rows.length) { const by = y + h - 7; draw.fillRect(x + w - 14, by, 7, 1); draw.fillRect(x + w - 13, by + 1, 5, 1); draw.fillRect(x + w - 12, by + 2, 3, 1); draw.fillRect(x + w - 11, by + 3, 1, 1); }
+  const edge = inner.x + inner.w - 11;
+  if (first > 0) for (let k = 0; k < 4; k++) draw.fillRect(edge + 3 - k, inner.y + 3 + k, 1 + 2 * k, 1);
+  if (first + shown < rows.length) for (let k = 0; k < 4; k++) draw.fillRect(edge + 3 - k, inner.y + inner.h - 7 + (3 - k), 1 + 2 * k, 1);
 }
 
-function drawMessage(draw: Context, screen: Extract<UiScreen, { kind: "message" }>, letters: Lettering) {
-  const { header, line, choiceHeight } = layout(letters);
-  const x = 4;
-  const w = 248;
-  const lines = screen.lines.slice(0, 4);
-  const top = screen.title ? header + 1 : 0;
-  const h = top + 8 + lines.length * (line + 1) + 4;
-  const y = 192 - 4 - h;
-  windowBox(draw, x, y, w, h);
-  if (screen.title) {
-    draw.fillStyle = FRAME;
-    draw.fillRect(x + 3, y + 3, w - 6, header - 2);
-    onBlue(draw, letters, fit(screen.title, w - 20, letters), x + 8, y + 3);
-  }
-  lines.forEach((text, i) => ink(draw, letters, fit(text, w - 20, letters), x + 9, y + top + 5 + i * (line + 1)));
-  if (screen.choices?.length) {
-    const widest = Math.max(...screen.choices.map((choice) => letters.width(choice)));
-    const cw = widest + 34;
-    const ch = screen.choices.length * choiceHeight + 10;
-    const cx = SCREEN_W - 8 - cw;
-    const cy = y - 3 - ch;
-    windowBox(draw, cx, cy, cw, ch);
-    screen.choices.forEach((choice, i) => {
-      const rowTop = cy + 5 + i * choiceHeight;
-      if (i === (screen.cursor ?? 0)) cursorBox(draw, cx + 5, rowTop, cw - 10, choiceHeight - 1);
-      ink(draw, letters, choice, cx + 13, rowTop + 2);
-    });
-  }
+function drawMenu(draw: Context, screen: Extract<UiScreen, { kind: "menu" }>, letters: Lettering) {
+  if (screen.prompt?.length) dialog(draw, letters, screen.prompt);
+  choices(draw, letters, screen.items, screen.cursor, screen.prompt?.length ? DIALOG.y - 2 : null);
 }
 
-/** Draws a screen over the top of the game (the top screen is 256 by 192; nothing goes beyond it). */
+function drawList(draw: Context, screen: Extract<UiScreen, { kind: "list" }>, icon: (species: number) => CanvasImageSource | null, letters: Lettering) {
+  if (screen.prompt?.length) dialog(draw, letters, screen.prompt);
+  rowsPanel(draw, letters, screen.rows, icon, 2, 2, SCREEN_W - 4, LIST_VISIBLE, screen.cursor, screen.empty);
+}
+
+function drawMessage(draw: Context, screen: Extract<UiScreen, { kind: "message" }>, icon: (species: number) => CanvasImageSource | null, letters: Lettering) {
+  dialog(draw, letters, screen.lines, screen.more);
+  if (screen.rows?.length) {
+    const wide = screen.choices?.length ? choicesWidth(screen.choices, letters) + 6 : 0;
+    rowsPanel(draw, letters, screen.rows, icon, 2, 2, SCREEN_W - 4 - wide, screen.rows.length, null);
+  }
+  if (screen.choices?.length) choices(draw, letters, screen.choices.map((label) => ({ label })), screen.cursor ?? 0, DIALOG.y - 2);
+}
+
+/** Draws a screen over the top of the game (the top screen is 256 by 192; nothing goes beyond it). The game is not dimmed behind it: the game's own menus do not. */
 export function drawUi(draw: Context, screen: UiScreen, icon: (species: number) => CanvasImageSource | null, letters: Lettering) {
   draw.save();
   draw.beginPath();
-  draw.rect(0, 0, 256, 192);
+  draw.rect(0, 0, SCREEN_W, SCREEN_H);
   draw.clip();
   draw.imageSmoothingEnabled = false;
-  // The game goes dim behind a menu, as it does behind its own.
-  draw.fillStyle = "rgba(10,20,40,0.35)";
-  draw.fillRect(0, 0, 256, 192);
   if (screen.kind === "menu") drawMenu(draw, screen, letters);
   else if (screen.kind === "list") drawList(draw, screen, icon, letters);
-  else drawMessage(draw, screen, letters);
+  else drawMessage(draw, screen, icon, letters);
   draw.restore();
 }

@@ -290,15 +290,16 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       // The screen's own 3 px border each side, and the gap between the screen and the strip.
       const high = (height - 8 - strip - 6) * (256 / 384);
       const fit = Math.max(256, Math.min(room, high));
-      pixels = crisp(fit);
+      const whole = crisp(fit);
+      pixels = whole >= fit * 0.93 ? whole : Math.floor(fit);
     } else {
       // Docked: the panel's own padding (4 px each side) and the screen's border (3 px each side) are not the picture; the column is below the bar, so the height is what is left under it.
       const top = full ? 0 : element.getBoundingClientRect().top;
       const high = full ? innerHeight - CHROME_FULL_SCREEN_PX : innerHeight - top - DOCK_CHROME_PX - DOCK_BOTTOM_PX;
       const fit = Math.min(element.clientWidth - 8 - 6, high * (256 / 384));
       const whole = Math.floor(fit / 256);
-      // What fits, to the pixel: the column is as wide as the page chose or the player dragged it to (emu.ts), drawn smoothly when that is not a whole multiple. (Off: whole multiples only.)
-      pixels = DOCK_FRACTIONAL ? Math.max(DOCK_MIN_PIXELS, Math.floor(fit)) : whole >= 1 ? crisp(fit) : Math.max(128, Math.floor(fit));
+      // What fits, to the pixel: the column is as wide as the page chose or the player dragged it to (emu.ts), drawn smoothly when that is not a whole multiple. (Off: whole multiples only, as before.)
+      pixels = DOCK_FRACTIONAL ? Math.max(DOCK_MIN_PIXELS, Math.floor(fit)) : whole >= 1 ? 256 * whole : Math.max(128, Math.floor(fit));
     }
     paint(pixels, stage && !full);
     setSize(pixels);
