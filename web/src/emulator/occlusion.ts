@@ -45,6 +45,7 @@ export function fitDepth(samples: Sample[], tolerance = 1200): DepthModel | null
     }
   }
   if (!best || best.inliers.length < Math.max(5, samples.length / 3)) return null;
+  // Depths that do not vary with distance (all nothing: a black screen, a frame the 3D has not drawn) agree with a flat line, which is no model.
   // Least squares on what agreed: d = a + b * (1 / w).
   const n = best.inliers.length;
   let sx = 0, sy = 0, sxx = 0, sxy = 0;
@@ -53,9 +54,10 @@ export function fitDepth(samples: Sample[], tolerance = 1200): DepthModel | null
     sx += x; sy += d; sxx += x * x; sxy += x * d;
   }
   const denominator = n * sxx - sx * sx;
-  if (Math.abs(denominator) < 1e-18) return best.model;
+  const real = (model: DepthModel) => (Number.isFinite(model.a) && Number.isFinite(model.b) && Math.abs(model.b) > 1000 ? model : null);
+  if (Math.abs(denominator) < 1e-18) return real(best.model);
   const b = (n * sxy - sx * sy) / denominator;
-  return { a: (sy - b * sx) / n, b };
+  return real({ a: (sy - b * sx) / n, b });
 }
 
 /** The distance from the camera that a depth value is, or Infinity where nothing was drawn (or the value is beyond what the model can say). */

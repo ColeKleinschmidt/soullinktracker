@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LayerKeeper, coveredBy2D, type Layers } from "./layers";
+import { LayerKeeper, coveredBy2D, pictureFade, type Layers } from "./layers";
 
 /** A pixel of the picture and one of the 3D layer. */
 const memory = (picture: number[], layer: number[]) => ({ picture, layer });
@@ -57,5 +57,41 @@ describe("which 3D goes with the picture", () => {
     keeper.after(true, layers(4));
     keeper.after(true, null);
     expect(keeper.forPicture(now)).toBe(now);
+  });
+});
+
+describe("the screen fading to black", () => {
+  /** A whole screen: the 3D layer one colour (6-bit 40, 30, 50, which is 165, 123, 206 on the picture), the picture it makes times `by`, and over the right quarter a menu's white. */
+  const screen = (by: number, menu = false) => {
+    const layer = new Uint8Array(256 * 192 * 4);
+    const picture = new Uint8Array(256 * 192 * 4);
+    for (let y = 0; y < 192; y++) for (let x = 0; x < 256; x++) {
+      const i = (y * 256 + x) * 4;
+      layer.set([40, 30, 50, 31], i);
+      const covered = menu && x >= 192;
+      picture.set(covered ? [255, 255, 255, 255] : [Math.round(165 * by), Math.round(123 * by), Math.round(206 * by), 255], i);
+    }
+    return { layer, picture };
+  };
+
+  it("is nothing on a screen that is not faded, and the part left on one that is", () => {
+    expect(pictureFade(screen(1).picture, 0, screen(1).layer, 0)).toBe(1);
+    const half = screen(0.5);
+    expect(pictureFade(half.picture, 0, half.layer, 0)).toBeCloseTo(0.5, 1);
+    const black = screen(0.05);
+    expect(pictureFade(black.picture, 0, black.layer, 0)).toBeLessThan(0.1);
+  });
+
+  it("is not thrown by a menu over part of the screen", () => {
+    const quarter = screen(1, true);
+    expect(pictureFade(quarter.picture, 0, quarter.layer, 0)).toBe(1);
+    const both = screen(0.5, true);
+    expect(pictureFade(both.picture, 0, both.layer, 0)).toBeCloseTo(0.5, 1);
+  });
+
+  it("does not take a fade for something drawn over the 3D", () => {
+    const half = screen(0.5);
+    expect(coveredBy2D(half.picture, 0, half.layer, 0)).toBe(true);
+    expect(coveredBy2D(half.picture, 0, half.layer, 0, 0.5)).toBe(false);
   });
 });

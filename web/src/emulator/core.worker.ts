@@ -19,7 +19,7 @@ import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame, type PlayerSprites } from "./playerSprites";
 import { MOST_ERROR, clampLight, easeLight, measureLight, type Light } from "./tint";
-import { LayerKeeper, coveredBy2D, type Layers } from "./layers";
+import { LayerKeeper, coveredBy2D, pictureFade, type Layers } from "./layers";
 import { frameCentres } from "./spriteBounds";
 import { drawEmote, hopHeight } from "./emotes";
 import { loadIcons, type Icons } from "./pokemonIcons";
@@ -97,6 +97,10 @@ let characterOwn: "boy" | "girl" | null = null;
 let light: Light = { r: 1, g: 1, b: 1 };
 let lightAt = -Infinity;
 let lightMap = -1;
+/** Whether a measurement has been made on this map (before it, a map is lit as the game lights an interior: not at all). */
+let lightKnown = false;
+/** How much the screen is faded to black now (1: not): the DS fades between maps and into battles, and what is drawn over the game fades with it. */
+let fadeNow = 1;
 /** The pictures of the Pokémon that follow the players (followerArt.ts, handed over by the page), by national number, and the lowest row of each with something in it. */
 const followerArt = new Map<number, { sheet: ImageBitmap; bottom: number; head: number; centres: number[] }>();
 /** Who the player is talking to (the Pokémon that follows them or their partner's): it looks at the player until they have done. */
@@ -145,7 +149,7 @@ let readerGame: (typeof READER_GAMES)[number] | undefined;
 
 let statFrames = 0;
 /** What making a picture costs, milliseconds added up over the pictures since the last stats (shown by the stats, so a slow picture shows what in it is slow). */
-const cost = { pictures: 0, present: 0, overlay: 0, depth: 0, light: 0, paint: 0 };
+const cost = { pictures: 0, present: 0, overlay: 0, depth: 0, light: 0, paint: 0, withDepth: 0, withLayers: 0, hiddenByDepth: 0, hiddenBy2D: 0 };
 /** When each of the last pictures was made (milliseconds) and how many frames of the game had been run by then: the evenness of the pictures is measured from these. */
 const drawTimes: number[] = [];
 const drawFrames: number[] = [];
@@ -294,18 +298,23 @@ const menus = { ready: false, covers: (_x: number, _y: number) => false };
 
 function readLayers(layers: Layers | null) {
   menus.ready = false;
+  fadeNow = 1;
   if (!core || !layers) return;
   const bytes = core.HEAPU8;
   const picture = core._getSymbol(4);
   const colour = layers.colour;
+  const fade = pictureFade(bytes, picture, colour, 0);
+  fadeNow = fade;
   menus.ready = true;
-  menus.covers = (x, y) => coveredBy2D(bytes, picture + (y * 256 + x) * 4, colour, (y * 256 + x) * 4);
+  menus.covers = (x, y) => coveredBy2D(bytes, picture + (y * 256 + x) * 4, colour, (y * 256 + x) * 4, fade);
 }
 
 /** The last good fit of how the game's depth values go with distance, and the camera it was fitted for. The relation belongs to the game's projection, which does not change from place to
  *  place (measured: the same to a fraction of a percent in a town and on a route), but it can only be fitted where the ground is in view: in tall grass or under trees it cannot, and
  *  without it the figures would be drawn whole on one frame and hidden on the next. So a fit that works is kept, eased toward the next that works, and used when one does not. */
 let fitted: { model: DepthModel; cot: number; reach: number } | null = null;
+/** How many fits in a row disagreed with the kept one (so many that the kept one is the wrong one). */
+let disagreed = 0;
 
 function readDepth(view: View, layers: Layers | null) {
   depthNow = null;
@@ -317,7 +326,14 @@ function readDepth(view: View, layers: Layers | null) {
   if (fitted && (Math.abs(fitted.cot - view.camera.cot) > 0.01 * fitted.cot || Math.abs(fitted.reach - reach) > 0.02 * fitted.reach)) fitted = null;
   const fresh = fitDepth(groundSamples(view, at));
   // A fit far from the kept one is a bad one (a figure in front of the ground, a wall): it does not move the kept.
-  if (fresh && (!fitted || Math.abs(fresh.b / fitted.model.b - 1) < 0.03)) fitted = { model: fitted ? { a: fitted.model.a + (fresh.a - fitted.model.a) * 0.25, b: fitted.model.b + (fresh.b - fitted.model.b) * 0.25 } : fresh, cot: view.camera.cot, reach };
+  const agrees = !!fresh && (!fitted || Math.abs(fresh.b / fitted.model.b - 1) < 0.03);
+  disagreed = fresh && !agrees ? disagreed + 1 : 0;
+  // Fits that agree ease the kept one toward them; so many that do not, in a row, mean the kept one is the wrong one: the new is taken whole.
+  if (fresh && (agrees || disagreed > 20)) {
+    const eased = fitted && agrees ? { a: fitted.model.a + (fresh.a - fitted.model.a) * 0.25, b: fitted.model.b + (fresh.b - fitted.model.b) * 0.25 } : fresh;
+    fitted = { model: eased, cot: view.camera.cot, reach };
+    disagreed = 0;
+  }
   if (fitted) depthNow = { model: fitted.model, at };
 }
 
@@ -325,7 +341,9 @@ function readDepth(view: View, layers: Layers | null) {
  *  pictures do. Without depth it is drawn whole. */
 function paintOne(thing: Drawable) {
   if (!context) return;
-  const lit = !thing.unlit && (light.r < 0.995 || light.g < 0.995 || light.b < 0.995 || light.r > 1.005 || light.g > 1.005 || light.b > 1.005);
+  const lit = (!thing.unlit && (light.r < 0.995 || light.g < 0.995 || light.b < 0.995 || light.r > 1.005 || light.g > 1.005 || light.b > 1.005)) || fadeNow < 0.995;
+  // What the game's light and the screen's fade leave of each colour.
+  const tone = thing.unlit ? { r: fadeNow, g: fadeNow, b: fadeNow } : { r: light.r * fadeNow, g: light.g * fadeNow, b: light.b * fadeNow };
   if ((!depthNow && !lit && !menus.ready) || !scratch || !scratchDraw) {
     context.save();
     context.scale(factor, factor);
@@ -352,18 +370,20 @@ function paintOne(thing: Drawable) {
       // Left out where the game drew something nearer than it (a tree, a wall, a person), so it goes behind them as the game's own pictures do.
       if (!thing.flat && depthNow && on && distanceOf(depthNow.model, depthNow.at(screenX, screenY)) < limit) {
         data[at + 3] = 0;
+        cost.hiddenByDepth += 1;
         continue;
       }
       // Left out where the game drew something over its 3D (a menu, a message box).
       if (on && menus.covers(screenX, screenY)) {
         data[at + 3] = 0;
+        cost.hiddenBy2D += 1;
         continue;
       }
       // Lit as the game lights its people.
       if (lit) {
-        data[at] *= light.r;
-        data[at + 1] *= light.g;
-        data[at + 2] *= light.b;
+        data[at] *= tone.r;
+        data[at + 1] *= tone.g;
+        data[at + 2] *= tone.b;
       }
     }
   }
@@ -378,29 +398,39 @@ function paintOne(thing: Drawable) {
 /** Measures the light the game puts on its people, from the player's own picture on the screen (tint.ts), a few times a second and the moment the map changes; only a good match
  *  counts, and it changes by degrees (so one bad frame, the player under a roof or in a menu, does nothing). */
 function updateLight(view: View, now: number) {
-  if (!core || !characterPictures || view.state !== 0) return;
-  if (view.map === lightMap && now - lightAt < LIGHT_EVERY_MS) return;
+  if (!core || !characterPictures) return;
+  // Another map is lit afresh: nothing is known of it until the player's own picture has been measured (an interior is not lit at all by the game's sun).
+  if (view.map !== lightMap) {
+    light = { r: 1, g: 1, b: 1 };
+    lightMap = view.map;
+    lightKnown = false;
+    lightAt = -Infinity;
+  }
+  if (view.state !== 0 || now - lightAt < LIGHT_EVERY_MS) return;
+  // Not while the screen is fading (every colour is darker by the fade then, which is not the light): the figures are faded with it, and measured again when it is over.
+  if (fadeNow < 0.97) return;
   const spot = partnerOnScreen(view, { map: view.map }, view.at);
   if (!spot) return;
+  const k = Math.min(1.3, Math.max(0.8, spot.scale));
   // The player's own pictures for the way they face, walking or running, of the character they are once known (before that, of both).
   const own = characterOwn ? [characterOwn] : (["boy", "girl"] as const);
   const candidates: { rgba: Uint8ClampedArray }[] = [];
   const of: ("boy" | "girl")[] = [];
   for (const kind of own) {
     for (const base of [view.facing * 4, 16 + view.facing * 4]) {
-      for (let k = 0; k < 4; k++) {
-        candidates.push(characterPictures[kind][base + k]);
+      for (let n = 0; n < 4; n++) {
+        candidates.push(characterPictures[kind][base + n]);
         of.push(kind);
       }
     }
   }
   lightAt = now;
-  const measure = measureLight(core.HEAPU8.subarray(core._getSymbol(4), core._getSymbol(4) + WIDTH * HEIGHT * 4), WIDTH, Math.round(spot.x) - 15, Math.round(spot.y) - 27, candidates);
+  const measure = measureLight(core.HEAPU8.subarray(core._getSymbol(4), core._getSymbol(4) + WIDTH * HEIGHT * 4), WIDTH, Math.round(spot.x - 15 * k), Math.round(spot.y - 27 * k), candidates, 32, k);
   if (!measure || measure.error > MOST_ERROR) return;
   characterOwn = of[measure.index];
   const target = clampLight(measure.light);
-  light = view.map === lightMap ? easeLight(light, target, 0.4) : target;
-  lightMap = view.map;
+  light = lightKnown ? easeLight(light, target, 0.4) : target;
+  lightKnown = true;
 }
 
 /** The partner and the Pokémon that follow, over the picture: each at its distance from the camera, the further ones first, each hidden where the game drew something nearer; then the
@@ -414,6 +444,8 @@ function drawOverlays(view: View, layers: Layers | null) {
   if (!view.running) return;
   readLayers(layers);
   readDepth(view, layers);
+  if (depthNow) cost.withDepth += 1;
+  if (menus.ready) cost.withLayers += 1;
   cost.depth += performance.now() - now;
   const lightFrom = performance.now();
   updateLight(view, now);
@@ -438,7 +470,7 @@ function drawOverlays(view: View, layers: Layers | null) {
       things.push({
         w: placed.spot.depth - BILLBOARD_NEARER,
         box: { left: Math.round(placed.spot.x) - 32, top: Math.round(placed.spot.y) - 44, size: 64 },
-        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame] ?? 16, flip: placed.flip, lift }),
+        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame] ?? 15.5, flip: placed.flip, lift }),
       });
       if (emote) {
         const k = Math.min(1.3, Math.max(0.8, placed.spot.scale));
@@ -959,8 +991,8 @@ function reportStats() {
   const wanted = DS_FPS * scale;
   const ratio = fps / wanted;
   const per = (total: number) => (cost.pictures ? total / cost.pictures : 0);
-  post({ type: "stats", stats: { fps, ratio, lagging: !fast && ratio < 0.94, smooth: smoothness(), cost: { present: per(cost.present), overlay: per(cost.overlay), depth: per(cost.depth), light: per(cost.light), paint: per(cost.paint), frame: beat.costs.frame, picture: beat.costs.picture, beatFrames: beat.frames } } });
-  Object.assign(cost, { pictures: 0, present: 0, overlay: 0, depth: 0, light: 0, paint: 0 });
+  post({ type: "stats", stats: { fps, ratio, lagging: !fast && ratio < 0.94, smooth: smoothness(), cost: { present: per(cost.present), overlay: per(cost.overlay), depth: per(cost.depth), light: per(cost.light), paint: per(cost.paint), frame: beat.costs.frame, picture: beat.costs.picture, beatFrames: beat.frames, withDepth: per(cost.withDepth), withLayers: per(cost.withLayers), hiddenByDepth: per(cost.hiddenByDepth), hiddenBy2D: per(cost.hiddenBy2D), fade: fadeNow, tone: [light.r, light.g, light.b], lightKnown } } });
+  Object.assign(cost, { pictures: 0, present: 0, overlay: 0, depth: 0, light: 0, paint: 0, withDepth: 0, withLayers: 0, hiddenByDepth: 0, hiddenBy2D: 0 });
 }
 
 function stop() {
