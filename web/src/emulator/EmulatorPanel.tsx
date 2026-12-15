@@ -715,6 +715,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         room: (_line, online) => setPartnerOnline(online),
         meet: () => menuApi.current.open(),
         uiPress: (button) => menuApi.current.pressed(button),
+        followerTalk: (who) => menuApi.current.talk(who),
         tradeLine: (message) => trade.current?.handle(message),
         hotkey,
         fastForward: setFastHeld,

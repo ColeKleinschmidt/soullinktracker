@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { keyFor } from "../preview/data";
 import { usePreview } from "../preview/parts";
-import { CLOSED, press, screenFor, type MenuContext, type MenuState, type ShownMon } from "./inGameMenu";
+import { leadMon } from "../preview/lead";
+import { CLOSED, press, screenFor, type Lead, type MenuContext, type MenuState, type ShownMon } from "./inGameMenu";
 import type { EmulatorSession } from "./session";
 import type { TradeController, TradeView } from "./tradeController";
 import type { UiButton } from "./ui";
@@ -36,7 +37,11 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
       const mon = shown(one.key, "mine", one.spot.kind === "party" ? "Party" : `Box ${one.spot.box + 1}`);
       return mon ? [{ ...mon, key: one.key }] : [];
     });
-    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, theirParty, owned, trade: view };
+    const lead = (owner: "mine" | "theirs"): Lead | null => {
+      const mon = leadMon(state, owner);
+      return mon ? { name: mon.nickname, friendship: mon.friendship ?? null } : null;
+    };
+    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, theirParty, owned, trade: view, leads: { self: lead("mine"), partner: lead("theirs") } };
   }, [state.mons, state.rules.partnerTrades, view, trade, partner, online]);
   const contextNow = useRef(context);
   contextNow.current = context;
@@ -66,6 +71,14 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
     void trade?.refresh();
   }, [playing, partner, trade]);
 
+  /** A was pressed facing a Pokémon that follows: it does one of the things it does (which one changes with the minute). */
+  const talk = useCallback((who: "self" | "partner") => {
+    if (!playing || menuNow.current.stage !== "closed") return;
+    const next: MenuState = { stage: "talk", cursor: Math.floor(Date.now() / 7000) % 3, who };
+    menuNow.current = next;
+    setMenu(next);
+  }, [playing]);
+
   const pressed = useCallback((button: UiButton) => {
     const result = press(menuNow.current, button, contextNow.current);
     menuNow.current = result.state;
@@ -79,5 +92,5 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
     }
   }, [trade]);
 
-  return { open, pressed, isOpen: menu.stage !== "closed" };
+  return { open, talk, pressed, isOpen: menu.stage !== "closed" };
 }
