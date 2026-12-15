@@ -13,11 +13,12 @@ import { DS_FPS, FastBeat, Pacer } from "./speed";
 import { hashBytes, unpackState } from "./states";
 import { BIT } from "./input";
 import { canMeet, figureBounds, hits, stepOf } from "./meet";
-import { PartnerMotion, Trail, partnerOnScreen, readView } from "./partner";
+import { PartnerMotion, Trail, followPlace, partnerOnScreen, readView } from "./partner";
 import { BILLBOARD_NEARER, HIDING_MARGIN, distanceOf, fitDepth, groundSamples, type DepthModel } from "./occlusion";
 import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
-import { loadPlayerSprites, spriteFrame } from "./playerSprites";
+import { loadPlayerSprites, spriteFrame, type PlayerSprites } from "./playerSprites";
+import { MOST_ERROR, clampLight, easeLight, measureLight, type Light } from "./tint";
 import { loadIcons, type Icons } from "./pokemonIcons";
 import { GameFont } from "./gameFont";
 import { pixelLettering, type Lettering } from "./lettering";
@@ -58,6 +59,8 @@ const POSITION_EVERY_MS = 50;
 const TRADE_HOLD_MS = 6_000;
 /** The partner's figure goes if nothing has been heard of them for this long (the line sends their position again every few seconds while they play). */
 const PARTNER_STALE_MS = 12_000;
+/** How often the light on the player is measured (the sun goes down over minutes; the map changing is measured at once). */
+const LIGHT_EVERY_MS = 300;
 
 let core: Core | null = null;
 let context: OffscreenCanvasRenderingContext2D | null = null;
@@ -84,6 +87,13 @@ let lettering: Lettering = pixelLettering;
 const iconCanvases = new Map<number, OffscreenCanvas | null>();
 /** The game's own pictures of the player's character, as images to draw (null: this game's are not known, so the stand-in is drawn). */
 let characterFrames: { boy: OffscreenCanvas[]; girl: OffscreenCanvas[] } | null = null;
+/** The same pictures as colours, to find the light the game puts on its people by (tint.ts), and which of the two characters this player is (null until one has matched). */
+let characterPictures: PlayerSprites | null = null;
+let characterOwn: "boy" | "girl" | null = null;
+/** The game's light on its people now, and when and where it was last measured; what is drawn over the game is lit the same. */
+let light: Light = { r: 1, g: 1, b: 1 };
+let lightAt = -Infinity;
+let lightMap = -1;
 /** The pictures of the Pokémon that follow the players (followerArt.ts, handed over by the page), by national number, and the lowest row of each with something in it. */
 const followerArt = new Map<number, { sheet: ImageBitmap; bottom: number }>();
 /** Whether to draw them, and the national number of the Pokémon behind this player and the one behind the other (null: none). */
@@ -93,10 +103,6 @@ let followerPartner: number | null = null;
 /** Where this player has been, for the Pokémon that follows them (the partner's steps are in `partnerMotion`). */
 const selfTrail = new Trail();
 const partnerTrail = new Trail();
-/** How far behind its owner a following Pokémon stands, in tiles, and how far to the side (toward the right of the screen) it stands when its owner goes up or down the screen: straight
- *  behind it there it would be hidden by the owner's body, with only the top of its head showing over theirs. */
-const FOLLOW_DISTANCE = 1.15;
-const FOLLOW_SIDE = 0.6;
 let tradeUndo: Uint8Array | null = null;
 let touch: { x: number; y: number } | null = null;
 let scale = 1;
@@ -219,19 +225,15 @@ type View = NonNullable<ReturnType<typeof readView>>;
  *  and to the side when the owner goes up or down the screen (straight behind them there it would be hidden by their body, with only the top of its head showing over theirs). */
 function placeFollower(view: View, owner: Trail, species: number | null, now: number) {
   const art = species === null ? undefined : followerArt.get(species);
-  const head = owner.head;
-  const back = art && head ? owner.behind(FOLLOW_DISTANCE, now) : null;
-  if (!art || !head || !back) return null;
-  const vertical = back.heading === 0 || back.heading === 1;
-  const place = { x: back.x + (vertical ? FOLLOW_SIDE : 0), z: back.z };
+  const found = art ? followPlace(owner, now) : null;
+  if (!art || !found) return null;
+  const place = found.place;
   const spot = partnerOnScreen(view, { map: owner.currentMap }, place);
   if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return null;
-  // It faces the way it is going, and the way its owner faces when they have stopped. The picture has two frames for each of down, up and left (right is left turned round); the
-  // Pokémon steps while it walks and stands on the first while it waits.
-  const facing = back.moving ? back.heading : owner.facing;
-  const pair = facing === 1 ? 0 : facing === 0 ? 2 : 4;
-  const frame = pair + (back.moving ? Math.floor(now / 160) % 2 : 0);
-  return { spot, art, frame, flip: facing === 3, place };
+  // The picture has two frames for each of down, up and left (right is left turned round); the Pokémon steps while it walks and stands on the first while it waits.
+  const pair = found.facing === 1 ? 0 : found.facing === 0 ? 2 : 4;
+  const frame = pair + (found.step ? 1 : 0);
+  return { spot, art, frame, flip: found.facing === 3, place };
 }
 
 /** Where each Pokémon that follows stands now (tiles), for pressing A facing it. */
@@ -277,7 +279,8 @@ function readDepth(view: View) {
  *  pictures do. Without depth it is drawn whole. */
 function paintOne(thing: Drawable) {
   if (!context) return;
-  if (!depthNow || !scratch || !scratchDraw) {
+  const lit = light.r < 0.995 || light.g < 0.995 || light.b < 0.995 || light.r > 1.005 || light.g > 1.005 || light.b > 1.005;
+  if ((!depthNow && !lit) || !scratch || !scratchDraw) {
     context.save();
     context.scale(factor, factor);
     thing.paint(context);
@@ -295,12 +298,22 @@ function paintOne(thing: Drawable) {
   const limit = thing.w - HIDING_MARGIN;
   for (let y = 0; y < size; y++) {
     const screenY = top + y;
-    if (screenY < 0 || screenY > 191) continue;
     for (let x = 0; x < size; x++) {
-      const alpha = 4 * (y * size + x) + 3;
+      const at = 4 * (y * size + x);
+      if (!data[at + 3]) continue;
       const screenX = left + x;
-      if (!data[alpha] || screenX < 0 || screenX > 255) continue;
-      if (distanceOf(depthNow.model, depthNow.at(screenX, screenY)) < limit) data[alpha] = 0;
+      const on = screenX >= 0 && screenX <= 255 && screenY >= 0 && screenY <= 191;
+      // Left out where the game drew something nearer than it (a tree, a wall, a person), so it goes behind them as the game's own pictures do.
+      if (depthNow && on && distanceOf(depthNow.model, depthNow.at(screenX, screenY)) < limit) {
+        data[at + 3] = 0;
+        continue;
+      }
+      // Lit as the game lights its people.
+      if (lit) {
+        data[at] *= light.r;
+        data[at + 1] *= light.g;
+        data[at + 2] *= light.b;
+      }
     }
   }
   scratchDraw.putImageData(picture, 0, 0);
@@ -311,12 +324,41 @@ function paintOne(thing: Drawable) {
   context.restore();
 }
 
+/** Measures the light the game puts on its people, from the player's own picture on the screen (tint.ts), a few times a second and the moment the map changes; only a good match
+ *  counts, and it changes by degrees (so one bad frame, the player under a roof or in a menu, does nothing). */
+function updateLight(view: View, now: number) {
+  if (!core || !characterPictures || view.state !== 0) return;
+  if (view.map === lightMap && now - lightAt < LIGHT_EVERY_MS) return;
+  const spot = partnerOnScreen(view, { map: view.map }, view.at);
+  if (!spot) return;
+  // The player's own pictures for the way they face, walking or running, of the character they are once known (before that, of both).
+  const own = characterOwn ? [characterOwn] : (["boy", "girl"] as const);
+  const candidates: { rgba: Uint8ClampedArray }[] = [];
+  const of: ("boy" | "girl")[] = [];
+  for (const kind of own) {
+    for (const base of [view.facing * 4, 16 + view.facing * 4]) {
+      for (let k = 0; k < 4; k++) {
+        candidates.push(characterPictures[kind][base + k]);
+        of.push(kind);
+      }
+    }
+  }
+  lightAt = now;
+  const measure = measureLight(core.HEAPU8.subarray(core._getSymbol(4), core._getSymbol(4) + WIDTH * HEIGHT * 4), WIDTH, Math.round(spot.x) - 15, Math.round(spot.y) - 27, candidates);
+  if (!measure || measure.error > MOST_ERROR) return;
+  characterOwn = of[measure.index];
+  const target = clampLight(measure.light);
+  light = view.map === lightMap ? easeLight(light, target, 0.4) : target;
+  lightMap = view.map;
+}
+
 /** The partner and the Pokémon that follow, over the picture: each at its distance from the camera, the further ones first, each hidden where the game drew something nearer; then the
  *  partner's name plate, which is never hidden. */
 function drawOverlays(view: View) {
   if (!context) return;
   const now = performance.now();
   readDepth(view);
+  updateLight(view, now);
   const things: Drawable[] = [];
 
   // Where each owner is, exactly, a frame at a time: this player from the game's memory (and nothing follows them on a bike or surfing), the partner from their steps.
@@ -372,10 +414,13 @@ function drawOverlays(view: View) {
 
 /** The player's character pictures out of the game file (a problem with them is not one for the game: the stand-in is drawn instead). */
 function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[number] | undefined): typeof characterFrames {
+  characterPictures = null;
+  characterOwn = null;
   if (!game?.sprites || typeof OffscreenCanvas === "undefined") return null;
   try {
     const found = loadPlayerSprites(new Uint8Array(rom), game.sprites);
     if (!found) return null;
+    characterPictures = found;
     const canvases = (set: typeof found.boy) => set.map((picture) => {
       const canvas = new OffscreenCanvas(picture.width, picture.height);
       canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(picture.rgba), picture.width, picture.height), 0, 0);

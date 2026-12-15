@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGame, type Peek } from "./gameReader";
 import tableText from "../../../tools/data/reader_platinum.json";
-import { PartnerMotion, Trail, partnerOnScreen, pixelsPerUnit, project, readView, tileCentre, type Camera } from "./partner";
+import { PartnerMotion, Trail, followPlace, partnerOnScreen, pixelsPerUnit, project, readView, tileCentre, type Camera } from "./partner";
 
 const game = parseGame(tableText as unknown as Record<string, unknown>);
 
@@ -57,7 +57,7 @@ describe("the partner on the screen", () => {
 });
 
 /** A made-up piece of the DS's memory with the pointers the game keeps, laid out as the table says, to read the camera from. */
-function fakeMemory(map: number, camera: { sin: number; cos: number; eye: number[]; target: number[] }) {
+function fakeMemory(map: number, camera: { sin: number; cos: number; eye: number[]; target: number[] }, exact?: { x: number; z: number }) {
   const ram = new Uint8Array(0x400000);
   const view = new DataView(ram.buffer);
   const set = (address: number, value: number) => view.setUint32(address - 0x02000000, value >>> 0, true);
@@ -72,9 +72,9 @@ function fakeMemory(map: number, camera: { sin: number; cos: number; eye: number
   set(location, map);
   set(object + game.position!.x, 174);
   set(object + game.position!.z, 777);
-  set(object + game.overlay!.object_pos, fx(174 * 16 + 8));
+  set(object + game.overlay!.object_pos, fx(exact?.x ?? 174 * 16 + 8));
   set(object + game.overlay!.object_pos + 4, fx(32));
-  set(object + game.overlay!.object_pos + 8, fx(777 * 16 + 8));
+  set(object + game.overlay!.object_pos + 8, fx(exact?.z ?? 777 * 16 + 8));
   set(cameraAt + game.overlay!.camera_sin_fov, fx(camera.sin));
   set(cameraAt + game.overlay!.camera_cos_fov, fx(camera.cos));
   set(cameraAt + game.overlay!.camera_aspect, fx(1.3333));
@@ -205,5 +205,59 @@ describe("the Pokémon that follows", () => {
     trail.push(4, 50, 50, 0, 100);
     expect(trail.behind(1, 100)).toMatchObject({ x: 50, z: 51, moving: false });
     expect(trail.currentMap).toBe(4);
+  });
+});
+
+describe("where the Pokémon that follows is placed", () => {
+  it("is exactly one tile behind, with no step sideways, at every moment of a walk round a corner", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 3, 0);
+    let now = 0;
+    const walk = (dx: number, dz: number, facing: number, steps: number) => {
+      for (let i = 0; i < steps; i++) {
+        const head = trail.head!;
+        now += 33;
+        trail.push(3, head.x + dx * 0.125, head.z + dz * 0.125, facing, now);
+        const place = followPlace(trail, now)!;
+        // Along the path it is a tile behind; as the crow flies it is no further, and it never jumps more than the figure's own step.
+        expect(Math.hypot(place.place.x - head.x, place.place.z - head.z)).toBeLessThanOrEqual(1.0001);
+      }
+    };
+    walk(1, 0, 3, 16);
+    const before = followPlace(trail, now)!.place;
+    walk(0, -1, 0, 1);
+    const after = followPlace(trail, now)!.place;
+    // The turn does not move it sideways by itself: it carries on along the line it was on, by the figure's one step.
+    expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(0.14);
+    walk(0, -1, 0, 7);
+    // Stopped a tile up from the corner: it stands on the corner's tile, exactly behind.
+    now += 1000;
+    const rest = followPlace(trail, now)!;
+    expect(rest.place.x).toBeCloseTo(trail.head!.x, 5);
+    expect(rest.place.z).toBeCloseTo(trail.head!.z + 1, 5);
+    expect(rest).toMatchObject({ moving: false, facing: 0, step: false });
+  });
+
+  it("steps its feet with the ground it covers: standing for half a tile, stepping for half", () => {
+    const trail = new Trail();
+    trail.push(3, 10, 10, 3, 0);
+    const steps: boolean[] = [];
+    for (let i = 1; i <= 24; i++) {
+      trail.push(3, 10 + i * 0.125, 10, 3, i * 33);
+      steps.push(followPlace(trail, i * 33)!.step);
+    }
+    // The follower has not started to walk for the first tile (it is a tile behind), then four updates (half a tile) of each, alternating.
+    expect(steps.slice(0, 11).every((one) => !one)).toBe(true);
+    expect(steps.slice(11, 15)).toEqual([true, true, true, true]);
+    expect(steps.slice(15, 19)).toEqual([false, false, false, false]);
+    expect(steps.slice(19, 23)).toEqual([true, true, true, true]);
+  });
+
+  it("uses where the camera is as the player's place, the same as the picture does, not the memory a frame ahead", () => {
+    const camera = { sin: 0.140625, cos: 0.98999, eye: [2792, 603.5, 12782.9], target: [2792, 32, 12440] };
+    // The game's memory has the player an eighth of a tile on, and the camera has not caught up with it yet.
+    expect(readView(fakeMemory(3, camera, { x: 174 * 16 + 8 + 2, z: 777 * 16 + 8 }), game)!.at.x).toBeCloseTo(174, 5);
+    // A camera that is nowhere near the player (a scene) is not what places the player.
+    expect(readView(fakeMemory(3, camera, { x: 190 * 16 + 8, z: 777 * 16 + 8 }), game)!.at.x).toBeCloseTo(190, 5);
   });
 });
