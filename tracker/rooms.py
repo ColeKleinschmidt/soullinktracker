@@ -19,6 +19,10 @@ from .service import parse_position
 
 #: A position is about 50 bytes; anything bigger than this is not one of ours.
 MAX_MESSAGE_BYTES = 512
+#: A party shown to the partner (`look`) is up to six Pokémon of 236 bytes, as hex: about 2.9 kB. Nothing else is more than MAX_MESSAGE_BYTES.
+MAX_LOOK_BYTES = 3200
+#: What a party on the line is at most (a count, then up to six Pokémon of 236 bytes), as characters of hex.
+LOOK_HEX_MAX = 2 * (1 + 6 * 236)
 #: Running, a player takes a step about every 130 ms, so about 8 positions a second; this is far more than a page needs and stops one that goes wrong.
 MAX_MESSAGES_PER_SECOND = 30
 #: A page that says nothing for this long (it pings every 20 seconds) is gone.
@@ -49,7 +53,7 @@ class Rate:
 
 def parse_message(text: str) -> dict | None:
     """What a page said, or None if it is not something this accepts: `{"t": "pos", map, x, z, facing}` (made into a plain position) or `{"t": "ping"}`."""
-    if len(text) > MAX_MESSAGE_BYTES:
+    if len(text) > MAX_LOOK_BYTES:
         return None
     try:
         data = json.loads(text)
@@ -58,6 +62,11 @@ def parse_message(text: str) -> dict | None:
     if not isinstance(data, dict):
         return None
     kind = data.get("t")
+    if kind == "look":
+        return parse_look(data)
+    # Everything but a look at a party is small.
+    if len(text) > MAX_MESSAGE_BYTES:
+        return None
     if kind == "ping":
         return {"t": "ping"}
     if kind == "pos":
@@ -94,6 +103,25 @@ def parse_trade(data: dict) -> dict | None:
         if not isinstance(why, str) or len(why) > 120:
             return None
         return {"t": "trade", "what": what, "trade": data["trade"], "ok": data["ok"], "why": why}
+    return None
+
+
+def parse_look(data: dict) -> dict | None:
+    """A look at the partner's party (the game's own screens show it: web/src/emulator/partyView.ts): `ask` (show me yours), `show` (here is mine: a count and up to six Pokémon as hex, which
+    the other page checks whole before it writes any of it into its game) or `none` (I cannot, with a short reason). The server passes it on and keeps nothing of it."""
+    what = data.get("what")
+    if what == "ask":
+        return {"t": "look", "what": "ask"}
+    if what == "show":
+        party = data.get("party")
+        if not isinstance(party, str) or not 0 < len(party) <= LOOK_HEX_MAX or len(party) % 2 or any(character not in "0123456789abcdefABCDEF" for character in party):
+            return None
+        return {"t": "look", "what": "show", "party": party.lower()}
+    if what == "none":
+        why = data.get("why", "")
+        if not isinstance(why, str) or len(why) > 120:
+            return None
+        return {"t": "look", "what": "none", "why": why}
     return None
 
 

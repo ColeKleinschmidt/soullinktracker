@@ -47,6 +47,27 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(json.loads(welcome_message(True, {"map": 3, "x": 1, "z": 2, "facing": 0}))["pos"]["x"], 1)
 
 
+class LookTests(unittest.TestCase):
+    def test_a_look_at_the_partners_party_is_asked_for_and_shown(self):
+        self.assertEqual(parse_message('{"t":"look","what":"ask"}'), {"t": "look", "what": "ask"})
+        party = "01" + "ab" * 236
+        self.assertEqual(parse_message('{"t":"look","what":"show","party":"' + party.upper() + '"}'), {"t": "look", "what": "show", "party": party})
+        self.assertEqual(parse_message('{"t":"look","what":"none","why":"in a battle"}'), {"t": "look", "what": "none", "why": "in a battle"})
+
+    def test_a_party_is_the_only_big_message_and_only_hex(self):
+        full = "06" + "ab" * (6 * 236)
+        self.assertEqual(parse_message('{"t":"look","what":"show","party":"' + full + '"}')["party"], full)
+        for text in ('{"t":"look","what":"show","party":"' + full + 'aa"}',  # one byte more than six Pokemon
+                     '{"t":"look","what":"show","party":"abc"}',  # odd
+                     '{"t":"look","what":"show","party":"zz"}',  # not hex
+                     '{"t":"look","what":"show","party":""}',
+                     '{"t":"look","what":"show"}',
+                     '{"t":"look","what":"none","why":"' + "x" * 200 + '"}',
+                     '{"t":"look","what":"steal"}',
+                     '{"t":"pos","map":3,"x":1,"z":1,"pad":"' + "x" * 600 + '"}'):  # other messages stay small
+            self.assertIsNone(parse_message(text), text[:50])
+
+
 class RateTests(unittest.TestCase):
     def test_a_page_that_talks_too_much_is_held_to_a_limit_that_renews(self):
         now = [0.0]

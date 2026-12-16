@@ -721,6 +721,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         meet: () => menuApi.current.open(),
         uiPress: (button) => menuApi.current.pressed(button),
         followerTalk: (who) => menuApi.current.talk(who),
+        lookFailed: (why) => menuApi.current.notice(why),
         party: (species, lead) => setLiveParty({ species, lead }),
         tradeLine: (message) => trade.current?.handle(message),
         hotkey,

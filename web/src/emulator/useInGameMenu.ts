@@ -29,10 +29,6 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
       const mon = state.mons[keyFor(owner, key)];
       return mon ? { name: mon.nickname, level: mon.level, species: mon.species_id, place, hp: mon.hp, maxHp: mon.max_hp } : null;
     };
-    const theirParty = Object.values(state.mons)
-      .filter((mon) => mon.key.startsWith("theirs:") && mon.location === "party")
-      .sort((a, b) => (a.slot ?? 99) - (b.slot ?? 99))
-      .map((mon) => ({ name: mon.nickname, level: mon.level, species: mon.species_id, place: "Party", hp: mon.hp, maxHp: mon.max_hp }));
     const owned = view.owned.flatMap((one) => {
       const mon = shown(one.key, "mine", one.spot.kind === "party" ? "Party" : `Box ${one.spot.box + 1}`);
       return mon ? [{ ...mon, key: one.key }] : [];
@@ -43,7 +39,7 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
         ? { name: mon.nickname, friendship: mon.friendship ?? null, level: mon.level, hp: mon.hp, maxHp: mon.max_hp, status: mon.status, shiny: mon.is_shiny, item: mon.held_item, types: mon.types }
         : null;
     };
-    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, theirParty, owned, trade: view, leads: { self: lead("mine"), partner: lead("theirs") }, hour: new Date().getHours() };
+    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, owned, trade: view, leads: { self: lead("mine"), partner: lead("theirs") }, hour: new Date().getHours() };
   }, [state.mons, state.rules.partnerTrades, view, trade, partner, online]);
   const contextNow = useRef(context);
   contextNow.current = context;
@@ -91,8 +87,25 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
       else if (action.kind === "confirm") trade?.confirm();
       else if (action.kind === "withdraw") trade?.withdraw();
       else if (action.kind === "close") trade?.acknowledge();
+      else if (action.kind === "look") {
+        // The partner's game is asked; when it answers, the game's own screens open and this menu goes away, or it says why not.
+        void session.current?.lookAsk().then((outcome) => {
+          if (menuNow.current.stage !== "look" || menuNow.current.note) return;
+          const next: MenuState = outcome.ok ? CLOSED : { stage: "look", cursor: 0, note: outcome.why };
+          menuNow.current = next;
+          setMenu(next);
+        });
+      } else if (action.kind === "lookStop") session.current?.lookStop();
     }
-  }, [trade]);
+  }, [trade, session]);
 
-  return { open, talk, pressed, isOpen: menu.stage !== "closed" };
+  /** Something to tell the player in the game's message box (a look at the partner's party that went wrong after it had begun). */
+  const notice = useCallback((text: string) => {
+    if (!playing || menuNow.current.stage !== "closed") return;
+    const next: MenuState = { stage: "look", cursor: 0, note: text };
+    menuNow.current = next;
+    setMenu(next);
+  }, [playing]);
+
+  return { open, talk, pressed, notice, isOpen: menu.stage !== "closed" };
 }

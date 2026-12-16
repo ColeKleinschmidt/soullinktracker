@@ -499,6 +499,11 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
                 if message["t"] == "ping":
                     await socket.send_text(PONG)
                     continue
+                if message["t"] == "look":
+                    # A look at the partner's party goes straight on to them; the server keeps nothing of it.
+                    if partner:
+                        await hub.tell(partner, json.dumps(message, separators=(",", ":")))
+                    continue
                 if message["t"] == "trade":
                     if partner:
                         await desk.handle(player.run["_id"], player.tracking_key, partner, {player.tracking_key: mine, partner: trackers.get(partner)}, message)

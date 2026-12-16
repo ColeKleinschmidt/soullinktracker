@@ -6,7 +6,7 @@ import type { UiButton, UiRow, UiScreen } from "./ui";
 
 export type { Lead } from "./followerTalk";
 
-export type Stage = "closed" | "interact" | "party" | "pick" | "trade" | "talk";
+export type Stage = "closed" | "interact" | "look" | "pick" | "trade" | "talk";
 
 export interface MenuState {
   stage: Stage;
@@ -14,6 +14,8 @@ export interface MenuState {
   cursor: number;
   /** For "talk": whose Pokémon it is. */
   who?: "self" | "partner";
+  /** For "look": what went wrong (the partner is away, their game did not answer...); absent while the partner is being asked. */
+  note?: string;
 }
 
 export interface ShownMon {
@@ -34,8 +36,6 @@ export interface MenuContext {
   allowed: boolean;
   /** There is a game to trade from. */
   canTrade: boolean;
-  /** The partner's party as their game last reported it. */
-  theirParty: ShownMon[];
   /** What the player has that can be offered, with the key the trade knows each by. */
   owned: (ShownMon & { key: string })[];
   trade: TradeView;
@@ -45,7 +45,7 @@ export interface MenuContext {
   hour: number;
 }
 
-export type Action = { kind: "refresh" } | { kind: "offer"; key: string } | { kind: "confirm" } | { kind: "withdraw" } | { kind: "close" };
+export type Action = { kind: "refresh" } | { kind: "offer"; key: string } | { kind: "confirm" } | { kind: "withdraw" } | { kind: "close" } | { kind: "look" } | { kind: "lookStop" };
 
 export const CLOSED: MenuState = { stage: "closed", cursor: 0 };
 
@@ -85,7 +85,8 @@ export function interactItems(ctx: MenuContext): { label: string; enabled: boole
   const tradeOn = ctx.allowed && ctx.online && ctx.canTrade;
   return [
     { label: ctx.trade.theirs && !ctx.trade.mine ? "TRADE !" : "TRADE", enabled: tradeOn },
-    { label: "PARTY", enabled: true },
+    // Their party is shown by the game's own Pokémon screens, which needs their game (it answers when asked) and the line to it.
+    { label: "PARTY", enabled: ctx.online },
     { label: "CANCEL", enabled: true },
   ];
 }
@@ -102,7 +103,8 @@ export function screenFor(state: MenuState, ctx: MenuContext): UiScreen | null {
   switch (state.stage) {
     case "closed": return null;
     case "interact": return { kind: "menu", items: interactItems(ctx), cursor: state.cursor, prompt: [`What would you like to do with ${ctx.partner}?`] };
-    case "party": return { kind: "list", rows: ctx.theirParty.map(row), cursor: state.cursor, empty: `${ctx.partner} has no POKéMON reported yet.`, prompt: [`${ctx.partner}'s POKéMON.`, "Press B to go back."] };
+    // Waiting for the partner's game to show its party (then the game's own screens open and this goes away), or why that could not be done.
+    case "look": return { kind: "message", lines: state.note ? [state.note] : [`Asking ${ctx.partner} to show their POKéMON...`], choices: state.note ? ["OK"] : [], cursor: 0 };
     case "pick": return { kind: "list", rows: ctx.owned.map(row), cursor: state.cursor, empty: "Your game has not reported any POKéMON yet.", prompt: [`Which POKéMON will you offer ${ctx.partner}?`] };
     case "trade": return { kind: "message", rows: ctx.trade.stage === "done" ? undefined : tradeRows(ctx.trade, ctx.partner), lines: tradeLines(ctx.trade, ctx.partner), choices: tradeChoices(ctx.trade), cursor: state.cursor };
     case "talk": {
@@ -140,13 +142,13 @@ export function press(state: MenuState, button: UiButton, ctx: MenuContext): { s
         // If the partner has already offered something, the trade screen is where it is: otherwise pick what to give.
         return ctx.trade.mine ? go("trade", 0, [{ kind: "refresh" }]) : go("pick", 0, [{ kind: "refresh" }]);
       }
-      if (state.cursor === 1) return go("party");
+      if (state.cursor === 1) return go("look", 0, [{ kind: "look" }]);
       return go("closed", 0, [{ kind: "close" }]);
     }
-    case "party": {
-      const moved = move(ctx.theirParty.length);
-      if (moved) return moved;
-      return button === "a" || button === "b" ? go("interact", 1) : stay;
+    case "look": {
+      // Waiting: B takes back the question. After a failure: A or B go back to the choices.
+      if (state.note) return button === "a" || button === "b" ? go("interact", 1) : stay;
+      return button === "b" ? go("interact", 1, [{ kind: "lookStop" }]) : stay;
     }
     case "pick": {
       const moved = move(ctx.owned.length);

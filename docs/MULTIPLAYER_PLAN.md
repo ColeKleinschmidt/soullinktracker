@@ -76,6 +76,30 @@ Two rules from the project stand: **nothing runs near every frame** (a write a f
 
 **Alongside, once:** a per-game table for everything A and C write (object table address, slot count, sprite ids, Pokémon block layout), in `tools/data/` beside the reader tables, so a new game or hack (the `add-game` skill) gets multiplayer by filling a table, not by new code.
 
+## The game's own screens (owner, 2026-12-16)
+
+The owner: "i want the interaction menus with your multiplayer partner to be IN the game. so like when you view their party it is literally how their party looks in the game and you can view their summaries and everything and trading is literally exactly like trading within the game."
+
+**Built: the partner's party in the game's own Pokémon screens** (`web/src/emulator/partyView.ts`, `LookController`; lab `partyViewLab.test.ts`; two real browsers in the scratchpad's `play/look_check.mjs`). The game's Pokémon menu and its summary pages read the party out of the player's save data in memory, so while they are up the other player's party is written there and the screen is the game's own, to the pixel, every summary page included (Pokémon Info, Trainer Memo, Skills, moves, ribbons), because the game draws it. PARTY in our menu asks the partner's game (it answers by itself, down the room line: `tracker/rooms.py` `look`, which the server only relays and keeps nothing of), then the controller takes the keys: it opens the Start menu (X), reads the picture to count the entries and find the cursor, moves to POKéMON, writes the party only when the cursor has been seen on it, presses A, and when it has seen the party screen (blue bottom screen after the field stopped) gives the keys back. When the menus close (the field back for 6 frames) the player's own party **and bag** (the party screen's Item menu can change it) are written back to the byte.
+
+What keeps the player's own game safe, and why each is there:
+
+- The Save entry of the Start menu also stops the field, so "the field stopped" is never trusted on its own: the party is written only after the cursor was seen on POKéMON and the keys are the controller's from X until the party screen is seen; if the screen that opens is not the party screen the party is put back and the menu closed with B (unit test: a menu whose POKéMON row opens the save question).
+- While the other party is in memory nothing reads it as the player's: the tracker's reader (every 3 s), the Pokémon that follows (`watchParty`) and save states (`takeState` answers no) are all held; loading a state or starting a game makes the controller forget what it saved (`forget`: it belongs to a game that is gone).
+- What arrives is checked whole before anything is written (`checkParty`: size, every Pokémon's checksum, species, battle half), because the game's screens trust what they read.
+- Nothing is written to the game's save file by this: the party is back before the player can reach Save.
+- The meet menu (A next to the partner) now only opens on the idle field: an A pressed in one of the game's own menus is the game's (this also fixed our menu opening over the game's party screen).
+
+**Known limits.** The game's own party screen offers the other party's field moves (Fly, Dig, Teleport, Sweet Scent...) as it would for the player's own: choosing one runs it in the player's game (the party is put back as the field resumes). SWITCH and ITEM change only the copy; the bag is restored. The Start menu's entries are found by reading the picture (rows 24 pixels tall, the cursor's orange outline, the green band under the last row), measured on Platinum with the Pokédex; a game without the Pokédex entry (6 rows) is handled by the same arithmetic but only unit-tested. If the menu cannot be read the look is given up (nothing was written) and the player is told.
+
+**Not built: trading as the game does it.** The game's trade scene (the Union Room and the NPC trades) is driven by scripts and an application that the page cannot start without running game code, and what is shown (the summary of the Pokémon offered, "Will you trade...?", the animation, trade evolution) is all part of it. Ways to get there, in the order I would take them:
+
+1. The summary of the Pokémon the partner offers, in the game's own Summary screen, before agreeing (the same mechanism, a party of one). A party Pokémon has all its data on the line already; a boxed one has only the 136-byte box form, so its battle half (level, HP, stats) must be made from it: that needs the species' base stats and growth rate from the game file (`personal.narc`) and the stat formula. Doable, and checkable against the game's own numbers.
+2. Choosing what to offer in the game's own party screen. The field's party screen has no "offer" entry and its Summary/Switch/Item/Cancel cannot be changed from outside. It would need the page to read which Pokémon the cursor is on when A is pressed (found by diffing memory), or to run a game script (see 3).
+3. Running the game's own NPC-trade script for the animation and the text. It needs the page to call a game function (set the processor's registers and run to a return address: an addition to the emulator core) or to put a script where the game runs one; neither exists yet and both are real reverse engineering of the overlay.
+
+Until then the trade keeps our own menu screens (made to look like the game's), and trade evolution is still not built.
+
 ## Risks
 
 - **Corrupting a save.** Every write into the game is tested on a copy first; the Saves window's undo and the automatic states are the safety net; the first versions write nothing that the save can hold (Phase 1) and the first that can (Phase 3) says what it is doing and keeps the game's own save apart until the trade is confirmed.

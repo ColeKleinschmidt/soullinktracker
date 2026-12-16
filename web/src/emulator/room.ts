@@ -20,6 +20,8 @@ export interface RoomEvents {
   partner(position: RoomPosition): void;
   /** A step of a trade came down the line (tracker/trades.py): offered, confirmed, prepare, commit, complete, failed, rollback... */
   trade?(message: Record<string, unknown>): void;
+  /** The partner asked to see this player's party, or showed theirs (rooms.py `look`; partyView.ts). */
+  look?(message: Record<string, unknown>): void;
 }
 
 /** What of a WebSocket this uses, so a test can stand one in. */
@@ -174,6 +176,8 @@ export class RoomClient {
       this.events.presence(message.online === true);
     } else if (message.t === "trade") {
       this.events.trade?.(message);
+    } else if (message.t === "look") {
+      this.events.look?.(message);
     } else if (message.t === "pos" && isPosition(message)) {
       this.events.partner({ map: message.map, x: message.x, z: message.z, facing: message.facing, ...(typeof message.state === "number" ? { state: message.state } : {}) });
     }
@@ -187,6 +191,17 @@ export class RoomClient {
       this.socket.send(JSON.stringify({ t: "trade", ...step }));
     } catch {
       return keep();
+    }
+    return true;
+  }
+
+  /** Says a step of looking at the partner's party (ask, show, none). Not kept while the line is down: a look nobody waits for any more is no use. Returns whether the line took it. */
+  sendLook(step: Record<string, unknown>): boolean {
+    if (!this.up || !this.socket) return false;
+    try {
+      this.socket.send(JSON.stringify({ t: "look", ...step }));
+    } catch {
+      return false;
     }
     return true;
   }
