@@ -1,7 +1,7 @@
 // The depth the core keeps, against the camera, on the real game. Skipped unless SOULLINK_CORE (the core built with the depth patch), SOULLINK_ROM and SOULLINK_STATE are set.
 import { describe, expect, it } from "vitest";
 import { READER_GAMES } from "./games";
-import { distanceOf, fitDepth, groundSamples } from "./occlusion";
+import { distanceOf, fitDepth, groundSamples, heroProfile, isHeroPixel } from "./occlusion";
 import { partnerOnScreen, project, readView, tileCentre } from "./partner";
 
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
@@ -38,5 +38,19 @@ describe.skipIf(!ready)("depth against the camera", () => {
     });
     console.log(`feet distance ${feet.depth.toFixed(1)}; the player's own picture, pixels above the feet: ${rows.join("  ")}`);
     expect(median).toBeLessThan(2500);
+    // The player's own picture as a line in the depth (upright, so by the row): the pixels on it inside the picture's square are the player's, about a person's shape and no more.
+    const line = heroProfile(depthAt, spot)!;
+    expect(line).not.toBeNull();
+    let on = 0;
+    let total = 0;
+    for (let y = Math.round(spot.y) - 29; y <= Math.round(spot.y) + 3; y++) {
+      for (let x = Math.round(spot.x) - 17; x <= Math.round(spot.x) + 17; x++) {
+        total += 1;
+        if (isHeroPixel(line, y, depthAt(x, y))) on += 1;
+      }
+    }
+    console.log(`the player's picture in the depth: slope ${line.slope.toFixed(0)} a row; ${on} of ${total} pixels of its square are on the line`);
+    expect(on).toBeGreaterThan(total * 0.15);
+    expect(on).toBeLessThan(total * 0.6);
   });
 });

@@ -84,3 +84,40 @@ export function groundSamples(view: View, depthAt: (x: number, y: number) => num
   }
   return out;
 }
+
+/** The player's own picture in the game's 3D is an upright flat picture facing the camera, so its depth is not one value: it changes by row (the head is nearer than the feet), and
+ *  not at all along a row. Seen as a line in the depth the core kept, `raw = base + slope * y`, found from the middle column of the picture. */
+export interface HeroProfile {
+  base: number;
+  slope: number;
+}
+
+/** How far a pixel's depth may be from the line and still be the player's picture (about a third of a unit of distance: the picture's own rows are further apart than that). */
+export const HERO_RAW_TOLERANCE = 2500;
+
+/** The line of the player's picture in the depth, from the pixels in the middle of where the player stands on the screen (feet at `spot`, `scale` pixels per unit); null when the
+ *  picture is not there to be read (something over it, nothing drawn, the screen faded out). */
+export function heroProfile(depthAt: (x: number, y: number) => number, spot: { x: number; y: number; scale: number }): HeroProfile | null {
+  const k = Math.min(1.3, Math.max(0.8, spot.scale));
+  const x = Math.round(spot.x);
+  if (x < 0 || x > 255) return null;
+  const rows: { y: number; raw: number }[] = [];
+  for (let dy = -25; dy <= -3; dy += 2) {
+    const y = Math.round(spot.y + dy * k);
+    if (y < 0 || y > 191) continue;
+    const raw = depthAt(x, y);
+    if (raw < NOTHING_DRAWN) rows.push({ y, raw });
+  }
+  if (rows.length < 8) return null;
+  const slopes: number[] = [];
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) if (rows[j].y !== rows[i].y) slopes.push((rows[j].raw - rows[i].raw) / (rows[j].y - rows[i].y));
+  if (!slopes.length) return null;
+  const middle = (values: number[]) => [...values].sort((p, q) => p - q)[Math.floor(values.length / 2)];
+  const slope = middle(slopes);
+  const base = middle(rows.map((row) => row.raw - slope * row.y));
+  const fits = rows.filter((row) => Math.abs(row.raw - (base + slope * row.y)) <= HERO_RAW_TOLERANCE).length;
+  return fits >= rows.length * 0.7 ? { base, slope } : null;
+}
+
+/** Whether the depth the game kept at a row is the player's own picture's (and not what is behind or in front of it). */
+export const isHeroPixel = (profile: HeroProfile, y: number, raw: number) => Math.abs(raw - (profile.base + profile.slope * y)) <= HERO_RAW_TOLERANCE;

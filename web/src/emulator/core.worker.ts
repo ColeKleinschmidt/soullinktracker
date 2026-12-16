@@ -13,8 +13,8 @@ import { DS_FPS, FastBeat, Pacer } from "./speed";
 import { hashBytes, unpackState } from "./states";
 import { BIT } from "./input";
 import { canMeet, figureBounds, hits, stepOf } from "./meet";
-import { PartnerMotion, Trail, followPlace, partnerOnScreen, readView } from "./partner";
-import { BILLBOARD_NEARER, HIDING_MARGIN, distanceOf, fitDepth, groundSamples, type DepthModel } from "./occlusion";
+import { PartnerMotion, Trail, followPlace, isWarp, partnerOnScreen, readView, sideOnGround } from "./partner";
+import { BILLBOARD_NEARER, HIDING_MARGIN, distanceOf, fitDepth, groundSamples, heroProfile, isHeroPixel, type DepthModel, type HeroProfile } from "./occlusion";
 import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame, type PlayerSprites } from "./playerSprites";
@@ -98,13 +98,15 @@ let characterOwn: "boy" | "girl" | null = null;
 /** The game's light on its people now, and when and where it was last measured; what is drawn over the game is lit the same. */
 let light: Light = { r: 1, g: 1, b: 1 };
 let lightAt = -Infinity;
-let lightMap = -1;
 /** Whether a measurement has been made on this map (before it, a map is lit as the game lights an interior: not at all). */
 let lightKnown = false;
 /** How much the screen is faded to black now (1: not): the DS fades between maps and into battles, and what is drawn over the game fades with it. */
 let fadeNow = 1;
 /** The map the last picture was of, and since when: the first moments on a new map (a door, the end of a battle) have the camera and the positions still settling, and nothing is drawn over them. */
 let seenMap = -1;
+let seenAt: { x: number; z: number } | null = null;
+/** The `mapSince` the light was last reset for (a warp starts it afresh). */
+let lightSince = -1;
 let mapSince = 0;
 const MAP_SETTLE_MS = 220;
 /** The pictures of the Pokémon that follow the players (followerArt.ts, handed over by the page), by national number, and the lowest row of each with something in it. */
@@ -260,7 +262,7 @@ function placeFollower(view: View, owner: Trail, species: number | null, now: nu
   const found = art ? followPlace(owner, now, looksAt) : null;
   if (!art || !found) return null;
   const place = found.place;
-  const spot = partnerOnScreen(view, { map: owner.currentMap }, place, found.height || view.height);
+  const spot = partnerOnScreen(view, { map: owner.currentMap }, place, found.height);
   if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return null;
   // The picture has two frames for each of down, up and left (right is left turned round); the Pokémon steps while it walks and stands on the first while it waits.
   const pair = found.facing === 1 ? 0 : found.facing === 0 ? 2 : 4;
@@ -292,6 +294,8 @@ interface Drawable {
   flat?: boolean;
   /** Not lit as the game lights its people (a name plate). */
   unlit?: boolean;
+  /** Where the player's own picture is in the game's depth, and whether this thing is behind the player along the ground (see sideOnGround): their picture decides, not the distances. */
+  hero?: { profile: HeroProfile; left: number; top: number; right: number; bottom: number; behind: boolean };
 }
 
 /** What the picture's depth says this frame: the model of the game's depth values, and a way to read them (null when the core does not keep the depth, or no ground could be seen). */
@@ -374,10 +378,21 @@ function paintOne(thing: Drawable) {
       const screenX = left + x;
       const on = screenX >= 0 && screenX <= 255 && screenY >= 0 && screenY <= 191;
       // Left out where the game drew something nearer than it (a tree, a wall, a person), so it goes behind them as the game's own pictures do.
-      if (!thing.flat && depthNow && on && distanceOf(depthNow.model, depthNow.at(screenX, screenY)) < limit) {
-        data[at + 3] = 0;
-        cost.hiddenByDepth += 1;
-        continue;
+      if (!thing.flat && depthNow && on) {
+        const raw = depthNow.at(screenX, screenY);
+        const hero = thing.hero;
+        if (hero && screenX >= hero.left && screenX <= hero.right && screenY >= hero.top && screenY <= hero.bottom && isHeroPixel(hero.profile, screenY, raw)) {
+          // The player's own picture: a thing a tile behind the player is behind them and one in front of them is in front, whatever the heights (a stair) make of the distances.
+          if (hero.behind) {
+            data[at + 3] = 0;
+            cost.hiddenByDepth += 1;
+            continue;
+          }
+        } else if (distanceOf(depthNow.model, raw) < limit) {
+          data[at + 3] = 0;
+          cost.hiddenByDepth += 1;
+          continue;
+        }
       }
       // Left out where the game drew something over its 3D (a menu, a message box).
       if (on && menus.covers(screenX, screenY)) {
@@ -406,9 +421,9 @@ function paintOne(thing: Drawable) {
 function updateLight(view: View, now: number) {
   if (!core || !characterPictures) return;
   // Another map is lit afresh: nothing is known of it until the player's own picture has been measured (an interior is not lit at all by the game's sun).
-  if (view.map !== lightMap) {
+  if (mapSince !== lightSince) {
     light = { r: 1, g: 1, b: 1 };
-    lightMap = view.map;
+    lightSince = mapSince;
     lightKnown = false;
     lightAt = -Infinity;
   }
@@ -448,6 +463,13 @@ function drawOverlays(view: View, layers: Layers | null) {
   standing.partner = null;
   // Not while the game's world is not on the screen (a battle, the party screen): nothing of it is where the camera says.
   if (!view.running) return;
+  // A change of map is a warp (a door, a fly) only when the player's place jumps: walking over the border between two maps of the open world (a route and a town) is not one, and nothing
+  // is hidden, reset or measured again for it.
+  if (view.map !== seenMap) {
+    if (seenMap < 0 || isWarp(seenMap, view.map, seenAt ? Math.hypot(view.at.x - seenAt.x, view.at.z - seenAt.z) : Infinity)) mapSince = now;
+    seenMap = view.map;
+  }
+  seenAt = { x: view.at.x, z: view.at.z };
   readLayers(layers);
   readDepth(view, layers);
   if (depthNow) cost.withDepth += 1;
@@ -457,16 +479,20 @@ function drawOverlays(view: View, layers: Layers | null) {
   updateLight(view, now);
   cost.light += performance.now() - lightFrom;
   const things: Drawable[] = [];
+  // Where the player's own picture is in the game's depth, so that a Pok�mon a tile behind them is behind them on a stair as on the flat (see sideOnGround).
+  let heroGuard: { profile: HeroProfile; left: number; top: number; right: number; bottom: number } | null = null;
+  const heroSpot = depthNow ? partnerOnScreen(view, { map: view.map }, view.at) : null;
+  const heroLine = depthNow && heroSpot ? heroProfile(depthNow.at, heroSpot) : null;
+  if (heroSpot && heroLine) {
+    const k = Math.min(1.3, Math.max(0.8, heroSpot.scale));
+    heroGuard = { profile: heroLine, left: Math.floor(heroSpot.x - 17 * k), right: Math.ceil(heroSpot.x + 17 * k), top: Math.floor(heroSpot.y - 29 * k), bottom: Math.ceil(heroSpot.y + 3 * k) };
+  }
 
   // Where each owner is, exactly, a frame at a time: this player from the game's memory (and nothing follows them on a bike or surfing), the partner from their steps.
   selfTrail.push(view.map, view.at.x, view.at.z, view.facing, now, view.height);
   if (partnerMotion.present) {
     const at = partnerMotion.at(now);
     partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now, view.height);
-  }
-  if (view.map !== seenMap) {
-    seenMap = view.map;
-    mapSince = now;
   }
   if (now - mapSince < MAP_SETTLE_MS) return;
   const partnerHere = partnerShown && partnerMotion.present && now - partnerHeardAt <= PARTNER_STALE_MS;
@@ -478,8 +504,10 @@ function drawOverlays(view: View, layers: Layers | null) {
       const emote = talking === who && uiScreen?.kind === "message" ? uiScreen.emote : undefined;
       const age = talking === who ? now - talkSince : 0;
       const lift = talking === who ? hopHeight(age, emote === "heart") : 0;
+      const side = sideOnGround(view.camera, view.at, placed.place);
       things.push({
         w: placed.spot.depth - BILLBOARD_NEARER,
+        hero: heroGuard && side !== 0 ? { ...heroGuard, behind: side === 1 } : undefined,
         box: { left: Math.round(placed.spot.x) - 32, top: Math.round(placed.spot.y) - 44, size: 64 },
         paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame] ?? 15.5, flip: placed.flip, lift, facing: placed.facing }),
       });
