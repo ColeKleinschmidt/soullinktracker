@@ -80,8 +80,8 @@ class BoardTests(unittest.TestCase):
         out = self.agreed()
         prepares = {who: message for who, message in out if message["what"] == "prepare"}
         self.assertEqual(set(prepares), {A, B})
-        self.assertEqual(prepares[A]["get"], self.board.offers[B].hex)
-        self.assertEqual(prepares[B]["get"], self.board.offers[A].hex)
+        self.assertEqual(prepares[A]["get"], self.board.offers[B].party)
+        self.assertEqual(prepares[B]["get"], self.board.offers[A].party)
         self.assertEqual(self.board.phase, "preparing")
 
     def test_confirming_what_has_since_changed_is_refused(self):
@@ -187,6 +187,10 @@ class DeskTests(unittest.IsolatedAsyncioTestCase):
 
     async def say(self, who, **message):
         other = B if who == A else A
+        # An offer carries the whole party Pokémon (the box form and its battle half) and the player's trainer block.
+        if message.get("what") == "offer":
+            message.setdefault("party", message["mon"] + "00" * 100)
+            message.setdefault("trainer", "11" * 32)
         await self.desk.handle("run", who, other, self.trackers, {"t": "trade", **message})
 
     def last(self, who):
@@ -207,6 +211,24 @@ class DeskTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.trackers[A].traded, [read_offer(self.mon_a.hex())[1].key])
         self.assertEqual(self.trackers[B].traded, [read_offer(self.mon_b.hex())[1].key])
         self.assertTrue(any(key == B and message["what"] == "offered" for key, message in self.sent))
+
+    async def test_what_the_other_game_is_given_is_the_whole_party_pokemon_and_the_trainer(self):
+        await self.say(A, what="offer", mon=self.mon_a.hex())
+        offered = [m for k, m in self.sent if k == B and m["what"] == "offered"][0]
+        self.assertEqual(offered["party"], self.mon_a.hex() + "00" * 100)
+        await self.say(B, what="offer", mon=self.mon_b.hex(), trainer="AB" * 32)
+        ids = {who: [m for k, m in self.sent if k == who and m["what"] == "mine"][-1]["id"] for who in (A, B)}
+        await self.say(A, what="confirm", mine=ids[A], theirs=ids[B])
+        await self.say(B, what="confirm", mine=ids[B], theirs=ids[A])
+        prepare = [m for k, m in self.sent if k == A and m["what"] == "prepare"][0]
+        self.assertEqual((prepare["get"], prepare["trainer"]), (self.mon_b.hex() + "00" * 100, "ab" * 32))
+
+    async def test_an_offer_whose_party_form_is_not_that_pokemon_is_refused(self):
+        for extras in ({"party": self.mon_b.hex() + "00" * 100}, {"party": self.mon_a.hex()}, {"party": "zz" * 236}, {"trainer": "11" * 8}):
+            self.sent.clear()
+            await self.say(A, what="offer", mon=self.mon_a.hex(), **extras)
+            self.assertEqual(self.last(A)["what"], "failed", extras.keys())
+            self.assertEqual([m for k, m in self.sent if m["what"] == "offered"], [])
 
     async def test_a_pokemon_the_players_game_has_not_reported_cannot_be_offered(self):
         await self.say(A, what="offer", mon=self.mon_b.hex())
@@ -268,6 +290,10 @@ class MessageParsingTests(unittest.TestCase):
         from tracker.rooms import parse_message
         offer = '{"t":"trade","what":"offer","mon":"' + "ab" * 136 + '"}'
         self.assertEqual(parse_message(offer)["what"], "offer")
+        # An offer is the one trade message that is big: the party form and the trainer block go with it.
+        whole = '{"t":"trade","what":"offer","mon":"' + "ab" * 136 + '","party":"' + "cd" * 236 + '","trainer":"' + "ef" * 32 + '"}'
+        self.assertEqual((len(parse_message(whole)["party"]), len(parse_message(whole)["trainer"])), (472, 64))
+        self.assertIsNone(parse_message('{"t":"trade","what":"confirm","mine":3,"theirs":4,"pad":"' + "x" * 600 + '"}'))
         self.assertEqual(parse_message('{"t":"trade","what":"confirm","mine":3,"theirs":4}'), {"t": "trade", "what": "confirm", "mine": 3, "theirs": 4})
         self.assertEqual(parse_message('{"t":"trade","what":"ready","trade":1,"ok":true}'), {"t": "trade", "what": "ready", "trade": 1, "ok": True, "why": ""})
         for bad in ('{"t":"trade"}', '{"t":"trade","what":"confirm","mine":"3","theirs":4}', '{"t":"trade","what":"done","trade":1,"ok":"yes"}', '{"t":"trade","what":"done","trade":1,"ok":false,"why":"' + "x" * 200 + '"}',

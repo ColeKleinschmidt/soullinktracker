@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { keyFor } from "../preview/data";
 import { usePreview } from "../preview/parts";
 import { leadMon } from "../preview/lead";
-import { CLOSED, press, screenFor, type Lead, type MenuContext, type MenuState, type ShownMon } from "./inGameMenu";
+import { CLOSED, press, screenFor, type Lead, type MenuContext, type MenuState } from "./inGameMenu";
 import type { EmulatorSession } from "./session";
 import type { TradeController, TradeView } from "./tradeController";
 import type { UiButton } from "./ui";
+import type { TradeOffer } from "./protocol";
 
 const NO_TRADE: TradeView = { stage: "choosing", mine: null, theirs: null, iConfirmed: false, theyConfirmed: false, note: null, owned: [], idle: false };
 const never = () => () => undefined;
@@ -23,23 +24,21 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
   const [menu, setMenu] = useState<MenuState>(CLOSED);
   const menuNow = useRef(menu);
   const sent = useRef("null");
+  const go = useCallback((next: MenuState) => {
+    menuNow.current = next;
+    setMenu(next);
+  }, []);
+  const stateNow = useRef(state);
+  stateNow.current = state;
 
   const context = useMemo<MenuContext>(() => {
-    const shown = (key: string, owner: "mine" | "theirs", place: string): ShownMon | null => {
-      const mon = state.mons[keyFor(owner, key)];
-      return mon ? { name: mon.nickname, level: mon.level, species: mon.species_id, place, hp: mon.hp, maxHp: mon.max_hp } : null;
-    };
-    const owned = view.owned.flatMap((one) => {
-      const mon = shown(one.key, "mine", one.spot.kind === "party" ? "Party" : `Box ${one.spot.box + 1}`);
-      return mon ? [{ ...mon, key: one.key }] : [];
-    });
     const lead = (owner: "mine" | "theirs"): Lead | null => {
       const mon = leadMon(state, owner);
       return mon
         ? { name: mon.nickname, friendship: mon.friendship ?? null, level: mon.level, hp: mon.hp, maxHp: mon.max_hp, status: mon.status, shiny: mon.is_shiny, item: mon.held_item, types: mon.types }
         : null;
     };
-    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, owned, trade: view, leads: { self: lead("mine"), partner: lead("theirs") }, hour: new Date().getHours() };
+    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, trade: view, leads: { self: lead("mine"), partner: lead("theirs") }, hour: new Date().getHours() };
   }, [state.mons, state.rules.partnerTrades, view, trade, partner, online]);
   const contextNow = useRef(context);
   contextNow.current = context;
@@ -83,7 +82,18 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
     setMenu(result.state);
     for (const action of result.actions) {
       if (action.kind === "refresh") void trade?.refresh();
-      else if (action.kind === "offer") { const mon = trade?.snapshot().owned.find((one) => one.key === action.key); if (mon) trade?.offer(mon); }
+      else if (action.kind === "choose") {
+        // The game's own party screen comes up; if it cannot, say why.
+        void session.current?.tradeChoose().then((outcome) => {
+          if (!outcome.ok && menuNow.current.stage === "choosing") go({ stage: "look", cursor: 0, note: outcome.why });
+        });
+      } else if (action.kind === "answer") session.current?.tradeAnswer(action.choice, action.place);
+      else if (action.kind === "show") {
+        const party = trade?.snapshot().theirs?.party;
+        const back = () => { if (menuNow.current.stage === "showing") go({ stage: "trade", cursor: 0 }); };
+        if (!party) back();
+        else void session.current?.tradeShow(party).then((outcome) => { if (!outcome.ok) back(); });
+      }
       else if (action.kind === "confirm") trade?.confirm();
       else if (action.kind === "withdraw") trade?.withdraw();
       else if (action.kind === "close") trade?.acknowledge();
@@ -97,15 +107,39 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
         });
       } else if (action.kind === "lookStop") session.current?.lookStop();
     }
-  }, [trade, session]);
+  }, [trade, session, go]);
 
   /** Something to tell the player in the game's message box (a look at the partner's party that went wrong after it had begun). */
   const notice = useCallback((text: string) => {
-    if (!playing || menuNow.current.stage !== "closed") return;
-    const next: MenuState = { stage: "look", cursor: 0, note: text };
-    menuNow.current = next;
-    setMenu(next);
-  }, [playing]);
+    if (!playing) return;
+    // The other's offer could not be shown: back to the trade. Otherwise only when no menu is up already.
+    if (menuNow.current.stage === "showing") return go({ stage: "trade", cursor: 0 });
+    if (menuNow.current.stage === "closed") go({ stage: "look", cursor: 0, note: text });
+  }, [playing, go]);
 
-  return { open, talk, pressed, notice, isOpen: menu.stage !== "closed" };
+  /** A look at one of the game's own screens is over. */
+  const lookOver = useCallback(() => {
+    if (menuNow.current.stage === "showing") go({ stage: "trade", cursor: 0 });
+  }, [go]);
+
+  /** Choosing what to trade: the player pressed A on a Pokémon of their party. */
+  const picked = useCallback((place: number, offer: TradeOffer | null) => {
+    if (menuNow.current.stage !== "choosing") return;
+    const known = offer ? stateNow.current.mons[keyFor("mine", offer.key)] : undefined;
+    go({ stage: "ask", cursor: 0, place, name: known?.nickname });
+  }, [go]);
+
+  /** The party screen for choosing is closed: with what to offer, or nothing. */
+  const chosen = useCallback((offer: TradeOffer | null, why: string) => {
+    if (menuNow.current.stage !== "choosing" && menuNow.current.stage !== "ask") return;
+    if (offer) {
+      trade?.offer(offer);
+      return go({ stage: "trade", cursor: 0 });
+    }
+    if (why) return go({ stage: "look", cursor: 0, note: why });
+    const view = trade?.snapshot();
+    go(view?.mine || view?.theirs ? { stage: "trade", cursor: 0 } : { stage: "interact", cursor: 0 });
+  }, [go, trade]);
+
+  return { open, talk, pressed, notice, lookOver, picked, chosen, isOpen: menu.stage !== "closed" };
 }

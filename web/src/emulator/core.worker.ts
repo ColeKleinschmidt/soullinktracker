@@ -28,9 +28,12 @@ import { pixelLettering, type Lettering } from "./lettering";
 import { SfxMixer } from "./sfx";
 import { drawUi, UI_BUTTONS, type UiScreen } from "./ui";
 import { LookController, readOwnParty, type LookHost } from "./partyView";
+import { BOX_SIZE, PARTY_SIZE, asReceived, readBoxMon } from "./pokemonBytes";
+import { registerCaught } from "./pokedex";
+import { TradeScene } from "./tradeScene";
 import { applyTrade, checkTrade, layoutFor, ownedPokemon, partyLook, type Ram } from "./tradeStorage";
 import { toHex } from "./gameReader";
-import type { FromWorker, InitMessage, Stats, ToWorker, TradeTerms } from "./protocol";
+import type { FromWorker, InitMessage, Stats, ToWorker, TradeTerms, TradeOffer } from "./protocol";
 
 interface Core {
   HEAPU8: Uint8Array;
@@ -592,8 +595,10 @@ function step(wantDraw: boolean) {
 
 function runFrame(wantDraw: boolean) {
   if (!core) return;
-  // Looking at the partner's party: the controller has the keys while it drives the menus, and reads the picture (which must then be drawn, shown or not).
-  const lookFrame = looking && looking.active ? looking.next(keys) : null;
+  // The trade's scene moves the game's task on between frames (tradeScene.ts).
+  scene?.next();
+  // Looking at the partner's party, choosing, saving: the controller has the keys while it drives the menus, and reads the picture (which must then be drawn, shown or not).
+  const lookFrame = looking && looking.active ? looking.next(uiScreen ? 0 : keys) : null;
   const draw = (wantDraw && shown) || !!lookFrame?.picture;
   const seen = draw && overlaysWanted() ? readView(peek, readerGame!) : undefined;
   const controlled = !!lookFrame?.control;
@@ -625,6 +630,11 @@ function runFrame(wantDraw: boolean) {
   soundAt = now;
   // The 3D that goes with the picture (the core's own, or the copy of the frame before's when that was drawn too: layers.ts), and a copy of the core's for the next.
   const live = draw && overlaysWanted() ? liveLayers() : null;
+  // The page does not warn of breaking sound over the stretches that are not shown.
+  if (hidden !== wasHidden) {
+    wasHidden = hidden;
+    post({ type: "quiet" });
+  }
   if (hidden) darken();
   else if (draw) {
     present(seen, overlaysWanted() ? (live ? layerKeeper.forPicture(live) : null) : undefined);
@@ -637,6 +647,8 @@ function runFrame(wantDraw: boolean) {
   layerKeeper.after(draw, live);
 }
 
+/** Whether the last frame was one the player is not shown. */
+let wasHidden = false;
 /** When sound was last handed to the speakers. */
 let soundAt = 0;
 /** How long hidden frames may be run at a time before the worker looks at its messages again. */
@@ -770,8 +782,13 @@ function snapshot(): Uint8Array | null {
 
 function restore(raw: Uint8Array): boolean {
   if (!core) return false;
-  // The whole game is replaced: what the look saved belongs to the game that is gone.
+  // The whole game is replaced. Whatever was being driven or shown is ended first, so that the page that asked for it hears (a menu left waiting for a screen that will never close).
+  looking?.abort("A save state was loaded.");
   looking?.forget();
+  if (scene?.active) {
+    scene.forget();
+    post({ type: "tradeSceneDone", ticket: sceneTicket, ok: false, why: "A save state was loaded.", species: null });
+  }
   const at = core._stateGetPointer(raw.length);
   core.HEAPU8.set(raw, at);
   return core._stateLoad(raw.length) === 1;
@@ -792,7 +809,8 @@ function pictureOfScreens(): Promise<Blob | null> {
 
 async function takeState(ticket: number, picture: boolean) {
   // Never a state of a game that holds the other player's party: it would bring it back as the player's.
-  if (looking?.swapped) {
+  if (looking?.swapped || scene?.active) {
+    // (Nor in the middle of a trade's scene: a state of it could not be carried on from.)
     post({ type: "state", ticket, bytes: null, picture: null, at: Date.now(), saveHash: null });
     return;
   }
@@ -1028,19 +1046,32 @@ function tradeList(ticket: number) {
   post({ type: "tradeOwned", ticket, idle: !!ground?.reader.fieldIdle(), mons });
 }
 
+/** The last trade written, kept for the scene that shows it (tradeScene.ts): what went and what came, as 236 bytes, the other player's trainer block and the party slot. */
+let lastTrade: { slot: number; sent: Uint8Array; received: Uint8Array; trainer: Uint8Array } | null = null;
+/** The game's own trade animation and evolution, while it plays. */
+let scene: TradeScene | null = null;
+
 function tradeTerms(terms: TradeTerms) {
-  return { give: { spot: terms.give.spot, raw: fromHex(terms.give.hex) }, incoming: fromHex(terms.incoming) };
+  return { give: { spot: terms.give.spot, raw: fromHex(terms.give.hex) }, received: asReceived(fromHex(terms.incoming)), trainer: fromHex(terms.trainer) };
 }
 
 function tradeCheck(ticket: number, terms: TradeTerms) {
+  const answer = (ok: boolean, why: string) => post({ type: "tradeChecked", ticket, ok, why });
   const ground = tradeGround();
-  if (!ground) return post({ type: "tradeChecked", ticket, ok: false, why: "this game cannot trade" });
-  if (!ground.reader.fieldIdle()) return post({ type: "tradeChecked", ticket, ok: false, why: "close the menu and stand in the game first" });
-  const { give, incoming } = tradeTerms(terms);
-  const result = checkTrade(memory, ground.layout, give, incoming);
+  if (!ground) return answer(false, "this game cannot trade");
+  if (!ground.reader.fieldIdle()) return answer(false, "close the menu and stand in the game first");
+  const { give, received } = tradeTerms(terms);
+  if (!received) return answer(false, "what was sent is not a whole Pokémon");
+  const result = checkTrade(memory, ground.layout, give, received.raw);
   // Held from now: the player's keys do not reach the game until the trade is written or called off.
   if (result.ok) tradeHoldUntil = performance.now() + TRADE_HOLD_MS;
-  post({ type: "tradeChecked", ticket, ok: result.ok, why: result.ok ? "" : result.why });
+  answer(result.ok, result.ok ? "" : result.why);
+}
+
+/** Writes the player's Pokédex, when this game's table says where it is. */
+function registerInPokedex(species: number, female: boolean) {
+  const base = ownReader?.saveBase();
+  if (base?.game.scene) registerCaught(memory, base.save + base.game.scene.pokedex, species, female);
 }
 
 function tradeApply(ticket: number, terms: TradeTerms) {
@@ -1048,15 +1079,20 @@ function tradeApply(ticket: number, terms: TradeTerms) {
   const failed = (why: string) => { tradeHoldUntil = 0; post({ type: "tradeApplied", ticket, ok: false, why, gave: null, got: null }); };
   if (!ground) return failed("this game cannot trade");
   if (!ground.reader.fieldIdle()) return failed("the game was not in a state to trade");
+  const { give, received, trainer } = tradeTerms(terms);
+  if (!received) return failed("what was sent is not a whole Pokémon");
   // What the game was a moment ago, to go back to if the other player's game could not take its half.
   tradeUndo = snapshot();
-  const { give, incoming } = tradeTerms(terms);
-  const result = applyTrade(memory, ground.layout, give, incoming);
+  const sent = give.spot.kind === "party" ? memory.read(ground.layout.party + give.spot.slot * PARTY_SIZE, PARTY_SIZE) : null;
+  const result = applyTrade(memory, ground.layout, give, received.raw);
   tradeHoldUntil = 0;
-  if (!result.ok) {
+  if (!result.ok || !sent) {
     tradeUndo = null;
-    return failed(result.why);
+    return failed(result.ok ? "the party could not be read" : result.why);
   }
+  // As the game does for a Pokémon that arrives: into the Pokédex.
+  if (!received.isEgg) registerInPokedex(received.species, received.female);
+  lastTrade = { slot: result.slot, sent, received: received.raw, trainer };
   post({ type: "tradeApplied", ticket, ok: true, why: "", gave: result.gave.key, got: result.got.key });
 }
 
@@ -1064,9 +1100,120 @@ function tradeRollback(ticket: number) {
   const back = tradeUndo;
   tradeUndo = null;
   tradeHoldUntil = 0;
+  lastTrade = null;
   const ok = !!back && restore(back);
   if (ok) afterRestore();
   post({ type: "tradeRolledBack", ticket, ok });
+}
+
+/** Runs `then` once the player stands in the field with nothing open (a menu opened at the wrong moment must not lose the trade its scene), or `gaveUp` after a minute. */
+function whenOnField(then: () => void, gaveUp: () => void, since = performance.now()) {
+  if (core && !scene?.active && !looking?.active && ownReader?.fieldIdle()) return then();
+  if (!core || performance.now() - since > 60_000) return gaveUp();
+  setTimeout(() => whenOnField(then, gaveUp, since), 200);
+}
+
+/** The number the page's request for the scene came with. */
+let sceneTicket = 0;
+
+/** The game's trade animation, and its trade evolution, for the trade just written. The Pokémon that comes out (evolved, if it did) takes the received one's place. */
+function tradeShowScene(ticket: number) {
+  sceneTicket = ticket;
+  whenOnField(() => playScene(ticket), () => post({ type: "tradeSceneDone", ticket, ok: false, why: "The game was not free to show the trade.", species: null }));
+}
+
+function playScene(ticket: number) {
+  const answer = (ok: boolean, why: string, species: number | null = null) => post({ type: "tradeSceneDone", ticket, ok, why, species });
+  const base = ownReader?.saveBase();
+  const host = lookHost();
+  const table = base?.game.scene;
+  const trade = base?.game.trade;
+  const spec = base?.game.position;
+  const played = lastTrade;
+  if (!base || !host || !table || !trade || !spec || !played) return answer(false, "This game cannot show the trade.");
+  if (scene?.active || looking?.active) return answer(false, "The game is busy.");
+  scene = new TradeScene(memory, { ...table, fieldTask: trade.field_task }, () => {
+    const pointer = wordAt(base.game.basePointer);
+    return pointer ? wordAt(pointer + spec.field_system) : null;
+  });
+  // The sky behind the animation, by the clock as the game has it: day, evening from five, night from eight until four.
+  const hour = new Date().getHours();
+  const background = hour >= 20 || hour < 4 ? 2 : hour >= 17 ? 1 : 0;
+  const before = asReceived(played.received);
+  const started = scene.begin({ sent: played.sent, received: played.received, trainer: played.trainer, background }, (after) => {
+    const now = asReceived(after);
+    const ground = tradeGround();
+    const slot = ground ? memory.read(ground.layout.party + played.slot * PARTY_SIZE, BOX_SIZE) : null;
+    // Only if it evolved (or learned a move), and only into the slot that still holds the Pokémon that arrived.
+    if (ground && now && before && slot && slot.every((byte, i) => byte === played.received[i]) && now.raw[0] === played.received[0] && now.raw[1] === played.received[1] && now.raw[2] === played.received[2] && now.raw[3] === played.received[3]) {
+      // The game's own bytes, as it left them (not the adjusted copy: the friendship it has now is the game's).
+      memory.write(ground.layout.party + played.slot * PARTY_SIZE, after);
+      if (now.species !== before.species && !now.isEgg) registerInPokedex(now.species, now.female);
+    }
+    lastTrade = null;
+    answer(true, "", now?.species ?? null);
+  });
+  if (!started.ok) answer(false, started.why);
+}
+
+/** Saves the game through its own menu, as the game saves after a trade. */
+function tradeSave(ticket: number) {
+  const answer = (ok: boolean, why: string) => post({ type: "tradeSaved", ticket, ok, why });
+  whenOnField(() => {
+    const host = lookHost();
+    if (!host) return answer(false, "The game could not be saved now.");
+    const before = currentSave();
+    const was = before ? hashBytes(before) : null;
+    looking = new LookController(host);
+    const started = looking.save((done) => {
+      // Believed only when the game's save memory really changed.
+      const after = currentSave();
+      const changed = !!after && hashBytes(after) !== was;
+      answer(done.ok && changed, done.ok ? (changed ? "" : "The game did not write its save.") : done.why);
+    });
+    if (!started.ok) answer(false, started.why);
+  }, () => answer(false, "The game could not be saved now."));
+}
+
+/** What the player would offer from a party place: all the server and the partner's page need. Null if it cannot be read. */
+function offerOf(place: number): TradeOffer | null {
+  const ground = tradeGround();
+  const base = ownReader?.saveBase();
+  const trainerAt = base?.game.fields.trainer;
+  if (!ground || !base || !trainerAt) return null;
+  const party = memory.read(ground.layout.party + place * PARTY_SIZE, PARTY_SIZE);
+  const trainer = memory.read(base.save + trainerAt[0], trainerAt[1]);
+  const read = party ? readBoxMon(party.subarray(0, BOX_SIZE)) : null;
+  if (!party || !trainer || !read || read.kind !== "mon") return null;
+  return { spot: { kind: "party", slot: place }, hex: toHex(party.subarray(0, BOX_SIZE)), party: toHex(party), trainer: toHex(trainer), key: read.mon.key, species: read.mon.species, egg: read.mon.isEgg };
+}
+
+/** Opens the player's own party screen for them to choose what to trade (partyView.ts "choose"): A on a Pokémon tells the page, which asks what to do with it. */
+function tradeChoose(ticket: number) {
+  const answer = (ok: boolean, why: string) => post({ type: "tradeChoosing", ticket, ok, why });
+  const host = lookHost();
+  if (!host) return answer(false, "This game cannot trade.");
+  if (looking?.active || scene?.active) return answer(false, "The game is busy.");
+  looking = new LookController(host);
+  const started = looking.choose(
+    (place) => post({ type: "tradePick", place, offer: offerOf(place) }),
+    (done) => post({ type: "tradeChosen", ok: done.ok, why: done.why, offer: done.picked === undefined ? null : offerOf(done.picked) }),
+  );
+  answer(started.ok, started.why);
+}
+
+/** The partner's offered Pokémon in the game's own summary screen (a party of one, shown and put away as their party is). */
+function tradeShowOffer(ticket: number, party: string) {
+  const answer = (ok: boolean, why: string) => post({ type: "lookAsked", ticket, ok, why });
+  const host = lookHost();
+  if (!host || looking?.active || scene?.active) return answer(false, "The game is busy.");
+  const mon = fromHex(party);
+  const one = new Uint8Array(1 + mon.length);
+  one[0] = 1;
+  one.set(mon, 1);
+  looking = new LookController(host);
+  const started = looking.begin(one, (done) => post({ type: "lookEnded", ok: done.ok, why: done.why }), { summary: true });
+  answer(started.ok, started.why);
 }
 
 // Looking at the partner's party in the game's own screens (partyView.ts; docs/MULTIPLAYER_PLAN.md, "The game's own screens") ---------------------
@@ -1351,6 +1498,11 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       case "tradeApply": tradeApply(data.ticket, data); break;
       case "tradeRollback": tradeRollback(data.ticket); break;
       case "tradeRelease": tradeHoldUntil = 0; break;
+      case "tradeScene": tradeShowScene(data.ticket); break;
+      case "tradeSave": tradeSave(data.ticket); break;
+      case "tradeChoose": tradeChoose(data.ticket); break;
+      case "tradeAnswer": looking?.answer(data.choice, data.place); break;
+      case "tradeShow": tradeShowOffer(data.ticket, data.party); break;
       case "lookAsk": lookAsk(data.ticket); break;
       case "lookStop": lookStop(); break;
       case "stop": stop(); break;

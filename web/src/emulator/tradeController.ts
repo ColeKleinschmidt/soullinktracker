@@ -1,6 +1,6 @@
 // The page's half of a trade (docs/MULTIPLAYER_PLAN.md, Phase 3; tracker/trades.py is the server's half). It follows the steps that come down the live line, asks the game to check and
 // to write when the server says so, and keeps what the trade window shows. It holds no game and no socket: the session is handed in, so a test can stand one in.
-import type { OwnedMon, TradeTerms } from "./protocol";
+import type { OwnedMon, TradeOffer, TradeTerms } from "./protocol";
 
 /** What the game's worker does for a trade (EmulatorSession). */
 export interface TradeSession {
@@ -10,17 +10,21 @@ export interface TradeSession {
   tradeApply(terms: TradeTerms): Promise<{ ok: boolean; why: string; gave: string | null; got: string | null }>;
   tradeRollback(): Promise<boolean>;
   tradeRelease(): void;
+  /** The game's own trade animation and evolution for what was just written; resolves when it is over. */
+  tradeScene(): Promise<{ ok: boolean; why: string }>;
+  /** The game saved through its own menu. */
+  tradeSave(): Promise<{ ok: boolean; why: string }>;
 }
 
 /** What the server made of an offered Pokémon (tracker/trades.py SUMMARY_FIELDS): shown, never trusted for anything else. */
 export type Summary = Record<string, unknown> & { key?: string; species?: string; nickname?: string; level?: number };
 
 export interface TradeView {
-  /** "choosing": offers on the table (or none); "working": both agreed and the games are checking and writing; "done": it happened. */
-  stage: "choosing" | "working" | "done";
-  /** The player's own offer, and the other player's (with the bytes the game will be given). */
+  /** "choosing": offers on the table (or none); "working": both agreed and the games are checking and writing; "scene": the game is playing the trade (and saving); "done": it happened. */
+  stage: "choosing" | "working" | "scene" | "done";
+  /** The player's own offer, and the other player's (with their Pokémon as its 236 bytes, to show in the game's own summary screen). */
   mine: { id: number; summary: Summary } | null;
-  theirs: { id: number; summary: Summary } | null;
+  theirs: { id: number; summary: Summary; party?: string } | null;
   iConfirmed: boolean;
   theyConfirmed: boolean;
   /** Something to tell the player: why a step failed, or what happened. */
@@ -38,9 +42,9 @@ const whole = (value: unknown) => (typeof value === "number" && Number.isFinite(
 export class TradeController {
   private view: TradeView = EMPTY;
   private readonly listeners = new Set<() => void>();
-  /** The player's offered Pokémon as the game gave it (where it is, and its bytes), and the other's bytes once the trade is agreed. */
-  private offered: OwnedMon | null = null;
-  private incoming: string | null = null;
+  /** The player's offered Pokémon as the game gave it (where it is, and its bytes), and the other's bytes and trainer block once the trade is agreed. */
+  private offered: TradeOffer | null = null;
+  private incoming: { party: string; trainer: string } | null = null;
 
   constructor(private readonly session: TradeSession) {}
 
@@ -67,10 +71,10 @@ export class TradeController {
     if (this.view.stage === "done") this.set({ stage: "choosing", note: null });
   }
 
-  offer(mon: OwnedMon) {
+  offer(mon: TradeOffer) {
     this.offered = mon;
     this.set({ note: null, ...(this.view.stage === "done" ? { stage: "choosing" as const } : {}) });
-    this.session.tradeSay({ what: "offer", mon: mon.hex });
+    this.session.tradeSay({ what: "offer", mon: mon.hex, party: mon.party, trainer: mon.trainer });
   }
 
   withdraw() {
@@ -88,23 +92,22 @@ export class TradeController {
     const summary = (message.summary ?? {}) as Summary;
     switch (message.what) {
       case "mine": this.set({ mine: { id: whole(message.id), summary }, iConfirmed: false, theyConfirmed: false, note: null }); break;
-      case "offered": this.set({ theirs: { id: whole(message.id), summary }, iConfirmed: false, theyConfirmed: false, note: null }); break;
+      case "offered": this.set({ theirs: { id: whole(message.id), summary, party: text(message.party) || undefined }, iConfirmed: false, theyConfirmed: false, note: null }); break;
       case "withdrawn":
         if (message.by === "you") { this.offered = null; this.set({ mine: null }); } else this.set({ theirs: null });
         this.set({ iConfirmed: false, theyConfirmed: false, stage: "choosing" });
         this.session.tradeRelease();
         break;
       case "confirmed": this.set(message.by === "you" ? { iConfirmed: true } : { theyConfirmed: true }); break;
-      case "prepare": void this.prepare(whole(message.trade), text(message.get)); break;
+      case "prepare": void this.prepare(whole(message.trade), { party: text(message.get), trainer: text(message.trainer) }); break;
       case "commit": void this.commit(whole(message.trade)); break;
       case "rollback": void this.session.tradeRollback().then(() => this.refresh()); break;
       case "complete": {
         this.offered = null;
         this.incoming = null;
         this.session.tradeRelease();
-        this.set({ stage: "done", mine: null, theirs: null, iConfirmed: false, theyConfirmed: false,
-          note: `Traded: ${text((message.gave as Summary | undefined)?.nickname)} for ${text((message.got as Summary | undefined)?.nickname)}. Save the game now so it is kept.` });
-        void this.refresh();
+        this.set({ stage: "scene", mine: null, theirs: null, iConfirmed: false, theyConfirmed: false, note: null });
+        void this.finishTrade(`Traded ${text((message.gave as Summary | undefined)?.nickname)} for ${text((message.got as Summary | undefined)?.nickname)}.`);
         break;
       }
       case "failed":
@@ -114,11 +117,19 @@ export class TradeController {
     }
   }
 
-  private terms(): TradeTerms | null {
-    return this.offered && this.incoming ? { give: { spot: this.offered.spot, hex: this.offered.hex }, incoming: this.incoming } : null;
+  /** Both games have the trade written: the game plays it (and any evolution), then saves, as it does after its own trades. */
+  private async finishTrade(said: string) {
+    await this.session.tradeScene();
+    const saved = await this.session.tradeSave();
+    this.set({ stage: "done", note: saved.ok ? `${said} The game was saved.` : `${said} Save the game now so it is kept.` });
+    await this.refresh();
   }
 
-  private async prepare(trade: number, incoming: string) {
+  private terms(): TradeTerms | null {
+    return this.offered && this.incoming ? { give: { spot: this.offered.spot, hex: this.offered.hex }, incoming: this.incoming.party, trainer: this.incoming.trainer } : null;
+  }
+
+  private async prepare(trade: number, incoming: { party: string; trainer: string }) {
     this.incoming = incoming;
     this.set({ stage: "working", note: null });
     const terms = this.terms();

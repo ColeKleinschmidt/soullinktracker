@@ -121,3 +121,42 @@ export function readVitals(raw: Uint8Array): Vitals | null {
   }
   return null;
 }
+
+/** What a link trade does to the Pokémon that arrives (pokeplatinum, applications/trade_room/application.c): its friendship starts again at 70 (an egg's is its hatching, and is left), and
+ *  the ball capsule it was wearing is taken off. */
+export const TRADED_FRIENDSHIP = 70;
+
+export interface Received {
+  /** The 236 bytes as they go into the game. */
+  raw: Uint8Array;
+  species: number;
+  isEgg: boolean;
+  /** For the Pokédex's record of which look was seen (a Pokémon with no gender counts as male there, as the game has it). */
+  female: boolean;
+}
+
+/** A party Pokémon (236 bytes) as the receiving game keeps it after a trade, or null when it is not a whole, valid one. */
+export function asReceived(party: Uint8Array): Received | null {
+  if (party.length !== PARTY_SIZE) return null;
+  const read = readBoxMon(party.subarray(0, BOX_SIZE));
+  if (read.kind !== "mon") return null;
+  const out = party.slice();
+  const pid = u32(out, 0);
+  const blocks = crypt(out.subarray(8, BOX_SIZE), u16(out, 6));
+  const order = blockOrder(pid);
+  const a = order[0] * BLOCK_SIZE;
+  const b = order[1] * BLOCK_SIZE;
+  if (!read.mon.isEgg) blocks[a + 0x0c] = TRADED_FRIENDSHIP;
+  const female = (blocks[b + 0x18] & 2) !== 0;
+  const sum = checksum(blocks);
+  out[6] = sum & 255;
+  out[7] = sum >> 8;
+  out.set(crypt(blocks, sum), 8);
+  // The battle half (encrypted with the PID): the capsule is the byte after the level. Left alone when it does not read as one.
+  const stats = crypt(out.subarray(BOX_SIZE, PARTY_SIZE), pid);
+  if (stats[4] >= 1 && stats[4] <= 100) {
+    stats[5] = 0;
+    out.set(crypt(stats, pid), BOX_SIZE);
+  }
+  return { raw: out, species: read.mon.species, isEgg: read.mon.isEgg, female };
+}

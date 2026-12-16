@@ -6,7 +6,9 @@ import type { UiButton, UiRow, UiScreen } from "./ui";
 
 export type { Lead } from "./followerTalk";
 
-export type Stage = "closed" | "interact" | "look" | "pick" | "trade" | "talk";
+/** "choosing" and "showing": one of the game's own screens is up (the player's party to choose from, the other's offered Pokémon) and the menu shows nothing; "ask": what to do with the
+ *  Pokémon the player pressed A on in their party. */
+export type Stage = "closed" | "interact" | "look" | "choosing" | "ask" | "showing" | "trade" | "talk";
 
 export interface MenuState {
   stage: Stage;
@@ -16,6 +18,9 @@ export interface MenuState {
   who?: "self" | "partner";
   /** For "look": what went wrong (the partner is away, their game did not answer...); absent while the partner is being asked. */
   note?: string;
+  /** For "ask": the party place the player pressed A on, and its Pokémon's name. */
+  place?: number;
+  name?: string;
 }
 
 export interface ShownMon {
@@ -36,8 +41,6 @@ export interface MenuContext {
   allowed: boolean;
   /** There is a game to trade from. */
   canTrade: boolean;
-  /** What the player has that can be offered, with the key the trade knows each by. */
-  owned: (ShownMon & { key: string })[];
   trade: TradeView;
   /** The Pokémon that follow the player and the partner. */
   leads: { self: Lead | null; partner: Lead | null };
@@ -45,7 +48,17 @@ export interface MenuContext {
   hour: number;
 }
 
-export type Action = { kind: "refresh" } | { kind: "offer"; key: string } | { kind: "confirm" } | { kind: "withdraw" } | { kind: "close" } | { kind: "look" } | { kind: "lookStop" };
+export type Action =
+  | { kind: "refresh" }
+  /** Open the player's party screen to choose what to offer; say what was decided about a Pokémon there; show the other's offer in the game's summary screen. */
+  | { kind: "choose" }
+  | { kind: "answer"; choice: "summary" | "trade" | "cancel"; place: number }
+  | { kind: "show" }
+  | { kind: "confirm" }
+  | { kind: "withdraw" }
+  | { kind: "close" }
+  | { kind: "look" }
+  | { kind: "lookStop" };
 
 export const CLOSED: MenuState = { stage: "closed", cursor: 0 };
 
@@ -54,15 +67,21 @@ const describe = (mon: { nickname?: unknown; species?: unknown; level?: unknown 
 /** The choices of the trade screen now, which depend on how far it has got. */
 export function tradeChoices(trade: TradeView): string[] {
   if (trade.stage === "done") return ["OK"];
-  if (trade.stage === "working") return [];
+  if (trade.stage === "working" || trade.stage === "scene") return [];
   if (trade.iConfirmed) return ["TAKE BACK"];
-  if (trade.mine && trade.theirs) return ["AGREE", "CHANGE", "CANCEL"];
+  if (trade.mine && trade.theirs) return ["AGREE", "SUMMARY", "CHANGE", "CANCEL"];
+  if (trade.theirs) return ["CHOOSE", "SUMMARY", "CANCEL"];
   return ["CHANGE", "CANCEL"];
 }
 
 /** What the dialog box says on the trade screen (two lines at most; the game's own box holds no more): where the trade has got to. */
 export function tradeLines(trade: TradeView, partner: string): string[] {
-  if (trade.stage === "done") return [(trade.note ?? "Traded.").replace(/ ?Save the game now so it is kept\.$/, ""), "Save the game now so it is kept."];
+  if (trade.stage === "done") {
+    const note = trade.note ?? "Traded.";
+    // The game saves after a trade by itself; when it could not, the player is asked to.
+    const saved = / ?The game was saved\.$/;
+    return saved.test(note) ? [note.replace(saved, ""), "The game was saved."] : [note.replace(/ ?Save the game now so it is kept\.$/, ""), "Save the game now so it is kept."];
+  }
   if (trade.stage === "working") return ["Trading..."];
   if (!trade.idle) return ["Stand still in the game to trade."];
   if (trade.note) return [trade.note];
@@ -91,13 +110,6 @@ export function interactItems(ctx: MenuContext): { label: string; enabled: boole
   ];
 }
 
-const row = (mon: ShownMon): UiRow => ({
-  label: mon.name,
-  sub: `Lv ${mon.level}  ${mon.place}${mon.maxHp ? `  HP ${mon.hp ?? 0}/${mon.maxHp}` : ""}`,
-  icon: mon.species,
-  dim: mon.maxHp ? (mon.hp ?? 0) === 0 : false,
-});
-
 /** What the game should show for a place in the menu (null: nothing). */
 export function screenFor(state: MenuState, ctx: MenuContext): UiScreen | null {
   switch (state.stage) {
@@ -105,8 +117,11 @@ export function screenFor(state: MenuState, ctx: MenuContext): UiScreen | null {
     case "interact": return { kind: "menu", items: interactItems(ctx), cursor: state.cursor, prompt: [`What would you like to do with ${ctx.partner}?`] };
     // Waiting for the partner's game to show its party (then the game's own screens open and this goes away), or why that could not be done.
     case "look": return { kind: "message", lines: state.note ? [state.note] : [`Asking ${ctx.partner} to show their POKéMON...`], choices: state.note ? ["OK"] : [], cursor: 0 };
-    case "pick": return { kind: "list", rows: ctx.owned.map(row), cursor: state.cursor, empty: "Your game has not reported any POKéMON yet.", prompt: [`Which POKéMON will you offer ${ctx.partner}?`] };
-    case "trade": return { kind: "message", rows: ctx.trade.stage === "done" ? undefined : tradeRows(ctx.trade, ctx.partner), lines: tradeLines(ctx.trade, ctx.partner), choices: tradeChoices(ctx.trade), cursor: state.cursor };
+    // The game's own screen is up: nothing of ours over it, until the player presses A on a Pokémon there.
+    case "choosing": case "showing": return null;
+    case "ask": return { kind: "menu", items: ASK.map((label) => ({ label, enabled: true })), cursor: state.cursor, prompt: [`What will you do with ${state.name ?? "this POKéMON"}?`] };
+    // While the game plays the trade (and saves) the screen is the game's.
+    case "trade": return ctx.trade.stage === "scene" ? null : { kind: "message", rows: ctx.trade.stage === "done" ? undefined : tradeRows(ctx.trade, ctx.partner), lines: tradeLines(ctx.trade, ctx.partner), choices: tradeChoices(ctx.trade), cursor: state.cursor };
     case "talk": {
       const lead = state.who ? ctx.leads[state.who] : null;
       if (!lead || !state.who) return null;
@@ -115,6 +130,9 @@ export function screenFor(state: MenuState, ctx: MenuContext): UiScreen | null {
     }
   }
 }
+
+/** What can be done with a Pokémon of one's own party in the middle of a trade, as the game offers it. */
+const ASK = ["SUMMARY", "TRADE", "CANCEL"] as const;
 
 const clamp = (value: number, count: number) => Math.max(0, Math.min(Math.max(0, count - 1), value));
 
@@ -139,8 +157,8 @@ export function press(state: MenuState, button: UiButton, ctx: MenuContext): { s
       const item = items[state.cursor];
       if (!item?.enabled) return stay;
       if (state.cursor === 0) {
-        // If the partner has already offered something, the trade screen is where it is: otherwise pick what to give.
-        return ctx.trade.mine ? go("trade", 0, [{ kind: "refresh" }]) : go("pick", 0, [{ kind: "refresh" }]);
+        // Something is already on the table (from either side): the trade screen. Otherwise the party screen, to choose what to give.
+        return ctx.trade.mine || ctx.trade.theirs ? go("trade", 0, [{ kind: "refresh" }]) : go("choosing", 0, [{ kind: "refresh" }, { kind: "choose" }]);
       }
       if (state.cursor === 1) return go("look", 0, [{ kind: "look" }]);
       return go("closed", 0, [{ kind: "close" }]);
@@ -150,18 +168,20 @@ export function press(state: MenuState, button: UiButton, ctx: MenuContext): { s
       if (state.note) return button === "a" || button === "b" ? go("interact", 1) : stay;
       return button === "b" ? go("interact", 1, [{ kind: "lookStop" }]) : stay;
     }
-    case "pick": {
-      const moved = move(ctx.owned.length);
+    case "choosing": case "showing": return stay;
+    case "ask": {
+      const moved = move(ASK.length);
       if (moved) return moved;
-      if (button === "b") return go("interact", 0);
-      if (button === "a" && ctx.owned[state.cursor]) return go("trade", 0, [{ kind: "offer", key: ctx.owned[state.cursor].key }]);
-      return stay;
+      const place = state.place ?? 0;
+      const answer = (choice: "summary" | "trade" | "cancel") => go("choosing", 0, [{ kind: "answer", choice, place }]);
+      if (button === "b") return answer("cancel");
+      return button === "a" ? answer(state.cursor === 0 ? "summary" : state.cursor === 1 ? "trade" : "cancel") : stay;
     }
     case "trade": {
       const choices = tradeChoices(ctx.trade);
       const moved = move(choices.length);
       if (moved) return moved;
-      if (ctx.trade.stage === "working") return stay;
+      if (ctx.trade.stage === "working" || ctx.trade.stage === "scene") return stay;
       if (button === "b") {
         if (ctx.trade.stage === "done") return go("closed", 0, [{ kind: "close" }]);
         return go("interact", 0, [{ kind: "withdraw" }]);
@@ -170,7 +190,9 @@ export function press(state: MenuState, button: UiButton, ctx: MenuContext): { s
       const choice = choices[state.cursor];
       if (choice === "AGREE") return { state, actions: [{ kind: "confirm" }] };
       if (choice === "TAKE BACK") return { state: { ...state, cursor: 0 }, actions: [{ kind: "withdraw" }] };
-      if (choice === "CHANGE") return go("pick", 0, [{ kind: "withdraw" }, { kind: "refresh" }]);
+      if (choice === "CHANGE") return go("choosing", 0, [{ kind: "withdraw" }, { kind: "choose" }]);
+      if (choice === "CHOOSE") return go("choosing", 0, [{ kind: "choose" }]);
+      if (choice === "SUMMARY") return go("showing", state.cursor, [{ kind: "show" }]);
       if (choice === "CANCEL") return go("interact", 0, [{ kind: "withdraw" }]);
       if (choice === "OK") return go("closed", 0, [{ kind: "close" }]);
       return stay;

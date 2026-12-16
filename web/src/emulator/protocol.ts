@@ -10,10 +10,23 @@ export interface OwnedMon {
   hex: string;
 }
 
-/** What a trade is about, as the worker is told it: the player's own Pokémon (where it was and exactly what was offered) and the partner's (136 bytes as hex). */
+/** What a trade is about, as the worker is told it: the player's own Pokémon (where it was and exactly what was offered), the partner's (the 236 bytes of a party slot, as hex) and
+ *  their trainer block. */
 export interface TradeTerms {
   give: { spot: Spot; hex: string };
   incoming: string;
+  trainer: string;
+}
+
+/** A Pokémon of the player's party as it can be offered: where it is, its box form, its whole party form and the player's trainer block (both sent to the partner). */
+export interface TradeOffer {
+  spot: Spot;
+  hex: string;
+  party: string;
+  trainer: string;
+  key: string;
+  species: number;
+  egg: boolean;
 }
 
 /** The first thing the page tells a new worker: where to draw, where to send sound, and who is playing (null: nobody is signed in to a run, so nothing is uploaded). */
@@ -74,6 +87,16 @@ export type ToWorker =
   | { type: "tradeRollback"; ticket: number }
   /** Give the player their keys back (the trade was called off). */
   | { type: "tradeRelease" }
+  /** Open the player's party screen for them to choose what to trade (answered by "tradeChoosing"; then "tradePick" for each A on a Pokémon, and "tradeChosen" when it closes). */
+  | { type: "tradeChoose"; ticket: number }
+  /** What the player decided about the Pokémon they pressed A on. */
+  | { type: "tradeAnswer"; choice: "summary" | "trade" | "cancel"; place: number }
+  /** Show the partner's offered Pokémon (236 bytes as hex) in the game's own summary screen (answered by "lookAsked"; the end by "lookEnded"). */
+  | { type: "tradeShow"; ticket: number; party: string }
+  /** Play the game's own trade animation and evolution for the trade just written (answered by "tradeSceneDone" when it is over). */
+  | { type: "tradeScene"; ticket: number }
+  /** Save the game through its own menu (answered by "tradeSaved"). */
+  | { type: "tradeSave"; ticket: number }
   /** Ask the partner to show their party and, when it comes, show it in the game's own Pokémon screens (answered by "lookAsked"; the end of the look by "lookEnded"). */
   | { type: "lookAsk"; ticket: number }
   /** Stop looking (or waiting to): everything is put back. */
@@ -127,6 +150,14 @@ export type FromWorker =
   | { type: "tradeChecked"; ticket: number; ok: boolean; why: string }
   | { type: "tradeApplied"; ticket: number; ok: boolean; why: string; gave: string | null; got: string | null }
   | { type: "tradeRolledBack"; ticket: number; ok: boolean }
+  | { type: "tradeChoosing"; ticket: number; ok: boolean; why: string }
+  | { type: "tradePick"; place: number; offer: TradeOffer | null }
+  | { type: "tradeChosen"; ok: boolean; why: string; offer: TradeOffer | null }
+  /** The trade's scene is over (`species`: what the received Pokémon is now). */
+  | { type: "tradeSceneDone"; ticket: number; ok: boolean; why: string; species: number | null }
+  | { type: "tradeSaved"; ticket: number; ok: boolean; why: string }
+  /** Frames the player is not shown began or ended (the menus driven behind a curtain): the sound may hiccup, and that is no sign of a slow computer. */
+  | { type: "quiet" }
   /** The partner's party came and the game's own screens are being opened for it (`ok`), or it could not be shown (`why`, for the player). */
   | { type: "lookAsked"; ticket: number; ok: boolean; why: string }
   /** The look is over: the player left the screens (`ok`), or it went wrong while it ran (`why`). The game has its own party and bag back either way. */

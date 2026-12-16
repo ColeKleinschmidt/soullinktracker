@@ -59,6 +59,19 @@
     "_about": "The map numbers that are parts of the open world (the routes and towns on the game's one big grid, map matrix 0): walking between two of them is not a door, their coordinates run on (web/src/emulator/partner.ts). From the map pack built by tools/build_map_pack.py: the indexes of its `maps` rows that end in 1.",
     "maps": [0,1,3,33,45,65,86,120,132,150,165,172,188,200,202,204,206,222,224,243,252,260,262,266,274,276,277,288,320,334,336,340,341,342,343,344,345,346,347,349,350,353,354,356,362,363,365,366,367,371,373,380,382,383,385,388,391,392,395,399,400,401,402,403,404,405,406,407,408,409,411,418,426,433,442,450,457,467,468,469,470,471,472,473]
   },
+  "scene": {
+    "_about": "The game's own trade animation and trade evolution (web/src/emulator/tradeScene.ts): the in-game trade's and the wireless trade's field tasks and the first bytes of each (nothing is run unless they are exactly there: US rev 1), a stretch of memory the game never uses for the copies of the two Pokemon, where the save data's page table is and which page holds the options, and the Pokedex inside the save. Addresses from pret/pokeplatinum, checked on the real game.",
+    "npc_trade_task": "0206C680",
+    "npc_trade_signature": "70b582b0051ce4f7ebf9061c281ce4f7",
+    "union_trade_task": "0203DBF0",
+    "union_trade_signature": "f0b58db0061c12f033ff051c301c12f0",
+    "scratch": "023C8000",
+    "field_save_data": "0xC",
+    "save_page_table": "0x2002C",
+    "save_pages_base": "0x14",
+    "options_page": "0x1",
+    "pokedex": "0x1328"
+  },
   "trade": {
     "_about": "What a trade writes (web/src/emulator/tradeStorage.ts, docs/MULTIPLAYER_PLAN.md Phase 3). Offsets from the save (base pointer + save_from_pointer) unless it says otherwise. Proved on the real game by tools/lab/trade_proof.mjs: a Pokemon written into a box only reaches the game's own save if full_save_required (a word below the save) is set too.",
     "party_slot_bytes": "0xEC",

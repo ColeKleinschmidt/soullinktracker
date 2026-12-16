@@ -5,7 +5,7 @@
 // 30 BoxPokemon of 136 bytes }` in the boxes block. Proved on the real game (tools/lab/trade_proof.mjs): the game saves the boxes block only when `SaveData.fullSaveRequired`
 // is set, and sets it itself whenever a box changes, so a write by memory sets it too, and nothing else (the save's own checksum is made by the game when it saves).
 import type { ReaderGame } from "./gameReader";
-import { BOX_SIZE, PARTY_SIZE, emptyPartyMon, isEmptySlot, readBoxMon, readVitals, type BoxMon } from "./pokemonBytes";
+import { BOX_SIZE, PARTY_SIZE, readBoxMon, readVitals, type BoxMon } from "./pokemonBytes";
 
 export interface Ram {
   read(address: number, length: number): Uint8Array | null;
@@ -95,39 +95,34 @@ export function ownedPokemon(ram: Ram, layout: Layout): Owned[] {
 }
 
 /** The first empty box slot, looking from the box the player has open (as the game does) round to the others. */
-export function freeBoxSlot(ram: Ram, layout: Layout): { box: number; slot: number } | null {
-  const current = ram.read(layout.currentBox, 4);
-  const first = current && dword(current) < layout.boxes ? dword(current) : 0;
-  for (let n = 0; n < layout.boxes; n++) {
-    const box = (first + n) % layout.boxes;
-    const raw = ram.read(boxAddress(layout, box, 0), layout.slotsPerBox * BOX_SIZE);
-    if (!raw) return null;
-    for (let slot = 0; slot < layout.slotsPerBox; slot++) {
-      if (isEmptySlot(raw.subarray(slot * BOX_SIZE, (slot + 1) * BOX_SIZE))) return { box, slot };
-    }
-  }
-  return null;
-}
+export type Trade = { ok: true; slot: number; gave: BoxMon; got: BoxMon } | { ok: false; why: string };
 
-export type Trade = { ok: true; received: { box: number; slot: number }; gave: BoxMon; got: BoxMon } | { ok: false; why: string };
-
-/** Checks everything a trade needs and writes nothing: the answer a page gives before the server lets both write. Whether `incoming` can be taken in exchange for `give` (what was at
- *  `spot` when it was offered): the same checks `applyTrade` makes, in the same order. */
+/** A trade as the game makes it: the Pokémon that arrives takes the place in the party of the one given away. `give` is the party slot and the 136-byte box form of what was offered
+ *  from it; `incoming` is the other player's Pokémon as the 236 bytes of a party slot. Checks everything and writes nothing: the answer a page gives before the server lets both write. */
 export function checkTrade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array): Trade {
   return trade(ram, layout, give, incoming, false);
 }
 
-/** Hands `give` away and puts `incoming` in the game: into the slot that was given up if it was a box slot, else the first free box slot (the party is never filled by a trade), and
- *  marks the boxes as changed. Everything is checked before the first byte is written, so a refusal leaves the game as it was. */
+/** Makes the swap. Everything is checked before the first byte is written, so a refusal leaves the game as it was. */
 export function applyTrade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array): Trade {
   return trade(ram, layout, give, incoming, true);
 }
 
-function trade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array, write: boolean): Trade {
-  if (incoming.length !== BOX_SIZE) return { ok: false, why: "what was sent is not a Pokémon" };
-  const got = readBoxMon(incoming);
-  if (got.kind !== "mon") return { ok: false, why: "what was sent is not a whole Pokémon" };
+/** Whether a party Pokémon can battle: not an egg, and not fainted (one whose health cannot be read is taken to be able). */
+const canBattle = (mon: Uint8Array): boolean => {
+  const read = readBoxMon(mon.subarray(0, BOX_SIZE));
+  return read.kind === "mon" && !read.mon.isEgg && (readVitals(mon)?.hp ?? 1) > 0;
+};
 
+function trade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array, write: boolean): Trade {
+  if (incoming.length !== PARTY_SIZE) return { ok: false, why: "what was sent is not a Pokémon" };
+  const got = readBoxMon(incoming.subarray(0, BOX_SIZE));
+  if (got.kind !== "mon" || !readVitals(incoming)) return { ok: false, why: "what was sent is not a whole Pokémon" };
+  if (give.spot.kind !== "party") return { ok: false, why: "only a Pokémon in your party can be traded" };
+  const slot = give.spot.slot;
+
+  const count = partyCount(ram, layout);
+  if (count === null || slot < 0 || slot >= count) return { ok: false, why: "the party could not be read" };
   const now = readSpot(ram, layout, give.spot);
   if (!now) return { ok: false, why: "the game could not be read" };
   const gave = readBoxMon(give.raw);
@@ -137,35 +132,19 @@ function trade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, 
 
   if (ownedPokemon(ram, layout).some((one) => one.mon.key === got.mon.key && !sameSpot(one.spot, give.spot))) return { ok: false, why: "you already have that Pokémon" };
 
-  let received: { box: number; slot: number };
-  let count = 0;
-  if (give.spot.kind === "box") {
-    received = { box: give.spot.box, slot: give.spot.slot };
-  } else {
-    const have = partyCount(ram, layout);
-    if (have === null || give.spot.slot >= have) return { ok: false, why: "the party could not be read" };
-    if (have <= 1) return { ok: false, why: "a trainer must keep at least one Pokémon in the party" };
-    count = have;
-    const free = freeBoxSlot(ram, layout);
-    if (!free) return { ok: false, why: "the boxes are full" };
-    received = free;
+  // The game does not let a trade leave a party with nothing that can battle.
+  let able = canBattle(incoming);
+  for (let other = 0; other < count && !able; other++) {
+    if (other === slot) continue;
+    const mon = ram.read(partyAddress(layout, other), PARTY_SIZE);
+    able = !!mon && canBattle(mon);
   }
+  if (!able) return { ok: false, why: "you would have no Pokémon that can battle" };
 
-  if (!write) return { ok: true, received, gave: gave.mon, got: got.mon };
-
-  // The writes. Party first (shift the rest up, empty the last slot, one fewer), then the box, then the flag that makes the game save the boxes.
-  if (give.spot.kind === "party") {
-    const slots = ram.read(partyAddress(layout, give.spot.slot + 1), (count - give.spot.slot - 1) * PARTY_SIZE);
-    if (!slots) return { ok: false, why: "the party could not be read" };
-    const shifted = new Uint8Array((count - give.spot.slot) * PARTY_SIZE);
-    shifted.set(slots, 0);
-    shifted.set(emptyPartyMon(), slots.length);
-    if (!ram.write(partyAddress(layout, give.spot.slot), shifted)) return { ok: false, why: "the game could not be written" };
-    ram.write(layout.partyHeader + 4, word(count - 1));
-  }
-  ram.write(boxAddress(layout, received.box, received.slot), incoming);
+  if (!write) return { ok: true, slot, gave: gave.mon, got: got.mon };
+  if (!ram.write(partyAddress(layout, slot), incoming)) return { ok: false, why: "the game could not be written" };
   ram.write(layout.fullSaveRequired, word(1));
-  return { ok: true, received, gave: gave.mon, got: got.mon };
+  return { ok: true, slot, gave: gave.mon, got: got.mon };
 }
 
 export interface PartyLook {

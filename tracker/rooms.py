@@ -64,8 +64,8 @@ def parse_message(text: str) -> dict | None:
     kind = data.get("t")
     if kind == "look":
         return parse_look(data)
-    # Everything but a look at a party is small.
-    if len(text) > MAX_MESSAGE_BYTES:
+    # Everything else but a trade's offer (which carries a party Pokémon) is small.
+    if len(text) > MAX_MESSAGE_BYTES and not (kind == "trade" and data.get("what") == "offer"):
         return None
     if kind == "ping":
         return {"t": "ping"}
@@ -102,7 +102,8 @@ def parse_trade(data: dict) -> dict | None:
     trade's number and whether it worked, with a short reason). Anything else, or the wrong kind of value, is not accepted."""
     what = data.get("what")
     if what == "offer" and isinstance(data.get("mon"), str):
-        return {"t": "trade", "what": "offer", "mon": data["mon"]}
+        # The party form and trainer block go along as they are (the desk checks them: tracker/trades.py read_extras).
+        return {"t": "trade", "what": "offer", "mon": data["mon"], **{name: data[name] for name in ("party", "trainer") if isinstance(data.get(name), str)}}
     if what == "withdraw":
         return {"t": "trade", "what": "withdraw"}
     if what == "confirm" and _whole(data.get("mine")) and _whole(data.get("theirs")):

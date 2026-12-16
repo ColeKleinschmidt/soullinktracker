@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { GameReader } from "./gameReader";
 import { READER_GAMES } from "./games";
 import { BIT } from "./input";
-import { LookController, bottomIsBlue, readOwnParty, readStartMenu, submenuOpen, switchingMoves } from "./partyView";
+import { LookController, bottomIsBlue, partyCursor, partyListShowing, readOwnParty, readStartMenu, submenuOpen, switchingMoves } from "./partyView";
 import { PARTY_SIZE, blockOrder, checksum, crypt } from "./pokemonBytes";
 import { layoutFor } from "./tradeStorage";
 
@@ -132,5 +132,111 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
     // Back to the byte.
     expect(Array.from(g.peek(layout.partyHeader, 8 + layout.partySlots * PARTY_SIZE))).toEqual(Array.from(partyBefore));
     expect(Array.from(g.peek(bag.address, bag.length))).toEqual(Array.from(bagBefore));
+  });
+
+
+  it("chooses from the player's own party screen, and shows an offered Pokémon's summary and nothing else", { timeout: 240_000 }, async () => {
+    const lab = (await import(/* @vite-ignore */ new URL("../../../tools/lab/nds.mjs", import.meta.url).href)) as { boot(): Promise<Lab> };
+    const g = await lab.boot();
+    g.frames(90, 0, 1);
+    const reader = new GameReader((address, length) => g.peek(address, length), READER_GAMES);
+    const base = reader.saveBase()!;
+    const layout = layoutFor(base.game, base.save)!;
+    const ram = { read: (address: number, length: number) => g.peek(address, length), write: (address: number, bytes: Uint8Array) => { g.poke(address, bytes); return true; } };
+    const own = readOwnParty(ram, layout)!;
+    // Two Pokémon to choose between.
+    const second = asSpecies(own.subarray(1, 1 + PARTY_SIZE), 133, [33]);
+    g.poke(layout.party + PARTY_SIZE, second);
+    g.poke(layout.partyHeader + 4, Uint8Array.of(2, 0, 0, 0));
+    const partyBefore = g.peek(layout.partyHeader, 8 + layout.partySlots * PARTY_SIZE).slice();
+    const fieldSystem = () => g.u32(g.u32(base.game.basePointer) + base.game.position!.field_system);
+    const picture = () => { const at = g.core._getSymbol(4); return g.core.HEAPU8.subarray(at, at + 256 * 384 * 4); };
+    const host = {
+      ram,
+      layout,
+      bag: { address: base.save + base.game.fields.bag[0], length: base.game.fields.bag[1] },
+      flags: () => { const field = fieldSystem(); return field ? { task: g.u32(field + base.game.trade!.field_task), running: g.u32(field + base.game.trade!.field_running_map) } : null; },
+      picture,
+    };
+    const look = new LookController(host);
+    const picks: number[] = [];
+    let end: { ok: boolean; why: string; picked?: number } | null = null;
+    const seen: string[] = [];
+    let frames = 0;
+    const frame = (keys = 0) => {
+      const step = look.next(keys);
+      g.frames(1, step.control ? step.keys : keys & ~step.mask, 1);
+      frames += 1;
+      if (look.active && !look.hides(picture())) {
+        if (submenuOpen(picture())) seen.push(`submenu at ${frames}`);
+        if (readStartMenu(picture())) seen.push(`start menu at ${frames}`);
+      }
+    };
+    const run = (count: number, keys = 0) => { for (let i = 0; i < count; i++) frame(keys); };
+    const tap = (button: keyof typeof BIT, after = 60) => { run(6, 1 << BIT[button]); run(after); };
+    const phase = () => look.phase as string;
+    const shot = (name: string) => { if (env.SOULLINK_OUT) g.png(`${env.SOULLINK_OUT}/${name}.png`); };
+
+    expect(look.choose((place) => picks.push(place), (o) => { end = o; }).ok).toBe(true);
+    for (let i = 0; i < 1500 && phase() !== "viewing"; i++) frame();
+    run(60);
+    // Right to the second Pokémon, A: the program is asked, the game does not get it.
+    tap("right", 30);
+    expect(partyCursor(picture())).toBe(1);
+    tap("a");
+    expect(picks).toEqual([1]);
+    expect(partyCursor(picture())).toBe(1);
+    shot("choose-picked");
+    look.answer("summary", 1);
+    run(200);
+    expect(partyListShowing(picture())).toBe(false);
+    expect(bottomIsBlue(picture())).toBe(true);
+    shot("choose-summary");
+    tap("b", 150);
+    expect(partyListShowing(picture())).toBe(true);
+    tap("left", 30);
+    tap("a");
+    expect(picks).toEqual([1, 0]);
+    look.answer("trade", 0);
+    for (let i = 0; i < 900 && look.active; i++) frame();
+    expect(end).toEqual({ ok: true, why: "", picked: 0 });
+    g.frames(30, 0, 1);
+    expect(host.flags()).toEqual({ task: 0, running: 1 });
+    expect(Array.from(g.peek(layout.partyHeader, 8 + layout.partySlots * PARTY_SIZE))).toEqual(Array.from(partyBefore));
+    expect(seen).toEqual([]);
+
+    // Backing out of the party screen chooses nothing.
+    end = null;
+    expect(look.choose(() => undefined, (o) => { end = o; }).ok).toBe(true);
+    for (let i = 0; i < 1500 && phase() !== "viewing"; i++) frame();
+    run(30);
+    tap("b", 30);
+    for (let i = 0; i < 900 && look.active; i++) frame();
+    expect(end).toEqual({ ok: true, why: "", picked: undefined });
+
+    // Their offer: straight to its summary; B from it closes everything.
+    const offered = new Uint8Array(1 + PARTY_SIZE);
+    offered[0] = 1;
+    offered.set(asSpecies(own.subarray(1, 1 + PARTY_SIZE), 64, [100]), 1);
+    end = null;
+    const shownBefore = frames;
+    let firstShown = -1;
+    expect(look.begin(offered, (o) => { end = o; }, { summary: true }).ok).toBe(true);
+    for (let i = 0; i < 1500 && firstShown < 0; i++) { frame(); if (look.active && !look.hides(picture())) firstShown = frames - shownBefore; }
+    run(60);
+    // What is first shown is the summary, not the party list.
+    expect(partyListShowing(picture())).toBe(false);
+    expect(bottomIsBlue(picture())).toBe(true);
+    shot("offer-summary");
+    run(6, 1 << BIT.b);
+    let listShown = false;
+    for (let i = 0; i < 900 && look.active; i++) { frame(); if (look.active && !look.hides(picture()) && partyListShowing(picture())) listShown = true; }
+    console.log(`the offered Pokémon's summary after ${firstShown} frames; list shown: ${listShown}; seen that should not be: ${seen.join(", ") || "nothing"}`);
+    expect(listShown).toBe(false);
+    expect(end).toEqual({ ok: true, why: "", picked: undefined });
+    g.frames(30, 0, 1);
+    expect(host.flags()).toEqual({ task: 0, running: 1 });
+    expect(Array.from(g.peek(layout.partyHeader, 8 + layout.partySlots * PARTY_SIZE))).toEqual(Array.from(partyBefore));
+    expect(seen).toEqual([]);
   });
 });

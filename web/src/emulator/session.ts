@@ -6,7 +6,7 @@ import { InputHub } from "./inputHub";
 import type { Controls, Hotkey } from "./input";
 import { loadProblem } from "./rom";
 import { squeeze } from "./squeeze";
-import type { FromWorker, OwnedMon, Stats, ToWorker, TradeTerms } from "./protocol";
+import type { FromWorker, OwnedMon, Stats, ToWorker, TradeTerms, TradeOffer } from "./protocol";
 import type { UiButton, UiScreen } from "./ui";
 
 export interface SessionHandlers {
@@ -30,6 +30,14 @@ export interface SessionHandlers {
   party(species: number[], lead: number | null): void;
   /** A look at the partner's party ended badly (the game's own screens did not open, or something went wrong): what to tell the player. */
   lookFailed(why: string): void;
+  /** Frames are being run unseen, or have just stopped being: no warning of breaking sound for a moment. */
+  quiet(): void;
+  /** A look ended (the player left the game's screens): the menu that asked for it may come back. */
+  lookEnded(): void;
+  /** Choosing what to trade, in the game's party screen: the player pressed A on a Pokémon. */
+  tradePick(place: number, offer: TradeOffer | null): void;
+  /** The party screen for choosing closed: with the Pokémon to offer, or none. */
+  tradeChosen(offer: TradeOffer | null, why: string): void;
   hotkey(hotkey: Hotkey): void;
   fastForward(held: boolean): void;
   pads(count: number): void;
@@ -126,6 +134,29 @@ export class EmulatorSession {
     this.send({ type: "lookStop" });
   }
 
+  /** Opens the player's party screen to choose what to trade (partyView.ts). */
+  tradeChoose(): Promise<{ ok: boolean; why: string }> {
+    return this.ask((ticket) => ({ type: "tradeChoose", ticket }), { ok: false, why: "The game did not answer." });
+  }
+
+  tradeAnswer(choice: "summary" | "trade" | "cancel", place: number) {
+    this.send({ type: "tradeAnswer", choice, place });
+  }
+
+  /** The partner's offered Pokémon in the game's own summary screen. */
+  tradeShow(party: string): Promise<{ ok: boolean; why: string }> {
+    return this.ask((ticket) => ({ type: "tradeShow", ticket, party }), { ok: false, why: "The game did not answer." });
+  }
+
+  /** The game's own trade animation and evolution; resolves when it is over (the evolution and new moves wait for the player, so it can take minutes). */
+  tradeScene(): Promise<{ ok: boolean; why: string; species: number | null }> {
+    return this.ask((ticket) => ({ type: "tradeScene", ticket }), { ok: false, why: "The game did not answer.", species: null }, 900);
+  }
+
+  tradeSave(): Promise<{ ok: boolean; why: string }> {
+    return this.ask((ticket) => ({ type: "tradeSave", ticket }), { ok: false, why: "The game did not answer." }, 120);
+  }
+
   private send(message: ToWorker, transfer: Transferable[] = []) {
     if (!this.ended) this.worker.postMessage(message, transfer);
   }
@@ -159,7 +190,16 @@ export class EmulatorSession {
       case "tradeOwned": this.answered(message.ticket, { idle: message.idle, mons: message.mons }); break;
       case "tradeChecked": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
       case "lookAsked": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
-      case "lookEnded": if (!message.ok) this.handlers.lookFailed(message.why); break;
+      case "lookEnded":
+        if (!message.ok) this.handlers.lookFailed(message.why);
+        else this.handlers.lookEnded();
+        break;
+      case "tradeChoosing": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
+      case "tradePick": this.handlers.tradePick(message.place, message.offer); break;
+      case "tradeChosen": this.handlers.tradeChosen(message.offer, message.ok ? "" : message.why); break;
+      case "tradeSceneDone": this.answered(message.ticket, { ok: message.ok, why: message.why, species: message.species }); break;
+      case "tradeSaved": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
+      case "quiet": this.handlers.quiet(); break;
       case "tradeApplied": this.answered(message.ticket, { ok: message.ok, why: message.why, gave: message.gave, got: message.got }); break;
       case "tradeRolledBack": this.answered(message.ticket, message.ok); break;
       case "state": {

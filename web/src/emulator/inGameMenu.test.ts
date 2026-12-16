@@ -6,7 +6,6 @@ const view = (more: Partial<TradeView> = {}): TradeView => ({ stage: "choosing",
 const context = (more: Partial<MenuContext> = {}): MenuContext => ({
   partner: "Jeff", online: true, allowed: true, canTrade: true, trade: view(), hour: 14,
   leads: { self: { name: "Pip", friendship: 250 }, partner: { name: "Mew", friendship: 70 } },
-  owned: [{ key: "a", name: "Pip", level: 9, species: 393, place: "Party" }, { key: "b", name: "Rattata", level: 3, species: 19, place: "Box 1" }],
   ...more,
 });
 const at = (stage: MenuState["stage"], cursor = 0): MenuState => ({ stage, cursor });
@@ -57,22 +56,27 @@ describe("the menu inside the game", () => {
     expect(press(at("look", 0), "b", context())).toMatchObject({ state: { stage: "interact", cursor: 1 }, actions: [{ kind: "lookStop" }] });
   });
 
-  it("picks one of the player's own, offers it, and shows both sides of the trade", () => {
+  it("opens the game's party screen to choose, asks what to do with the one picked, and shows both sides of the trade", () => {
     const opened = press(at("interact", 0), "a", context());
-    expect(opened).toMatchObject({ state: { stage: "pick" }, actions: [{ kind: "refresh" }] });
-    const list = screenFor(at("pick", 1), context());
-    expect(list).toMatchObject({ kind: "list", cursor: 1 });
-    const offered = press(at("pick", 1), "a", context());
-    expect(offered).toMatchObject({ state: { stage: "trade" }, actions: [{ kind: "offer", key: "b" }] });
+    expect(opened).toMatchObject({ state: { stage: "choosing" }, actions: [{ kind: "refresh" }, { kind: "choose" }] });
+    // The game's own screen is up: nothing of ours over it.
+    expect(screenFor(at("choosing"), context())).toBeNull();
+    const ask: MenuState = { stage: "ask", cursor: 0, place: 2, name: "PIP" };
+    expect(screenFor(ask, context())).toMatchObject({ kind: "menu", prompt: ["What will you do with PIP?"], items: [{ label: "SUMMARY" }, { label: "TRADE" }, { label: "CANCEL" }] });
+    expect(press(ask, "a", context()).actions).toEqual([{ kind: "answer", choice: "summary", place: 2 }]);
+    expect(press({ ...ask, cursor: 1 }, "a", context()).actions).toEqual([{ kind: "answer", choice: "trade", place: 2 }]);
+    expect(press(ask, "b", context())).toMatchObject({ state: { stage: "choosing" }, actions: [{ kind: "answer", choice: "cancel", place: 2 }] });
     const both = context({ trade: view({ mine: { id: 1, summary: { nickname: "Rattata", level: 3 } }, theirs: { id: 2, summary: { nickname: "Mew", level: 5 } } }) });
     const screen = screenFor(at("trade", 0), both);
-    expect(screen).toMatchObject({ kind: "message", choices: ["AGREE", "CHANGE", "CANCEL"] });
+    expect(screen).toMatchObject({ kind: "message", choices: ["AGREE", "SUMMARY", "CHANGE", "CANCEL"] });
     // The two Pokémon are rows above the dialog box, the box says only where the trade has got to.
     expect(screen && screen.kind === "message" && screen.rows).toMatchObject([{ label: "Rattata Lv3", sub: "You give" }, { label: "Mew Lv5", sub: "Jeff gives" }]);
     expect(screen && screen.kind === "message" && screen.lines).toEqual(["Both of you must agree."]);
     expect(press(at("trade", 0), "a", both).actions).toEqual([{ kind: "confirm" }]);
-    expect(press(at("trade", 1), "a", both)).toMatchObject({ state: { stage: "pick" }, actions: [{ kind: "withdraw" }, { kind: "refresh" }] });
-    expect(press(at("trade", 2), "a", both)).toMatchObject({ state: { stage: "interact" }, actions: [{ kind: "withdraw" }] });
+    // Their offer in the game's own summary screen; changing goes back to the party screen.
+    expect(press(at("trade", 1), "a", both)).toMatchObject({ state: { stage: "showing" }, actions: [{ kind: "show" }] });
+    expect(press(at("trade", 2), "a", both)).toMatchObject({ state: { stage: "choosing" }, actions: [{ kind: "withdraw" }, { kind: "choose" }] });
+    expect(press(at("trade", 3), "a", both)).toMatchObject({ state: { stage: "interact" }, actions: [{ kind: "withdraw" }] });
     expect(press(at("trade", 0), "b", both)).toMatchObject({ state: { stage: "interact" }, actions: [{ kind: "withdraw" }] });
   });
 

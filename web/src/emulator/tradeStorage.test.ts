@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGame } from "./gameReader";
-import { PARTY_SIZE, BOX_SIZE, blockOrder, checksum, crypt, emptyBoxMon, emptyPartyMon, readBoxMon } from "./pokemonBytes";
-import { applyTrade, freeBoxSlot, layoutFor, ownedPokemon, partyLook, readSpot, type Layout, type Ram } from "./tradeStorage";
+import { PARTY_SIZE, BOX_SIZE, blockOrder, checksum, crypt, emptyBoxMon, emptyPartyMon } from "./pokemonBytes";
+import { applyTrade, layoutFor, ownedPokemon, partyLook, type Layout, type Ram } from "./tradeStorage";
 import reader from "../../../tools/data/reader_platinum.json";
 
 const START = 0x02000000;
@@ -74,45 +74,44 @@ describe("the layout", () => {
   });
 });
 
+/** A party Pokémon as it comes down the line: the box form and a believable battle half. */
+const arriving = (box: Uint8Array, hp = 30) => withVitals(box, hp);
+
 describe("applyTrade", () => {
   const A = makeMon(0x11111111, 25), B = makeMon(0x22222222, 150), C = makeMon(0x33333333, 393), IN = makeMon(0x44444444, 6, 999, 7);
+  const party = (slot: number) => ({ kind: "party" as const, slot });
 
-  it("puts what came into the slot a boxed Pokémon was given up from, and sets the flag", () => {
-    const { ram, layout, setParty, putBox } = game();
-    setParty(A);
-    putBox(2, 5, B);
-    const result = applyTrade(ram, layout, { spot: { kind: "box", box: 2, slot: 5 }, raw: B }, IN);
-    expect(result).toMatchObject({ ok: true, received: { box: 2, slot: 5 } });
-    expect(Array.from(readSpot(ram, layout, { kind: "box", box: 2, slot: 5 })!)).toEqual(Array.from(IN));
+  it("puts what came into the party slot of what was given, as the game does, and leaves the rest where it was", () => {
+    const { ram, layout, setParty } = game();
+    setParty(A, B, C);
+    const before = ram.read(layout.party, 3 * PARTY_SIZE)!;
+    const result = applyTrade(ram, layout, { spot: party(1), raw: B }, arriving(IN));
+    expect(result).toMatchObject({ ok: true, slot: 1, gave: { species: 150 }, got: { species: 6 } });
+    expect(ram.read(layout.partyHeader, 8)![4]).toBe(3);
+    expect(Array.from(ram.read(layout.party + PARTY_SIZE, PARTY_SIZE)!)).toEqual(Array.from(arriving(IN)));
+    expect(Array.from(ram.read(layout.party, PARTY_SIZE)!)).toEqual(Array.from(before.subarray(0, PARTY_SIZE)));
+    expect(Array.from(ram.read(layout.party + 2 * PARTY_SIZE, PARTY_SIZE)!)).toEqual(Array.from(before.subarray(2 * PARTY_SIZE)));
     expect(flagSet(ram, layout)).toBe(true);
-    expect(ownedPokemon(ram, layout).map((one) => one.mon.species).sort((a, b) => a - b)).toEqual([6, 25]);
   });
 
-  it("takes a Pokémon out of the party by closing the gap, and puts what came into the first free box slot from the open box", () => {
-    const { ram, layout, setParty, putBox } = game();
-    setParty(A, B, C);
-    putBox(0, 0, makeMon(0x55555555, 1));
-    ram.write(layout.currentBox, Uint8Array.of(3, 0, 0, 0));
-    const result = applyTrade(ram, layout, { spot: { kind: "party", slot: 1 }, raw: B }, IN);
-    expect(result).toMatchObject({ ok: true, received: { box: 3, slot: 0 } });
-    const header = ram.read(layout.partyHeader, 8)!;
-    expect(header[0]).toBe(6);
-    expect(header[4]).toBe(2);
-    expect(readBoxMon(readSpot(ram, layout, { kind: "party", slot: 0 })!)).toMatchObject({ mon: { species: 25 } });
-    expect(readBoxMon(readSpot(ram, layout, { kind: "party", slot: 1 })!)).toMatchObject({ mon: { species: 393 } });
-    // The place the last Pokémon was is empty again, in the game's own empty form, whole slot.
-    expect(Array.from(ram.read(layout.party + 2 * PARTY_SIZE, PARTY_SIZE)!)).toEqual(Array.from(emptyPartyMon()));
-    expect(Array.from(readSpot(ram, layout, { kind: "box", box: 3, slot: 0 })!)).toEqual(Array.from(IN));
-    expect(flagSet(ram, layout)).toBe(true);
+  it("can trade the only Pokémon in the party, one for one", () => {
+    const { ram, layout, setParty } = game();
+    setParty(A);
+    expect(applyTrade(ram, layout, { spot: party(0), raw: A }, arriving(IN)).ok).toBe(true);
+    expect(ownedPokemon(ram, layout).map((one) => one.mon.species)).toEqual([6]);
   });
 
   it("refuses, and writes nothing, when it should", () => {
-    const refusals: [string, (t: ReturnType<typeof game>) => { raw: Uint8Array; spot: { kind: "party"; slot: number } | { kind: "box"; box: number; slot: number } }, Uint8Array, RegExp][] = [
-      ["the last party Pokémon", ({ setParty }) => { setParty(A); return { spot: { kind: "party", slot: 0 }, raw: A }; }, IN, /at least one/],
-      ["a changed Pokémon", ({ setParty }) => { setParty(A, B); return { spot: { kind: "party", slot: 1 }, raw: C }; }, IN, /changed/],
-      ["something that is not a Pokémon", ({ setParty }) => { setParty(A, B); return { spot: { kind: "party", slot: 1 }, raw: B }; }, new Uint8Array(BOX_SIZE), /whole Pokémon/],
-      ["a damaged Pokémon", ({ setParty }) => { setParty(A, B); return { spot: { kind: "party", slot: 1 }, raw: B }; }, (() => { const bad = IN.slice(); bad[50] ^= 1; return bad; })(), /whole Pokémon/],
-      ["one they already have", ({ setParty }) => { setParty(A, B); return { spot: { kind: "party", slot: 1 }, raw: B }; }, A, /already have/],
+    type Give = { raw: Uint8Array; spot: { kind: "party"; slot: number } | { kind: "box"; box: number; slot: number } };
+    const refusals: [string, (t: ReturnType<typeof game>) => Give, Uint8Array, RegExp][] = [
+      ["a changed Pokémon", ({ setParty }) => { setParty(A, B); return { spot: party(1), raw: C }; }, arriving(IN), /changed/],
+      ["a boxed Pokémon", ({ setParty, putBox }) => { setParty(A); putBox(2, 5, B); return { spot: { kind: "box", box: 2, slot: 5 }, raw: B }; }, arriving(IN), /party/],
+      ["something that is not a Pokémon", ({ setParty }) => { setParty(A, B); return { spot: party(1), raw: B }; }, new Uint8Array(PARTY_SIZE), /whole Pokémon/],
+      ["only the box half", ({ setParty }) => { setParty(A, B); return { spot: party(1), raw: B }; }, IN, /not a Pokémon/],
+      ["a damaged Pokémon", ({ setParty }) => { setParty(A, B); return { spot: party(1), raw: B }; }, (() => { const bad = arriving(IN).slice(); bad[50] ^= 1; return bad; })(), /whole Pokémon/],
+      ["one they already have", ({ setParty }) => { setParty(A, B); return { spot: party(1), raw: B }; }, arriving(A), /already have/],
+      ["nothing left that can battle", ({ ram, layout, setParty }) => { setParty(A, B); ram.write(layout.party, withVitals(A, 0)); return { spot: party(1), raw: B }; }, arriving(IN, 0), /battle/],
+      ["an empty slot of the party", ({ setParty }) => { setParty(A); return { spot: party(1), raw: B }; }, arriving(IN), /party/],
     ];
     for (const [label, arrange, incoming, why] of refusals) {
       const t = game();
@@ -123,17 +122,6 @@ describe("applyTrade", () => {
       if (!result.ok) expect(result.why, label).toMatch(why);
       expect(identical(t.ram.bytes, before), label).toBe(true);
     }
-  });
-
-  it("says when the boxes are full, and leaves the party alone", () => {
-    const t = game();
-    t.setParty(A, B);
-    for (let box = 0; box < t.layout.boxes; box++) for (let slot = 0; slot < t.layout.slotsPerBox; slot++) t.putBox(box, slot, makeMon(0x60000000 + box * 100 + slot, 1 + ((box + slot) % 400)));
-    expect(freeBoxSlot(t.ram, t.layout)).toBeNull();
-    const before = t.ram.bytes.slice();
-    const result = applyTrade(t.ram, t.layout, { spot: { kind: "party", slot: 1 }, raw: B }, IN);
-    expect(result).toEqual({ ok: false, why: "the boxes are full" });
-    expect(identical(t.ram.bytes, before)).toBe(true);
   });
 });
 
