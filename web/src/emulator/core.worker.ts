@@ -479,7 +479,7 @@ function drawOverlays(view: View, layers: Layers | null) {
   updateLight(view, now);
   cost.light += performance.now() - lightFrom;
   const things: Drawable[] = [];
-  // Where the player's own picture is in the game's depth, so that a Pokémon a tile behind them is behind them on a stair as on the flat (see sideOnGround).
+  // Where the player's own picture is in the game's depth, so that a PokÃ©mon a tile behind them is behind them on a stair as on the flat (see sideOnGround).
   let heroGuard: { profile: HeroProfile; left: number; top: number; right: number; bottom: number } | null = null;
   const heroSpot = depthNow ? partnerOnScreen(view, { map: view.map }, view.at) : null;
   const heroLine = depthNow && heroSpot ? heroProfile(depthNow.at, heroSpot) : null;

@@ -410,7 +410,7 @@ describe("walking over the border between two maps of the open world", () => {
     expect(isWarp(3, 3, 40)).toBe(true);
   });
 
-  it("keeps the Pokémon that follows there the whole way over: never gone, never out of place", () => {
+  it("keeps the PokÃ©mon that follows there the whole way over: never gone, never out of place", () => {
     forgetWorlds();
     const trail = new Trail();
     trail.push(3, 175, 790, 0, 0, 0);
@@ -450,14 +450,14 @@ describe("walking over the border between two maps of the open world", () => {
   });
 });
 
-describe("which side of the player a Pokémon on a stair is", () => {
+describe("which side of the player a PokÃ©mon on a stair is", () => {
   it("is behind them a tile up the stair even where its own distance from the camera is the shorter", () => {
     const hero = { x: 174, z: 777 };
     const above = { x: 174, z: 776 };
     const climb = 16;
     const heroSpot = project(camera, [tileCentre(hero.x), 32, tileCentre(hero.z)])!;
     const followerSpot = project(camera, [tileCentre(above.x), 32 + climb, tileCentre(above.z)])!;
-    // The plain distance says the Pokémon is nearer than the player (the stair lifts it toward the camera more than the tile takes it away): drawn by that, it covers its owner.
+    // The plain distance says the PokÃ©mon is nearer than the player (the stair lifts it toward the camera more than the tile takes it away): drawn by that, it covers its owner.
     expect(followerSpot.depth).toBeLessThan(heroSpot.depth);
     // The ground says it is behind them, which is what decides.
     expect(sideOnGround(camera, hero, above)).toBe(1);
