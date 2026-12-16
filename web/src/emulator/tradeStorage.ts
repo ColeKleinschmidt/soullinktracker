@@ -147,6 +147,20 @@ function trade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, 
   return { ok: true, slot, gave: gave.mon, got: got.mon };
 }
 
+/** After the game has played the trade (tradeScene.ts): the Pokémon it came out with (evolved, or with a move it learned) goes into the party slot of the one that arrived. Only into the
+ *  slot that still holds that very Pokémon (`arrived`, as it was written there), and only a whole Pokémon of the same identity: anything else is left alone and null is said. */
+export function keepShown(ram: Ram, layout: Layout, slot: number, arrived: Uint8Array, after: Uint8Array): { species: number; evolved: boolean } | null {
+  if (arrived.length !== PARTY_SIZE || after.length !== PARTY_SIZE) return null;
+  const was = readBoxMon(arrived.subarray(0, BOX_SIZE));
+  const now = readBoxMon(after.subarray(0, BOX_SIZE));
+  if (was.kind !== "mon" || now.kind !== "mon" || was.mon.key !== now.mon.key || !readVitals(after)) return null;
+  const there = ram.read(partyAddress(layout, slot), BOX_SIZE);
+  if (!there || there.some((byte, i) => byte !== arrived[i])) return null;
+  if (!ram.write(partyAddress(layout, slot), after)) return null;
+  ram.write(layout.fullSaveRequired, word(1));
+  return { species: now.mon.species, evolved: now.mon.species !== was.mon.species };
+}
+
 export interface PartyLook {
   /** The national number of each Pokémon in the party, in order (eggs 0), and which of them follows the player: the first that is not an egg and can still battle, else the first that is not an egg. Null when it cannot be told now. */
   species: number[];

@@ -31,7 +31,7 @@ import { LookController, readOwnParty, type LookHost } from "./partyView";
 import { BOX_SIZE, PARTY_SIZE, asReceived, readBoxMon } from "./pokemonBytes";
 import { registerCaught } from "./pokedex";
 import { TradeScene } from "./tradeScene";
-import { applyTrade, checkTrade, layoutFor, ownedPokemon, partyLook, type Ram } from "./tradeStorage";
+import { applyTrade, checkTrade, keepShown, layoutFor, ownedPokemon, partyLook, type Ram } from "./tradeStorage";
 import { toHex } from "./gameReader";
 import type { FromWorker, InitMessage, Stats, ToWorker, TradeTerms, TradeOffer } from "./protocol";
 
@@ -604,7 +604,9 @@ function runFrame(wantDraw: boolean) {
   const controlled = !!lookFrame?.control;
   const held = performance.now() < tradeHoldUntil || uiScreen !== null;
   const playerKeys = keys & ~suppressKeys & ~(lookFrame?.mask ?? 0);
-  core._runFrame(draw ? 1 : 0, controlled ? lookFrame!.keys : held ? 0 : playerKeys, !held && !controlled && touch ? 1 : 0, held || controlled ? 0 : touch?.x ?? 0, held || controlled ? 0 : touch?.y ?? 0);
+  // No touching while one of the game's screens is up for looking or choosing: nothing on the bottom screen is needed there, and nothing should be movable by it.
+  const touched = !held && !controlled && !lookFrame && touch ? touch : null;
+  core._runFrame(draw ? 1 : 0, controlled ? lookFrame!.keys : held ? 0 : playerKeys, touched ? 1 : 0, touched?.x ?? 0, touched?.y ?? 0);
   // The keys go back to the player: what they happen to be holding is not theirs to press again.
   if (lookHadKeys && !controlled) suppressKeys = keys;
   lookHadKeys = controlled;
@@ -787,7 +789,7 @@ function restore(raw: Uint8Array): boolean {
   looking?.forget();
   if (scene?.active) {
     scene.forget();
-    post({ type: "tradeSceneDone", ticket: sceneTicket, ok: false, why: "A save state was loaded.", species: null });
+    post({ type: "tradeSceneDone", ticket: sceneTicket, ok: false, why: "A save state was loaded.", species: null, changed: false });
   }
   const at = core._stateGetPointer(raw.length);
   core.HEAPU8.set(raw, at);
@@ -1119,11 +1121,11 @@ let sceneTicket = 0;
 /** The game's trade animation, and its trade evolution, for the trade just written. The Pokémon that comes out (evolved, if it did) takes the received one's place. */
 function tradeShowScene(ticket: number) {
   sceneTicket = ticket;
-  whenOnField(() => playScene(ticket), () => post({ type: "tradeSceneDone", ticket, ok: false, why: "The game was not free to show the trade.", species: null }));
+  whenOnField(() => playScene(ticket), () => post({ type: "tradeSceneDone", ticket, ok: false, why: "The game was not free to show the trade.", species: null, changed: false }));
 }
 
 function playScene(ticket: number) {
-  const answer = (ok: boolean, why: string, species: number | null = null) => post({ type: "tradeSceneDone", ticket, ok, why, species });
+  const answer = (ok: boolean, why: string, species: number | null = null, changed = false) => post({ type: "tradeSceneDone", ticket, ok, why, species, changed });
   const base = ownReader?.saveBase();
   const host = lookHost();
   const table = base?.game.scene;
@@ -1139,19 +1141,13 @@ function playScene(ticket: number) {
   // The sky behind the animation, by the clock as the game has it: day, evening from five, night from eight until four.
   const hour = new Date().getHours();
   const background = hour >= 20 || hour < 4 ? 2 : hour >= 17 ? 1 : 0;
-  const before = asReceived(played.received);
   const started = scene.begin({ sent: played.sent, received: played.received, trainer: played.trainer, background }, (after) => {
-    const now = asReceived(after);
     const ground = tradeGround();
-    const slot = ground ? memory.read(ground.layout.party + played.slot * PARTY_SIZE, BOX_SIZE) : null;
-    // Only if it evolved (or learned a move), and only into the slot that still holds the Pokémon that arrived.
-    if (ground && now && before && slot && slot.every((byte, i) => byte === played.received[i]) && now.raw[0] === played.received[0] && now.raw[1] === played.received[1] && now.raw[2] === played.received[2] && now.raw[3] === played.received[3]) {
-      // The game's own bytes, as it left them (not the adjusted copy: the friendship it has now is the game's).
-      memory.write(ground.layout.party + played.slot * PARTY_SIZE, after);
-      if (now.species !== before.species && !now.isEgg) registerInPokedex(now.species, now.female);
-    }
+    const kept = ground ? keepShown(memory, ground.layout, played.slot, played.received, after) : null;
+    if (kept?.evolved) registerInPokedex(kept.species, asReceived(after)?.female ?? false);
     lastTrade = null;
-    answer(true, "", now?.species ?? null);
+    // Changed (it evolved, or learned a move): worth saving again.
+    answer(true, "", kept?.species ?? null, !!kept && after.some((byte, i) => byte !== played.received[i]));
   });
   if (!started.ok) answer(false, started.why);
 }

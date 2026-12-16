@@ -12,7 +12,7 @@ const env = (globalThis as unknown as { process?: { env: Record<string, string |
 const ready = !!env.SOULLINK_ROM && !!env.SOULLINK_STATE;
 
 interface Lab {
-  core: { _getSymbol(id: number): number; HEAPU8: Uint8Array };
+  core: { _getSymbol(id: number): number; HEAPU8: Uint8Array; _runFrame(draw: number, keys: number, touched: number, x: number, y: number): void };
   frames(count: number, keys?: number, draw?: number): void;
   peek(address: number, length: number): Uint8Array;
   poke(address: number, bytes: Uint8Array): void;
@@ -105,10 +105,21 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
     expect(bottomIsBlue(picture())).toBe(true);
     expect(Array.from(g.peek(layout.party, 8))).not.toEqual(Array.from(partyBefore.subarray(8, 16)));
     shot("look-party");
+    // Every other button on the list and in the summary, and the bottom screen touched all over: nothing of theirs moves while it is on the screen.
+    const theirsNow = () => Array.from(g.peek(layout.partyHeader, 8 + layout.partySlots * PARTY_SIZE));
+    const prod = () => {
+      const before = theirsNow();
+      for (const button of ["select", "start", "x", "y", "l", "r"] as const) tap(button, 40);
+      for (let x = 20; x < 256; x += 55) for (let y = 20; y < 192; y += 50) { g.core._runFrame(0, 0, 1, x, y); g.frames(3); g.frames(12, 0, 1); }
+      expect(theirsNow()).toEqual(before);
+      expect(look.swapped).toBe(true);
+    };
+    prod();
     // A on the Pokémon: its summary, with no submenu on the way.
     tap("a", 150);
     expect(submenuOpen(picture())).toBe(false);
     shot("look-summary");
+    prod();
     const moves = movesOf(g.peek(layout.party, PARTY_SIZE));
     expect(moves).toEqual([15, 19, 33, 57]);
     // To the moves page, into the mode where A reorders moves, and try to reorder.

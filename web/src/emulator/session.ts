@@ -149,8 +149,8 @@ export class EmulatorSession {
   }
 
   /** The game's own trade animation and evolution; resolves when it is over (the evolution and new moves wait for the player, so it can take minutes). */
-  tradeScene(): Promise<{ ok: boolean; why: string; species: number | null }> {
-    return this.ask((ticket) => ({ type: "tradeScene", ticket }), { ok: false, why: "The game did not answer.", species: null }, 900);
+  tradeScene(): Promise<{ ok: boolean; why: string; species: number | null; changed: boolean }> {
+    return this.ask((ticket) => ({ type: "tradeScene", ticket }), { ok: false, why: "The game did not answer.", species: null, changed: false }, 900);
   }
 
   tradeSave(): Promise<{ ok: boolean; why: string }> {
@@ -197,7 +197,7 @@ export class EmulatorSession {
       case "tradeChoosing": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
       case "tradePick": this.handlers.tradePick(message.place, message.offer); break;
       case "tradeChosen": this.handlers.tradeChosen(message.offer, message.ok ? "" : message.why); break;
-      case "tradeSceneDone": this.answered(message.ticket, { ok: message.ok, why: message.why, species: message.species }); break;
+      case "tradeSceneDone": this.answered(message.ticket, { ok: message.ok, why: message.why, species: message.species, changed: message.changed }); break;
       case "tradeSaved": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
       case "quiet": this.handlers.quiet(); break;
       case "tradeApplied": this.answered(message.ticket, { ok: message.ok, why: message.why, gave: message.gave, got: message.got }); break;

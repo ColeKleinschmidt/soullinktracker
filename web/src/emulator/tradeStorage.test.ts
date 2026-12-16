@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGame } from "./gameReader";
 import { PARTY_SIZE, BOX_SIZE, blockOrder, checksum, crypt, emptyBoxMon, emptyPartyMon } from "./pokemonBytes";
-import { applyTrade, layoutFor, ownedPokemon, partyLook, type Layout, type Ram } from "./tradeStorage";
+import { applyTrade, keepShown, layoutFor, ownedPokemon, partyLook, type Layout, type Ram } from "./tradeStorage";
 import reader from "../../../tools/data/reader_platinum.json";
 
 const START = 0x02000000;
@@ -120,6 +120,34 @@ describe("applyTrade", () => {
       const result = applyTrade(t.ram, t.layout, give, incoming);
       expect(result.ok, label).toBe(false);
       if (!result.ok) expect(result.why, label).toMatch(why);
+      expect(identical(t.ram.bytes, before), label).toBe(true);
+    }
+  });
+});
+
+describe("keeping what the game's scene came out with", () => {
+  const arrived = () => withVitals(makeMon(0x44444444, 64, 999, 7), 30);
+  const evolved = () => withVitals(makeMon(0x44444444, 65, 999, 7), 33, 33);
+  const setup = () => {
+    const t = game();
+    t.setParty(makeMon(0x11111111, 25), makeMon(0x22222222, 1));
+    t.ram.write(t.layout.party + PARTY_SIZE, arrived());
+    return t;
+  };
+
+  it("puts an evolved Pokémon in the slot of the one that arrived", () => {
+    const t = setup();
+    expect(keepShown(t.ram, t.layout, 1, arrived(), evolved())).toEqual({ species: 65, evolved: true });
+    expect(Array.from(t.ram.read(t.layout.party + PARTY_SIZE, PARTY_SIZE)!)).toEqual(Array.from(evolved()));
+    expect(flagSet(t.ram, t.layout)).toBe(true);
+  });
+
+  it("writes nothing when the slot holds something else now, or what came out is not that Pokémon", () => {
+    const other = withVitals(makeMon(0x55555555, 65, 999, 7), 30);
+    for (const [label, slot, after] of [["another slot", 0, evolved()], ["another Pokémon came out", 1, other], ["nothing whole", 1, new Uint8Array(PARTY_SIZE)]] as const) {
+      const t = setup();
+      const before = t.ram.bytes.slice();
+      expect(keepShown(t.ram, t.layout, slot, arrived(), after), label).toBeNull();
       expect(identical(t.ram.bytes, before), label).toBe(true);
     }
   });

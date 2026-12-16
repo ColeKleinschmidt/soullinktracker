@@ -154,7 +154,7 @@ export type FromWorker =
   | { type: "tradePick"; place: number; offer: TradeOffer | null }
   | { type: "tradeChosen"; ok: boolean; why: string; offer: TradeOffer | null }
   /** The trade's scene is over (`species`: what the received Pokémon is now). */
-  | { type: "tradeSceneDone"; ticket: number; ok: boolean; why: string; species: number | null }
+  | { type: "tradeSceneDone"; ticket: number; ok: boolean; why: string; species: number | null; changed: boolean }
   | { type: "tradeSaved"; ticket: number; ok: boolean; why: string }
   /** Frames the player is not shown began or ended (the menus driven behind a curtain): the sound may hiccup, and that is no sign of a slow computer. */
   | { type: "quiet" }

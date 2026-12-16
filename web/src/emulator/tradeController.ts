@@ -10,8 +10,8 @@ export interface TradeSession {
   tradeApply(terms: TradeTerms): Promise<{ ok: boolean; why: string; gave: string | null; got: string | null }>;
   tradeRollback(): Promise<boolean>;
   tradeRelease(): void;
-  /** The game's own trade animation and evolution for what was just written; resolves when it is over. */
-  tradeScene(): Promise<{ ok: boolean; why: string }>;
+  /** The game's own trade animation and evolution for what was just written; resolves when it is over (`changed`: the Pokémon came out of it different, so it is worth saving again). */
+  tradeScene(): Promise<{ ok: boolean; why: string; changed?: boolean }>;
   /** The game saved through its own menu. */
   tradeSave(): Promise<{ ok: boolean; why: string }>;
 }
@@ -117,10 +117,12 @@ export class TradeController {
     }
   }
 
-  /** Both games have the trade written: the game plays it (and any evolution), then saves, as it does after its own trades. */
+  /** Both games have the trade written. The game saves at once (so that closing the page during the animation cannot lose the trade, with the other player's game already holding
+   *  theirs), plays the trade and any evolution, and saves again if the Pokémon came out changed: the game's own trades save on either side too. */
   private async finishTrade(said: string) {
-    await this.session.tradeScene();
-    const saved = await this.session.tradeSave();
+    let saved = await this.session.tradeSave();
+    const shown = await this.session.tradeScene();
+    if (shown.changed || !saved.ok) saved = await this.session.tradeSave();
     this.set({ stage: "done", note: saved.ok ? `${said} The game was saved.` : `${said} Save the game now so it is kept.` });
     await this.refresh();
   }
