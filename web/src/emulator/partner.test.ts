@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGame, type Peek } from "./gameReader";
 import tableText from "../../../tools/data/reader_platinum.json";
-import { PartnerMotion, Trail, followPlace, forgetWorlds, isWarp, partnerOnScreen, pixelsPerUnit, project, readView, sideOnGround, tileCentre, type Camera, type View } from "./partner";
+import { PartnerMotion, Trail, followPlace, isWarp, partnerOnScreen, pixelsPerUnit, project, readView, setOpenWorld, sideOnGround, tileCentre, type Camera, type View } from "./partner";
 
 const game = parseGame(tableText as unknown as Record<string, unknown>);
 
@@ -401,17 +401,29 @@ describe("a Pokémon that follows through a door", () => {
 });
 
 describe("walking over the border between two maps of the open world", () => {
-  it("is not a warp: a step across keeps the path, a door or a fly does not", () => {
+  it("is not a warp: a step across keeps the path, a door, stairs or a fly does not", () => {
+    setOpenWorld(game.openWorld);
     expect(isWarp(3, 343, 1)).toBe(false);
     expect(isWarp(3, 343, 0.125)).toBe(false);
+    // Into the Pokémon Center (6 is not on the open world), however small the jump.
     expect(isWarp(3, 6, 170)).toBe(true);
-    expect(isWarp(3, 6, 2.8)).toBe(true);
+    expect(isWarp(3, 6, 0.5)).toBe(true);
+    // Up the stairs inside a building: two maps with coordinates of their own, though the position may hardly move.
+    expect(isWarp(6, 7, 1)).toBe(true);
     expect(isWarp(3, 3, 2)).toBe(false);
     expect(isWarp(3, 3, 40)).toBe(true);
+    // A fly from one town to another.
+    expect(isWarp(3, 343, 40)).toBe(true);
+  });
+
+  it("knows Platinum's open world from the game's table: Jubilife and the route under it, not the inside of a building", () => {
+    expect(game.openWorld).toContain(3);
+    expect(game.openWorld).toContain(343);
+    expect(game.openWorld).not.toContain(6);
   });
 
   it("keeps the Pokémon that follows there the whole way over: never gone, never out of place", () => {
-    forgetWorlds();
+    setOpenWorld([3, 343]);
     const trail = new Trail();
     trail.push(3, 175, 790, 0, 0, 0);
     let worst = 0;
@@ -433,8 +445,8 @@ describe("walking over the border between two maps of the open world", () => {
     expect(trail.currentMap).toBe(343);
   });
 
-  it("keeps a partner walking when they cross, and shows them from the other map once the two are known to be one world", () => {
-    forgetWorlds();
+  it("keeps a partner walking when they cross, and shows them from the next map over but not from inside a building", () => {
+    setOpenWorld([3, 343]);
     const motion = new PartnerMotion(267, 4, 110, 0);
     motion.push({ map: 3, x: 175, z: 780, facing: 0 }, 0);
     motion.push({ map: 343, x: 175, z: 779, facing: 0 }, 300);
@@ -443,9 +455,9 @@ describe("walking over the border between two maps of the open world", () => {
     expect(mid.z).toBeGreaterThan(779);
     expect(mid.z).toBeLessThan(780);
     const view = { map: 3, x: 175, z: 777, facing: 0, at: { x: 175, z: 777 }, state: 0, running: true, height: 0, camera } as View;
-    // Not known to be one world yet... it is, from that crossing.
     expect(partnerOnScreen(view, { map: 343 }, { x: 175, z: 779 })).not.toBeNull();
-    forgetWorlds();
+    expect(partnerOnScreen(view, { map: 6 }, { x: 175, z: 779 })).toBeNull();
+    setOpenWorld([]);
     expect(partnerOnScreen(view, { map: 343 }, { x: 175, z: 779 })).toBeNull();
   });
 });

@@ -26,6 +26,8 @@ export interface ReaderGame {
   icons: { narc: string; first: number; count: number; paletteTable: string } | null;
   /** What a trade writes and where (tradeStorage.ts); the field system offsets are inside the field system, the rest from the save. */
   trade: Record<string, number> | null;
+  /** The map numbers that are parts of the open world (partner.ts `sameWorld`); none for a game whose table does not say, and then every change of map is taken for a door. */
+  openWorld: number[];
 }
 
 /** Bytes at a DS address (0x02xxxxxx), or null if they are not readable. The bytes may be a view of the emulator's memory: copy what is kept. */
@@ -42,6 +44,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
   const sprites = data.sprites as Record<string, string> | undefined;
   const icons = data.icons as Record<string, string> | undefined;
   const font = data.font as Record<string, string> | undefined;
+  const openWorld = data.open_world as { maps?: number[] } | undefined;
   return {
     code: data.game_code as string,
     name: data.name as string,
@@ -57,6 +60,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
     icons: icons && icons.narc && icons.palette_table ? { narc: icons.narc, first: Number(icons.first), count: Number(icons.count), paletteTable: icons.palette_table } : null,
     sprites: sprites && sprites.narc && sprites.boy && sprites.girl ? { narc: sprites.narc, boy: sprites.boy, girl: sprites.girl } : null,
     trade: trade ? Object.fromEntries(Object.entries(trade).filter(([name]) => !name.startsWith("_")).map(([name, value]) => [name, hexNumber(value)])) : null,
+    openWorld: openWorld?.maps ?? [],
   };
 }
 

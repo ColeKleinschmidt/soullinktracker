@@ -13,7 +13,7 @@ import { DS_FPS, FastBeat, Pacer } from "./speed";
 import { hashBytes, unpackState } from "./states";
 import { BIT } from "./input";
 import { canMeet, figureBounds, hits, stepOf } from "./meet";
-import { PartnerMotion, Trail, followPlace, isWarp, partnerOnScreen, readView, sideOnGround } from "./partner";
+import { PartnerMotion, Trail, followPlace, isWarp, partnerOnScreen, readView, setOpenWorld, sideOnGround } from "./partner";
 import { BILLBOARD_NEARER, HIDING_MARGIN, distanceOf, fitDepth, groundSamples, heroProfile, isHeroPixel, type DepthModel, type HeroProfile } from "./occlusion";
 import { RoomClient } from "./room";
 import { drawFigure, drawFollower } from "./partnerFigure";
@@ -703,6 +703,9 @@ let undo: Uint8Array | null = null;
 
 function snapshot(): Uint8Array | null {
   if (!core) return null;
+  // A copy of the game must never hold the other player's party (partyView.ts): put back later, by Undo say, it would be the player's own. So a look is ended first, which puts
+  // their own party back. (A state taken for keeping is refused before it gets here, see takeState: only loading and undoing end a look.)
+  if (looking?.swapped) looking.abort("A save state was loaded, so their POKéMON were put away.");
   const size = core._stateSave(0);
   if (size <= 0) return null;
   // The pointer, then the memory: the core's memory may have grown while it made the snapshot.
@@ -903,6 +906,7 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   }
   const game = READER_GAMES.find((one) => one.code === info?.code);
   readerGame = game;
+  setOpenWorld(game?.openWorld ?? []);
   characterFrames = readCharacterFrames(rom, game);
   iconSet = null;
   iconCanvases.clear();
