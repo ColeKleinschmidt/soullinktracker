@@ -1072,6 +1072,23 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual((status, json.loads(body)["location"]), (200, {"map": 3, "x": 174, "z": 777, "facing": 1}))
             self.assertEqual(json.loads(theirs.recv(2)), {"t": "presence", "online": False})
 
+    def test_a_look_at_the_partners_party_goes_to_the_partner_and_nobody_else_and_nothing_is_kept(self):
+        first, second = self.two_players()
+        party = "02" + "cd" * (2 * 236)
+        with self.room(second) as theirs, self.room(first) as mine:
+            theirs.recv(2)
+            mine.recv(2)
+            theirs.recv(2)  # presence of the first
+            mine.send(json.dumps({"t": "look", "what": "ask"}))
+            self.assertEqual(json.loads(theirs.recv(2)), {"t": "look", "what": "ask"})
+            theirs.send(json.dumps({"t": "look", "what": "show", "party": party}))
+            self.assertEqual(json.loads(mine.recv(2)), {"t": "look", "what": "show", "party": party})
+            # Not hex, or far too long: dropped, the line stays up.
+            theirs.send(json.dumps({"t": "look", "what": "show", "party": "zz"}))
+            theirs.send(json.dumps({"t": "look", "what": "show", "party": "ab" * 5000}))
+            theirs.send(json.dumps({"t": "ping"}))
+            self.assertEqual(json.loads(theirs.recv(2)), {"t": "pong"})
+
     def test_a_page_that_connects_later_is_told_where_the_partner_already_is(self):
         first, second = self.two_players()
         self.assertEqual(self.send(first)[0], 200)

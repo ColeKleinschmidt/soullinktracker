@@ -27,6 +27,7 @@ import { GameFont } from "./gameFont";
 import { pixelLettering, type Lettering } from "./lettering";
 import { SfxMixer } from "./sfx";
 import { drawUi, UI_BUTTONS, type UiScreen } from "./ui";
+import { LookController, readOwnParty, type LookHost } from "./partyView";
 import { applyTrade, checkTrade, layoutFor, ownedPokemon, partyLook, type Ram } from "./tradeStorage";
 import { toHex } from "./gameReader";
 import type { FromWorker, InitMessage, Stats, ToWorker, TradeTerms } from "./protocol";
@@ -79,6 +80,9 @@ let sampleRate = 48000;
 let player: string | null = null;
 
 let keys = 0;
+/** The other player's party being looked at in the game's own screens (partyView.ts), and whether it had the keys on the last frame. */
+let looking: LookController | null = null;
+let lookHadKeys = false;
 /** Until when the player's keys are held back from the game (a trade is being made), and the state the game goes back to if the other player's game could not take it. */
 let tradeHoldUntil = 0;
 /** The menu inside the game that the page asked for (ui.ts), the keys that were down when it went away (the game does not get them until they are let go), the small sounds, and the
@@ -581,10 +585,16 @@ function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[numbe
 
 function step(wantDraw: boolean) {
   if (!core) return;
-  const draw = wantDraw && shown;
+  // Looking at the partner's party: the controller has the keys while it opens the menus, and reads the picture (which must then be drawn, shown or not).
+  const lookFrame = looking && looking.active ? looking.next() : null;
+  const draw = (wantDraw && shown) || !!lookFrame?.picture;
   const seen = draw && overlaysWanted() ? readView(peek, readerGame!) : undefined;
+  const controlled = !!lookFrame?.control;
   const held = performance.now() < tradeHoldUntil || uiScreen !== null;
-  core._runFrame(draw ? 1 : 0, held ? 0 : keys & ~suppressKeys, !held && touch ? 1 : 0, held ? 0 : touch?.x ?? 0, held ? 0 : touch?.y ?? 0);
+  core._runFrame(draw ? 1 : 0, controlled ? lookFrame!.keys : held ? 0 : keys & ~suppressKeys, !held && !controlled && touch ? 1 : 0, held || controlled ? 0 : touch?.x ?? 0, held || controlled ? 0 : touch?.y ?? 0);
+  // The keys go back to the player: what they happen to be holding is not theirs to press again.
+  if (lookHadKeys && !controlled) suppressKeys = keys;
+  lookHadKeys = controlled;
   statFrames += 1;
   totalFrames += 1;
   // The sound of the frame, always asked for (the emulator's sound queue must be emptied), and kept to be played (also in Fast Forward: it is played as fast as it comes).
@@ -702,6 +712,8 @@ function snapshot(): Uint8Array | null {
 
 function restore(raw: Uint8Array): boolean {
   if (!core) return false;
+  // The whole game is replaced: what the look saved belongs to the game that is gone.
+  looking?.forget();
   const at = core._stateGetPointer(raw.length);
   core.HEAPU8.set(raw, at);
   return core._stateLoad(raw.length) === 1;
@@ -721,6 +733,11 @@ function pictureOfScreens(): Promise<Blob | null> {
 }
 
 async function takeState(ticket: number, picture: boolean) {
+  // Never a state of a game that holds the other player's party: it would bring it back as the player's.
+  if (looking?.swapped) {
+    post({ type: "state", ticket, bytes: null, picture: null, at: Date.now(), saveHash: null });
+    return;
+  }
   const raw = snapshot();
   const at = Date.now();
   if (!raw) {
@@ -788,7 +805,7 @@ function startUplink(who: string) {
 
   // The game, about every three seconds (the script's pace). Nothing is sent for a game the tracker has no table for, or while the game is paused.
   const snapshots = setInterval(async () => {
-    if (paused || !core) return;
+    if (paused || !core || looking?.swapped) return;
     const reading = reader.snapshot();
     if (!reading || reading.state === "wrong_game") return;
     state = reading.state;
@@ -822,7 +839,7 @@ function startUplink(who: string) {
   })();
   // The first reading as soon as the game has had a moment to start.
   setTimeout(() => void (async () => {
-    const reading = core && reader.snapshot();
+    const reading = core && !looking?.swapped && reader.snapshot();
     if (reading && reading.state !== "wrong_game") {
       state = reading.state;
       await sync.observe(reading.text, Date.now());
@@ -934,7 +951,8 @@ let lastParty = "";
 /** The Pokémon that follows is read from the game's memory here, a few times a second, not waited for from the site (which hears of a party change in seconds): the page is told the
  *  moment the one in front changes, and which others are in the party so that their pictures are ready. Cheap: a few words of memory and a Pokémon or six. */
 function watchParty() {
-  if (paused || !core) return;
+  // Not while the other player's party is in the game's memory: it is not the player's.
+  if (paused || !core || looking?.swapped) return;
   const ground = tradeGround();
   if (!ground) return;
   const look = partyLook(memory, ground.layout);
@@ -992,6 +1010,99 @@ function tradeRollback(ticket: number) {
   post({ type: "tradeRolledBack", ticket, ok });
 }
 
+// Looking at the partner's party in the game's own screens (partyView.ts; docs/MULTIPLAYER_PLAN.md, "The game's own screens") ---------------------
+
+/** A look waiting for the partner's page to show its party (the page asked for it). */
+let lookWaiting: { ticket: number; timer: ReturnType<typeof setTimeout> } | null = null;
+
+const wordAt = (address: number) => {
+  const raw = peek(address, 4);
+  return raw ? (raw[0] | (raw[1] << 8) | (raw[2] << 16) | (raw[3] << 24)) >>> 0 : null;
+};
+
+/** What the controller needs of this game: the memory, where the party and the bag are, the field system's two flags and the picture; null for a game with no table or a title screen. */
+function lookHost(): LookHost | null {
+  const ground = tradeGround();
+  const base = ownReader?.saveBase();
+  const game = base?.game;
+  const bag = game?.fields.bag;
+  if (!core || !ground || !base || !game || !game.trade || !game.position || !bag) return null;
+  const trade = game.trade;
+  const spec = game.position;
+  return {
+    ram: memory,
+    layout: ground.layout,
+    bag: { address: base.save + bag[0], length: bag[1] },
+    flags: () => {
+      const pointer = wordAt(game.basePointer);
+      const field = pointer ? wordAt(pointer + spec.field_system) : null;
+      const task = field ? wordAt(field + trade.field_task) : null;
+      const running = field ? wordAt(field + trade.field_running_map) : null;
+      return task === null || running === null ? null : { task, running };
+    },
+    picture: () => (core ? core.HEAPU8.subarray(core._getSymbol(4), core._getSymbol(4) + WIDTH * HEIGHT * 4) : null),
+  };
+}
+
+/** The player chose to look at the partner's party: ask for it (the partner's game answers by itself), and open the game's own screens for it when it comes. */
+function lookAsk(ticket: number) {
+  const fail = (why: string) => post({ type: "lookAsked", ticket, ok: false, why });
+  const who = partnerName || "Your partner";
+  if (!room?.connected || !partnerOnline) return fail(`${who} is not playing now.`);
+  if (looking?.active || lookWaiting) return fail("Already looking.");
+  if (!lookHost()) return fail("This game cannot show a party.");
+  const timer = setTimeout(() => {
+    if (lookWaiting?.ticket !== ticket) return;
+    lookWaiting = null;
+    fail(`${who}'s game did not answer.`);
+  }, 8_000);
+  lookWaiting = { ticket, timer };
+  if (!room.sendLook({ what: "ask" })) {
+    clearTimeout(timer);
+    lookWaiting = null;
+    fail("The line to your partner is down.");
+  }
+}
+
+function lookStop() {
+  if (lookWaiting) {
+    clearTimeout(lookWaiting.timer);
+    post({ type: "lookAsked", ticket: lookWaiting.ticket, ok: false, why: "Stopped." });
+    lookWaiting = null;
+  }
+  looking?.abort("Stopped.");
+}
+
+/** A word of the look came down the line from the partner's page. */
+function onLook(message: Record<string, unknown>) {
+  const who = partnerName || "Your partner";
+  if (message.what === "ask") {
+    // The partner wants to see this player's party: it is read from the game's memory and sent (never while the memory holds someone else's).
+    const ground = tradeGround();
+    const own = !looking?.swapped && ground ? readOwnParty(memory, ground.layout) : null;
+    if (own) room?.sendLook({ what: "show", party: toHex(own) });
+    else room?.sendLook({ what: "none", why: looking?.swapped ? "is looking at a party right now" : "has no party to show yet" });
+    return;
+  }
+  const waiting = lookWaiting;
+  if (!waiting) return;
+  lookWaiting = null;
+  clearTimeout(waiting.timer);
+  if (message.what === "none") {
+    post({ type: "lookAsked", ticket: waiting.ticket, ok: false, why: `${who} ${typeof message.why === "string" ? message.why : "cannot show it"}.` });
+    return;
+  }
+  const host = lookHost();
+  const party = message.what === "show" && typeof message.party === "string" ? fromHex(message.party) : null;
+  if (!host || !party) {
+    post({ type: "lookAsked", ticket: waiting.ticket, ok: false, why: "The party could not be shown." });
+    return;
+  }
+  looking = new LookController(host);
+  const outcome = looking.begin(party, (done) => post({ type: "lookEnded", ok: done.ok, why: done.why }));
+  post({ type: "lookAsked", ticket: waiting.ticket, ok: outcome.ok, why: outcome.why });
+}
+
 const reportRoom = () => post({ type: "room", line: !!room?.connected, partnerOnline });
 
 /** The live line to the site (room.ts): the player's steps go up it, the partner's come down it. */
@@ -1011,6 +1122,7 @@ function startRoom() {
       partnerHeardAt = performance.now();
     },
     trade: (message) => post({ type: "tradeLine", message }),
+    look: (message) => onLook(message),
   });
   room.start();
   intervals.push(setInterval(() => {
@@ -1054,6 +1166,7 @@ function reportStats() {
 }
 
 function stop() {
+  lookStop();
   running = false;
   clearTimeout(timer);
   intervals.forEach(clearInterval);
@@ -1088,11 +1201,13 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
           }
           break;
         }
-        if (pressed && partnerShown && partnerMotion.present && performance.now() - partnerHeardAt < PARTNER_STALE_MS) {
+        // Only on the field with nothing open: an A pressed in one of the game's own menus (its party screen, its Start menu, a message) is the game's, wherever the partner stands.
+        const onField = pressed && !!ownReader?.fieldIdle() && !looking?.active;
+        if (onField && partnerShown && partnerMotion.present && performance.now() - partnerHeardAt < PARTNER_STALE_MS) {
           const here = ownReader?.where();
           if (here && canMeet(here, partnerMotion.tile)) { post({ type: "meet" }); break; }
         }
-        if (pressed && followersShown) {
+        if (onField && followersShown) {
           const here = ownReader?.where();
           const who = here ? followerFacing(here) : null;
           if (who) {
@@ -1103,7 +1218,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         }
         break;
       }
-      case "click": if (!uiScreen && figureBox && hits(figureBox, data.x, data.y)) post({ type: "meet" }); break;
+      case "click": if (!uiScreen && figureBox && !looking?.active && ownReader?.fieldIdle() && hits(figureBox, data.x, data.y)) post({ type: "meet" }); break;
       case "ui": {
         const was = uiScreen !== null;
         uiScreen = data.screen;
@@ -1173,6 +1288,8 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       case "tradeApply": tradeApply(data.ticket, data); break;
       case "tradeRollback": tradeRollback(data.ticket); break;
       case "tradeRelease": tradeHoldUntil = 0; break;
+      case "lookAsk": lookAsk(data.ticket); break;
+      case "lookStop": lookStop(); break;
       case "stop": stop(); break;
     }
   } catch (problem) {

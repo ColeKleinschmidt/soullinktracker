@@ -28,6 +28,8 @@ export interface SessionHandlers {
   followerTalk(who: "self" | "partner"): void;
   /** The party changed in the game (a Pokémon put in front, caught, fainted): the national numbers of it, and which follows the player. */
   party(species: number[], lead: number | null): void;
+  /** A look at the partner's party ended badly (the game's own screens did not open, or something went wrong): what to tell the player. */
+  lookFailed(why: string): void;
   hotkey(hotkey: Hotkey): void;
   fastForward(held: boolean): void;
   pads(count: number): void;
@@ -115,6 +117,15 @@ export class EmulatorSession {
     this.send({ type: "tradeRelease" });
   }
 
+  /** Asks the partner for their party and shows it in the game's own Pokémon screens (partyView.ts). Resolves when it is on its way or why not; a long wait for the partner's page. */
+  lookAsk(): Promise<{ ok: boolean; why: string }> {
+    return this.ask((ticket) => ({ type: "lookAsk", ticket }), { ok: false, why: "The game did not answer." }, 12);
+  }
+
+  lookStop() {
+    this.send({ type: "lookStop" });
+  }
+
   private send(message: ToWorker, transfer: Transferable[] = []) {
     if (!this.ended) this.worker.postMessage(message, transfer);
   }
@@ -147,6 +158,8 @@ export class EmulatorSession {
       case "party": this.handlers.party(message.species, message.lead); break;
       case "tradeOwned": this.answered(message.ticket, { idle: message.idle, mons: message.mons }); break;
       case "tradeChecked": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
+      case "lookAsked": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
+      case "lookEnded": if (!message.ok) this.handlers.lookFailed(message.why); break;
       case "tradeApplied": this.answered(message.ticket, { ok: message.ok, why: message.why, gave: message.gave, got: message.got }); break;
       case "tradeRolledBack": this.answered(message.ticket, message.ok); break;
       case "state": {

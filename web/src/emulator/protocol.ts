@@ -74,6 +74,10 @@ export type ToWorker =
   | { type: "tradeRollback"; ticket: number }
   /** Give the player their keys back (the trade was called off). */
   | { type: "tradeRelease" }
+  /** Ask the partner to show their party and, when it comes, show it in the game's own Pokémon screens (answered by "lookAsked"; the end of the look by "lookEnded"). */
+  | { type: "lookAsk"; ticket: number }
+  /** Stop looking (or waiting to): everything is put back. */
+  | { type: "lookStop" }
   | { type: "stop" };
 
 export interface Stats {
@@ -122,4 +126,8 @@ export type FromWorker =
   | { type: "tradeLine"; message: Record<string, unknown> }
   | { type: "tradeChecked"; ticket: number; ok: boolean; why: string }
   | { type: "tradeApplied"; ticket: number; ok: boolean; why: string; gave: string | null; got: string | null }
-  | { type: "tradeRolledBack"; ticket: number; ok: boolean };
+  | { type: "tradeRolledBack"; ticket: number; ok: boolean }
+  /** The partner's party came and the game's own screens are being opened for it (`ok`), or it could not be shown (`why`, for the player). */
+  | { type: "lookAsked"; ticket: number; ok: boolean; why: string }
+  /** The look is over: the player left the screens (`ok`), or it went wrong while it ran (`why`). The game has its own party and bag back either way. */
+  | { type: "lookEnded"; ok: boolean; why: string };

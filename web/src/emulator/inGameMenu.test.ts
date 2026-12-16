@@ -6,7 +6,6 @@ const view = (more: Partial<TradeView> = {}): TradeView => ({ stage: "choosing",
 const context = (more: Partial<MenuContext> = {}): MenuContext => ({
   partner: "Jeff", online: true, allowed: true, canTrade: true, trade: view(), hour: 14,
   leads: { self: { name: "Pip", friendship: 250 }, partner: { name: "Mew", friendship: 70 } },
-  theirParty: [{ name: "Pip", level: 9, species: 393, place: "Party", hp: 28, maxHp: 28 }],
   owned: [{ key: "a", name: "Pip", level: 9, species: 393, place: "Party" }, { key: "b", name: "Rattata", level: 3, species: 19, place: "Box 1" }],
   ...more,
 });
@@ -55,7 +54,7 @@ describe("the menu inside the game", () => {
     expect(press(at("interact", 2), "down", context()).state.cursor).toBe(2);
     expect(press(at("interact", 0), "up", context()).state.cursor).toBe(0);
     expect(press(at("interact"), "b", context())).toMatchObject({ state: { stage: "closed" }, actions: [{ kind: "close" }] });
-    expect(press(at("party", 0), "b", context()).state.stage).toBe("interact");
+    expect(press(at("look", 0), "b", context())).toMatchObject({ state: { stage: "interact", cursor: 1 }, actions: [{ kind: "lookStop" }] });
   });
 
   it("picks one of the player's own, offers it, and shows both sides of the trade", () => {
@@ -119,5 +118,24 @@ describe("what the dialog box says on the trade screen", () => {
   it("shows an empty side as not chosen yet, and the icon of a chosen one", () => {
     const screen = screenFor(at("trade"), context({ trade: view({ mine: { id: 1, summary: { nickname: "Pip", level: 9, species_id: 393 } } }) }));
     expect(screen && screen.kind === "message" && screen.rows).toMatchObject([{ label: "Pip Lv9", icon: 393 }, { label: "Not chosen yet", sub: "Jeff gives", dim: true }]);
+  });
+});
+
+describe("looking at the partner's party", () => {
+  it("asks for it when PARTY is chosen, which the partner being away rules out", () => {
+    expect(press(at("interact", 1), "a", context())).toMatchObject({ state: { stage: "look" }, actions: [{ kind: "look" }] });
+    const away = press(at("interact", 1), "a", context({ online: false }));
+    expect(away.state.stage).toBe("interact");
+    expect(away.actions).toEqual([]);
+  });
+
+  it("waits with a line in the game's message box, then says why it could not and goes back to the choices", () => {
+    expect(screenFor(at("look"), context())).toMatchObject({ kind: "message", lines: ["Asking Jeff to show their POKéMON..."], choices: [] });
+    const failed: MenuState = { stage: "look", cursor: 0, note: "Jeff's game did not answer." };
+    expect(screenFor(failed, context())).toMatchObject({ kind: "message", lines: ["Jeff's game did not answer."], choices: ["OK"] });
+    for (const button of ["a", "b"] as const) expect(press(failed, button, context())).toMatchObject({ state: { stage: "interact", cursor: 1 }, actions: [] });
+    // While it waits, only B does anything (and takes the question back).
+    expect(press(at("look"), "a", context()).actions).toEqual([]);
+    expect(press(at("look"), "down", context()).state.stage).toBe("look");
   });
 });
