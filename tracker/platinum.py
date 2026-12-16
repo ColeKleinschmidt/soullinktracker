@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import struct
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from . import pk4
 
@@ -33,6 +34,15 @@ MAX_UNREADABLE = 5
 TRAINER_FLAG_BASE = 1360
 TRAINER_COUNT = 928
 FLAG_BYTES = 286  # flags 0 to 2287, one bit each
+
+# The story numbers ("vars"), two bytes each, stored just before the flags. The first is number 0x4000 in the game's scripts.
+VAR_BYTES = 0x240
+FIRST_VAR = 0x4000
+# Items people hand over, which the map takes off once the game has recorded them: {key: ("area:item" as in the map pack's rows), flag or var}. A bag cannot say
+# which of the eight Potion gifts was taken; the game can.
+_GIFTS = json.loads((Path(__file__).resolve().parent / "data" / "gift_flags_platinum.json").read_text(encoding="utf-8"))["gifts"]
+GIFT_FLAGS = {one["key"]: one["flag"] for one in _GIFTS if "flag" in one}
+GIFT_VARS = {one["key"]: (one["var"], one["atLeast"]) for one in _GIFTS if "var" in one}
 
 # The bag, the eight pockets one after another in the save (PKHeX's SAV4Pt, checked against dumps of a real run): each slot is an item number and a count (two bytes
 # each), packed from the start of its pocket, an empty slot all zeros. Offsets are from the start of the bag (save + 0x630), then how many slots the pocket has: items,
@@ -83,6 +93,8 @@ class GameState:
     location: dict | None = None
     # The numbers of the item flags that are set (items picked up off the ground), or None without the game's flags.
     item_flags: list[int] | None = None
+    # The handed-over items the game has recorded as given (keys of GIFT_FLAGS and GIFT_VARS), or None without the game's flags.
+    gifts: list[str] | None = None
     # What is in the bag, item number to how many (every pocket together), or None if the snapshot has no bag (an older reader) or the bytes are not one.
     bag: dict[int, int] | None = None
 
@@ -116,6 +128,14 @@ def defeated_trainers(flags: bytes) -> list[int]:
     """The numbers of the trainers whose defeated flag is set."""
     return [number for number in range(TRAINER_COUNT)
             if flags[(TRAINER_FLAG_BASE + number) // 8] >> ((TRAINER_FLAG_BASE + number) % 8) & 1]
+
+
+def given_gifts(flags: bytes, story: bytes | None) -> list[str]:
+    """The hand-overs the game has recorded. Without the story numbers (an older reader) the few that only they record are not said."""
+    given = [key for key, flag in GIFT_FLAGS.items() if flags[flag // 8] >> (flag % 8) & 1]
+    if story is not None:
+        given += [key for key, (var, least) in GIFT_VARS.items() if struct.unpack_from("<H", story, 2 * (var - FIRST_VAR))[0] >= least]
+    return sorted(given)
 
 
 def _field(snapshot: dict, name: str, size: int) -> bytes:
@@ -165,6 +185,11 @@ def parse_snapshot(text: str) -> GameState:
         flags = _field(snapshot, "trainer_flags", FLAG_BYTES)
         state.defeated = defeated_trainers(flags)
         state.item_flags = [n for n in ITEM_FLAGS if flags[n // 8] >> (n % 8) & 1]
+        try:
+            story = _field(snapshot, "vars", VAR_BYTES) if "vars" in snapshot else None
+        except SnapshotError:
+            story = None  # story numbers that cannot be read must not spoil the rest of the snapshot
+        state.gifts = given_gifts(flags, story)
     if "bag" in snapshot:
         try:
             state.bag = decode_bag(_field(snapshot, "bag", BAG_BYTES))

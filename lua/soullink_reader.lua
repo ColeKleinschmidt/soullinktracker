@@ -27,6 +27,8 @@ local GAMES = {
         -- the game's trainer list (928 trainers), so 2288 flags, one bit each. Found by comparing
         -- the save before and after fights (see save_dump.lua).
         flags = {0xFEC, 286},
+        -- The story numbers ("vars"), two bytes each, just before the flags. A few gifts are recorded only here (the Poke Balls on Route 202).
+        vars = {0xDAC, 576},
         -- The rival's name, as the player typed it (8 characters of 2 bytes). Found in PKHeX's SAV4Pt.
         rival = {0x27E8, 16},
         -- Where the player is: the game's Location struct (map number, warp, x, z, facing: five 4-byte numbers). The map
@@ -124,6 +126,7 @@ local function start_snapshot(sequence)
         game.rival and (',"rival":"' .. read_hex(save + game.rival[1], game.rival[2]) .. '"') or "",
         game.location and (',"location":"' .. read_hex(save + game.location[1], game.location[2]) .. '"') or "",
         game.bag and (',"bag":"' .. read_hex(save + game.bag[1], game.bag[2]) .. '"') or "",
+        game.vars and (',"vars":"' .. read_hex(save + game.vars[1], game.vars[2]) .. '"') or "",
         ',"pc":"',
     }
     -- Nothing in the party changed and the last full copy of the PC is recent: send that copy again.

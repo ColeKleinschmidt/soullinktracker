@@ -85,6 +85,8 @@ class RunViews:
                 "gender": save.get("gender"),
                 # The flags of the items picked up off the ground (see platinum.ITEM_FLAGS), to tick them off on the map.
                 "item_flags": save.get("item_flags"),
+                # The handed-over items the game has recorded as given, by "area:item" (see platinum.GIFT_FLAGS).
+                "gifts": save.get("gifts"),
                 # The numbers of the items this save has ever had in its bag or held by a Pokémon (see TrackerService._apply), so the map can tick what is handed over.
                 "items_seen": save.get("items_seen"),
                 # Where the player is in the game, {map, x, z, facing}, while the game is being read (kept in memory, never stored).

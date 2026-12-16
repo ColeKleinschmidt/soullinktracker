@@ -169,7 +169,7 @@ export class GameReader {
     if (!at) return { state: "no_save", text: JSON.stringify({ ...header, state: "no_save" }), code };
 
     const parts: Record<string, Uint8Array> = {};
-    for (const name of ["trainer", "party_header", "flags", "party", "rival", "location", "bag"]) {
+    for (const name of ["trainer", "party_header", "flags", "party", "rival", "location", "bag", "vars"]) {
       if (!(name in game.fields)) continue;
       const [offset, length] = game.fields[name];
       const data = this.ds(game, at.save + offset, length);
@@ -184,6 +184,7 @@ export class GameReader {
     if (parts.rival) body.rival = toHex(parts.rival);
     if (parts.location) body.location = toHex(parts.location);
     if (parts.bag) body.bag = toHex(parts.bag);
+    if (parts.vars) body.vars = toHex(parts.vars);
     body.pc = pc;
     return { state: "ok", text: JSON.stringify(body), code };
   }

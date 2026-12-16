@@ -68,7 +68,8 @@ def make_pokemon(
 
 def make_snapshot(party: list[bytes], boxes: dict[tuple[int, int], bytes],
                   trainer_name: str = "Dawn", trainer_ids: tuple[int, int] = (12345, 54321),
-                  defeated: tuple[int, ...] | None = None, gender: int = 0, bag: dict[int, int] | None = None) -> str:
+                  defeated: tuple[int, ...] | None = None, gender: int = 0, bag: dict[int, int] | None = None,
+                  set_flags: tuple[int, ...] = (), story: dict[int, int] | None = None) -> str:
     """`boxes` maps (box number, slot number), both starting at 1, to data. `bag` is item number to how many (put in the first pocket, which is as good as any to the decoder)."""
     pc = bytearray(platinum.PC_BYTES)
     for (box, slot), raw in boxes.items():
@@ -80,6 +81,11 @@ def make_snapshot(party: list[bytes], boxes: dict[tuple[int, int], bytes],
     for number in defeated or ():
         flag = platinum.TRAINER_FLAG_BASE + number
         flags[flag // 8] |= 1 << flag % 8
+    for flag in set_flags:
+        flags[flag // 8] |= 1 << flag % 8
+    story_bytes = bytearray(platinum.VAR_BYTES)
+    for number, value in (story or {}).items():
+        struct.pack_into("<H", story_bytes, 2 * (number - platinum.FIRST_VAR), value)
     bag_bytes = bytearray(platinum.BAG_BYTES)
     for slot, (item, count) in enumerate((bag or {}).items()):
         struct.pack_into("<HH", bag_bytes, 4 * slot, item, count)
@@ -93,6 +99,7 @@ def make_snapshot(party: list[bytes], boxes: dict[tuple[int, int], bytes],
         "party": b"".join(party).ljust(platinum.PARTY_BYTES, b"\0").hex(),
         "pc": pc.hex(),
         **({"trainer_flags": flags.hex()} if defeated is not None else {}),
+        **({"vars": story_bytes.hex()} if story is not None else {}),
         **({"bag": bag_bytes.hex()} if bag is not None else {}),
     })
 

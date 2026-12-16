@@ -217,7 +217,7 @@ class Reader:
         if save is None:
             return Reading("no_save", json.dumps({**header, "state": "no_save"}, separators=(",", ":")), code)
 
-        small = ("trainer", "party_header", "flags", "party", "rival", "location", "bag")
+        small = ("trainer", "party_header", "flags", "party", "rival", "location", "bag", "vars")
 
         def read_small():
             parts = {}
@@ -246,6 +246,8 @@ class Reader:
             body["location"] = parts["location"].hex()
         if "bag" in parts:
             body["bag"] = parts["bag"].hex()
+        if "vars" in parts:
+            body["vars"] = parts["vars"].hex()
         body["pc"] = pc
         return Reading("ok", json.dumps(body, separators=(",", ":")), code)
 
