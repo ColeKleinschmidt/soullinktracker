@@ -703,7 +703,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         resumed: (ok) => {
           if (ok && resume) {
             resumedFrom.current = true;
-            flash(`Picked up where you left off (${ago(resume.at, Date.now())}).`, { label: "Start over", run: () => void launch(file, again, { fresh: true }) }, 9000);
+            flash(`Resumed · ${ago(resume.at, Date.now())}`, { label: "Start over", run: () => void launch(file, again, { fresh: true }) }, 9000);
           } else {
             // The state could not be used: start the game from its own save instead, and say so.
             void launch(file, again, { fresh: true }).then(() => flash("Couldn't pick up where you left off, so the game started from its own save."));
@@ -948,9 +948,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         {/* The two screens: the canvas is put here by launch(). */}
         <div ref={host} hidden={!playing} data-smooth={smooth || undefined} style={{ width: size + 6 }}
           className={`emu-screen relative ${paused || !visible ? "emu-paused" : ""} ${focused ? "emu-focused" : ""}`} />
+        {/* A passing word (a toast) is one short line in a small white card; a problem that stays is the wider yellow one, which may take as many lines as it needs. */}
         {playing && (toast || soundBreaking || note) && (
-          <div role="status" className="absolute inset-x-2 top-12 z-10 flex flex-wrap items-center gap-1.5 rounded-lg border-2 border-ink bg-warn-soft p-1.5 shadow-[0_3px_0_#1c2947]">
-            <span className="min-w-0 flex-1">
+          <div role="status" className={`absolute top-12 z-10 flex items-center gap-2 rounded-lg border-2 border-ink shadow-[0_3px_0_#1c2947] ${toast
+            ? "left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 whitespace-nowrap bg-white py-1 pl-3 pr-1 text-[13px] font-bold"
+            : "inset-x-2 flex-wrap bg-warn-soft p-1.5"}`}>
+            <span className={toast ? "min-w-0 truncate" : "min-w-0 flex-1"}>
               {toast ? toast.text : soundBreaking ? "The sound is breaking up: this computer can't keep up. Try a lower speed, or close other tabs." : note}
             </span>
             {toast?.action && <Button onClick={() => { toast.action?.run(); setToast(null); }}>{toast.action.label}</Button>}

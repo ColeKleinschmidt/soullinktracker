@@ -5,6 +5,7 @@
 // worker only draws it and says which buttons were pressed, so what the player sees is the game's screen, not the page's. Nothing here touches the game's memory.
 import type { Emote } from "./followerTalk";
 import type { Lettering } from "./gameFont";
+import type { MenuPictures } from "./menuArt";
 
 export interface UiRow {
   label: string;
@@ -18,7 +19,7 @@ export interface UiRow {
 
 export type UiScreen =
   /** A short list of choices in a panel at the right, like the game's Start menu, with words in the dialog box under it when there are some. */
-  | { kind: "menu"; items: { label: string; enabled?: boolean }[]; cursor: number; prompt?: string[] }
+  | { kind: "menu"; items: { label: string; enabled?: boolean }[]; cursor: number; prompt?: string[]; /** Low on the screen, as the game puts its own menu over a party screen. */ low?: boolean }
   /** A tall list (Pokémon) a few rows at a time, with words in the dialog box under it. */
   | { kind: "list"; rows: UiRow[]; cursor: number; empty?: string; prompt?: string[] }
   /** Words in the dialog box, with a panel of rows above it at the left (what each side gives) and choices at the right when there are some. `more` shows the arrow of a message that waits for a button. */
@@ -102,7 +103,7 @@ function dialog(draw: Context, letters: Lettering, lines: readonly string[], mor
   fill(draw, BROWN_PALE, x + w - 20, y + 3, 2, inside);
   fill(draw, BROWN_LIGHT, x + w - 18, y + 3, 2, inside);
   fill(draw, BROWN, x + w - 16, y + 3, 13, inside);
-  lines.slice(0, 2).forEach((text, i) => text && ink(draw, letters, fit(text, w - 40, letters), x + DIALOG.textX + 0, y + DIALOG.textY + i * DIALOG.lineStep));
+  wrap(lines, w - 40, letters).forEach((text, i) => ink(draw, letters, text, x + DIALOG.textX, y + DIALOG.textY + i * DIALOG.lineStep));
   if (more) {
     // The arrow: a white triangle pointing down, with a dark shadow to its right and under it.
     const widths = [8, 8, 6, 6, 4, 4, 2, 2];
@@ -122,6 +123,25 @@ export function fit(text: string, width: number, letters: Pick<Lettering, "width
   return `${cut}...`;
 }
 
+/** `lines` as the dialog box shows them: words that do not fit go on to the next line, two lines in all (more would be cut at the end of the second). Each given line starts a line. */
+export function wrap(lines: readonly string[], width: number, letters: Pick<Lettering, "width">, most = 2): string[] {
+  const out: string[] = [];
+  for (const line of lines) {
+    let now = "";
+    for (const word of line.split(" ")) {
+      const longer = now ? `${now} ${word}` : word;
+      if (now && letters.width(longer) > width) {
+        out.push(now);
+        now = word;
+      } else now = longer;
+    }
+    if (now) out.push(now);
+  }
+  const shown = out.slice(0, most).map((text) => fit(text, width, letters));
+  if (out.length > most) shown[most - 1] = fit(`${out[most - 1]} ${out.slice(most).join(" ")}`, width, letters);
+  return shown;
+}
+
 /** The first row of a list to show, so that the cursor is on screen with room around it. */
 export function listTop(cursor: number, count: number, visible: number): number {
   if (count <= visible) return 0;
@@ -139,10 +159,41 @@ export function choicesWidth(words: readonly string[], letters: Pick<Lettering, 
 const ink = (draw: Context, letters: Lettering, text: string, x: number, y: number, dim = false) =>
   letters.draw(draw, text, x, y, dim ? DIM_INK : INK, letters.kind === "game" ? (dim ? DIM_SHADOW : INK_SHADOW) : "rgba(0,0,0,0.25)");
 
-/** A panel of short choices ending at the right of the screen, its bottom at `bottom` (the top of the screen when that is null), the cursor on `cursor`. */
-function choices(draw: Context, letters: Lettering, items: { label: string; enabled?: boolean }[], cursor: number, bottom: number | null) {
-  const w = choicesWidth(items.map((item) => item.label), letters);
+/** Where the game's Start menu is on the screen (measured): its panel, and in each row the middle of the icon and where the words start. */
+const START_MENU = { x: 154, y: 2, w: 100, iconX: 20, iconY: 18, textX: 34 };
+
+/** The pictures a menu is drawn with, and how long (in the game's frames) the cursor has been where it is, and whether it moved there. */
+export interface MenuLook {
+  pictures: MenuPictures;
+  ticks: number;
+  arrived: boolean;
+}
+
+/** A panel of short choices. With the game's own pictures it is the Start menu: at the top right, each entry with its icon (grey, the chosen one in colour, swelling and wiggling) under the
+ *  game's cursor. Without them (a game whose pictures are not known) a plain list ending at the right, its bottom at `bottom` (the top of the screen when that is null). */
+function choices(draw: Context, letters: Lettering, items: { label: string; enabled?: boolean }[], cursor: number, bottom: number | null, look: MenuLook | null, low = false) {
   const h = items.length * ROW + 2 + 2 * FRAME;
+  if (look) {
+    const { x } = START_MENU;
+    const y = low && bottom !== null ? Math.max(START_MENU.y, bottom - h) : START_MENU.y;
+    const w = Math.max(START_MENU.w, START_MENU.textX + 14 + Math.max(0, ...items.map((item) => letters.width(item.label))));
+    const left = x + START_MENU.w - w;
+    const inner = panel(draw, left, y, w, h);
+    items.forEach((item, i) => {
+      const middleX = left + START_MENU.iconX;
+      const middleY = y + START_MENU.iconY + i * ROW;
+      if (i === cursor) {
+        const outline = look.pictures.cursor;
+        if (outline && w === START_MENU.w) draw.drawImage(outline.image, middleX + outline.dx, middleY + outline.dy);
+        else cursorBox(draw, inner.x - 1, inner.y + i * ROW, inner.w + 2, ROW + 2);
+      }
+      const icon = look.pictures.icon(item.label, i === cursor && item.enabled !== false, look.ticks, look.arrived);
+      if (icon) draw.drawImage(icon, middleX - 16, middleY - 16);
+      ink(draw, letters, item.label, left + START_MENU.textX, inner.y + i * ROW + 5, item.enabled === false);
+    });
+    return;
+  }
+  const w = choicesWidth(items.map((item) => item.label), letters);
   const x = SCREEN_W - 2 - w;
   const y = bottom === null ? 2 : Math.max(2, bottom - h);
   const inner = panel(draw, x, y, w, h);
@@ -184,9 +235,9 @@ function rowsPanel(draw: Context, letters: Lettering, rows: readonly UiRow[], ic
   if (first + shown < rows.length) for (let k = 0; k < 4; k++) draw.fillRect(edge + 3 - k, inner.y + inner.h - 7 + (3 - k), 1 + 2 * k, 1);
 }
 
-function drawMenu(draw: Context, screen: Extract<UiScreen, { kind: "menu" }>, letters: Lettering) {
+function drawMenu(draw: Context, screen: Extract<UiScreen, { kind: "menu" }>, letters: Lettering, look: MenuLook | null) {
   if (screen.prompt?.length) dialog(draw, letters, screen.prompt);
-  choices(draw, letters, screen.items, screen.cursor, screen.prompt?.length ? DIALOG.y - 2 : null);
+  choices(draw, letters, screen.items, screen.cursor, screen.prompt?.length ? DIALOG.y - 2 : null, look, screen.low);
 }
 
 function drawList(draw: Context, screen: Extract<UiScreen, { kind: "list" }>, icon: (species: number) => CanvasImageSource | null, letters: Lettering) {
@@ -194,24 +245,24 @@ function drawList(draw: Context, screen: Extract<UiScreen, { kind: "list" }>, ic
   rowsPanel(draw, letters, screen.rows, icon, 2, 2, SCREEN_W - 4, LIST_VISIBLE, screen.cursor, screen.empty);
 }
 
-function drawMessage(draw: Context, screen: Extract<UiScreen, { kind: "message" }>, icon: (species: number) => CanvasImageSource | null, letters: Lettering) {
+function drawMessage(draw: Context, screen: Extract<UiScreen, { kind: "message" }>, icon: (species: number) => CanvasImageSource | null, letters: Lettering, look: MenuLook | null) {
   dialog(draw, letters, screen.lines, screen.more);
   if (screen.rows?.length) {
-    const wide = screen.choices?.length ? choicesWidth(screen.choices, letters) + 6 : 0;
+    const wide = screen.choices?.length ? (look ? SCREEN_W - START_MENU.x : choicesWidth(screen.choices, letters) + 6) : 0;
     rowsPanel(draw, letters, screen.rows, icon, 2, 2, SCREEN_W - 4 - wide, screen.rows.length, null);
   }
-  if (screen.choices?.length) choices(draw, letters, screen.choices.map((label) => ({ label })), screen.cursor ?? 0, DIALOG.y - 2);
+  if (screen.choices?.length) choices(draw, letters, screen.choices.map((label) => ({ label })), screen.cursor ?? 0, DIALOG.y - 2, look);
 }
 
 /** Draws a screen over the top of the game (the top screen is 256 by 192; nothing goes beyond it). The game is not dimmed behind it: the game's own menus do not. */
-export function drawUi(draw: Context, screen: UiScreen, icon: (species: number) => CanvasImageSource | null, letters: Lettering) {
+export function drawUi(draw: Context, screen: UiScreen, icon: (species: number) => CanvasImageSource | null, letters: Lettering, look: MenuLook | null = null) {
   draw.save();
   draw.beginPath();
   draw.rect(0, 0, SCREEN_W, SCREEN_H);
   draw.clip();
   draw.imageSmoothingEnabled = false;
-  if (screen.kind === "menu") drawMenu(draw, screen, letters);
+  if (screen.kind === "menu") drawMenu(draw, screen, letters, look);
   else if (screen.kind === "list") drawList(draw, screen, icon, letters);
-  else drawMessage(draw, screen, icon, letters);
+  else drawMessage(draw, screen, icon, letters, look);
   draw.restore();
 }

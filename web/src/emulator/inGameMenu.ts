@@ -119,7 +119,8 @@ export function screenFor(state: MenuState, ctx: MenuContext): UiScreen | null {
     case "look": return { kind: "message", lines: state.note ? [state.note] : [`Asking ${ctx.partner} to show their POKéMON...`], choices: state.note ? ["OK"] : [], cursor: 0 };
     // The game's own screen is up: nothing of ours over it, until the player presses A on a Pokémon there.
     case "choosing": case "showing": return null;
-    case "ask": return { kind: "menu", items: ASK.map((label) => ({ label, enabled: true })), cursor: state.cursor, prompt: [`What will you do with ${state.name ?? "this POKéMON"}?`] };
+    // Over the party screen: low, where the game puts its own menu there.
+    case "ask": return { kind: "menu", low: true, items: ASK.map((label) => ({ label, enabled: true })), cursor: state.cursor, prompt: [`What will you do with ${state.name ?? "this POKéMON"}?`] };
     // While the game plays the trade (and saves) the screen is the game's.
     case "trade": return ctx.trade.stage === "scene" ? null : { kind: "message", rows: ctx.trade.stage === "done" ? undefined : tradeRows(ctx.trade, ctx.partner), lines: tradeLines(ctx.trade, ctx.partner), choices: tradeChoices(ctx.trade), cursor: state.cursor };
     case "talk": {

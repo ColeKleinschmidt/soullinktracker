@@ -105,6 +105,8 @@ The owner: "make trading work exactly like it does in-game, including evolving p
 
 **Proved on the real game** (`tradeSceneLab`: Kadabra evolves, an Everstone stops Machoke (not Kadabra: the game's own rule), Scyther uses up its Metal Coat, Pikachu just arrives, the game saves and states afterwards; `tradeLab`: a new game started from the saved file has the evolved Pokémon and both Pokédex entries; `partyViewLab`: choosing, the offer's summary; two real browsers against the server: Piplup for Kadabra, evolved to Alakazam, saved).
 
+**How it looks** (owner, 2026-12-16). Our menus are drawn with the game's Start menu icons and cursor (`menuArt.ts`); every change to and from a screen we drive unseen fades as the game's own do (`curtain.ts`: fully to black before anything new, held until the next screen is steady).
+
 **Limits.** Party Pokémon only, one for one (as the game's own trades); no eggs; US rev 1 gets the scene (others get the swap, the Pokédex and the save). The meet menu, the SUMMARY / TRADE / CANCEL box and the AGREE screen are ours (the game's Union Room selection screen needs the wireless the owner ruled out). If a page closes during the animation the trade is already saved but an evolution that had not run is lost (the Pokémon arrives unevolved). Verified from one early-game save.
 
 ## Risks
