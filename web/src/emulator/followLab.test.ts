@@ -62,7 +62,7 @@ describe.skipIf(!ready)("a following Pokémon's place on the screen", () => {
 });
 
 describe.skipIf(!ready)("walking over the border between two maps on the real game", () => {
-  it("goes on with the same coordinates under another map number, and the Pok�mon that follows is never gone", { timeout: 240_000 }, async () => {
+  it("goes on with the same coordinates under another map number, and the Pokémon that follows is never gone", { timeout: 240_000 }, async () => {
     const game = READER_GAMES.find((one) => one.code === "CPUE")!;
     const lab = (await import(/* @vite-ignore */ new URL("../../../tools/lab/nds.mjs", import.meta.url).href)) as { boot(): Promise<Lab>; BIT: Record<string, number> };
     const g = await lab.boot();
