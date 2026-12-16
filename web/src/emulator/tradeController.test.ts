@@ -67,8 +67,8 @@ describe("TradeController", () => {
     trade.handle({ what: "complete", trade: 7, gave: { nickname: "Pip" }, got: { nickname: "Mew" } });
     await settle();
     await settle();
-    // The game plays the trade, then saves, and only then is it done.
-    expect(calls.slice(-3)).toEqual(["release", "scene", "save"]);
+    // The game saves at once, then plays the trade; nothing changed in it, so that one save is all.
+    expect(calls.slice(-3)).toEqual(["release", "save", "scene"]);
     expect(trade.snapshot()).toMatchObject({ stage: "done", mine: null, theirs: null });
     expect(trade.snapshot().note).toContain("The game was saved");
   });
@@ -84,6 +84,16 @@ describe("TradeController", () => {
     expect(said).toEqual([{ what: "ready", trade: 2, ok: false, why: "the boxes are full" }]);
     trade.handle({ what: "failed", why: "Your game could not take the trade: the boxes are full" });
     expect(trade.snapshot()).toMatchObject({ stage: "choosing", note: expect.stringContaining("boxes are full") });
+  });
+
+  it("saves again when the Pokémon came out of the trade changed (it evolved)", async () => {
+    const { session, calls } = fake();
+    session.tradeScene = async () => { calls.push("scene"); return { ok: true, why: "", changed: true }; };
+    const trade = new TradeController(session);
+    trade.handle({ what: "complete", trade: 1, gave: { nickname: "Pip" }, got: { nickname: "Kadabra" } });
+    for (let i = 0; i < 4; i++) await settle();
+    expect(calls.slice(-3)).toEqual(["save", "scene", "save"]);
+    expect(trade.snapshot().stage).toBe("done");
   });
 
   it("asks the player to save when the game could not", async () => {
