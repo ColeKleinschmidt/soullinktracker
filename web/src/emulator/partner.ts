@@ -63,31 +63,20 @@ export const pixelsPerUnit = (camera: Camera, depth: number) => (SCREEN_WIDTH / 
 /** How many tiles a position may move between two looks and still be a walk: more is a door, a fly, a teleport or a state loaded. */
 export const WARP_TILES = 3;
 
-/** How far the position may move across the border of two maps and still be a walk (a step, and a little for the frames that were not looked at): further is a door. */
-export const BORDER_TILES = 1.5;
+/** The maps of the game being played that are parts of its open world (the routes and towns on one grid, from its table): their coordinates run on from one to the next. */
+let openWorld: ReadonlySet<number> = new Set();
+export function setOpenWorld(maps: Iterable<number>) {
+  openWorld = new Set(maps);
+}
 
-/** Whether going from map `from` to map `to` with the position moving `jump` tiles is a warp (a door, a fly) and not a walk. A change of map alone is not one: on foot across the border
- *  between two maps of the open world (a route and a town) the coordinates go on, because they are the world's and not the map's, so the position only moves a step. */
+/** Whether two map numbers share their coordinates: the same map, or two maps of the open world. A partner on the next route over is then on the player's screen as much as one on the
+ *  same map. Anything else (inside a building, another floor) has coordinates of its own. */
+export const sameWorld = (a: number, b: number) => a === b || (openWorld.has(a) && openWorld.has(b));
+
+/** Whether going from map `from` to map `to` with the position moving `jump` tiles is a warp (a door, stairs, a fly) and not a walk. Walking over the border between two maps of the open
+ *  world is not one; a change to or from any other map is, however small the jump (the stairs between two floors can land next to where they started). */
 export function isWarp(from: number, to: number, jump: number, far = WARP_TILES): boolean {
-  return jump > (from === to ? far : BORDER_TILES);
-}
-
-/** Which map numbers are parts of one open world (the player has been seen to walk from one to the other with no jump): a partner on the next map over, across the border, is on the
- *  player's screen as much as one on the same map. Learned from the walking of either player. */
-const worldOf = new Map<number, number>();
-function rootOf(map: number): number {
-  let root = map;
-  while (worldOf.has(root) && worldOf.get(root) !== root) root = worldOf.get(root)!;
-  return root;
-}
-export function joinWorld(a: number, b: number) {
-  if (a === b || a < 0 || b < 0) return;
-  worldOf.set(rootOf(a), rootOf(b));
-  if (!worldOf.has(rootOf(b))) worldOf.set(rootOf(b), rootOf(b));
-}
-export const sameWorld = (a: number, b: number) => a === b || (a >= 0 && b >= 0 && rootOf(a) === rootOf(b));
-export function forgetWorlds() {
-  worldOf.clear();
+  return !sameWorld(from, to) || jump > far;
 }
 
 /** What is known of where the other player is: the game's own map number and tile, and which way they face (the game's: 0 up the screen, 1 down, 2 left, 3 right). */
@@ -252,7 +241,6 @@ export class PartnerMotion {
     }
     const gap = now - this.lastArrival;
     this.lastArrival = now;
-    if (pose.map !== this.map) joinWorld(this.map, pose.map);
     this.map = pose.map;
     this.queue.push({ x: pose.x, z: pose.z, facing: pose.facing, arrived: now, pace: gap < this.milliseconds * 0.75 ? Math.max(this.quickest, this.milliseconds / 2) : this.milliseconds });
   }
@@ -350,7 +338,6 @@ export class Trail {
       return;
     }
     // Walked over the border between two maps of the open world (a route and a town): the same path goes on, under the new map's number.
-    if (map !== this.map) joinWorld(this.map, map);
     this.map = map;
     if (Math.hypot(x - last.x, z - last.z) < 0.02) return;
     this.walked += Math.hypot(x - last.x, z - last.z);

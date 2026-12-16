@@ -2,7 +2,7 @@
 // (with the same Trail the page uses) and how far that is from the owner on the screen. Skipped unless SOULLINK_ROM and SOULLINK_STATE are set (tools/lab/README.md).
 import { describe, expect, it } from "vitest";
 import { READER_GAMES } from "./games";
-import { FOLLOW_DISTANCE, FOLLOW_SIDE, Trail, followPlace, isWarp, partnerOnScreen, readView } from "./partner";
+import { FOLLOW_DISTANCE, FOLLOW_SIDE, Trail, followPlace, isWarp, partnerOnScreen, readView, setOpenWorld } from "./partner";
 
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const ready = !!env.SOULLINK_ROM && !!env.SOULLINK_STATE;
@@ -68,6 +68,7 @@ describe.skipIf(!ready)("walking over the border between two maps on the real ga
     const g = await lab.boot();
     g.frames(90);
     const peek = (address: number, length: number) => g.peek(address, length);
+    setOpenWorld(game.openWorld);
     const trail = new Trail();
     const bit = (name: string) => 1 << lab.BIT[name];
     // Down the road: whichever of down, right or left the ground lets him take (a wall turns him).
