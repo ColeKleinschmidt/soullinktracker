@@ -53,7 +53,7 @@ class ReadingTests(unittest.TestCase):
         reading = a_reader(emulator).snapshot()
         self.assertEqual(reading.state, "ok")
         mine, theirs = json.loads(reading.text), json.loads(text)
-        self.assertEqual(list(mine), ["format", "sequence", "game_code", "state", "trainer", "party_header", "trainer_flags", "party", "rival", "location", "bag", "pc"])
+        self.assertEqual(list(mine), ["format", "sequence", "game_code", "state", "trainer", "party_header", "trainer_flags", "party", "rival", "location", "bag", "vars", "pc"])
         for key in ("trainer", "party_header", "trainer_flags", "party", "bag", "pc"):
             self.assertEqual(mine[key], theirs[key], key)
         self.assertEqual(bytes.fromhex(mine["rival"]).rstrip(b"\0"), encode_string("Barry", 16).rstrip(b"\0"))
@@ -287,7 +287,7 @@ class TableTests(unittest.TestCase):
         self.assertEqual(int(re.search(r"GAME_CODE_ADDRESS = (0x[0-9A-Fa-f]+)", lua).group(1), 16), game.code_address)
         self.assertEqual(int(re.search(r"base_pointer = (0x[0-9A-Fa-f]+)", lua).group(1), 16), game.base_pointer)
         self.assertEqual(int(re.search(r"save_from_pointer = (0x[0-9A-Fa-f]+)", lua).group(1), 16), game.save_from_pointer)
-        names = {"trainer": "trainer", "party_header": "party_header", "party": "party", "pc": "pc", "flags": "flags", "rival": "rival", "location": "location", "bag": "bag"}
+        names = {"trainer": "trainer", "party_header": "party_header", "party": "party", "pc": "pc", "flags": "flags", "rival": "rival", "location": "location", "bag": "bag", "vars": "vars"}
         for lua_name, table_name in names.items():
             found = re.search(rf"^\s+{lua_name} = \{{([^}}]+)\}}", lua, re.M)
             offset, length = (self.number(part.strip()) for part in found.group(1).split(","))
@@ -303,6 +303,7 @@ class TableTests(unittest.TestCase):
         self.assertEqual(game.fields["pc"][1], platinum.PC_BYTES)
         self.assertEqual(game.fields["flags"][1], platinum.FLAG_BYTES)
         self.assertEqual(game.fields["bag"][1], platinum.BAG_BYTES)
+        self.assertEqual(game.fields["vars"][1], platinum.VAR_BYTES)
         self.assertEqual(game.fields["trainer"][1], platinum.TRAINER_BYTES)
 
 

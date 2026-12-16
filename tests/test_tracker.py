@@ -299,6 +299,19 @@ class ServiceTests(unittest.TestCase):
         self.service.upload(make_snapshot([], {}, gender=0), "id-boy", 1.0)
         self.assertEqual(self.store.latest("local")["gender"], 0)
 
+    def test_a_gift_the_game_has_recorded_is_listed(self):
+        # Route 201's Potion has a flag of its own (108); the five Poke Balls on Route 202 are recorded only by a story number.
+        potion = next(key for key, flag in platinum.GIFT_FLAGS.items() if flag == 108)
+        balls, (var, least) = next((key, one) for key, one in platinum.GIFT_VARS.items() if key.endswith(":4"))
+        state = platinum.parse_snapshot(make_snapshot([], {}, defeated=(), set_flags=(108,), story={var: least}))
+        self.assertEqual(state.gifts, sorted([potion, balls]))
+        self.assertEqual(platinum.parse_snapshot(make_snapshot([], {}, defeated=(), set_flags=(108,))).gifts, [potion])  # a reader without the story numbers
+        self.assertIsNone(platinum.parse_snapshot(make_snapshot([], {})).gifts)
+        self.service.upload(make_snapshot([], {}, defeated=(), set_flags=(108,)), "gift-1", 1.0)
+        self.assertEqual(self.store.latest("local")["gifts"], [potion])
+        self.service.upload(make_snapshot([], {}, defeated=()), "gift-2", 1.0)  # a save from before the gift puts it back
+        self.assertEqual(self.store.latest("local")["gifts"], [])
+
     def upload_bag(self, bag, party=(), trainer_ids=(12345, 54321)):
         self.uploads += 1
         return self.service.upload(make_snapshot(list(party), {}, bag=bag, trainer_ids=trainer_ids), f"bag-{self.uploads}", 1.0)

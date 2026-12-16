@@ -252,6 +252,10 @@ class TrackerService:
         if state.item_flags is not None and document.get("item_flags") != state.item_flags:
             document["item_flags"] = state.item_flags
             changed = True
+        # Kept as the game has it now, not added to: a save loaded from before a gift puts the item back on the map.
+        if state.gifts is not None and document.get("gifts") != state.gifts:
+            document["gifts"] = state.gifts
+            changed = True
         # The items this save has ever had, in the bag or held by one of its Pokémon, and only ever added to: a key item or a TM stays "had" after it is used up or
         # given away, which the bag alone could not say. A reader without the bag adds nothing.
         if state.bag is not None:
