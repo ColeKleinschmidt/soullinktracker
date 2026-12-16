@@ -57,6 +57,8 @@ const near = (pixels: ArrayLike<number>, x: number, y: number, want: number[], s
   return Math.abs(pixels[at] - want[0]) <= slack && Math.abs(pixels[at + 1] - want[1]) <= slack && Math.abs(pixels[at + 2] - want[2]) <= slack;
 };
 const ENTRIES_BELOW_POKEMON = 5;
+/** SAVE is above OPTIONS and EXIT. */
+const ENTRIES_BELOW_SAVE = 2;
 
 /** How many entries the Start menu has and which one the cursor is on, from the top screen's pixels (256 by 192 RGBA at least); null when the menu is not there or cannot be read. */
 export function readStartMenu(pixels: ArrayLike<number>): { rows: number; cursor: number } | null {
@@ -95,6 +97,32 @@ export function switchingMoves(pixels: ArrayLike<number>): boolean {
   return near(pixels, 208, 7, ink) && near(pixels, 223, 7, ink) && near(pixels, 229, 7, ink) && near(pixels, 226, 3, white) && near(pixels, 235, 3, white);
 }
 
+// The party list, measured on the real game: CANCEL's blue (lighter with the cursor on it), and the top edge of the orange outline of each of the six places.
+const CANCEL_BLUE = [0, 90, 255];
+const CANCEL_CHOSEN = [132, 198, 247];
+/** The left edge and the outline's top row of each party place, in party order (two across, the right column eight pixels lower). */
+const PLACES: readonly (readonly [number, number])[] = [[0, 3], [128, 11], [0, 51], [128, 59], [0, 99], [128, 107]];
+
+export function partyListShowing(pixels: ArrayLike<number>): boolean {
+  return near(pixels, 230, 176, CANCEL_BLUE) || near(pixels, 230, 176, CANCEL_CHOSEN);
+}
+
+/** Which party place the cursor is on in the party list, or "cancel"; null when this is not the list (or it cannot be told). */
+export function partyCursor(pixels: ArrayLike<number>): number | "cancel" | null {
+  if (!partyListShowing(pixels)) return null;
+  if (near(pixels, 230, 176, CANCEL_CHOSEN)) return "cancel";
+  for (let place = 0; place < PLACES.length; place++) {
+    const [left, top] = PLACES[place];
+    let orange = 0;
+    for (let x = left; x < left + 128; x++) {
+      const at = (top * 256 + x) * 4;
+      if (pixels[at] > 230 && pixels[at + 1] > 80 && pixels[at + 1] < 130 && pixels[at + 2] < 50) orange++;
+    }
+    if (orange >= 60) return place;
+  }
+  return null;
+}
+
 /** Whether the bottom screen is blue (the party and summary screens' background; the field, the bag, the save screen and the Pokédex are not). */
 export function bottomIsBlue(pixels: ArrayLike<number>): boolean {
   let blue = 0;
@@ -120,11 +148,21 @@ export interface LookHost {
   picture(): ArrayLike<number> | null;
 }
 
-export type LookPhase = "idle" | "open" | "menu" | "settle" | "aim" | "opening" | "viewing" | "answering" | "closing" | "unwinding";
+export type LookPhase = "idle" | "open" | "menu" | "settle" | "aim" | "opening" | "viewing" | "answering" | "closing" | "unwinding" | "saving";
 
 export interface LookOutcome {
   ok: boolean;
   why: string;
+  /** Choosing: the party place the player chose to trade, when they did. */
+  picked?: number;
+}
+
+/** What the controller is doing: showing the other player's party, letting the player choose one of their own in their party screen, or saving the game through its menu. */
+export type LookMode = "look" | "choose" | "save";
+
+export interface LookOptions {
+  /** Straight to the first Pokémon's summary, and closed again when the player goes back from it (the other player's offer). */
+  summary?: boolean;
 }
 
 /** What to do with the player's keys for one frame. */
@@ -148,9 +186,21 @@ const BACK_FOR = 3;
 /** Frames after the player's A in which the submenu may open. */
 const WATCH = 40;
 const A = 1 << BIT.a;
+/** How long a save may take before it is given up on, and how often A is pressed through its questions. */
+const SAVE_WAIT = 3600;
+const SAVE_EVERY = 40;
 
 export class LookController {
   phase: LookPhase = "idle";
+  mode: LookMode = "look";
+  /** Choosing: called when the player presses A on a party place (which the game does not get), to ask them what to do with it. */
+  private onPick: ((place: number) => void) | null = null;
+  private picked: number | undefined;
+  private summaryOnly = false;
+  private summaryShown = false;
+  /** Summary only: how often the list's Pokémon has been pressed, and for how many frames running something that is neither the list nor the submenu has been up. */
+  private opened = 0;
+  private steady = 0;
   private foreign: Uint8Array | null = null;
   private saved: { party: Uint8Array; bag: Uint8Array } | null = null;
   private plan: { keys: number; left: number }[] = [];
@@ -178,15 +228,55 @@ export class LookController {
     return this.saved !== null;
   }
 
-  /** Starts: the Start menu is opened, moved to POKéMON, and the party written just before it is chosen. `party` is a party as on the line. */
-  begin(party: Uint8Array, done: (outcome: LookOutcome) => void): LookOutcome {
+  /** Starts showing the other player's party: the Start menu is opened, moved to POKéMON, and the party written just before it is chosen. `party` is a party as on the line. */
+  begin(party: Uint8Array, done: (outcome: LookOutcome) => void, options: LookOptions = {}): LookOutcome {
     if (this.active) return { ok: false, why: "Already looking." };
     const checked = checkParty(party);
     if (!checked.ok) return { ok: false, why: `That party cannot be shown (${checked.why}).` };
+    return this.start("look", done, party, options);
+  }
+
+  /** Starts choosing: the player's own party screen. A on a Pokémon calls `pick` (the game does not get it); `answer` says what was decided. */
+  choose(pick: (place: number) => void, done: (outcome: LookOutcome) => void): LookOutcome {
+    if (this.active) return { ok: false, why: "Already looking." };
+    const started = this.start("choose", done, null, {});
+    if (started.ok) this.onPick = pick;
+    return started;
+  }
+
+  /** Saves the game through its own menu (SAVE, and yes to its questions). */
+  save(done: (outcome: LookOutcome) => void): LookOutcome {
+    if (this.active) return { ok: false, why: "Already busy." };
+    return this.start("save", done, null, {});
+  }
+
+  /** Choosing: what the player decided about the place they pressed A on. */
+  answer(choice: "summary" | "trade" | "cancel", place: number): void {
+    if (this.mode !== "choose" || this.phase !== "viewing") return;
+    if (choice === "summary") {
+      // A opens the submenu, which is answered with SUMMARY as always.
+      this.presses = 0;
+      this.plan = [{ keys: 0, left: 3 }, { keys: A, left: 4 }, { keys: 0, left: 8 }];
+      this.go("answering");
+    } else if (choice === "trade") {
+      this.picked = place;
+      this.plan = [];
+      this.go("closing");
+    }
+  }
+
+  private start(mode: LookMode, done: (outcome: LookOutcome) => void, party: Uint8Array | null, options: LookOptions): LookOutcome {
     const flags = this.host.flags();
     if (!flags || flags.task !== 0 || flags.running !== 1) return { ok: false, why: "Close the menu and stand in the game first." };
-    this.foreign = party.slice();
+    this.mode = mode;
+    this.foreign = party ? party.slice() : null;
     this.onDone = done;
+    this.onPick = null;
+    this.picked = undefined;
+    this.summaryOnly = !!options.summary;
+    this.summaryShown = false;
+    this.opened = 0;
+    this.steady = 0;
     this.outcome = null;
     this.plan = [];
     this.frames = 0;
@@ -219,18 +309,22 @@ export class LookController {
     this.blocking = false;
     this.outcome = null;
     this.onDone = null;
+    this.onPick = null;
   }
 
   /** Behind the curtain: the menus are being driven, and what the game draws is not for showing. */
   get hiding(): boolean {
     const phase = this.phase;
-    return phase === "open" || phase === "menu" || phase === "settle" || phase === "aim" || phase === "opening" || phase === "answering" || phase === "closing" || phase === "unwinding";
+    // (A moment of "saving" is hidden too: the Start menu is still up after SAVE is pressed, before the game's save window.)
+    return phase === "open" || phase === "menu" || phase === "settle" || phase === "aim" || phase === "opening" || phase === "answering" || phase === "closing" || phase === "unwinding" || (phase === "saving" && this.frames < 24);
   }
 
   /** Whether the picture of the frame just run is to be kept from the player (asked after running it: the submenu shows the moment the game draws it). */
   hides(pixels: ArrayLike<number> | null): boolean {
     if (this.hiding) return true;
     if (this.phase !== "viewing") return false;
+    // Only the summary was asked for: the list behind it is not shown, before or after.
+    if (this.summaryOnly && (!this.summaryShown || (!!pixels && partyListShowing(pixels)))) return true;
     // The field back under the party screen is the Start menu about to show (asked of the game now, not of what was seen a frame ago: it must not flash).
     return this.back > 0 || this.host.flags()?.running === 1 || (!!pixels && submenuOpen(pixels));
   }
@@ -252,7 +346,7 @@ export class LookController {
     // (Read again: the decision above may have moved it on.)
     const phase = this.phase as LookPhase;
     const handed = phase === "viewing" || phase === "idle";
-    const picture = phase === "aim" || phase === "opening" || phase === "answering" || (phase === "viewing" && (this.judging || this.watch > 0));
+    const picture = phase === "aim" || phase === "opening" || phase === "answering" || phase === "saving" || (phase === "viewing" && (this.judging || this.watch > 0 || this.summaryOnly));
     return { keys: handed ? 0 : keys, control: !handed, picture, mask: handed && (this.judging || this.blocking) ? A : 0 };
   }
 
@@ -269,6 +363,13 @@ export class LookController {
     if (this.judging) {
       this.judging = false;
       const pixels = this.host.picture();
+      // Choosing: A on a Pokémon of the list is this program's to answer (what to do with it), not the game's.
+      const place = pixels && this.mode === "choose" ? partyCursor(pixels) : null;
+      if (typeof place === "number") {
+        this.blocking = true;
+        this.onPick?.(place);
+        return;
+      }
       this.blocking = !!pixels && switchingMoves(pixels);
       if (!this.blocking) this.watch = WATCH;
     } else if (pressed) this.judging = true;
@@ -312,10 +413,10 @@ export class LookController {
         const same = this.reading && this.reading.rows === now.rows && this.reading.cursor === now.cursor;
         this.reading = now;
         if (!same) break;
-        const target = now.rows - 1 - ENTRIES_BELOW_POKEMON;
-        if (target < 0) return this.fail("There is no POKéMON entry in the menu.", true);
+        const target = now.rows - 1 - (this.mode === "save" ? ENTRIES_BELOW_SAVE : ENTRIES_BELOW_POKEMON);
+        if (target < 0) return this.fail("The menu does not have what is needed.", true);
         if (now.cursor === target) return this.commit();
-        if (this.presses >= 10) return this.fail("The cursor would not go to POKéMON.", true);
+        if (this.presses >= 10) return this.fail("The cursor would not get there.", true);
         this.presses += 1;
         this.reading = null;
         this.tap(now.cursor < target ? "down" : "up", 4, 16);
@@ -331,6 +432,32 @@ export class LookController {
         break;
       }
       case "viewing": {
+        if (this.summaryOnly) {
+          const shown = this.host.picture();
+          const list = !!shown && partyListShowing(shown);
+          if (!this.summaryShown) {
+            if (list) {
+              // The list is up (not still fading in, when the game takes no button): the Pokémon is pressed.
+              this.steady = 0;
+              if (this.opened >= 4) {
+                this.go("closing");
+                break;
+              }
+              this.opened += 1;
+              this.presses = 0;
+              this.plan.push({ keys: 0, left: 3 });
+              this.tap("a", 4, 8);
+              this.go("answering");
+              break;
+            }
+            this.steady = this.opened > 0 && !!shown && !submenuOpen(shown) && bottomIsBlue(shown) ? this.steady + 1 : 0;
+            if (this.steady >= 12) this.summaryShown = true;
+          } else if (list) {
+            // Back from the summary: that was all that was asked for.
+            this.go("closing");
+            break;
+          }
+        }
         if (flags && flags.running === 1) this.back += 1;
         else this.back = 0;
         if (this.back >= BACK_FOR) {
@@ -367,10 +494,18 @@ export class LookController {
         break;
       }
       case "closing":
-        if ((flags && flags.task === 0 && flags.running === 1) || this.frames > 300) this.finish({ ok: true, why: "" });
+        // The player's own party goes back the moment the field does (its Start menu is up then).
+        if (flags && flags.running === 1) this.putBack();
+        if ((flags && flags.task === 0 && flags.running === 1) || this.frames > 300) this.finish({ ok: true, why: "", picked: this.picked });
         else if (this.frames > 4) {
           this.tap("b", 4, 20);
         }
+        break;
+      case "saving":
+        // Yes to each question, until the menu has gone and the field is the player's again.
+        if (flags && flags.task === 0 && flags.running === 1) this.finish({ ok: true, why: "" });
+        else if (this.frames > SAVE_WAIT) this.fail("The game did not finish saving.", true);
+        else if (this.frames % SAVE_EVERY === SAVE_EVERY - 1) this.tap("a", 5, 2);
         break;
       case "unwinding":
         if ((flags && flags.task === 0 && flags.running === 1) || this.frames > 240) this.finish(this.outcome ?? { ok: false, why: "Stopped." });
@@ -379,8 +514,18 @@ export class LookController {
     }
   }
 
-  /** The cursor is on POKéMON: the party is written (the player cannot act: the keys are ours), and A is pressed. */
+  /** The cursor is where it was wanted. Showing another party: it is written (the player cannot act: the keys are ours) just before A is pressed. */
   private commit() {
+    if (this.mode === "save") {
+      this.tap("a", 6, 20);
+      this.go("saving");
+      return;
+    }
+    if (this.mode === "choose") {
+      this.tap("a", 6, 0);
+      this.go("opening");
+      return;
+    }
     const { ram, layout, bag } = this.host;
     const party = ram.read(layout.partyHeader, 8 + layout.partySlots * PARTY_SIZE);
     const items = ram.read(bag.address, bag.length);

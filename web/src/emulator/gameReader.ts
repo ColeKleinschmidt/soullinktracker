@@ -5,6 +5,8 @@
 // Where things are comes from the tables in tools/data (reader_<game>.json), one per game, shared with the helper and the Lua check; tests/ and the golden test here
 // keep this file and the Python reader in step.
 
+import type { SceneTable } from "./tradeScene";
+
 export interface ReaderGame {
   code: string;
   name: string;
@@ -28,6 +30,8 @@ export interface ReaderGame {
   trade: Record<string, number> | null;
   /** The map numbers that are parts of the open world (partner.ts `sameWorld`); none for a game whose table does not say, and then every change of map is taken for a door. */
   openWorld: number[];
+  /** The game's own trade animation and evolution (tradeScene.ts), and where its Pokédex is in the save; null for a game whose table does not say. */
+  scene: (Omit<SceneTable, "fieldTask"> & { pokedex: number }) | null;
 }
 
 /** Bytes at a DS address (0x02xxxxxx), or null if they are not readable. The bytes may be a view of the emulator's memory: copy what is kept. */
@@ -45,6 +49,8 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
   const icons = data.icons as Record<string, string> | undefined;
   const font = data.font as Record<string, string> | undefined;
   const openWorld = data.open_world as { maps?: number[] } | undefined;
+  const scene = data.scene as Record<string, string> | undefined;
+  const bytes = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
   return {
     code: data.game_code as string,
     name: data.name as string,
@@ -61,6 +67,12 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
     sprites: sprites && sprites.narc && sprites.boy && sprites.girl ? { narc: sprites.narc, boy: sprites.boy, girl: sprites.girl } : null,
     trade: trade ? Object.fromEntries(Object.entries(trade).filter(([name]) => !name.startsWith("_")).map(([name, value]) => [name, hexNumber(value)])) : null,
     openWorld: openWorld?.maps ?? [],
+    scene: scene ? {
+      npcTask: hexNumber(scene.npc_trade_task), npcSignature: bytes(scene.npc_trade_signature),
+      wirelessTask: hexNumber(scene.union_trade_task), wirelessSignature: bytes(scene.union_trade_signature),
+      scratch: hexNumber(scene.scratch), saveData: hexNumber(scene.field_save_data), savePages: hexNumber(scene.save_page_table), savePagesBase: hexNumber(scene.save_pages_base),
+      optionsPage: hexNumber(scene.options_page), pokedex: hexNumber(scene.pokedex),
+    } : null,
   };
 }
 

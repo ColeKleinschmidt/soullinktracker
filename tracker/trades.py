@@ -7,6 +7,9 @@ The server is the referee and keeps nothing but what is in flight, in memory. A 
     -> commit: each page writes, then reports  ->  both done: the trade is complete.
     A page that cannot write after the other has is told to roll back (it restores the state it took just before).
 
+The game takes the other's Pokémon into the party, as it does in its own trades, so an offer also carries the whole party form (236 bytes) and the player's trainer block (the name the trade
+animation shows). The box form at the front of the party form is what is checked and compared; the rest the other page checks again before it writes anything.
+
 What a page may send is a box Pokémon of 136 bytes, which is checked here (a whole, valid Pokémon, not an egg, not caught mid-change) and, by the server's caller, against what the sender's
 own game last reported, so a page cannot offer a Pokémon its game does not have. Nothing here touches a socket: each step returns the messages to send and to whom.
 """
@@ -20,8 +23,10 @@ from dataclasses import dataclass, field
 
 from .pk4 import BOX_SIZE, CorruptPokemon, Pokemon, decode
 
-#: An offer is a box Pokémon as hex.
+#: An offer is a box Pokémon as hex, with its party form (236 bytes) and the trainer block (32 bytes).
 OFFER_HEX_CHARS = BOX_SIZE * 2
+PARTY_HEX_CHARS = 236 * 2
+TRAINER_HEX_CHARS = 32 * 2
 #: A trade that has gone this long without finishing is dropped (a page that vanished mid-way).
 TRADE_SECONDS = 90.0
 #: The game's "being decrypted" flags (tracker/pk4.py): a Pokémon in that state may be half-way through a change.
@@ -53,6 +58,16 @@ def read_offer(text: object) -> tuple[bytes, Pokemon]:
     return raw, mon
 
 
+def read_extras(party: object, trainer: object, raw: bytes) -> tuple[str, str]:
+    """The party form and trainer block of an offer, as lower-case hex. The party form must begin with the very Pokémon offered (`raw`, its box form, already checked)."""
+    for value, length in ((party, PARTY_HEX_CHARS), (trainer, TRAINER_HEX_CHARS)):
+        if not isinstance(value, str) or len(value) != length or any(character not in "0123456789abcdefABCDEF" for character in value):
+            raise TradeError("That is not a whole Pokémon from a party.")
+    if not party.lower().startswith(raw.hex()):  # type: ignore[union-attr]
+        raise TradeError("That is not the Pokémon offered.")
+    return party.lower(), trainer.lower()  # type: ignore[union-attr]
+
+
 @dataclass
 class Offer:
     id: int
@@ -60,6 +75,9 @@ class Offer:
     key: str
     #: What the partner is shown, from the game's data (species, nickname, level, moves...), made by the server from the bytes, never taken from the page.
     summary: dict
+    #: The whole party form and the player's trainer block, as hex (see read_extras).
+    party: str = ""
+    trainer: str = ""
 
     @property
     def hex(self) -> str:
@@ -104,15 +122,15 @@ class Board:
 
     # Choosing ---------------------------------------------------------------------
 
-    def offer(self, who: str, raw: bytes, key: str, summary: dict) -> list[Out]:
+    def offer(self, who: str, raw: bytes, key: str, summary: dict, party: str = "", trainer: str = "") -> list[Out]:
         if self.phase != "choosing":
             return [(who, _say("failed", why="A trade is already being made."))]
         self._next_offer += 1
-        mine = Offer(self._next_offer, raw, key, summary)
+        mine = Offer(self._next_offer, raw, key, summary, party, trainer)
         self.offers[who] = mine
         self.confirmed.clear()  # what was agreed is no longer what is on the table
         self.since = self.clock()
-        return [(who, _say("mine", id=mine.id, summary=summary)), (self.other(who), _say("offered", id=mine.id, mon=mine.hex, summary=summary))]
+        return [(who, _say("mine", id=mine.id, summary=summary)), (self.other(who), _say("offered", id=mine.id, mon=mine.hex, party=mine.party, summary=summary))]
 
     def withdraw(self, who: str) -> list[Out]:
         if self.phase == "committing":
@@ -136,7 +154,8 @@ class Board:
             self._next_trade += 1
             self.trade, self.phase, self.ready, self.finished = self._next_trade, "preparing", {}, {}
             self.since = self.clock()
-            out += [(player, _say("prepare", trade=self.trade, give=self.offers[player].id, get=self.offers[self.other(player)].hex)) for player in (self.a, self.b)]
+            out += [(player, _say("prepare", trade=self.trade, give=self.offers[player].id, get=self.offers[self.other(player)].party, trainer=self.offers[self.other(player)].trainer))
+                    for player in (self.a, self.b)]
         return out
 
     # Preparing and committing -------------------------------------------------------
@@ -266,6 +285,7 @@ class TradeDesk:
                 return
             try:
                 raw, mon = read_offer(message["mon"])
+                party, trainer = read_extras(message.get("party"), message.get("trainer"), raw)
             except TradeError as error:
                 await self._send([(me, _say("failed", why=str(error)))])
                 return
@@ -273,7 +293,7 @@ class TradeDesk:
                 await self._send([(me, _say("failed", why="Your game has not reported that Pokémon. Wait a moment, or save in the game, and try again."))])
                 return
             summary = trackers[me].describe(mon, SUMMARY_FIELDS)
-            await self._send(board.offer(me, raw, mon.key, summary))
+            await self._send(board.offer(me, raw, mon.key, summary, party, trainer))
         elif kind == "withdraw":
             await self._send(board.withdraw(me))
         elif kind == "confirm":
