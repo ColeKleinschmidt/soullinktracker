@@ -16,8 +16,17 @@ export function drawShadow(draw: OffscreenCanvasRenderingContext2D, x: number, y
   const left = Math.round(x);
   (facing === 0 || facing === 1 ? SHADOW_VERTICAL : SHADOW_SIDEWAYS).forEach((width, row) => {
     const w = Math.max(1, Math.round(width * k));
-    draw.fillRect(Math.round(left - w / 2), Math.round(y + (row - 1) * k), w, Math.max(1, Math.round(k)));
+    // Each row runs from where the one above ends to where the next begins: rounded one by one, a scale a little over 1 left a row empty and the last row hung below the shadow by itself.
+    const top = Math.round(y + (row - 1) * k);
+    const bottom = Math.round(y + row * k);
+    if (bottom > top) draw.fillRect(Math.round(left - w / 2), top, w, bottom - top);
   });
+}
+
+/** The size a person or a Pokémon is drawn at, from how many pixels a unit of the world is where they stand. The game draws its own people at what is all but one size everywhere on the
+ *  screen (measured: 1.014 at the player outdoors, 1.001 indoors), and a picture resampled by a hair doubles or drops a row of its pixels, so anything near 1 is exactly 1. */
+export function drawScale(scale: number): number {
+  return Math.abs(scale - 1) < 0.07 ? 1 : Math.min(1.3, Math.max(0.8, scale));
 }
 
 export interface Figure {
@@ -78,11 +87,11 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
   const wantBody = figure.part !== "plate";
   const wantPlate = figure.part !== "body";
   // The shadow.
-  if (wantBody) drawShadow(draw, x, y, Math.min(1.3, Math.max(0.8, figure.scale)), figure.facing);
+  if (wantBody) drawShadow(draw, x, y, drawScale(figure.scale), figure.facing);
 
   if (figure.frame) {
     // The game's own picture, at the size the game draws it here (1 on the player's own tile: the picture is 32 pixels for a person two tiles tall).
-    const k = Math.min(1.3, Math.max(0.8, figure.scale));
+    const k = drawScale(figure.scale);
     if (wantBody) draw.drawImage(figure.frame, Math.round(x - SPRITE_LEFT * k), Math.round(y - SPRITE_UP * k), Math.round(32 * k), Math.round(32 * k));
     if (wantPlate) nameTag(draw, figure, x, Math.round(y - SPRITE_UP * k) + 3);
     draw.restore();
@@ -139,9 +148,12 @@ function disc(draw: OffscreenCanvasRenderingContext2D, x: number, y: number, d: 
   }
 }
 
+/** The A button's face: the blue of the game's own CANCEL button (sampled from its party screen). */
+const BUTTON_BLUE = "#005aff";
+
 /** The name over the head: a small plate with a pointer to the head, in the game's own lettering when it could be read from the game file (a white plate with dark letters, as
  *  the game's own text) else in the site's pixel font (a navy plate with white letters). All whole pixels of the game's own picture, so it is as crisp as the game at any size
- *  it is shown. When the player is close enough to talk to them, a round red button with an A on it sits at the start of the plate, as the game shows its buttons. `top` is the
+ *  it is shown. When the player is close enough to talk to them, a round blue button with an A on it sits at the start of the plate, as the game shows its buttons. `top` is the
  *  top of the head. */
 function nameTag(draw: OffscreenCanvasRenderingContext2D, figure: Figure, x: number, top: number) {
   const letters = figure.lettering ?? pixelLettering;
@@ -167,7 +179,7 @@ function nameTag(draw: OffscreenCanvasRenderingContext2D, figure: Figure, x: num
     // The button: a ring, a red face, the letter in white. Eleven across, so the letter has two clear pixels all round.
     const discTop = plateTop + Math.round((height - 11) / 2);
     disc(draw, left + 2, discTop, 11, game ? "#4a4a58" : "#f6f6f6");
-    disc(draw, left + 3, discTop + 1, 9, "#d8362f");
+    disc(draw, left + 3, discTop + 1, 9, BUTTON_BLUE);
     drawPixelText(draw, "A", left + 5, discTop + 1, "#ffffff");
     pen = left + 4 + badge;
   }
@@ -198,7 +210,7 @@ export interface FollowerDrawing {
 
 /** A Pokémon following a player: its picture with a small shadow, its feet on the tile it is on. */
 export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: FollowerDrawing) {
-  const k = Math.min(1.3, Math.max(0.8, follower.scale));
+  const k = drawScale(follower.scale);
   const size = Math.round(32 * k);
   draw.save();
   draw.beginPath();

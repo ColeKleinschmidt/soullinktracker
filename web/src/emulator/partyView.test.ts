@@ -50,8 +50,13 @@ function putParty(ram: Ram, party: Uint8Array) {
 }
 
 /** What the Start menu looks like on the top screen (measured on the real game), and a bottom screen that is tan (the field) or blue (the party screen). */
-function picture(menu: { rows: number; cursor: number } | null, bottom: "tan" | "blue" | "black"): Uint8Array {
+const pictures = new Map<string, Uint8Array>();
+function picture(menu: { rows: number; cursor: number } | null, bottom: "tan" | "blue" | "black", over: "submenu" | "switching" | null = null): Uint8Array {
+  const kind = JSON.stringify([menu, bottom, over]);
+  const made = pictures.get(kind);
+  if (made) return made;
   const px = new Uint8Array(256 * 384 * 4);
+  pictures.set(kind, px);
   const paint = (x: number, y: number, [r, g, b]: number[]) => { const at = (y * 256 + x) * 4; px[at] = r; px[at + 1] = g; px[at + 2] = b; px[at + 3] = 255; };
   for (let y = 0; y < 384; y++) for (let x = 0; x < 256; x++) paint(x, y, y < 192 ? [90, 90, 90] : bottom === "tan" ? [190, 160, 100] : bottom === "blue" ? [70, 120, 170] : [0, 0, 0]);
   if (menu) {
@@ -65,23 +70,37 @@ function picture(menu: { rows: number; cursor: number } | null, bottom: "tan" | 
     const top = 7 + 24 * menu.cursor;
     for (const y of [top, top + 1, top + 24, top + 25]) for (let x = 158; x <= 250; x++) paint(x, y, [255, 107, 16]);
   }
+  if (over === "submenu") {
+    for (const x of [147, 148, 251, 252]) for (let y = 130; y <= 188; y++) paint(x, y, [74, 99, 123]);
+    for (let x = 5; x <= 138; x++) paint(x, 170, [148, 115, 90]);
+  }
+  if (over === "switching") {
+    for (const x of [208, 223, 229]) paint(x, 7, [82, 82, 82]);
+    for (const x of [226, 235]) paint(x, 3, [255, 255, 255]);
+  }
   return px;
 }
 
 /** A small game: the Start menu opens on X, the cursor moves on Up and Down, A on POKéMON opens the party screen and A on SAVE opens the save question; B closes things. It reads the party
  *  out of the same memory the controller writes to, as the real game does, so what the screen "shows" can be asked of it. */
+type Screen = "field" | "menu" | "party" | "sub" | "summary" | "moves" | "save";
+
 class FakeGame {
   task = 0;
   running = 1;
   rows: number;
   cursor: number;
-  screen: "field" | "menu" | "party" | "save" = "field";
+  screen: Screen = "field";
   /** What the entry the controller aims at opens (the real game: the party screen). */
   pokemonRowOpens: "party" | "save" = "party";
   shown: number[] = [];
+  /** The party screen's cursor is on CANCEL, the submenu's cursor, and what the player did that changes things (there should be none). */
+  onCancel = false;
+  subCursor = 0;
+  changes: string[] = [];
   private held = 0;
   private timer = 0;
-  private pending: "party" | "save" | "field" | "menu" | null = null;
+  private pending: Screen | null = null;
   constructor(readonly ram: Ram & { bytes: Uint8Array }, rows = 7, cursor = 0) { this.rows = rows; this.cursor = cursor; }
 
   step(keys: number) {
@@ -90,31 +109,58 @@ class FakeGame {
     if (this.pending && --this.timer <= 0) this.arrive(this.pending);
     if (this.pending) return;
     const edge = (button: keyof typeof BIT) => (pressed & (1 << BIT[button])) !== 0;
-    if (this.screen === "field" && edge("x")) this.go("menu", 12);
-    else if (this.screen === "menu") {
-      if (edge("down")) this.cursor = Math.min(this.rows - 1, this.cursor + 1);
-      if (edge("up")) this.cursor = Math.max(0, this.cursor - 1);
-      if (edge("a")) {
-        if (this.cursor === this.rows - 6) this.go(this.pokemonRowOpens, 30);
-        else if (this.cursor === this.rows - 3) this.go("save", 30);
-      }
-      if (edge("b")) this.go("field", 10);
-    } else if (this.screen === "party" && edge("b")) this.go("menu", 20);
-    else if (this.screen === "save" && edge("b")) this.go("menu", 10);
+    switch (this.screen) {
+      case "field":
+        if (edge("x")) this.go("menu", 12);
+        break;
+      case "menu":
+        if (edge("down")) this.cursor = Math.min(this.rows - 1, this.cursor + 1);
+        if (edge("up")) this.cursor = Math.max(0, this.cursor - 1);
+        if (edge("a") && this.cursor === this.rows - 6) this.go(this.pokemonRowOpens, 30);
+        else if (edge("a") && this.cursor === this.rows - 3) this.go("save", 30);
+        if (edge("b")) this.go("field", 10);
+        break;
+      case "party":
+        if (edge("a")) this.go(this.onCancel ? "menu" : "sub", this.onCancel ? 20 : 2);
+        if (edge("b")) this.go("menu", 20);
+        break;
+      case "sub":
+        if (edge("down")) this.subCursor += 1;
+        if (edge("a")) {
+          // SUMMARY is first; anything under it changes things (SWITCH, ITEM, a field move).
+          if (this.subCursor === 0) this.go("summary", 20);
+          else this.changes.push(`submenu entry ${this.subCursor}`);
+        }
+        if (edge("b")) this.go("party", 4);
+        break;
+      case "summary":
+        if (edge("right")) this.screen = "moves";
+        if (edge("b")) this.go("party", 20);
+        break;
+      case "moves":
+        if (edge("a")) this.changes.push("moves reordered");
+        if (edge("b")) this.screen = "summary";
+        break;
+      case "save":
+        if (edge("b")) this.go("menu", 10);
+        break;
+    }
   }
 
-  private go(next: "party" | "save" | "field" | "menu", frames: number) {
+  private go(next: Screen, frames: number) {
     this.pending = next;
     this.timer = frames;
-    if (next === "party" || next === "save") this.running = 0;
+    if (next === "party" || next === "save" || next === "summary") this.running = 0;
   }
 
-  private arrive(next: "party" | "save" | "field" | "menu") {
+  private arrive(next: Screen) {
     this.pending = null;
+    const from = this.screen;
     this.screen = next;
     this.task = next === "field" ? 0 : 1;
-    this.running = next === "party" || next === "save" ? 0 : 1;
-    if (next === "party") {
+    this.running = next === "field" || next === "menu" ? 1 : 0;
+    if (next === "sub") this.subCursor = 0;
+    if (next === "party" && from === "menu") {
       // What the game's own screen draws: the party out of memory.
       const header = this.ram.read(layout.partyHeader, 8)!;
       this.shown = [];
@@ -129,8 +175,10 @@ class FakeGame {
   }
 
   get picture(): Uint8Array {
-    if (this.screen === "party") return picture(null, "blue");
-    if (this.screen === "menu" || (this.screen === "save")) return picture({ rows: this.rows, cursor: this.cursor }, "tan");
+    if (this.screen === "party" || this.screen === "summary") return picture(null, "blue");
+    if (this.screen === "sub") return picture(null, "blue", "submenu");
+    if (this.screen === "moves") return picture(null, "blue", "switching");
+    if (this.screen === "menu" || this.screen === "save") return picture({ rows: this.rows, cursor: this.cursor }, "tan");
     return picture(null, "tan");
   }
 }
@@ -153,16 +201,19 @@ function setup(rows = 7, cursor = 0) {
   return { ram, own, game, host, look, result, done: (outcome: LookOutcome) => { result.outcome = outcome; } };
 }
 
-/** Runs the controller against the fake game for `frames` frames; the player presses `player` (buttons) in the frames the controller leaves to them. */
+/** Runs the controller against the fake game for `frames` frames; the player holds `player` (buttons), which reach the game in the frames the controller leaves to them, less any it
+ *  holds back. `seen` says of each frame whether its picture would be shown. */
 function run(s: ReturnType<typeof setup>, frames: number, player: (frame: number) => number = () => 0) {
-  const log: { frame: number; control: boolean; swapped: boolean; screen: string }[] = [];
+  const log: { frame: number; control: boolean; swapped: boolean; screen: string; shown: boolean }[] = [];
   for (let frame = 0; frame < frames; frame++) {
-    const step = s.look.next();
-    s.game.step(step.control ? step.keys : player(frame));
-    log.push({ frame, control: step.control, swapped: s.look.swapped, screen: s.game.screen });
+    const step = s.look.next(player(frame));
+    s.game.step(step.control ? step.keys : player(frame) & ~step.mask);
+    log.push({ frame, control: step.control, swapped: s.look.swapped, screen: s.game.screen, shown: !s.look.hides(s.game.picture) });
   }
   return log;
 }
+/** The player presses a button: down for a few frames, then let go. */
+const press = (button: keyof typeof BIT) => (frame: number) => (frame < 6 ? 1 << BIT[button] : 0);
 
 describe("the Start menu, read from the picture", () => {
   it("counts the entries and finds the cursor", () => {
@@ -222,12 +273,78 @@ describe("looking at the other player's party in the game's own screens", () => 
     // The player closes the party screen with B (the game's own B), and the field's flags come back: the player's party and bag are back at once.
     const before = Array.from(s.ram.read(layout.partyHeader, 8 + 6 * PARTY_SIZE)!);
     expect(before.slice(4, 5)).toEqual([3]);
-    run(s, 200, (frame) => (frame < 3 ? 1 << BIT.b : 0));
+    run(s, 300, press("b"));
     expect(s.look.active).toBe(false);
     expect(s.result.outcome).toEqual({ ok: true, why: "" });
     const putBack = s.ram.read(layout.partyHeader, 8 + 6 * PARTY_SIZE)!;
     expect(Array.from(putBack.subarray(8, 8 + 2 * PARTY_SIZE))).toEqual(Array.from(s.own.subarray(1)));
     expect(putBack[4]).toBe(2);
+  });
+
+  it("shows the player nothing but the party screen: not the menu on the way, not the submenu, not the menu on the way out", () => {
+    const s = setup();
+    s.look.begin(partyOf(133, 25), s.done);
+    const on = run(s, 400);
+    expect(on.filter((one) => one.shown && (one.screen === "menu" || one.screen === "sub"))).toEqual([]);
+    expect(s.look.phase).toBe("viewing");
+    // A on a Pokémon: straight to its summary. The submenu is answered before it is shown, and the player never has the keys in it.
+    const chosen = run(s, 120, press("a"));
+    expect(s.game.screen).toBe("summary");
+    expect(chosen.filter((one) => one.screen === "sub" && one.shown)).toEqual([]);
+    expect(s.game.changes).toEqual([]);
+    expect(s.look.phase).toBe("viewing");
+    // B back to the list, B out: the Start menu it came from is closed without being seen, and the player's party is back.
+    run(s, 60, press("b"));
+    expect(s.game.screen).toBe("party");
+    const out = run(s, 200, press("b"));
+    expect(out.filter((one) => one.shown && one.screen === "menu")).toEqual([]);
+    expect(s.game.screen).toBe("field");
+    expect(s.look.active).toBe(false);
+    expect(s.result.outcome).toEqual({ ok: true, why: "" });
+    expect(Array.from(s.ram.read(layout.partyHeader + 8, 2 * PARTY_SIZE)!)).toEqual(Array.from(s.own.subarray(1)));
+  });
+
+  it("never lets A through where it would reorder moves, and lets it through again after", () => {
+    const s = setup();
+    s.look.begin(partyOf(133), s.done);
+    run(s, 400);
+    run(s, 120, press("a"));
+    run(s, 30, press("right"));
+    expect(s.game.screen).toBe("moves");
+    for (let i = 0; i < 3; i++) run(s, 20, press("a"));
+    // Held down, too.
+    run(s, 40, () => 1 << BIT.a);
+    run(s, 10);
+    expect(s.game.changes).toEqual([]);
+    run(s, 40, press("b"));
+    expect(s.game.screen).toBe("summary");
+    run(s, 40, press("b"));
+    expect(s.game.screen).toBe("party");
+    // On the list again A works (and goes to the summary).
+    run(s, 120, press("a"));
+    expect(s.game.screen).toBe("summary");
+  });
+
+  it("answers a submenu however it came up, even from an A it was not watching for", () => {
+    const s = setup();
+    s.look.begin(partyOf(133), s.done);
+    run(s, 400);
+    // The game shows the submenu by itself (an A from a moment the controller was not judging).
+    s.game.screen = "sub";
+    s.game.subCursor = 0;
+    run(s, 120);
+    expect(s.game.screen).toBe("summary");
+    expect(s.game.changes).toEqual([]);
+  });
+
+  it("closes from CANCEL as from B", () => {
+    const s = setup();
+    s.look.begin(partyOf(133), s.done);
+    run(s, 400);
+    s.game.onCancel = true;
+    run(s, 200, press("a"));
+    expect(s.game.screen).toBe("field");
+    expect(s.result.outcome).toEqual({ ok: true, why: "" });
   });
 
   it("puts the bag back too (what the party screen's Item menu may change)", () => {

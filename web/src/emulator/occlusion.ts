@@ -3,6 +3,7 @@
 // is not a distance: it is a z-buffer value, which goes as a + b / w for the distance w from the camera along its line of sight. Which a and b the game uses this frame is found from
 // ground the camera can see (a tile of ground is at a distance this file knows, from the camera), taking the values most of them agree on, so a tree standing on one does not matter.
 import { project, tileCentre, type View } from "./partner";
+import { drawScale } from "./partnerFigure";
 
 export interface DepthModel {
   a: number;
@@ -98,7 +99,7 @@ export const HERO_RAW_TOLERANCE = 2500;
 /** The line of the player's picture in the depth, from the pixels in the middle of where the player stands on the screen (feet at `spot`, `scale` pixels per unit); null when the
  *  picture is not there to be read (something over it, nothing drawn, the screen faded out). */
 export function heroProfile(depthAt: (x: number, y: number) => number, spot: { x: number; y: number; scale: number }): HeroProfile | null {
-  const k = Math.min(1.3, Math.max(0.8, spot.scale));
+  const k = drawScale(spot.scale);
   const x = Math.round(spot.x);
   if (x < 0 || x > 255) return null;
   const rows: { y: number; raw: number }[] = [];
