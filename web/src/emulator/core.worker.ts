@@ -28,6 +28,8 @@ import { pixelLettering, type Lettering } from "./lettering";
 import { SfxMixer } from "./sfx";
 import { drawUi, UI_BUTTONS, type UiScreen } from "./ui";
 import { LookController, readOwnParty, type LookHost } from "./partyView";
+import { loadMenuArt, menuPictures, type MenuPictures } from "./menuArt";
+import { Curtain, FADE_MS } from "./curtain";
 import { BOX_SIZE, PARTY_SIZE, asReceived, readBoxMon } from "./pokemonBytes";
 import { registerCaught } from "./pokedex";
 import { TradeScene } from "./tradeScene";
@@ -94,6 +96,10 @@ let uiScreen: UiScreen | null = null;
 let suppressKeys = 0;
 let sfx = new SfxMixer(48000);
 let iconSet: Icons | null = null;
+/** The Start menu's own icons and cursor for the menus drawn in the game (menuArt.ts), and since which of the game's frames the cursor has been where it is (and whether it moved there). */
+let menuLook: MenuPictures | null = null;
+let uiSince = 0;
+let uiArrived = false;
 /** What menus and name plates are lettered with: the game's own font read from the game file, else the site's pixel font. */
 let lettering: Lettering = pixelLettering;
 const iconCanvases = new Map<number, OffscreenCanvas | null>();
@@ -225,7 +231,7 @@ function present(seen?: ReturnType<typeof readView>, layers?: Layers | null) {
   if (uiScreen) {
     context.save();
     context.scale(factor, factor);
-    drawUi(context, uiScreen, iconImage, lettering);
+    drawUi(context, uiScreen, iconImage, lettering, menuLook ? { pictures: menuLook, ticks: totalFrames - uiSince, arrived: uiArrived } : null);
     context.restore();
   }
   cost.present += performance.now() - began;
@@ -588,9 +594,10 @@ function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[numbe
 
 function step(wantDraw: boolean) {
   runFrame(wantDraw);
-  // Behind the curtain (partyView.ts is driving the game's menus): as many frames as fit are run at once and not shown, so the screen the player asked for is there almost at once.
+  // Behind the curtain (partyView.ts is driving the game's menus): once the screen is black, as many frames as fit are run at once, so the screen the player asked for is there soon.
+  // Not while the fade is still going down: frames run at once would leave no moment to paint its steps (and saving, which does not fade, runs at the game's own speed).
   const until = performance.now() + HIDDEN_BURST_MS;
-  while (core && looking?.hiding && performance.now() < until) runFrame(false);
+  while (core && looking?.hiding && curtain.state === "black" && performance.now() < until) runFrame(false);
 }
 
 function runFrame(wantDraw: boolean) {
@@ -637,14 +644,20 @@ function runFrame(wantDraw: boolean) {
     wasHidden = hidden;
     post({ type: "quiet" });
   }
-  if (hidden) darken();
-  else if (draw) {
+  // What goes on the canvas: the new picture, or the one before under a fade made as the game's own are (curtain.ts). Saving only holds the picture: the game does not fade for it.
+  const drawn = draw;
+  const faded = curtain.step(hidden, looking?.mode === "save", performance.now(), () => (drawn ? topBrightness() : null), fast ? FADE_MS / 3 : FADE_MS);
+  if (faded.keep) keepPicture();
+  if (faded.show === "frame" && draw) {
     present(seen, overlaysWanted() ? (live ? layerKeeper.forPicture(live) : null) : undefined);
-    lighten();
+    cover(faded.black);
     lastDraw = performance.now();
     drawTimes.push(lastDraw);
     drawFrames.push(totalFrames);
     if (drawTimes.length > 120) { drawTimes.shift(); drawFrames.shift(); }
+  } else if (faded.show === "held" && keptPicture && context) {
+    context.drawImage(keptPicture, 0, 0);
+    cover(faded.black);
   }
   layerKeeper.after(draw, live);
 }
@@ -654,38 +667,41 @@ let wasHidden = false;
 /** When sound was last handed to the speakers. */
 let soundAt = 0;
 /** How long hidden frames may be run at a time before the worker looks at its messages again. */
-const HIDDEN_BURST_MS = 30;
-/** How dark the curtain over the last picture is (0 to 1), and when it was last drawn: it closes while frames are hidden and opens again over the next pictures, as the game fades its
- *  own screens. */
-let curtain = 0;
-let curtainAt = 0;
-const FADE_MS = 130;
+const HIDDEN_BURST_MS = 70;
+/** The fade over the menus driven unseen, and the picture kept under it. */
+const curtain = new Curtain();
+let keptPicture: OffscreenCanvas | null = null;
 
-function darken() {
-  if (!context || !screen) return;
-  const now = performance.now();
-  // Each call darkens what is on the canvas by the time that has passed (the picture stays what it was).
-  const passed = curtain === 0 ? 16 : Math.min(40, now - curtainAt);
-  curtainAt = now;
-  if (curtain >= 1) return;
-  const next = Math.min(1, curtain + passed / FADE_MS);
-  context.save();
-  context.fillStyle = `rgba(0,0,0,${curtain >= 1 ? 1 : (next - curtain) / (1 - curtain)})`;
-  context.fillRect(0, 0, screen.width, screen.height);
-  context.restore();
-  curtain = next;
+/** Keeps what is on the canvas now, to fade out from. */
+function keepPicture() {
+  if (!screen || typeof OffscreenCanvas === "undefined") return;
+  if (!keptPicture || keptPicture.width !== screen.width || keptPicture.height !== screen.height) keptPicture = new OffscreenCanvas(screen.width, screen.height);
+  keptPicture.getContext("2d")?.drawImage(screen, 0, 0);
 }
 
-function lighten() {
-  if (curtain <= 0 || !context || !screen) return;
-  const now = performance.now();
-  curtain = Math.max(0, curtain - Math.min(40, now - curtainAt) / FADE_MS);
-  curtainAt = now;
-  if (curtain <= 0) return;
+function cover(black: number) {
+  if (black <= 0 || !context || !screen) return;
   context.save();
-  context.fillStyle = `rgba(0,0,0,${curtain})`;
+  context.fillStyle = `rgba(0,0,0,${black})`;
   context.fillRect(0, 0, screen.width, screen.height);
   context.restore();
+}
+
+/** The mean brightness of the top screen of the frame just drawn (a sample of it). */
+function topBrightness(): number | null {
+  if (!core) return null;
+  const at = core._getSymbol(4);
+  const heap = core.HEAPU8;
+  let total = 0;
+  let count = 0;
+  for (let y = 4; y < 192; y += 8) {
+    for (let x = 4; x < WIDTH; x += 8) {
+      const pixel = at + (y * WIDTH + x) * 4;
+      total += heap[pixel] + heap[pixel + 1] + heap[pixel + 2];
+      count += 3;
+    }
+  }
+  return total / count;
 }
 
 function sendAudio() {
@@ -787,6 +803,7 @@ function restore(raw: Uint8Array): boolean {
   // The whole game is replaced. Whatever was being driven or shown is ended first, so that the page that asked for it hears (a menu left waiting for a screen that will never close).
   looking?.abort("A save state was loaded.");
   looking?.forget();
+  curtain.reset();
   if (scene?.active) {
     scene.forget();
     post({ type: "tradeSceneDone", ticket: sceneTicket, ok: false, why: "A save state was loaded.", species: null, changed: false });
@@ -985,6 +1002,17 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   characterFrames = readCharacterFrames(rom, game);
   iconSet = null;
   iconCanvases.clear();
+  menuLook = null;
+  if (game?.menuArt && typeof OffscreenCanvas !== "undefined") {
+    try {
+      const art = loadMenuArt(new Uint8Array(rom), game.menuArt);
+      menuLook = art && menuPictures(art, (picture) => {
+        const canvas = new OffscreenCanvas(picture.width, picture.height);
+        canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(picture.rgba), picture.width, picture.height), 0, 0);
+        return canvas;
+      });
+    } catch { menuLook = null; }
+  }
   lettering = pixelLettering;
   if (game?.font && typeof OffscreenCanvas !== "undefined") {
     try { lettering = GameFont.load(new Uint8Array(rom), game.font) ?? pixelLettering; } catch { lettering = pixelLettering; }
@@ -1427,6 +1455,13 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       case "click": if (!uiScreen && figureBox && !looking?.active && ownReader?.fieldIdle() && hits(figureBox, data.x, data.y)) post({ type: "meet" }); break;
       case "ui": {
         const was = uiScreen !== null;
+        // The cursor's animation starts again when it moves to another entry (with the swell the game gives an icon it arrives on), or the menu changes.
+        const before = uiScreen && "cursor" in uiScreen ? uiScreen : null;
+        const after = data.screen && "cursor" in data.screen ? data.screen : null;
+        if (!after || !before || before.kind !== after.kind || before.cursor !== after.cursor) {
+          uiSince = totalFrames;
+          uiArrived = !!before && !!after && before.kind === after.kind;
+        }
         uiScreen = data.screen;
         if (uiScreen && !was) sfx.play("open");
         if (!uiScreen) talking = null;

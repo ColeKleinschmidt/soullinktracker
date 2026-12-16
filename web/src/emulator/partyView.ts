@@ -123,6 +123,20 @@ export function partyCursor(pixels: ArrayLike<number>): number | "cancel" | null
   return null;
 }
 
+/** Whether the top screen is all but black (the game is between two of its own screens). */
+export function topIsBlack(pixels: ArrayLike<number>): boolean {
+  let total = 0;
+  let count = 0;
+  for (let y = 4; y < 192; y += 8) {
+    for (let x = 4; x < 256; x += 8) {
+      const at = (y * 256 + x) * 4;
+      total += pixels[at] + pixels[at + 1] + pixels[at + 2];
+      count += 3;
+    }
+  }
+  return total < 6 * count;
+}
+
 /** Whether the bottom screen is blue (the party and summary screens' background; the field, the bag, the save screen and the Pokédex are not). */
 export function bottomIsBlue(pixels: ArrayLike<number>): boolean {
   let blue = 0;
@@ -324,7 +338,7 @@ export class LookController {
     if (this.hiding) return true;
     if (this.phase !== "viewing") return false;
     // Only the summary was asked for: the list behind it is not shown, before or after.
-    if (this.summaryOnly && (!this.summaryShown || (!!pixels && partyListShowing(pixels)))) return true;
+    if (this.summaryOnly && (!this.summaryShown || (!!pixels && (partyListShowing(pixels) || topIsBlack(pixels))))) return true;
     // The field back under the party screen is the Start menu about to show (asked of the game now, not of what was seen a frame ago: it must not flash).
     return this.back > 0 || this.host.flags()?.running === 1 || (!!pixels && submenuOpen(pixels));
   }
@@ -452,8 +466,8 @@ export class LookController {
             }
             this.steady = this.opened > 0 && !!shown && !submenuOpen(shown) && bottomIsBlue(shown) ? this.steady + 1 : 0;
             if (this.steady >= 12) this.summaryShown = true;
-          } else if (list) {
-            // Back from the summary: that was all that was asked for.
+          } else if (list || (!!shown && topIsBlack(shown))) {
+            // Back from the summary (the game has faded it away): that was all that was asked for.
             this.go("closing");
             break;
           }

@@ -5,20 +5,19 @@
 import { drawPixelText } from "./pixelText";
 import { pixelLettering, type Lettering } from "./lettering";
 
-/** The shadow under a person or a Pokémon, as the game draws its own: a flat ellipse of seven rows, about 15 pixels at its widest, the middle row two pixels under the feet, the ground a
- *  quarter darker. Measured off the real game's screen under the player (Platinum), row by row, not guessed: facing sideways the last rows below the feet are 13 and 11 wide, facing up
- *  or down they are 11 and 7 (the game's shadow is not the same for every picture of the player), and a rounder one drawn higher looks like another game's. `facing` is the way the
- *  person faces (0 up, 1 down, 2 left, 3 right); `k` is the picture's scale. */
-const SHADOW_SIDEWAYS = [11, 13, 15, 15, 15, 13, 11];
-const SHADOW_VERTICAL = [11, 13, 15, 15, 15, 11, 7];
-export function drawShadow(draw: OffscreenCanvasRenderingContext2D, x: number, y: number, k = 1, facing = 3) {
-  draw.fillStyle = "rgba(0,0,0,0.26)";
+/** The shadow under a person or a Pokémon, as the game draws its own: its shadow picture (a flat oval, data/mmodel/fldeff.narc) comes out as these nine rows on the screen, the first two
+ *  pixels above the feet, the same whichever way the person faces (matched row for row against the real game's screen; the top row is always behind the person). It is not black laid
+ *  over the ground: a dark grey is blended in at about three fifths, so pale floors are darkened much more than dark pavement is. */
+const SHADOW_ROWS = [7, 13, 15, 17, 17, 17, 15, 13, 7];
+const SHADOW_COLOUR = "rgba(66,66,66,0.6)";
+export function drawShadow(draw: OffscreenCanvasRenderingContext2D, x: number, y: number, k = 1) {
+  draw.fillStyle = SHADOW_COLOUR;
   const left = Math.round(x);
-  (facing === 0 || facing === 1 ? SHADOW_VERTICAL : SHADOW_SIDEWAYS).forEach((width, row) => {
+  SHADOW_ROWS.forEach((width, row) => {
     const w = Math.max(1, Math.round(width * k));
-    // Each row runs from where the one above ends to where the next begins: rounded one by one, a scale a little over 1 left a row empty and the last row hung below the shadow by itself.
-    const top = Math.round(y + (row - 1) * k);
-    const bottom = Math.round(y + row * k);
+    // Each row runs from where the one above ends to where the next begins: rounded one by one, a scale a little over 1 would leave a row empty.
+    const top = Math.round(y + (row - 2) * k);
+    const bottom = Math.round(y + (row - 1) * k);
     if (bottom > top) draw.fillRect(Math.round(left - w / 2), top, w, bottom - top);
   });
 }
@@ -87,7 +86,7 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
   const wantBody = figure.part !== "plate";
   const wantPlate = figure.part !== "body";
   // The shadow.
-  if (wantBody) drawShadow(draw, x, y, drawScale(figure.scale), figure.facing);
+  if (wantBody) drawShadow(draw, x, y, drawScale(figure.scale));
 
   if (figure.frame) {
     // The game's own picture, at the size the game draws it here (1 on the player's own tile: the picture is 32 pixels for a person two tiles tall).
@@ -217,7 +216,7 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   draw.rect(0, 0, 256, 192);
   draw.clip();
   draw.imageSmoothingEnabled = false;
-  drawShadow(draw, follower.x, follower.y, k, follower.facing);
+  drawShadow(draw, follower.x, follower.y, k);
   const top = Math.round(follower.y + 4 - follower.bottom * k) - Math.round((follower.lift ?? 0) * k);
   // Stood as the game stands its own people: a picture's left edge 15 pixels left of the feet's point (so that what is drawn in a picture centred at 15.5 has its middle half a pixel to the
   // right of the feet, as the player's is: the two line up when one is behind the other), moved by how far this picture's drawing is from that middle.
