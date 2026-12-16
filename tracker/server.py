@@ -511,7 +511,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
                 here = {name: message[name] for name in ("map", "x", "z", "facing")}
                 # The same position the page used to post: the map and the status read it too.
                 mine.set_position(here, 0.0, "emulator")
-                await hub.tell(partner, position_message({**here, "state": message.get("state")}))
+                await hub.tell(partner, position_message({**here, **{name: message.get(name) for name in ("state", "fx", "fz", "ms", "f")}}))
         except (WebSocketDisconnect, asyncio.TimeoutError, RuntimeError):
             pass
         finally:

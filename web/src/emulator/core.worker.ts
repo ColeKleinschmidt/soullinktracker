@@ -16,7 +16,7 @@ import { canMeet, figureBounds, hits, stepOf } from "./meet";
 import { PartnerMotion, Trail, followPlace, isWarp, partnerOnScreen, readView, setOpenWorld, sideOnGround } from "./partner";
 import { BILLBOARD_NEARER, HIDING_MARGIN, distanceOf, fitDepth, groundSamples, heroProfile, isHeroPixel, type DepthModel, type HeroProfile } from "./occlusion";
 import { RoomClient } from "./room";
-import { drawFigure, drawFollower } from "./partnerFigure";
+import { drawFigure, drawFollower, drawScale } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame, type PlayerSprites } from "./playerSprites";
 import { MOST_ERROR, clampLight, easeLight, measureLight, type Light } from "./tint";
 import { LayerKeeper, coveredBy2D, pictureFade, type Layers } from "./layers";
@@ -436,7 +436,7 @@ function updateLight(view: View, now: number) {
   if (fadeNow < 0.97) return;
   const spot = partnerOnScreen(view, { map: view.map }, view.at);
   if (!spot) return;
-  const k = Math.min(1.3, Math.max(0.8, spot.scale));
+  const k = drawScale(spot.scale);
   // The player's own pictures for the way they face, walking or running, of the character they are once known (before that, of both).
   const own = characterOwn ? [characterOwn] : (["boy", "girl"] as const);
   const candidates: { rgba: Uint8ClampedArray }[] = [];
@@ -488,7 +488,7 @@ function drawOverlays(view: View, layers: Layers | null) {
   const heroSpot = depthNow ? partnerOnScreen(view, { map: view.map }, view.at) : null;
   const heroLine = depthNow && heroSpot ? heroProfile(depthNow.at, heroSpot) : null;
   if (heroSpot && heroLine) {
-    const k = Math.min(1.3, Math.max(0.8, heroSpot.scale));
+    const k = drawScale(heroSpot.scale);
     heroGuard = { profile: heroLine, left: Math.floor(heroSpot.x - 17 * k), right: Math.ceil(heroSpot.x + 17 * k), top: Math.floor(heroSpot.y - 29 * k), bottom: Math.ceil(heroSpot.y + 3 * k) };
   }
 
@@ -516,7 +516,7 @@ function drawOverlays(view: View, layers: Layers | null) {
         paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame] ?? 15.5, flip: placed.flip, lift, facing: placed.facing }),
       });
       if (emote) {
-        const k = Math.min(1.3, Math.max(0.8, placed.spot.scale));
+        const k = drawScale(placed.spot.scale);
         const headY = Math.round(placed.spot.y + 4 - placed.art.bottom * k) + Math.round(placed.art.head * k) - Math.round(lift * k);
         things.push({
           w: -1e9,
@@ -584,39 +584,94 @@ function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[numbe
 }
 
 function step(wantDraw: boolean) {
+  runFrame(wantDraw);
+  // Behind the curtain (partyView.ts is driving the game's menus): as many frames as fit are run at once and not shown, so the screen the player asked for is there almost at once.
+  const until = performance.now() + HIDDEN_BURST_MS;
+  while (core && looking?.hiding && performance.now() < until) runFrame(false);
+}
+
+function runFrame(wantDraw: boolean) {
   if (!core) return;
-  // Looking at the partner's party: the controller has the keys while it opens the menus, and reads the picture (which must then be drawn, shown or not).
-  const lookFrame = looking && looking.active ? looking.next() : null;
+  // Looking at the partner's party: the controller has the keys while it drives the menus, and reads the picture (which must then be drawn, shown or not).
+  const lookFrame = looking && looking.active ? looking.next(keys) : null;
   const draw = (wantDraw && shown) || !!lookFrame?.picture;
   const seen = draw && overlaysWanted() ? readView(peek, readerGame!) : undefined;
   const controlled = !!lookFrame?.control;
   const held = performance.now() < tradeHoldUntil || uiScreen !== null;
-  core._runFrame(draw ? 1 : 0, controlled ? lookFrame!.keys : held ? 0 : keys & ~suppressKeys, !held && !controlled && touch ? 1 : 0, held || controlled ? 0 : touch?.x ?? 0, held || controlled ? 0 : touch?.y ?? 0);
+  const playerKeys = keys & ~suppressKeys & ~(lookFrame?.mask ?? 0);
+  core._runFrame(draw ? 1 : 0, controlled ? lookFrame!.keys : held ? 0 : playerKeys, !held && !controlled && touch ? 1 : 0, held || controlled ? 0 : touch?.x ?? 0, held || controlled ? 0 : touch?.y ?? 0);
   // The keys go back to the player: what they happen to be holding is not theirs to press again.
   if (lookHadKeys && !controlled) suppressKeys = keys;
   lookHadKeys = controlled;
   statFrames += 1;
   totalFrames += 1;
-  // The sound of the frame, always asked for (the emulator's sound queue must be emptied), and kept to be played (also in Fast Forward: it is played as fast as it comes).
+  const hidden = !!looking?.active && looking.hides(draw ? core.HEAPU8.subarray(core._getSymbol(4), core._getSymbol(4) + WIDTH * HEIGHT * 4) : null);
+  // The sound of the frame, always asked for (the emulator's sound queue must be emptied), and kept to be played (also in Fast Forward: it is played as fast as it comes). The sound of
+  // menus the player is not shown is not played either.
   audioCarry += sampleRate / DS_FPS;
   const wanted = Math.floor(audioCarry);
   audioCarry -= wanted;
   const got = core._fillAudioBuffer(wanted);
-  if (audioPort && got > 0) {
+  const now = performance.now();
+  if (audioPort && got > 0 && !hidden) {
     const block = new Int16Array(core.HEAPU8.buffer, core._getSymbol(6), got * 2).slice();
     sfx.mixInto(block);
     audioBlocks.push(block);
+  } else if (audioPort && hidden) {
+    // Silence for the time that really passed (not for the frames, which run faster than that): the speakers must not run dry, or the page says the sound is breaking up.
+    const length = Math.round((Math.min(100, now - soundAt) * sampleRate) / 1000);
+    if (length > 0) audioBlocks.push(new Int16Array(length * 2));
   }
+  soundAt = now;
   // The 3D that goes with the picture (the core's own, or the copy of the frame before's when that was drawn too: layers.ts), and a copy of the core's for the next.
   const live = draw && overlaysWanted() ? liveLayers() : null;
-  if (draw) {
+  if (hidden) darken();
+  else if (draw) {
     present(seen, overlaysWanted() ? (live ? layerKeeper.forPicture(live) : null) : undefined);
+    lighten();
     lastDraw = performance.now();
     drawTimes.push(lastDraw);
     drawFrames.push(totalFrames);
     if (drawTimes.length > 120) { drawTimes.shift(); drawFrames.shift(); }
   }
   layerKeeper.after(draw, live);
+}
+
+/** When sound was last handed to the speakers. */
+let soundAt = 0;
+/** How long hidden frames may be run at a time before the worker looks at its messages again. */
+const HIDDEN_BURST_MS = 30;
+/** How dark the curtain over the last picture is (0 to 1), and when it was last drawn: it closes while frames are hidden and opens again over the next pictures, as the game fades its
+ *  own screens. */
+let curtain = 0;
+let curtainAt = 0;
+const FADE_MS = 130;
+
+function darken() {
+  if (!context || !screen) return;
+  const now = performance.now();
+  // Each call darkens what is on the canvas by the time that has passed (the picture stays what it was).
+  const passed = curtain === 0 ? 16 : Math.min(40, now - curtainAt);
+  curtainAt = now;
+  if (curtain >= 1) return;
+  const next = Math.min(1, curtain + passed / FADE_MS);
+  context.save();
+  context.fillStyle = `rgba(0,0,0,${curtain >= 1 ? 1 : (next - curtain) / (1 - curtain)})`;
+  context.fillRect(0, 0, screen.width, screen.height);
+  context.restore();
+  curtain = next;
+}
+
+function lighten() {
+  if (curtain <= 0 || !context || !screen) return;
+  const now = performance.now();
+  curtain = Math.max(0, curtain - Math.min(40, now - curtainAt) / FADE_MS);
+  curtainAt = now;
+  if (curtain <= 0) return;
+  context.save();
+  context.fillStyle = `rgba(0,0,0,${curtain})`;
+  context.fillRect(0, 0, screen.width, screen.height);
+  context.restore();
 }
 
 function sendAudio() {
@@ -1132,8 +1187,12 @@ function startRoom() {
   intervals.push(setInterval(() => {
     if (paused || !core) return;
     const here = reader.where();
-    if (!here) return;
-    if (room?.connected) room.sendPosition(here);
+    if (!here || !room?.connected) return;
+    // Where the player is between the tiles (where the camera has them), with the time and the game's frame: the partner's page plays the walk back from these (partner.ts TimedTrack).
+    const view = readerGame ? readView(peek, readerGame) : null;
+    const exact = view?.running && view.map === here.map ? view.at : null;
+    const hundredths = (value: number) => Math.round(value * 100) / 100;
+    room.sendPosition({ ...here, fx: exact ? hundredths(exact.x) : here.x, fz: exact ? hundredths(exact.z) : here.z, ms: Math.round(performance.now()), f: totalFrames });
   }, POSITION_EVERY_MS));
 }
 

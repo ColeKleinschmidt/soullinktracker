@@ -85,6 +85,12 @@ export interface PartnerPose {
   x: number;
   z: number;
   facing: number;
+  /** Where they are exactly (between two tiles while they walk), when their page says: then their walk is played back as it happened (TimedTrack). With it, their page's clock in
+   *  milliseconds and the number of the game's frame, both at the moment this was read. */
+  fx?: number;
+  fz?: number;
+  ms?: number;
+  f?: number;
 }
 
 /** What this player's own game is showing: where the player is, and the camera. */
@@ -184,7 +190,93 @@ interface Waiting {
   pace: number;
 }
 
+/** A position of theirs with its time, and how far they had walked when they were there. */
+interface Sample {
+  t: number;
+  f: number;
+  map: number;
+  x: number;
+  z: number;
+  tile: { x: number; z: number };
+  facing: number;
+  walked: number;
+}
+
+/** Nothing came for longer than this: they were standing (a page says a new place every few hundredths of a second while its player moves). */
+const STILL_AFTER_MS = 130;
+/** How long before a first step after standing they are taken to have set off. */
+const SET_OFF_MS = 45;
+/** How far behind the newest position the playback runs, at least and at most: enough for the next to have come when it is needed, on a line that is not even. */
+const LEAST_BEHIND_MS = 90;
+const MOST_BEHIND_MS = 260;
+
+/** The other player's walk, played back as it happened: each position carries where exactly they were and when (by their page's clock), and it is shown a fraction of a second later, in
+ *  between the two nearest. Walking, running, turning, the bike and Fast Forward all come out as they were, and a line that delivers unevenly makes no hurrying and stopping. */
+export class TimedTrack {
+  private samples: Sample[] = [];
+  /** This page's clock less theirs, for the last positions: the least of them is the line at its quickest, the spread is how uneven it is. */
+  private offsets: number[] = [];
+  private offset = 0;
+  private behind = 110;
+
+  constructor(private readonly farTiles = 4) {}
+
+  push(pose: PartnerPose & { fx: number; fz: number; ms: number; f: number }, now: number) {
+    const offset = now - pose.ms;
+    // Their page was opened again (another clock): what was known is of no use.
+    if (this.offsets.length && Math.abs(offset - this.offset) > 2000) {
+      this.samples = [];
+      this.offsets = [];
+    }
+    this.offsets.push(offset);
+    if (this.offsets.length > 90) this.offsets.shift();
+    this.offset = Math.min(...this.offsets);
+    const sorted = [...this.offsets].sort((a, b) => a - b);
+    const uneven = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] - this.offset;
+    const wanted = Math.min(MOST_BEHIND_MS, Math.max(LEAST_BEHIND_MS, uneven + 70));
+    // Further behind quickly when the line turns uneven, back again slowly (the figure must not be seen to jump for it).
+    this.behind += Math.max(-1, Math.min(12, wanted - this.behind));
+
+    const last = this.samples[this.samples.length - 1];
+    if (last && pose.ms <= last.t) return;
+    const sample: Sample = { t: pose.ms, f: pose.f, map: pose.map, x: pose.fx, z: pose.fz, tile: { x: pose.x, z: pose.z }, facing: pose.facing, walked: last?.walked ?? 0 };
+    const far = last ? Math.hypot(pose.fx - last.x, pose.fz - last.z) : 0;
+    if (!last || isWarp(last.map, pose.map, far, this.farTiles)) {
+      // A door, a fly: there at once, when the time comes.
+      this.samples = last ? [{ ...sample, t: pose.ms - 1 }, sample] : [sample];
+      return;
+    }
+    if (pose.ms - last.t > STILL_AFTER_MS) this.samples.push({ ...last, t: pose.ms - SET_OFF_MS, f: pose.f - 3 });
+    sample.walked = last.walked + far;
+    this.samples.push(sample);
+    while (this.samples.length > 2 && this.samples[1].t < pose.ms - 2000) this.samples.shift();
+  }
+
+  /** How they look at `now`: where, which way they face, whether they are walking, how far they have walked (the feet keep time with it) and how fast, in tiles a frame of their game. */
+  look(now: number): { map: number; x: number; z: number; facing: number; moving: boolean; walked: number; perFrame: number } | null {
+    const samples = this.samples;
+    if (!samples.length) return null;
+    const time = now - this.offset - this.behind;
+    let i = samples.length - 1;
+    while (i > 0 && samples[i].t > time) i--;
+    const a = samples[i];
+    const b = samples[i + 1] ?? a;
+    const k = b === a || time <= a.t ? 0 : Math.min(1, (time - a.t) / (b.t - a.t));
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    const moving = k > 0 && length > 0.004;
+    return { map: a.map, x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, facing: k > 0 ? b.facing : a.facing, moving, walked: a.walked + length * k, perFrame: length / Math.max(1, b.f - a.f) };
+  }
+
+  /** The tile of the newest position: where meeting them is decided. */
+  get newest(): { map: number; x: number; z: number } | null {
+    const last = this.samples[this.samples.length - 1];
+    return last ? { map: last.map, x: last.tile.x, z: last.tile.z } : null;
+  }
+}
+
 export class PartnerMotion {
+  /** Their walk played back from timed positions, when their page sends those; otherwise (null) the steps from tile to tile below. */
+  private track: TimedTrack | null = null;
   private from = { x: 0, z: 0 };
   private to = { x: 0, z: 0 };
   private startedAt = -Infinity;
@@ -216,6 +308,22 @@ export class PartnerMotion {
   }
 
   push(pose: PartnerPose, now: number) {
+    if (pose.ms !== undefined && pose.fx !== undefined && pose.fz !== undefined) {
+      if (!this.track) {
+        this.track = new TimedTrack(this.farTiles);
+        this.queue = [];
+        this.map = pose.map;
+        this.facing = pose.facing;
+      }
+      this.track.push({ ...pose, fx: pose.fx, fz: pose.fz, ms: pose.ms, f: pose.f ?? 0 }, now);
+      this.known = true;
+      return;
+    }
+    if (this.track) {
+      // A position without a time (the first word after the line was down): start afresh from it.
+      this.track = null;
+      this.known = false;
+    }
     // What was due to be shown before this one came is shown first (so that how far behind the figure is, which sets how it hurries, is judged at the right time).
     this.advance(now);
     const tail = this.last;
@@ -269,6 +377,12 @@ export class PartnerMotion {
 
   /** Where the figure is (in tiles, between two while it walks). */
   at(now: number): { x: number; z: number } {
+    const look = this.track?.look(now);
+    if (look) {
+      this.map = look.map;
+      this.facing = look.facing;
+      return { x: look.x, z: look.z };
+    }
     this.advance(now);
     const done = this.span <= 0 ? 1 : Math.min(1, Math.max(0, (now - this.startedAt) / this.span));
     return { x: this.from.x + (this.to.x - this.from.x) * done, z: this.from.z + (this.to.z - this.from.z) * done };
@@ -276,6 +390,7 @@ export class PartnerMotion {
 
   /** Whether the figure is still walking. */
   moving(now: number): boolean {
+    if (this.track) return !!this.track.look(now)?.moving;
     this.advance(now);
     return this.known && now < this.startedAt + this.span && (this.from.x !== this.to.x || this.from.z !== this.to.z);
   }
@@ -287,6 +402,9 @@ export class PartnerMotion {
 
   /** How the figure looks this moment, for the pictures the game's people have: walking or running (a step at the pace of a run), in the first or second half of the tile, and which foot. */
   stride(now: number): { moving: boolean; secondHalf: boolean; odd: boolean; running: boolean } {
+    const look = this.track?.look(now);
+    // A walk is a tile in sixteen frames, a run in eight.
+    if (look) return { moving: look.moving, secondHalf: look.walked % 1 >= 0.5, odd: Math.floor(look.walked) % 2 === 1, running: look.perFrame > 0.09 };
     const moving = this.moving(now);
     const done = this.span <= 0 ? 1 : (now - this.startedAt) / this.span;
     return { moving, secondHalf: done >= 0.5, odd: this.steps % 2 === 1, running: this.pace < this.milliseconds };
@@ -294,11 +412,14 @@ export class PartnerMotion {
 
   /** The tile the partner is on (or walking to): where meeting them is decided, not where the figure is drawn this frame. */
   get tile(): { map: number; x: number; z: number } {
+    const newest = this.track?.newest;
+    if (newest) return newest;
     const last = this.last;
     return { map: this.map, x: last.x, z: last.z };
   }
 
   clear() {
+    this.track = null;
     this.known = false;
     this.map = -1;
     this.queue = [];

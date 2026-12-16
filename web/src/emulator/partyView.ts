@@ -6,6 +6,9 @@
 //   - the Save entry of the Start menu stops the field just as the Pokémon entry does, so the controller does not trust "the field stopped": it writes only after it has seen the cursor
 //     on POKéMON, and takes the keys back from the player until it has seen the party screen (blue bottom screen) or given up and put everything back;
 //   - while it is written nothing may read the party as the player's (the tracker's reader, the Pokémon that follows) or take a save state: `swapped` says so.
+// What the player sees is only the game's own party and summary screens: the menus on the way there and back are driven behind a curtain (`hides`), and nothing in them can be changed:
+// A on a Pokémon goes straight to its summary (the submenu with SWITCH, ITEM and the field moves is answered before it is shown; SUMMARY is its first entry for every Pokémon), and A is
+// not passed on while the summary is in the mode that reorders moves.
 // The controller has no game inside it: the worker gives it the memory, the two flags of the field system, and the picture of the last frame.
 import { BIT } from "./input";
 import { PARTY_SIZE, emptyPartyMon, readBoxMon, readVitals, BOX_SIZE } from "./pokemonBytes";
@@ -78,6 +81,20 @@ export function readStartMenu(pixels: ArrayLike<number>): { rows: number; cursor
   return Number.isInteger(cursor) && cursor >= 0 && cursor < rows ? { rows, cursor } : null;
 }
 
+// The party screen's submenu ("Do what with ...?"), measured on the real game: its frame down both sides at a height every size of it reaches, and the brown edge of its dialog box.
+const SUB_FRAME = [74, 99, 123];
+const SUB_DIALOG = [148, 115, 90];
+export function submenuOpen(pixels: ArrayLike<number>): boolean {
+  return near(pixels, 148, 170, SUB_FRAME) && near(pixels, 251, 170, SUB_FRAME) && near(pixels, 136, 170, SUB_DIALOG);
+}
+
+/** Whether the summary is in the mode where A on a move picks it up to put it elsewhere (its header says "A SWITCH"). */
+export function switchingMoves(pixels: ArrayLike<number>): boolean {
+  const ink = [82, 82, 82];
+  const white = [255, 255, 255];
+  return near(pixels, 208, 7, ink) && near(pixels, 223, 7, ink) && near(pixels, 229, 7, ink) && near(pixels, 226, 3, white) && near(pixels, 235, 3, white);
+}
+
 /** Whether the bottom screen is blue (the party and summary screens' background; the field, the bag, the save screen and the Pokédex are not). */
 export function bottomIsBlue(pixels: ArrayLike<number>): boolean {
   let blue = 0;
@@ -103,7 +120,7 @@ export interface LookHost {
   picture(): ArrayLike<number> | null;
 }
 
-export type LookPhase = "idle" | "open" | "menu" | "settle" | "aim" | "opening" | "viewing" | "unwinding";
+export type LookPhase = "idle" | "open" | "menu" | "settle" | "aim" | "opening" | "viewing" | "answering" | "closing" | "unwinding";
 
 export interface LookOutcome {
   ok: boolean;
@@ -118,14 +135,19 @@ export interface LookFrame {
   control: boolean;
   /** The controller reads the picture this frame: it must be drawn. */
   picture: boolean;
+  /** Buttons of the player's that are not to reach the game this frame (A while moves could be reordered, or while it is not yet known). */
+  mask: number;
 }
 
 const MENU_WAIT = 90;
-const SETTLE = 40;
+const SETTLE = 8;
 const AIM_WAIT = 150;
 const APPEAR_WAIT = 600;
 /** Frames the field has to be back before the menus are taken for closed (the screens of the chain pass the game to one another). */
-const BACK_FOR = 6;
+const BACK_FOR = 3;
+/** Frames after the player's A in which the submenu may open. */
+const WATCH = 40;
+const A = 1 << BIT.a;
 
 export class LookController {
   phase: LookPhase = "idle";
@@ -137,6 +159,11 @@ export class LookController {
   private reading: { rows: number; cursor: number } | null = null;
   private stoppedSeen = false;
   private back = 0;
+  /** The player's A in the party screens: whether it was down, whether it is being held back (not yet judged, or moves would be reordered), and how long the submenu is watched for. */
+  private aWas = false;
+  private judging = false;
+  private blocking = false;
+  private watch = 0;
   private outcome: LookOutcome | null = null;
   private onDone: ((outcome: LookOutcome) => void) | null = null;
 
@@ -167,6 +194,10 @@ export class LookController {
     this.reading = null;
     this.stoppedSeen = false;
     this.back = 0;
+    this.aWas = false;
+    this.judging = false;
+    this.blocking = false;
+    this.watch = 0;
     this.phase = "open";
     return { ok: true, why: "" };
   }
@@ -183,14 +214,33 @@ export class LookController {
     this.plan = [];
     this.foreign = null;
     this.phase = "idle";
+    this.watch = 0;
+    this.judging = false;
+    this.blocking = false;
     this.outcome = null;
     this.onDone = null;
   }
 
-  /** Called before every frame the game is run: looks at what the last frame did, and says what to press for the next. */
-  next(): LookFrame {
-    if (this.phase === "idle") return { keys: 0, control: false, picture: false };
+  /** Behind the curtain: the menus are being driven, and what the game draws is not for showing. */
+  get hiding(): boolean {
+    const phase = this.phase;
+    return phase === "open" || phase === "menu" || phase === "settle" || phase === "aim" || phase === "opening" || phase === "answering" || phase === "closing" || phase === "unwinding";
+  }
+
+  /** Whether the picture of the frame just run is to be kept from the player (asked after running it: the submenu shows the moment the game draws it). */
+  hides(pixels: ArrayLike<number> | null): boolean {
+    if (this.hiding) return true;
+    if (this.phase !== "viewing") return false;
+    // The field back under the party screen is the Start menu about to show (asked of the game now, not of what was seen a frame ago: it must not flash).
+    return this.back > 0 || this.host.flags()?.running === 1 || (!!pixels && submenuOpen(pixels));
+  }
+
+  /** Called before every frame the game is run, with the buttons the player holds: looks at what the last frame did, and says what to press for the next. */
+  next(playerKeys = 0): LookFrame {
+    if (this.phase === "idle") return { keys: 0, control: false, picture: false, mask: 0 };
     this.frames++;
+    if (this.phase === "viewing") this.playerA(playerKeys);
+    else this.aWas = (playerKeys & A) !== 0;
     if (this.plan.length === 0) this.decide();
     let keys = 0;
     const step = this.plan[0];
@@ -202,7 +252,26 @@ export class LookController {
     // (Read again: the decision above may have moved it on.)
     const phase = this.phase as LookPhase;
     const handed = phase === "viewing" || phase === "idle";
-    return { keys: handed ? 0 : keys, control: !handed, picture: phase === "aim" || phase === "opening" };
+    const picture = phase === "aim" || phase === "opening" || phase === "answering" || (phase === "viewing" && (this.judging || this.watch > 0));
+    return { keys: handed ? 0 : keys, control: !handed, picture, mask: handed && (this.judging || this.blocking) ? A : 0 };
+  }
+
+  /** The player's A on the party screens: held back one frame until the picture says where they are. Where moves are being reordered it never reaches the game; anywhere else it does,
+   *  and the submenu it may open is watched for. */
+  private playerA(playerKeys: number) {
+    const down = (playerKeys & A) !== 0;
+    const pressed = down && !this.aWas;
+    this.aWas = down;
+    if (!down) {
+      this.judging = false;
+      this.blocking = false;
+    }
+    if (this.judging) {
+      this.judging = false;
+      const pixels = this.host.picture();
+      this.blocking = !!pixels && switchingMoves(pixels);
+      if (!this.blocking) this.watch = WATCH;
+    } else if (pressed) this.judging = true;
   }
 
   private tap(button: keyof typeof BIT, hold = 5, release = 10) {
@@ -261,10 +330,47 @@ export class LookController {
         } else if (this.frames > APPEAR_WAIT || (!this.stoppedSeen && this.frames > 240)) this.fail("The POKéMON screen did not open.", true);
         break;
       }
-      case "viewing":
+      case "viewing": {
         if (flags && flags.running === 1) this.back += 1;
         else this.back = 0;
-        if (this.back >= BACK_FOR) this.finish({ ok: true, why: "" });
+        if (this.back >= BACK_FOR) {
+          // The party screen is closed: the player's own party goes back at once, and the Start menu is closed behind the curtain.
+          this.putBack();
+          this.go("closing");
+          break;
+        }
+        // Every picture is looked at, however the submenu came to be (watching only makes sure that there is a picture to look at).
+        const pixels = this.host.picture();
+        if (this.watch > 0) this.watch -= 1;
+        if (pixels && submenuOpen(pixels)) {
+          // The submenu: SUMMARY is under the cursor. Let go, then A.
+          this.watch = 0;
+          this.presses = 0;
+          this.plan.push({ keys: 0, left: 3 });
+          this.tap("a", 4, 8);
+          this.go("answering");
+        }
+        break;
+      }
+      case "answering": {
+        const pixels = this.host.picture();
+        if (pixels && submenuOpen(pixels)) {
+          if (this.presses >= 3) {
+            // It will not take the answer: close the submenu, which changes nothing.
+            this.tap("b", 4, 12);
+          } else {
+            this.presses += 1;
+            this.tap("a", 4, 8);
+          }
+          this.frames = 0;
+        } else if (this.frames > 24) this.go("viewing");
+        break;
+      }
+      case "closing":
+        if ((flags && flags.task === 0 && flags.running === 1) || this.frames > 300) this.finish({ ok: true, why: "" });
+        else if (this.frames > 4) {
+          this.tap("b", 4, 20);
+        }
         break;
       case "unwinding":
         if ((flags && flags.task === 0 && flags.running === 1) || this.frames > 240) this.finish(this.outcome ?? { ok: false, why: "Stopped." });

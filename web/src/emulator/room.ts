@@ -9,6 +9,11 @@ export interface RoomPosition {
   facing: number;
   /** What they are doing: 0 walking or running, 1 on the bike, 2 surfing, more for fishing and the like (absent: not said). */
   state?: number;
+  /** Where they are exactly, their page's clock and their game's frame at that moment (partner.ts TimedTrack). */
+  fx?: number;
+  fz?: number;
+  ms?: number;
+  f?: number;
 }
 
 export interface RoomEvents {
@@ -45,8 +50,8 @@ const PING_MS = 20_000;
 const DEAD_AFTER_MS = 50_000;
 /** The same position is said again this often (nothing changed: the game is still being played), so the partner's page can tell a player standing still from one who left. */
 const HEARTBEAT_MS = 4_000;
-/** Positions are sent no faster than this (a running step is about 130 ms). */
-const SEND_EVERY_MS = 60;
+/** Positions are sent no faster than this: often enough for the walk to be played back smoothly (a running step is about 130 ms). */
+const SEND_EVERY_MS = 45;
 const RETRY_MS = [1000, 2000, 4000, 8000, 15000];
 
 const isPosition = (value: unknown): value is RoomPosition => {
@@ -179,7 +184,9 @@ export class RoomClient {
     } else if (message.t === "look") {
       this.events.look?.(message);
     } else if (message.t === "pos" && isPosition(message)) {
-      this.events.partner({ map: message.map, x: message.x, z: message.z, facing: message.facing, ...(typeof message.state === "number" ? { state: message.state } : {}) });
+      const extra: Partial<RoomPosition> = {};
+      for (const name of ["state", "fx", "fz", "ms", "f"] as const) if (typeof message[name] === "number") extra[name] = message[name];
+      this.events.partner({ map: message.map, x: message.x, z: message.z, facing: message.facing, ...extra });
     }
   }
 
@@ -211,10 +218,12 @@ export class RoomClient {
   sendPosition(position: RoomPosition): boolean {
     if (!this.up || !this.socket) return false;
     const now = this.now();
-    const same = !!this.lastSent && this.lastSent.map === position.map && this.lastSent.x === position.x && this.lastSent.z === position.z && this.lastSent.facing === position.facing && this.lastSent.state === position.state;
+    const last = this.lastSent;
+    const same = !!last && last.map === position.map && last.x === position.x && last.z === position.z && last.facing === position.facing && last.state === position.state
+      && Math.abs((last.fx ?? 0) - (position.fx ?? 0)) < 0.005 && Math.abs((last.fz ?? 0) - (position.fz ?? 0)) < 0.005;
     if (same ? now - this.lastSentAt < HEARTBEAT_MS : now - this.lastSentAt < SEND_EVERY_MS) return false;
     try {
-      this.socket.send(JSON.stringify({ t: "pos", map: position.map, x: position.x, z: position.z, facing: position.facing, ...(position.state === undefined ? {} : { state: position.state }) }));
+      this.socket.send(JSON.stringify({ t: "pos", ...position }));
     } catch {
       return false;
     }

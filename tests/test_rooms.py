@@ -32,6 +32,16 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(json.loads(position_message({"map": 3, "x": 1, "z": 2, "facing": 0, "state": 1}))["state"], 1)
         self.assertNotIn("state", json.loads(position_message({"map": 3, "x": 1, "z": 2, "facing": 0, "state": None})))
 
+    def test_where_a_player_is_between_tiles_and_when_is_passed_on_and_nothing_else_odd(self):
+        said = parse_message('{"t":"pos","map":3,"x":1,"z":2,"fx":1.25,"fz":2,"ms":123456,"f":7777}')
+        self.assertEqual((said["fx"], said["fz"], said["ms"], said["f"]), (1.25, 2.0, 123456, 7777))
+        sent = position_message(said)
+        for piece in ('"fx":1.25', '"fz":2.0', '"ms":123456', '"f":7777'):
+            self.assertIn(piece, sent)
+        for bad in ('"fx":-1', '"fx":1e9', '"fx":"1"', '"fx":true', '"ms":1.5', '"ms":-3', '"f":"x"'):
+            name = bad.split(":")[0].strip('"')
+            self.assertNotIn(name, parse_message('{"t":"pos","map":3,"x":1,"z":2,' + bad + '}'), bad)
+
     def test_a_ping_is_a_ping(self):
         self.assertEqual(parse_message('{"t":"ping","more":1}'), {"t": "ping"})
 

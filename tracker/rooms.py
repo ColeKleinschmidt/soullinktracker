@@ -23,8 +23,8 @@ MAX_MESSAGE_BYTES = 512
 MAX_LOOK_BYTES = 3200
 #: What a party on the line is at most (a count, then up to six Pokémon of 236 bytes), as characters of hex.
 LOOK_HEX_MAX = 2 * (1 + 6 * 236)
-#: Running, a player takes a step about every 130 ms, so about 8 positions a second; this is far more than a page needs and stops one that goes wrong.
-MAX_MESSAGES_PER_SECOND = 30
+#: A page says where its player is up to about 22 times a second while they move (so that their walk can be played back smoothly); this leaves room and stops one that goes wrong.
+MAX_MESSAGES_PER_SECOND = 40
 #: A page that says nothing for this long (it pings every 20 seconds) is gone.
 IDLE_SECONDS = 60.0
 
@@ -78,6 +78,15 @@ def parse_message(text: str) -> dict | None:
         state = data.get("state")
         if type(state) is int and 0 <= state < 64:
             message["state"] = state
+        # Where they are between the tiles, their page's clock and their game's frame, to play the walk back by: passed on to the partner, never stored.
+        for name in ("fx", "fz"):
+            value = data.get(name)
+            if type(value) in (int, float) and 0 <= value < 4096:
+                message[name] = round(float(value), 3)
+        for name in ("ms", "f"):
+            value = data.get(name)
+            if type(value) is int and 0 <= value < 10**13:
+                message[name] = value
         return message
     if kind == "trade":
         return parse_trade(data)
@@ -127,8 +136,9 @@ def parse_look(data: dict) -> dict | None:
 
 def position_message(position: dict) -> str:
     message = {"t": "pos", "map": position["map"], "x": position["x"], "z": position["z"], "facing": position["facing"]}
-    if position.get("state") is not None:
-        message["state"] = position["state"]
+    for name in ("state", "fx", "fz", "ms", "f"):
+        if position.get(name) is not None:
+            message[name] = position[name]
     return json.dumps(message, separators=(",", ":"))
 
 

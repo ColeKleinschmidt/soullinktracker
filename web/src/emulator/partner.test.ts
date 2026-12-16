@@ -477,3 +477,71 @@ describe("which side of the player a Pokémon on a stair is", () => {
     expect(sideOnGround(camera, hero, { x: 175, z: 777 })).toBe(0);
   });
 });
+
+describe("the partner's walk played back from timed positions", () => {
+  /** A page that looks at its player every 50 ms: where they are (a walk is a tile in `tileMs`), and each word arriving `late(i)` ms after it was said. Returns what is shown every 16 ms. */
+  function play(tileMs: number, late: (i: number) => number, frames = 3000, start = 1000) {
+    const motion = new PartnerMotion();
+    const where = (t: number) => 10 + Math.min(12, Math.max(0, (t - start) / tileMs));
+    const sent: { at: number; t: number; x: number }[] = [];
+    let previous = NaN;
+    for (let i = 0, t = 0; t < frames; i++, t += 50) {
+      const x = Math.round(where(t) * 100) / 100;
+      if (x !== previous) sent.push({ at: t + late(i), t, x });
+      previous = x;
+    }
+    sent.sort((a, b) => a.at - b.at);
+    const shown: { t: number; x: number; moving: boolean; running: boolean }[] = [];
+    let next = 0;
+    for (let now = 0; now < frames; now += 16) {
+      for (; next < sent.length && sent[next].at <= now; next++) {
+        const one = sent[next];
+        // Their frame count goes with their walk: in Fast Forward the frames pass as much faster as the tiles do.
+        motion.push({ map: 1, x: Math.round(one.x), z: 10, facing: 3, fx: one.x, fz: 10, ms: one.t + 5000, f: Math.round((where(one.t) - 10) * 16 + one.t / 1000) }, one.at);
+      }
+      if (!motion.present) continue;
+      const x = motion.at(now).x;
+      const stride = motion.stride(now);
+      shown.push({ t: now, x, moving: stride.moving, running: stride.running });
+    }
+    return { shown, where };
+  }
+  const speeds = (shown: { t: number; x: number }[], from: number, to: number) => shown.slice(1).map((one, i) => ({ t: one.t, v: (one.x - shown[i].x) / 16 })).filter((one) => one.t > from && one.t < to).map((one) => one.v);
+
+  it("walks at an even speed on a line that delivers unevenly, a little behind", () => {
+    const wobble = [5, 40, 15, 60, 10, 55, 20, 5, 45, 30];
+    const { shown, where } = play(267, (i) => wobble[i % wobble.length]);
+    const v = speeds(shown, 1600, 3000);
+    // A walk is 1/267 of a tile a millisecond: never stopped, never hurried.
+    expect(Math.min(...v)).toBeGreaterThan(0.9 / 267);
+    expect(Math.max(...v)).toBeLessThan(1.1 / 267);
+    const later = shown.find((one) => one.t >= 2400)!;
+    expect(where(later.t) - later.x).toBeGreaterThan(0);
+    expect(where(later.t) - later.x).toBeLessThan(0.9);
+    expect(shown.some((one) => one.running)).toBe(false);
+  });
+
+  it("stays where they stood until they set off, then walks (no slow crawl across the standing time)", () => {
+    const { shown } = play(267, () => 10, 3000, 2000);
+    expect(shown.filter((one) => one.t < 1900).every((one) => one.x === 10 && !one.moving)).toBe(true);
+    expect(shown.find((one) => one.t > 2500)!.x).toBeGreaterThan(10.8);
+  });
+
+  it("keeps up with a player in Fast Forward, without falling behind", () => {
+    const { shown } = play(67, () => 10, 2400, 500);
+    // Twelve tiles at four times a walk take them 0.8 s; a quarter of a second later the figure is there too.
+    expect(shown.find((one) => one.t > 1600)!.x).toBeCloseTo(22, 5);
+  });
+
+  it("is there at once through a door, and shows a run as a run", () => {
+    const motion = new PartnerMotion();
+    motion.push({ map: 3, x: 180, z: 776, facing: 0, fx: 180, fz: 776, ms: 0, f: 0 }, 1000);
+    motion.push({ map: 6, x: 8, z: 12, facing: 0, fx: 8, fz: 12, ms: 50, f: 3 }, 1050);
+    motion.at(2000);
+    expect(motion.map).toBe(6);
+    expect(motion.tile).toEqual({ map: 6, x: 8, z: 12 });
+    for (let i = 1; i <= 10; i++) motion.push({ map: 6, x: 8, z: 12 - i, facing: 0, fx: 8, fz: 12 - i * 0.375, ms: 1000 + i * 50, f: 60 + i * 3 }, 2000 + i * 50);
+    motion.at(2500);
+    expect(motion.stride(2500).running).toBe(true);
+  });
+});
