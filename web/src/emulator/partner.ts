@@ -46,8 +46,49 @@ export function project(camera: Camera, point: Vec3): { x: number; y: number; de
   };
 }
 
+/** Which side of the player a tile is on as the camera looks along the ground: 1 behind them (further from the camera), -1 in front (nearer), 0 level (beside them). The game's own pictures
+ *  of people are put in this order, whatever the heights are: a Pokémon a tile behind its owner on a stair is behind them, even where the stair is high enough that its own distance from
+ *  the camera is the shorter. */
+export function sideOnGround(camera: Camera, hero: { x: number; z: number }, place: { x: number; z: number }): 1 | 0 | -1 {
+  const fx = camera.target[0] - camera.eye[0];
+  const fz = camera.target[2] - camera.eye[2];
+  const length = Math.hypot(fx, fz) || 1;
+  const along = ((place.x - hero.x) * fx + (place.z - hero.z) * fz) / length;
+  return along > 0.3 ? 1 : along < -0.3 ? -1 : 0;
+}
+
 /** How many of the game's pixels one unit of the world is at a depth: the size of anything standing there. */
 export const pixelsPerUnit = (camera: Camera, depth: number) => (SCREEN_WIDTH / 2) * (camera.cot / camera.aspect) / depth;
+
+/** How many tiles a position may move between two looks and still be a walk: more is a door, a fly, a teleport or a state loaded. */
+export const WARP_TILES = 3;
+
+/** How far the position may move across the border of two maps and still be a walk (a step, and a little for the frames that were not looked at): further is a door. */
+export const BORDER_TILES = 1.5;
+
+/** Whether going from map `from` to map `to` with the position moving `jump` tiles is a warp (a door, a fly) and not a walk. A change of map alone is not one: on foot across the border
+ *  between two maps of the open world (a route and a town) the coordinates go on, because they are the world's and not the map's, so the position only moves a step. */
+export function isWarp(from: number, to: number, jump: number, far = WARP_TILES): boolean {
+  return jump > (from === to ? far : BORDER_TILES);
+}
+
+/** Which map numbers are parts of one open world (the player has been seen to walk from one to the other with no jump): a partner on the next map over, across the border, is on the
+ *  player's screen as much as one on the same map. Learned from the walking of either player. */
+const worldOf = new Map<number, number>();
+function rootOf(map: number): number {
+  let root = map;
+  while (worldOf.has(root) && worldOf.get(root) !== root) root = worldOf.get(root)!;
+  return root;
+}
+export function joinWorld(a: number, b: number) {
+  if (a === b || a < 0 || b < 0) return;
+  worldOf.set(rootOf(a), rootOf(b));
+  if (!worldOf.has(rootOf(b))) worldOf.set(rootOf(b), rootOf(b));
+}
+export const sameWorld = (a: number, b: number) => a === b || (a >= 0 && b >= 0 && rootOf(a) === rootOf(b));
+export function forgetWorlds() {
+  worldOf.clear();
+}
 
 /** What is known of where the other player is: the game's own map number and tile, and which way they face (the game's: 0 up the screen, 1 down, 2 left, 3 right). */
 export interface PartnerPose {
@@ -134,7 +175,7 @@ export function readView(peek: Peek, game: ReaderGame): View | null {
 /** Where the partner's feet are on the top screen, in the game's pixels, and how big a unit of the world is there; null when they are not in the same place as the player (another
  *  map), or are not in front of the camera. `at` is the tile they are on, which can be between two (see PartnerMotion). */
 export function partnerOnScreen(view: View, pose: { map: number }, at: { x: number; z: number }, height: number = view.height): { x: number; y: number; scale: number; depth: number } | null {
-  if (pose.map !== view.map) return null;
+  if (!sameWorld(pose.map, view.map)) return null;
   const spot = project(view.camera, [tileCentre(at.x), height, tileCentre(at.z)]);
   return spot ? { x: spot.x, y: spot.y, scale: pixelsPerUnit(view.camera, spot.depth), depth: spot.depth } : null;
 }
@@ -195,7 +236,7 @@ export class PartnerMotion {
       else if (!this.moving(now)) this.facing = pose.facing;
       return;
     }
-    const far = !this.known || pose.map !== this.map || Math.hypot(pose.x - tail.x, pose.z - tail.z) > this.farTiles;
+    const far = !this.known || isWarp(this.map, pose.map, Math.hypot(pose.x - tail.x, pose.z - tail.z), this.farTiles);
     if (far) {
       // A door, a fly, a change of map: they are there at once.
       this.from = { x: pose.x, z: pose.z };
@@ -211,6 +252,8 @@ export class PartnerMotion {
     }
     const gap = now - this.lastArrival;
     this.lastArrival = now;
+    if (pose.map !== this.map) joinWorld(this.map, pose.map);
+    this.map = pose.map;
     this.queue.push({ x: pose.x, z: pose.z, facing: pose.facing, arrived: now, pace: gap < this.milliseconds * 0.75 ? Math.max(this.quickest, this.milliseconds / 2) : this.milliseconds });
   }
 
@@ -296,8 +339,8 @@ export class Trail {
   push(map: number, x: number, z: number, facing: number, now: number, y = 0) {
     const last = this.points[this.points.length - 1];
     this.facing = facing;
-    if (!last || map !== this.map || Math.hypot(x - last.x, z - last.z) > 3) {
-      // Another map the figure walked onto is a door; a long way on the same map (a fly, a teleport, a state loaded) is not, and what follows is put behind the figure at once.
+    if (!last || isWarp(this.map, map, Math.hypot(x - last.x, z - last.z))) {
+      // Another map the figure walked onto through a door is a door; a long way on the same map (a fly, a teleport, a state loaded) is not, and what follows is put behind the figure at once.
       this.through = !!last && map !== this.map;
       this.points = [{ x, z, y }];
       this.map = map;
@@ -306,6 +349,9 @@ export class Trail {
       this.walked = 0;
       return;
     }
+    // Walked over the border between two maps of the open world (a route and a town): the same path goes on, under the new map's number.
+    if (map !== this.map) joinWorld(this.map, map);
+    this.map = map;
     if (Math.hypot(x - last.x, z - last.z) < 0.02) return;
     this.walked += Math.hypot(x - last.x, z - last.z);
     this.points.push({ x, z, y });

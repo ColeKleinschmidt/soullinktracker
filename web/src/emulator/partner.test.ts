@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGame, type Peek } from "./gameReader";
 import tableText from "../../../tools/data/reader_platinum.json";
-import { PartnerMotion, Trail, followPlace, partnerOnScreen, pixelsPerUnit, project, readView, tileCentre, type Camera } from "./partner";
+import { PartnerMotion, Trail, followPlace, forgetWorlds, isWarp, partnerOnScreen, pixelsPerUnit, project, readView, sideOnGround, tileCentre, type Camera, type View } from "./partner";
 
 const game = parseGame(tableText as unknown as Record<string, unknown>);
 
@@ -397,5 +397,71 @@ describe("a PokÃ©mon that follows through a door", () => {
     trail.push(3, 10, 10, 0, 0, 32);
     trail.push(3, 80, 40, 0, 1000, 32);
     expect(followPlace(trail, 1000)).toMatchObject({ place: { x: 80, z: 41 } });
+  });
+});
+
+describe("walking over the border between two maps of the open world", () => {
+  it("is not a warp: a step across keeps the path, a door or a fly does not", () => {
+    expect(isWarp(3, 343, 1)).toBe(false);
+    expect(isWarp(3, 343, 0.125)).toBe(false);
+    expect(isWarp(3, 6, 170)).toBe(true);
+    expect(isWarp(3, 6, 2.8)).toBe(true);
+    expect(isWarp(3, 3, 2)).toBe(false);
+    expect(isWarp(3, 3, 40)).toBe(true);
+  });
+
+  it("keeps the Pokémon that follows there the whole way over: never gone, never out of place", () => {
+    forgetWorlds();
+    const trail = new Trail();
+    trail.push(3, 175, 790, 0, 0, 0);
+    let worst = 0;
+    let before: { x: number; z: number } | null = null;
+    for (let i = 1; i <= 120; i++) {
+      // Up the road an eighth of a tile a frame; the map's number changes half way (the coordinates go on).
+      trail.push(i < 60 ? 3 : 343, 175, 790 - i * 0.125, 0, i * 16.7, 0);
+      const found = followPlace(trail, i * 16.7);
+      if (i > 12) {
+        expect(found).not.toBeNull();
+        expect(trail.cameThroughDoor).toBe(false);
+        // Exactly a tile behind its owner, every frame, over the border too.
+        expect(found!.place.z - (790 - i * 0.125)).toBeCloseTo(1, 3);
+        if (before) worst = Math.max(worst, Math.hypot(found!.place.x - before.x, found!.place.z - before.z));
+        before = found!.place;
+      }
+    }
+    expect(worst).toBeLessThan(0.14);
+    expect(trail.currentMap).toBe(343);
+  });
+
+  it("keeps a partner walking when they cross, and shows them from the other map once the two are known to be one world", () => {
+    forgetWorlds();
+    const motion = new PartnerMotion(267, 4, 110, 0);
+    motion.push({ map: 3, x: 175, z: 780, facing: 0 }, 0);
+    motion.push({ map: 343, x: 175, z: 779, facing: 0 }, 300);
+    // Walking to the next tile over the border, not there at once.
+    const mid = motion.at(300 + 133);
+    expect(mid.z).toBeGreaterThan(779);
+    expect(mid.z).toBeLessThan(780);
+    const view = { map: 3, x: 175, z: 777, facing: 0, at: { x: 175, z: 777 }, state: 0, running: true, height: 0, camera } as View;
+    // Not known to be one world yet... it is, from that crossing.
+    expect(partnerOnScreen(view, { map: 343 }, { x: 175, z: 779 })).not.toBeNull();
+    forgetWorlds();
+    expect(partnerOnScreen(view, { map: 343 }, { x: 175, z: 779 })).toBeNull();
+  });
+});
+
+describe("which side of the player a Pokémon on a stair is", () => {
+  it("is behind them a tile up the stair even where its own distance from the camera is the shorter", () => {
+    const hero = { x: 174, z: 777 };
+    const above = { x: 174, z: 776 };
+    const climb = 16;
+    const heroSpot = project(camera, [tileCentre(hero.x), 32, tileCentre(hero.z)])!;
+    const followerSpot = project(camera, [tileCentre(above.x), 32 + climb, tileCentre(above.z)])!;
+    // The plain distance says the Pokémon is nearer than the player (the stair lifts it toward the camera more than the tile takes it away): drawn by that, it covers its owner.
+    expect(followerSpot.depth).toBeLessThan(heroSpot.depth);
+    // The ground says it is behind them, which is what decides.
+    expect(sideOnGround(camera, hero, above)).toBe(1);
+    expect(sideOnGround(camera, hero, { x: 174, z: 778 })).toBe(-1);
+    expect(sideOnGround(camera, hero, { x: 175, z: 777 })).toBe(0);
   });
 });
