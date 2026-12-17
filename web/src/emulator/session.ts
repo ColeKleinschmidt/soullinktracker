@@ -10,7 +10,7 @@ import type { FromWorker, OwnedMon, Stats, ToWorker, TradeTerms, TradeOffer } fr
 import type { UiButton, UiScreen } from "./ui";
 
 export interface SessionHandlers {
-  loaded(info: { title: string; code: string; tracked: boolean }): void;
+  loaded(info: { title: string; code: string; tracked: boolean; together: boolean }): void;
   failed(message: string): void;
   stats(stats: Stats): void;
   /** The game saved: the save in DeSmuME's form, and when the worker read it. */

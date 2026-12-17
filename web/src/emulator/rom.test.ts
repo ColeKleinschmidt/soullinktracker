@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { describeRom, formatBytes, loadProblem } from "./rom";
+import { READER_GAMES } from "./games";
+import { describeRom, formatBytes, loadProblem, programBytes, programPrint } from "./rom";
+
+const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+
+/** A made-up game: a header, four bytes of code for each processor, one overlay in the file table and four bytes of data beside it. */
+function game(change: { overlay?: number; data?: number } = {}) {
+  const rom = new Uint8Array(0x300);
+  const view = new DataView(rom.buffer);
+  const words: [number, number][] = [[0x20, 0x200], [0x2c, 4], [0x30, 0x204], [0x3c, 4], [0x48, 0x220], [0x50, 0x240], [0x54, 32], [0x220, 0x208], [0x224, 0x20c]];
+  for (const [at, value] of words) view.setUint32(at, value, true);
+  rom.set([1, 2, 3, 4, 5, 6, 7, 8, change.overlay ?? 9, 10, 11, 12, change.data ?? 13, 14, 15, 16], 0x200);
+  return rom;
+}
 
 function header(title: string, code: string, length = 0x200) {
   const bytes = new Uint8Array(length);
@@ -21,6 +34,27 @@ describe("describeRom", () => {
     const bytes = header("", "IPKE");
     bytes[0] = 0xff;
     expect(describeRom(bytes, 1 << 20)!.title).toBe("IPKE");
+  });
+});
+
+describe("the game's program", () => {
+  it("is its code and overlays, so it is the same whatever the data says", () => {
+    expect(programBytes(game())).toHaveLength(4 + 4 + 32 + 4);
+    expect(programBytes(game({ data: 99 }))).toEqual(programBytes(game()));
+  });
+  it("differs when an overlay does, and is nothing for a file cut short", () => {
+    expect(programBytes(game({ overlay: 99 }))).not.toEqual(programBytes(game()));
+    expect(programBytes(game().subarray(0, 0x209))).toBeNull();
+  });
+});
+
+// Run with SOULLINK_ROM set to a game file: passes when the in-game features are on for it.
+describe.skipIf(!env.SOULLINK_ROM)("the real game file", () => {
+  it("has a program the in-game features were checked on", { timeout: 60_000 }, async () => {
+    const nodeFs = "node:fs";
+    const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(path: string): Uint8Array };
+    const print = await programPrint(new Uint8Array(fs.readFileSync(env.SOULLINK_ROM as string)));
+    expect(READER_GAMES.flatMap((one) => one.programs)).toContain(print);
   });
 });
 

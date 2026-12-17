@@ -53,6 +53,8 @@ interface Playing {
   title: string;
   code: string;
   tracked: boolean;
+  /** Whether playing together in the game is on for this file (rom.ts `programPrint`). */
+  together: boolean;
 }
 
 function IconButton({ icon, label, onClick, pressed = false, disabled = false, quiet = false, compact = false, children }: {
@@ -672,7 +674,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         if (settled === undefined) { stop(); setPhase("idle"); return; }
         saved = settled;
       }
-      const playing: Playing = { id, file, title: info.title, code: info.code, tracked: false };
+      const playing: Playing = { id, file, title: info.title, code: info.code, tracked: false, together: false };
       current.current = playing;
       // Where the player left off: the newest automatic state, if it is newer than the game's own save (see resumableState).
       const kept = supported() ? await library.states(id).catch(() => [] as StateRecord[]) : [];
@@ -699,6 +701,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           // Said as soon as the game is on show, not only under it (docked, it has no words): the game can be played, but the run will not follow it.
           if (startNote.current) { flash(startNote.current, undefined, 7000); startNote.current = null; }
           else if (!details.tracked) flash("The tracker can't follow this game yet. You can still play it.", undefined, 6000);
+          else if (!details.together) flash("Playing together isn't ready for this version of the game yet. You can still play and track it.", undefined, 6000);
         },
         resumed: (ok) => {
           if (ok && resume) {
@@ -831,7 +834,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   // Under the screen there are only words when something needs saying (the owner, 2026-12-13: no "Your run is following this game. Click the game to use the keyboard."):
   // a game the tracker is not following, a problem, the partner being in the game. When all is well the strip is the buttons alone.
   const trackingLine = tracking && tracking.tone !== "good" ? tracking : null;
-  const partnerLine = partnerOnline && partnerName ? `${partnerName} is in the game too.` : null;
+  const unseen = game?.tracked && !game.together ? ", but this version of the game can't show them yet" : "";
+  const partnerLine = partnerOnline && partnerName ? `${partnerName} is in the game too${unseen}.` : null;
   const stageLine = trackingLine || partnerLine ? (
     <p role="status" className={`leading-tight ${trackingLine?.tone === "warn" ? "text-warn" : trackingLine ? "text-muted" : "text-good"}`}>
       {[trackingLine?.text, partnerLine].filter(Boolean).join(" ")}
@@ -1045,8 +1049,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       )}
       {controlsOpen && (
         <ControlsDialog controls={settings.controls} pads={pads} onChange={(controls) => change({ controls })} onClose={() => setControlsOpen(false)}
-          showPartner={settings.showPartner} onShowPartner={(showPartner) => change({ showPartner })}
-          showFollowers={settings.showFollowers} onShowFollowers={(showFollowers) => change({ showFollowers })} />
+          showPartner={settings.showPartner} onShowPartner={game && !game.together ? undefined : (showPartner) => change({ showPartner })}
+          showFollowers={settings.showFollowers} onShowFollowers={game && !game.together ? undefined : (showFollowers) => change({ showFollowers })} />
       )}
     </section>
   );
