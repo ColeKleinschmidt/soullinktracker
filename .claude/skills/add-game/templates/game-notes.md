@@ -2,6 +2,7 @@
 
 - Game id: `<id>` (stored on runs, keys the map pack)
 - Game codes and regions seen: `<code>` (<region>, revision <n>, SHA-1 <hash>, tested yes/no)
+- Program fingerprint (`tools/rom_probe.py ROM program`): `<hash>`; in `programs.checked`, so playing together is on: <yes/no>
 - Generation and engine family: <e.g. Gen 4, shares formats with Platinum>
 - Based on: <vanilla game, for a hack; with version>
 - Decompilation and sources: <pret repo, PKHeX classes, docs>
