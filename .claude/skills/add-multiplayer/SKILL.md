@@ -41,7 +41,7 @@ Record new decisions here and in `add-game`'s `11-ui-conventions.md`.
 
 A hack keeps its base game's four-letter code but may keep everything somewhere else. So the in-game features are on only when the fingerprint of the game's **program** (both processors' code, the overlay tables, every overlay; not the data files) is listed under `programs.checked` in `tools/data/reader_<game>.json`. Code: `web/src/emulator/rom.ts` (`programPrint`), `core.worker.ts` `load` (`together`). Get a file's fingerprint with `.venv/Scripts/python -X utf8 tools/rom_probe.py ROM program`.
 
-- Any other file is still played and tracked; nothing is drawn or written, and the page says so.
+- Any other file is still played and tracked; nothing is drawn or written, and the page says so. Such a player still joins the live room (the tracker's map needs their position), so a partner on a checked file sees their figure but cannot see their party or trade with them.
 - A copy that differs only in data (words, maps, a data-only randomizer, a trimmed dump) keeps the features. A hack or randomizer that patches the program is refused until checked.
 - **Add a fingerprint last**, after every piece below passes on that file.
 

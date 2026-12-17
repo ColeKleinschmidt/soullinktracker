@@ -2,6 +2,7 @@
 
 - Game id: `platinum`
 - Game codes and regions seen: `CPUE` (US English, revision byte 10). The owner's copy is named "Platinum Version (Europe)" but its header says `CPUE`; trust the header. No other region tested yet.
+- Program fingerprint `62c52631578e605daabbb08b9e2584b270b73a2d`, the one the in-game features were checked on. Two files have it: the official US revision 1 dump, and the owner's other US copy (header revision byte 10; `slot`, `op_demo`, `land_data`, `scr_seq` and `pl_msg` differ, the program is identical). Renegade Platinum is `53573893fc40e8a228c6844e63ab1f878c1b4c82`: not checked, so refused. The original US release (revision 0) has not been seen, so it is refused too.
 - Generation and engine family: Generation 4. Diamond/Pearl share nearly every format; HeartGold/SoulSilver share the Pokémon, text and model formats.
 - Based on: vanilla.
 - Decompilation and sources: pret/pokeplatinum (structs and constants), PKHeX `SAV4Pt` and `PK4` (save and Pokémon formats), PokeAPI (baseline data, special encounters), Bulbapedia (oracle for encounters, trainers, items).

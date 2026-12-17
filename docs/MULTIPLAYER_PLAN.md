@@ -114,7 +114,7 @@ The owner: "make trading work exactly like it does in-game, including evolving p
 - **Corrupting a save.** Every write into the game is tested on a copy first; the Saves window's undo and the automatic states are the safety net; the first versions write nothing that the save can hold (Phase 1) and the first that can (Phase 3) says what it is doing and keeps the game's own save apart until the trade is confirmed.
 - **Breaking soul link rules.** Trades and battles can change a run's story. The tracker records them (a trade is a link event); whether a run allows them is the run's rule (a switch in Settings, Rules: **on by default**, owner's decision 5, 2026-12-11), as with save states.
 - **Lag.** Position goes at 4 times a second, written on a timer, never per frame; the decoy is a static object nobody moves each frame. Measure frame time with and without a partner on the same machine before shipping.
-- **Games and hacks that lay things out differently.** Everything above is per game; Platinum first, the table makes the rest additive. Hacks that move the object table need the `add-rom-hack` checks.
+- **Games and hacks that lay things out differently.** Everything above is per game; Platinum first, the table makes the rest additive. Hacks that move the object table need the `add-rom-hack` checks. Built 2026-12-16: the in-game features are on only for a program fingerprint listed in the table (see the `add-multiplayer` skill).
 - **Fast Forward.** Seeing each other and trading do not need the two games in step, so each player keeps their own speed (the partner's character just moves at the speed it arrives).
 - **Browsers.** A WebSocket works in Chrome, Edge, Firefox and Safari; **verify** on a Mac, as the emulator itself is still untried there.
 
