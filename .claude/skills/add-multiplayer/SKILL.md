@@ -1,0 +1,74 @@
+---
+name: add-multiplayer
+description: Make playing together inside the game work for any DS game or ROM hack - the partner drawn in your game, following Pokemon, meeting, looking at each other's party in the game's own screens, trading and trade evolution, the in-game menus - the way it was built and proved on Platinum. Use when adding or changing any of these for any game, when a new game or hack reaches multiplayer, or when an in-game feature is off, misplaced, laggy or broken.
+---
+
+# Playing together in the game
+
+What a player gets: their partner walking about in their own game, a Pokémon following each of them, pressing A beside the partner for a menu that looks like the game's, the partner's party in the game's own screens, and trading with the game's own save, animation and evolution. Built and proved on Platinum (US); this skill is how to have it on every other game.
+
+The one idea: **our page runs the game, so it can read and write the game's memory.** Everything is one of three things:
+
+1. **Drawn over the picture** (partner, followers, name plate, our menus). Nothing is written; a save cannot be harmed.
+2. **The game's own screen, fed borrowed data** (their party, an offer's summary, the trade animation). Written for a moment, put back to the byte.
+3. **A write into the save** (the trade itself). Checked whole before the first byte.
+
+Needs first: the game boots in our browser core and the reader finds its save and position there (`add-game` phase 2).
+
+## Rules that hold for every game
+
+- **Never add an object to the game.** The game writes every object in use into the player's save.
+- **Never call game code at a moment of our choosing.** The overworld has no safe idle point (measured). To make the game do something, press its buttons or point one of its own field tasks at data.
+- **No lag** (the owner's first rule). Only drawing happens per shown frame; everything else is on a timer. Watch `Stats.cost`.
+- **Every write goes through `ownReader`** (null when the lock below is off), and a write to the save waits for `fieldIdle()`.
+- **The partner's data is never trusted**: the server checks it, then the receiving page checks it again before writing.
+- **Our own code**, from the public decompilations (pret), not from Link Cable's page code.
+- **Never ship the game's art.** It is read from the player's own file while they play; following Pokémon are loaded from pokeemerald-expansion (credited on the site's legal page) and not stored.
+- Never write "Platinum only" in the interface.
+
+## What the owner has decided (applies to every game)
+
+- Interacting happens **in the game**, never in an app dialog, and looks like the game: its real font, icons, box shapes and fades. Measure the real screen; do not imitate from memory.
+- Their party opens **straight to the party screen**, and nothing of theirs can be moved or changed.
+- **Trading is exactly the game's own**, trade evolution included. On by default; a run's rules can switch it off.
+- The partner is seen **with no lag and no collision**; a run has **up to 2 players**; speed-up keeps working for both.
+- Following Pokémon behave as in **HeartGold/SoulSilver**: one tile back on the owner's path, turning only when walking, looking at you when talked to.
+- The action-button badge is **blue**. No real DS wireless. Battles only if asked.
+
+Record new decisions here and in `add-game`'s `11-ui-conventions.md`.
+
+## The lock: on only for programs that were checked
+
+A hack keeps its base game's four-letter code but may keep everything somewhere else. So the in-game features are on only when the fingerprint of the game's **program** (both processors' code, the overlay tables, every overlay; not the data files) is listed under `programs.checked` in `tools/data/reader_<game>.json`. Code: `web/src/emulator/rom.ts` (`programPrint`), `core.worker.ts` `load` (`together`). Get a file's fingerprint with `.venv/Scripts/python -X utf8 tools/rom_probe.py ROM program`.
+
+- Any other file is still played and tracked; nothing is drawn or written, and the page says so.
+- A copy that differs only in data (words, maps, a data-only randomizer, a trimmed dump) keeps the features. A hack or randomizer that patches the program is refused until checked.
+- **Add a fingerprint last**, after every piece below passes on that file.
+
+## The pieces, in order
+
+| # | Piece | Table block in `reader_<game>.json` | Reference | Gate |
+|---|---|---|---|---|
+| 1 | The camera and the view | `position`, `overlay` | [01-seeing.md](reference/01-seeing.md) | A mark drawn on every person of a town lands on their feet |
+| 2 | The partner over the line and on screen | `sprites`, `open_world` | 01 | Two browsers: walk, run, doors, map borders; hidden behind trees and menus |
+| 3 | Following Pokémon | none (art by species number) | 01 | Follows exactly, in and out of doors, a big one and an asymmetric one |
+| 4 | Our menus and meeting | `font`, `menu_art`, `icons` | [02-menus-and-party.md](reference/02-menus-and-party.md) | Side by side with the game's own menu |
+| 5 | Their party in the game's screens | `trade.field_task`, `trade.field_running_map` | 02 | Every summary page; own party and bag byte-identical after |
+| 6 | The trade write | `trade`, `scene.pokedex` | [03-trading.md](reference/03-trading.md) | Survives the game's own save and a new game from that file |
+| 7 | The trade animation and evolution | `scene` | 03 | An evolving trade, an Everstone, then the game still saves |
+| 8 | Prove it all, then unlock | `programs` | [04-verify.md](reference/04-verify.md) | The checklist there |
+
+A piece a game cannot have yet is left out of its table: each reader of a block treats a missing block as "off".
+
+## Other games
+
+Only Platinum is proved. Everything below is a starting expectation, **not tested**.
+
+- **Diamond / Pearl:** the same engine family (pret/pokediamond). Expect the same shapes at other addresses: find every number again.
+- **HeartGold / SoulSilver:** pret/pokeheartgold. The game has its **own following Pokémon**, so ours must be off (there is no switch for that in the table yet: add one), and ask the owner what the partner's follower should be. Its main menu is used by touch, so the menu driving in step 5 has to be written for it.
+- **Black / White, B2W2:** a different engine and Pokémon format (the server's trade check is Gen 4's `pk4.py`); the follower table stops at species 493. Plan each piece as new work.
+- **ROM hacks:** if the program fingerprint equals a checked one, nothing to do but look at art the hack replaced. If it differs, run every gate on the hack before adding it.
+
+## Keeping this skill current
+
+Anything learned or decided about playing together goes here in the same change: a number measured, a trap hit, a piece added, a game proved. `docs/MULTIPLAYER_PLAN.md` holds the history and the reasoning; do not copy it here.

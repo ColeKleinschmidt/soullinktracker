@@ -84,6 +84,10 @@ Hacks rebalance trainers heavily; key trainer teams are what players look up mos
 
 Every number the screens show for at least: all key trainers, ten wild areas, the starters, ten changed species (types, abilities, stats), every changed move the docs list, the type chart. Record the checks in the notes file.
 
+### 8. Playing together
+
+The in-game features are off for a hack that changes the game's program, until it is checked: compare `tools/rom_probe.py HACK program` with the base game's, then follow the `add-multiplayer` skill.
+
 ## Common hack facts to check (do not assume)
 
 - Fairy type added (Renegade Platinum, Sacred Gold / Storm Silver, Blaze Black 2 / Volt White 2 all add it in their recent versions): new type id, chart rows, some species retyped, Fairy moves.
