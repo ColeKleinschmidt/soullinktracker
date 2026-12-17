@@ -1,6 +1,7 @@
 // The picture of a Pokémon following a player: loaded from the pokeemerald-expansion project's repository (the art is the project's community's: princess-phoenix, larryturbo,
-// kidkatt and others; the site keeps none of it, as it keeps none of the sprites it takes from PokeAPI). Each is six pictures of 32 by 32 in a row: facing down, up and left, two
-// walking frames each; facing right is the left one turned round. This runs in the page (the worker's own requests are not allowed to reach another site) and hands the picture over.
+// kidkatt and others; the site keeps none of it, as it keeps none of the sprites it takes from PokeAPI). Each is square pictures in a row, 32 a side (64 for the biggest Pokémon):
+// facing down, up and left, two walking frames each, and on a few two more facing right (spriteBounds.ts). This runs in the page (the worker's own requests are not allowed to
+// reach another site) and hands the picture over.
 import folders from "./followerFolders.json";
 
 export const FOLLOWER_BASE = "https://raw.githubusercontent.com/rh-hideout/pokeemerald-expansion/master/graphics/pokemon";

@@ -192,10 +192,12 @@ export interface FollowerDrawing {
   x: number;
   y: number;
   scale: number;
-  /** The six pictures in a row (followerArt.ts), which one, and the lowest row of them that has anything in it. */
+  /** The square pictures in a row (followerArt.ts), which one, and the lowest row of them that has anything in it. */
   sheet: CanvasImageSource;
   frame: number;
   bottom: number;
+  /** The side of one picture in the sheet: 32, or 64 for the biggest Pokémon. */
+  size?: number;
   /** The middle of what is drawn in this picture, from the picture's left edge (the usual is 15.5: a Pokémon drawn off to one side is moved back), so it stands where the player does. */
   centre?: number;
   /** The top row of what is drawn in the sheet (where its head is), to put a bubble over, and how far off the ground it is (a hop), in pixels. */
@@ -210,7 +212,8 @@ export interface FollowerDrawing {
 /** A Pokémon following a player: its picture with a small shadow, its feet on the tile it is on. */
 export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: FollowerDrawing) {
   const k = drawScale(follower.scale);
-  const size = Math.round(32 * k);
+  const cut = follower.size ?? 32;
+  const side = Math.round(cut * k);
   draw.save();
   draw.beginPath();
   draw.rect(0, 0, 256, 192);
@@ -218,15 +221,14 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   draw.imageSmoothingEnabled = false;
   drawShadow(draw, follower.x, follower.y, k);
   const top = Math.round(follower.y + 4 - follower.bottom * k) - Math.round((follower.lift ?? 0) * k);
-  // Stood as the game stands its own people: a picture's left edge 15 pixels left of the feet's point (so that what is drawn in a picture centred at 15.5 has its middle half a pixel to the
-  // right of the feet, as the player's is: the two line up when one is behind the other), moved by how far this picture's drawing is from that middle.
-  const drift = ((follower.centre ?? 15.5) - 15.5) * k;
+  // Stood as the game stands its own people: the middle of what is drawn half a pixel to the right of the feet's point, as the player's is, so the two line up when one is behind the other.
+  const centre = follower.centre ?? cut / 2 - 0.5;
   if (follower.flip) {
     draw.translate(Math.round(follower.x), 0);
     draw.scale(-1, 1);
-    draw.drawImage(follower.sheet, follower.frame * 32, 0, 32, 32, -Math.round(16 * k + drift), top, size, size);
+    draw.drawImage(follower.sheet, follower.frame * cut, 0, cut, cut, -Math.round((centre + 0.5) * k), top, side, side);
   } else {
-    draw.drawImage(follower.sheet, follower.frame * 32, 0, 32, 32, Math.round(follower.x - 15 * k - drift), top, size, size);
+    draw.drawImage(follower.sheet, follower.frame * cut, 0, cut, cut, Math.round(follower.x - (centre - 0.5) * k), top, side, side);
   }
   draw.restore();
 }

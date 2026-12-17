@@ -20,7 +20,7 @@ import { drawFigure, drawFollower, drawScale } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame, type PlayerSprites } from "./playerSprites";
 import { MOST_ERROR, clampLight, easeLight, measureLight, type Light } from "./tint";
 import { LayerKeeper, coveredBy2D, pictureFade, type Layers } from "./layers";
-import { frameCentres } from "./spriteBounds";
+import { followerFrame, frameCentres, sheetCut } from "./spriteBounds";
 import { drawEmote, hopHeight } from "./emotes";
 import { loadIcons, type Icons } from "./pokemonIcons";
 import { GameFont } from "./gameFont";
@@ -123,7 +123,7 @@ let lightSince = -1;
 let mapSince = 0;
 const MAP_SETTLE_MS = 220;
 /** The pictures of the Pokémon that follow the players (followerArt.ts, handed over by the page), by national number, and the lowest row of each with something in it. */
-const followerArt = new Map<number, { sheet: ImageBitmap; bottom: number; head: number; centres: number[] }>();
+const followerArt = new Map<number, { sheet: ImageBitmap; size: number; count: number; bottom: number; head: number; centres: number[] }>();
 /** Who the player is talking to (the Pokémon that follows them or their partner's): it looks at the player until they have done. */
 let talking: "self" | "partner" | null = null;
 /** When the player spoke to it (performance.now), for its hop and the bubble over its head. */
@@ -277,10 +277,9 @@ function placeFollower(view: View, owner: Trail, species: number | null, now: nu
   const place = found.place;
   const spot = partnerOnScreen(view, { map: owner.currentMap }, place, found.height);
   if (!spot || spot.x < -30 || spot.x > 286 || spot.y < -10 || spot.y > 262) return null;
-  // The picture has two frames for each of down, up and left (right is left turned round); the Pokémon steps while it walks and stands on the first while it waits.
-  const pair = found.facing === 1 ? 0 : found.facing === 0 ? 2 : 4;
-  const frame = pair + (found.step ? 1 : 0);
-  return { spot, art, frame, flip: found.facing === 3, place, facing: found.facing };
+  // The Pokémon steps while it walks and stands on the first picture of its way while it waits.
+  const { frame, flip } = followerFrame(found.facing, !!found.step, art.count);
+  return { spot, art, frame, flip, place, facing: found.facing };
 }
 
 /** Where each Pokémon that follows stands now (tiles), for pressing A facing it. */
@@ -521,8 +520,8 @@ function drawOverlays(view: View, layers: Layers | null) {
       things.push({
         w: placed.spot.depth - BILLBOARD_NEARER,
         hero: heroGuard && side !== 0 ? { ...heroGuard, behind: side === 1 } : undefined,
-        box: { left: Math.round(placed.spot.x) - 32, top: Math.round(placed.spot.y) - 44, size: 64 },
-        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame] ?? 15.5, flip: placed.flip, lift, facing: placed.facing }),
+        box: { left: Math.round(placed.spot.x) - placed.art.size, top: Math.round(placed.spot.y) - (placed.art.size > 32 ? 96 : 44), size: placed.art.size * 2 },
+        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, size: placed.art.size, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame], flip: placed.flip, lift, facing: placed.facing }),
       });
       if (emote) {
         const k = drawScale(placed.spot.scale);
@@ -1478,7 +1477,8 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         // The lowest row with anything in it, to stand the Pokémon's feet on the tile.
         const scratch = new OffscreenCanvas(data.bitmap.width, data.bitmap.height);
         const draw = scratch.getContext("2d", { willReadFrequently: true });
-        let bottom = 28;
+        const { size, count } = sheetCut(data.bitmap.width, data.bitmap.height);
+        let bottom = size - 4;
         let head = 4;
         const centres: number[] = [];
         if (draw) {
@@ -1486,11 +1486,11 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
           const pixels = draw.getImageData(0, 0, scratch.width, scratch.height).data;
           bottom = 0;
           for (let y = scratch.height - 1; y > 0 && !bottom; y--) for (let x = 0; x < scratch.width; x++) if (pixels[(y * scratch.width + x) * 4 + 3] > 0) { bottom = y; break; }
-          centres.push(...frameCentres(pixels, scratch.width, Math.floor(scratch.width / 32)));
+          centres.push(...frameCentres(pixels, scratch.width, count, size));
           head = scratch.height;
           for (let y = 0; y < scratch.height && head === scratch.height; y++) for (let x = 0; x < scratch.width; x++) if (pixels[(y * scratch.width + x) * 4 + 3] > 0) { head = y; break; }
         }
-        followerArt.set(data.species, { sheet: data.bitmap, bottom, head, centres });
+        followerArt.set(data.species, { sheet: data.bitmap, size, count, bottom, head, centres });
         break;
       }
       case "followers":
