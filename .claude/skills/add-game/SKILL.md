@@ -35,6 +35,7 @@ The owner prefers not to have routine test suites or browser checks run after ev
 | 8 | Trainers, key battles, level caps, defeated flags | [08-trainers.md](reference/08-trainers.md) | Key trainers in story order with correct teams; beating one in game moves the cap |
 | 9 | Web app profile and the places that still say Platinum | [09-web-app.md](reference/09-web-app.md) | A run of the new game can be created and every screen uses the profile |
 | 10 | Verify, publish, ship | [10-verify-and-ship.md](reference/10-verify-and-ship.md) | Checklist done, mock and live databases updated, pushed, TODO updated |
+| 11 | Playing together in the game: partner, followers, meeting, their party, trading | the [add-multiplayer](../add-multiplayer/SKILL.md) skill | Its gates pass on the real game, then the file's program fingerprint is added |
 | - | UI conventions: the owner's design rules and decisions | [11-ui-conventions.md](reference/11-ui-conventions.md) | Read before adding or changing any screen, filter, plate or icon |
 | - | Public sources: docs, decompilations, tools, sprites and oracles for every DS game and the big hacks (all links checked) | [13-sources.md](reference/13-sources.md) | Start every phase here before scanning bytes; re-check links with `tools/check_links.py` |
 
@@ -88,6 +89,7 @@ These are the places a second game must change or generalise. Each reference fil
 - Data: `tools/build_data.py` (Generation 4 only), `tools/fetch_special_encounters.py` (Sinnoh, version `platinum`).
 - Web: `web/src/preview/games.ts` (one profile), `AreaPlate.tsx` (`STARTERS`, place-name regexes), `themes.tsx`, `SettingsMenu.tsx` and `pokemon.tsx` (Platinum sprite option), `summary.tsx` (type art folder), `admin/MapEditor.tsx` (default game), `store.ts`.
 - Tools: `seed_mock_run.py`, `publish_example.py`, `use_map_pack.py` default to Platinum.
+- In the game (`web/src/emulator/`, see `add-multiplayer`): `partyView.ts` (the colours and places of Platinum's screens), `ui.ts` (its menu and message box sizes), `tradeScene.ts` (its two trade tasks' states), `occlusion.ts` (measured distances); `tracker/rooms.py` and `trades.py` (Gen 4 Pokémon sizes).
 
 `docs/ADDING_A_GAME.md` ("Code structure") says when to refactor: when the second game arrives, first move Platinum behind a per-game spec (`tracker/games/<id>.py`, `tools/games/<id>/`) with its behaviour unchanged, then add the new game as a second spec. Do not copy Platinum's files.
 
@@ -98,6 +100,7 @@ The owner makes design and process decisions continuously while the app is built
 - A look or behaviour decision (an icon, a filter, a layout rule, what a control does): `reference/11-ui-conventions.md`.
 - A finding about a ROM, a layout or a method: the matching phase file in `reference/`, `find-rom-data`, and `docs/games/<id>.md`.
 - A new tool or command: the tools table above and `find-rom-data`.
+- Anything about playing together in the game: the `add-multiplayer` skill.
 - A place in the code that was Platinum-specific and now is not (or the reverse): the work list above and `reference/09-web-app.md`.
 - A step that turned out missing or wrong: fix it where it is written, so the next game does not hit it.
 
