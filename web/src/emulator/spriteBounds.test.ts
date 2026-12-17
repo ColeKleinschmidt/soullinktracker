@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { frameCentres } from "./spriteBounds";
+import { followerFrame, frameCentres, sheetCut } from "./spriteBounds";
+
+describe("how a following Pokémon's sheet is cut", () => {
+  it("takes its pictures as square, as tall as the sheet", () => {
+    expect(sheetCut(192, 32)).toEqual({ size: 32, count: 6 });
+    expect(sheetCut(384, 64)).toEqual({ size: 64, count: 6 });
+    expect(sheetCut(256, 32)).toEqual({ size: 32, count: 8 });
+  });
+
+  it("turns the left picture round to face right, unless the sheet has its own", () => {
+    expect(followerFrame(3, true, 6)).toEqual({ frame: 5, flip: true });
+    expect(followerFrame(3, true, 8)).toEqual({ frame: 7, flip: false });
+    expect(followerFrame(2, false, 8)).toEqual({ frame: 4, flip: false });
+  });
+});
 
 /** A sheet of `count` 32 by 32 pictures, each with one drawn column span [left, right] from `spans`. */
 function sheet(spans: ([number, number] | null)[]) {
