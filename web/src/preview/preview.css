@@ -1107,6 +1107,7 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 .emu-screen[hidden] { display: none; }
 /* Not a whole multiple of the DS's screen: the game is drawn at a whole multiple and shown smaller or larger than that, smoothly, so the pixels stay even (a whole multiple stays sharp). */
 .emu-screen[data-smooth] .emu-canvas { image-rendering: auto; }
-.emu-canvas { display: block; width: 100%; height: auto; aspect-ratio: 256 / 384; border: 3px solid #1c2947; border-radius: 0.5rem; background: #000; image-rendering: pixelated; touch-action: none; outline: none; }
+/* The ratio is the picture's, not the box's with its border ("auto"): counted with the border the game was 3 px taller than the room worked out for it, and stretched, so it ended below the cards beside it. */
+.emu-canvas { display: block; width: 100%; height: auto; aspect-ratio: auto 256 / 384; border: 3px solid #1c2947; border-radius: 0.5rem; background: #000; image-rendering: pixelated; touch-action: none; outline: none; }
 .emu-focused .emu-canvas { box-shadow: 0 0 0 3px #d23b34; }
 .emu-paused .emu-canvas { filter: brightness(0.5); }
