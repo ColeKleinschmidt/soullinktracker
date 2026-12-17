@@ -169,7 +169,7 @@ export function ControlsDialog({ controls, onChange, onClose, pads, showPartner,
         {onShowFollowers && (
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={!!showFollowers} onChange={(event) => onShowFollowers(event.target.checked)} className="mt-1 size-4 accent-accent" />
-            <span>Show the first Pokémon of each of us following behind, as the game's own party icon. Drawn over the game like the partner, so your save is never touched.</span>
+            <span>Show the first Pokémon of each of us following behind. Drawn over the game like the partner, so your save is never touched.</span>
           </label>
         )}
         <p className="text-muted">The left stick and the D-pad of a controller always move the D-pad. The touch screen is the lower screen: click or touch it.</p>

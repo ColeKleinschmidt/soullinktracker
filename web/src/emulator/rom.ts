@@ -19,6 +19,46 @@ export function describeRom(file: Uint8Array, size = file.length): RomInfo | nul
   return { title: /^[\x20-\x7e]*$/.test(title) ? title : code, code, size };
 }
 
+/** What decides where everything is in a game's memory: the code of its two processors, its tables of overlays and every overlay, as one run of bytes. Two files with the same program
+ *  keep the same things in the same places whatever their data says (new words, trainers or maps, a trimmed dump); a hack that changes the program does not. Null if the file is cut
+ *  short. */
+export function programBytes(rom: Uint8Array): Uint8Array | null {
+  if (rom.length < 0x200) return null;
+  const view = new DataView(rom.buffer, rom.byteOffset, rom.byteLength);
+  const word = (at: number) => view.getUint32(at, true);
+  const parts: Uint8Array[] = [];
+  const take = (at: number, length: number) => {
+    if (at + length > rom.length) return false;
+    parts.push(rom.subarray(at, at + length));
+    return true;
+  };
+  if (!take(word(0x20), word(0x2c)) || !take(word(0x30), word(0x3c))) return null;
+  // Each processor's table of overlays (32 bytes an overlay, the number of its file at 24), then those files, found in the file table.
+  const files = word(0x48);
+  for (const [at, length] of [[word(0x50), word(0x54)], [word(0x58), word(0x5c)]]) {
+    if (!take(at, length)) return null;
+    for (let entry = at; entry + 32 <= at + length; entry += 32) {
+      const file = files + 8 * word(entry + 24);
+      if (file + 8 > rom.length) return null;
+      const start = word(file);
+      const end = word(file + 4);
+      if (end < start || !take(start, end - start)) return null;
+    }
+  }
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  parts.reduce((at, part) => { out.set(part, at); return at + part.length; }, 0);
+  return out;
+}
+
+/** The program's SHA-1 as hex: what a reader table lists for the files the in-game features were checked on (`tools/rom_probe.py ROM program` says the same). Null if it cannot be
+ *  made (a file cut short, or a page the browser gives no hashing to). */
+export async function programPrint(rom: Uint8Array): Promise<string | null> {
+  const bytes = programBytes(rom);
+  if (!bytes || !globalThis.crypto?.subtle) return null;
+  const digest = await crypto.subtle.digest("SHA-1", bytes as Uint8Array<ArrayBuffer>);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** A size as a person reads it: "128 MB". */
 export function formatBytes(bytes: number): string {
   if (bytes >= 1 << 20) return `${Math.round(bytes / (1 << 20))} MB`;

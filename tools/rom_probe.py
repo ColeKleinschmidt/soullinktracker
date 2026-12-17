@@ -22,6 +22,7 @@ shape: a row size that repeats and fields that stay in range.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import struct
 import sys
 from pathlib import Path
@@ -109,6 +110,20 @@ def cmd_info(rom: Rom, _: argparse.Namespace) -> None:
     print(f"main program {len(rom.program()):,} bytes")
     for number, (ram, blob) in overlays(rom).items():
         print(f"  overlay {number:3} at {ram:#010x}, {len(blob):,} bytes")
+
+
+def cmd_program(rom: Rom, _: argparse.Namespace) -> None:
+    """The fingerprint of the game's program: both processors' code, the overlay tables and every overlay, not the data files. A reader table lists the ones the in-game features were
+    checked on (`programs`); web/src/emulator/rom.ts computes the same in the browser."""
+    data = rom.data
+    word = lambda at: struct.unpack_from("<I", data, at)[0]
+    parts = [data[word(0x20):word(0x20) + word(0x2C)], data[word(0x30):word(0x30) + word(0x3C)]]
+    for at, length in ((word(0x50), word(0x54)), (word(0x58), word(0x5C))):
+        parts.append(data[at:at + length])
+        for entry in range(at, at + length - 31, 32):
+            file = word(0x48) + 8 * word(entry + 24)
+            parts.append(data[word(file):word(file + 4)])
+    print(f"{rom.code} revision {rom.revision}: {hashlib.sha1(b''.join(parts)).hexdigest()}")
 
 
 def cmd_find(rom: Rom, args: argparse.Namespace) -> None:
@@ -204,6 +219,7 @@ def main() -> None:
     parser.add_argument("rom")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("info")
+    commands.add_parser("program", help="the program's fingerprint, for a reader table's `programs`")
     find = commands.add_parser("find")
     find.add_argument("bytes", help="hex, such as 28000480")
     find.add_argument("--where", default="all", choices=["all", "arm9", "overlays", "files"])
@@ -225,7 +241,7 @@ def main() -> None:
     text.add_argument("--lines", type=int, default=40)
     args = parser.parse_args()
     rom = Rom(args.rom)
-    {"info": cmd_info, "find": cmd_find, "table": cmd_table, "scripts": cmd_scripts, "files": cmd_files,
+    {"info": cmd_info, "program": cmd_program, "find": cmd_find, "table": cmd_table, "scripts": cmd_scripts, "files": cmd_files,
      "text": cmd_text}[args.command](rom, args)
 
 

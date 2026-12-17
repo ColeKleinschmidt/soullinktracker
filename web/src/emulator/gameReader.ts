@@ -31,6 +31,8 @@ export interface ReaderGame {
   trade: Record<string, number> | null;
   /** The map numbers that are parts of the open world (partner.ts `sameWorld`); none for a game whose table does not say, and then every change of map is taken for a door. */
   openWorld: number[];
+  /** The programs the in-game features were checked on (rom.ts `programPrint`); they are off for any other file with this game code. */
+  programs: string[];
   /** The game's own trade animation and evolution (tradeScene.ts), and where its Pokédex is in the save; null for a game whose table does not say. */
   scene: (Omit<SceneTable, "fieldTask"> & { pokedex: number }) | null;
   /** The Start menu's pictures (menuArt.ts), or null for a game with no table for them. */
@@ -71,6 +73,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
     sprites: sprites && sprites.narc && sprites.boy && sprites.girl ? { narc: sprites.narc, boy: sprites.boy, girl: sprites.girl } : null,
     trade: trade ? Object.fromEntries(Object.entries(trade).filter(([name]) => !name.startsWith("_")).map(([name, value]) => [name, hexNumber(value)])) : null,
     openWorld: openWorld?.maps ?? [],
+    programs: Object.keys((data.programs as { checked?: Record<string, string> } | undefined)?.checked ?? {}),
     menuArt: art ? {
       narc: String(art.narc), palette: Number(art.palette), iconTiles: Number(art.icon_tiles), iconCells: Number(art.icon_cells), iconAnimations: Number(art.icon_animations),
       cursorTiles: Number(art.cursor_tiles), cursorCells: Number(art.cursor_cells), cursorAnimations: Number(art.cursor_animations), icons: (art.icons ?? {}) as Record<string, number>,

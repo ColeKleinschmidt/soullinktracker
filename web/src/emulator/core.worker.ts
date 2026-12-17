@@ -8,7 +8,7 @@ import { PositionQueue } from "../lib/position";
 import { createUploader } from "../lib/upload";
 import { GameReader, type Peek } from "./gameReader";
 import { READER_GAMES } from "./games";
-import { describeRom } from "./rom";
+import { describeRom, programPrint } from "./rom";
 import { DS_FPS, FastBeat, Pacer } from "./speed";
 import { hashBytes, unpackState } from "./states";
 import { BIT } from "./input";
@@ -975,6 +975,11 @@ async function init(message: InitMessage) {
 async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array | null) {
   if (!core) return;
   const info = describeRom(new Uint8Array(rom, 0, Math.min(rom.byteLength, 0x200)), rom.byteLength);
+  const game = READER_GAMES.find((one) => one.code === info?.code);
+  // Playing together in the game reads its camera and writes into its memory, so it is on only for a program it was checked on: a hack that keeps the game's code keeps things
+  // elsewhere. Such a game is still played and tracked. (Worked out first, so nothing below waits between the game starting and running.)
+  const print = game ? await programPrint(new Uint8Array(rom)) : null;
+  const together = game && print && game.programs.includes(print) ? game : undefined;
   // The pointer first, then the memory: asking for room can make the core's memory grow, which replaces the view of it (an old one stops working).
   const romAt = core._prepareRomBuffer(rom.byteLength);
   core.HEAPU8.set(new Uint8Array(rom), romAt);
@@ -995,16 +1000,15 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
     post({ type: "stateLoaded", ticket: 0, ok, canUndo: false });
     if (!ok) return;
   }
-  const game = READER_GAMES.find((one) => one.code === info?.code);
-  readerGame = game;
-  setOpenWorld(game?.openWorld ?? []);
-  characterFrames = readCharacterFrames(rom, game);
+  readerGame = together;
+  setOpenWorld(together?.openWorld ?? []);
+  characterFrames = readCharacterFrames(rom, together);
   iconSet = null;
   iconCanvases.clear();
   menuLook = null;
-  if (game?.menuArt && typeof OffscreenCanvas !== "undefined") {
+  if (together?.menuArt && typeof OffscreenCanvas !== "undefined") {
     try {
-      const art = loadMenuArt(new Uint8Array(rom), game.menuArt);
+      const art = loadMenuArt(new Uint8Array(rom), together.menuArt);
       menuLook = art && menuPictures(art, (picture) => {
         const canvas = new OffscreenCanvas(picture.width, picture.height);
         canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(picture.rgba), picture.width, picture.height), 0, 0);
@@ -1013,20 +1017,21 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
     } catch { menuLook = null; }
   }
   lettering = pixelLettering;
-  if (game?.font && typeof OffscreenCanvas !== "undefined") {
-    try { lettering = GameFont.load(new Uint8Array(rom), game.font) ?? pixelLettering; } catch { lettering = pixelLettering; }
+  if (together?.font && typeof OffscreenCanvas !== "undefined") {
+    try { lettering = GameFont.load(new Uint8Array(rom), together.font) ?? pixelLettering; } catch { lettering = pixelLettering; }
   }
-  if (game?.icons && typeof OffscreenCanvas !== "undefined") {
-    try { iconSet = loadIcons(new Uint8Array(rom), game.icons); } catch { iconSet = null; }
+  if (together?.icons && typeof OffscreenCanvas !== "undefined") {
+    try { iconSet = loadIcons(new Uint8Array(rom), together.icons); } catch { iconSet = null; }
   }
-  post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game });
+  post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game, together: !!together });
   running = true;
   statSince = performance.now();
   restartPacing();
   intervals.push(setInterval(watchSave, 500), setInterval(reportStats, 500));
-  ownReader = game ? new GameReader(peek, READER_GAMES) : null;
+  // Every write into the game goes through this reader: without it nothing is traded, shown or met.
+  ownReader = together ? new GameReader(peek, READER_GAMES) : null;
   lastParty = "";
-  if (game) intervals.push(setInterval(watchParty, PARTY_EVERY_MS));
+  if (together) intervals.push(setInterval(watchParty, PARTY_EVERY_MS));
   if (game) startRoom();
   if (player && game) startUplink(player);
 }
@@ -1310,7 +1315,7 @@ function onLook(message: Record<string, unknown>) {
     const ground = tradeGround();
     const own = !looking?.swapped && ground ? readOwnParty(memory, ground.layout) : null;
     if (own) room?.sendLook({ what: "show", party: toHex(own) });
-    else room?.sendLook({ what: "none", why: looking?.swapped ? "is looking at a party right now" : "has no party to show yet" });
+    else room?.sendLook({ what: "none", why: !ownReader ? "has a version of the game that can't show a party yet" : looking?.swapped ? "is looking at a party right now" : "has no party to show yet" });
     return;
   }
   const waiting = lookWaiting;

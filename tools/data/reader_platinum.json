@@ -5,6 +5,10 @@
   "ram_start": "0x02000000",
   "ram_bytes": "0x400000",
   "game_code_address": "0x023FFE0C",
+  "programs": {
+    "_about": "Which game programs the in-game features (the partner, following Pokemon, meeting, looking, trading) were checked on. They read the game's camera and write into its memory, so they are on only for these; any other file with this game code is played and tracked, and nothing is drawn or written. The key is the SHA-1 of the program (both processors' code, the overlay tables, every overlay; not the data files), from `tools/rom_probe.py ROM program`.",
+    "checked": {"62c52631578e605daabbb08b9e2584b270b73a2d": "Pokemon Platinum (US, revision 1)"}
+  },
   "base_pointer": "0x02101D2C",
   "save_from_pointer": "0xCFF4",
   "fields": {
