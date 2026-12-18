@@ -19,6 +19,8 @@ These were written for Platinum's saves and places: a new game needs its own sta
 
 The things that only show with two: the line, doors and borders, meeting, a whole trade. The design preview (`tools/preview_server.py`, `tools/simulate_partner.py`) shows a made-up partner. For the real thing use `tools/two_player/` (its README has the commands): `rig.mjs up` runs the real server locally (in-memory store, a made-up Discord, two signed-in players) and a headless Chrome for **Jeff**, who plays his own game, walks about near you (`wander.mjs`) and answers trades (`trader.mjs`); `owner_trade.mjs` plays your side of a whole trade and saves a picture of every step. `make_states.mjs` makes Jeff's game from one state of yours: a second player needs a save with its own trainer and Pokémon, a copy of the first makes every trade fail. A new game needs its own `spots/<game>.json` (where Jeff may walk and which doors he keeps out of) and its reader table.
 
+A glitch that moves (jitter, a flicker, a shadow that jumps) is hard to describe and a still picture misses it: ask the owner for a short screen recording (Windows key + Alt + R) and read it with `node tools/video_frames.mjs <file | --latest>` (contact sheets of frames with their times; `--crop` and `--scale` zoom on the game's screen, `--fps 30 --from a --to b` goes step by step through a short stretch).
+
 ## The checklist before adding a fingerprint
 
 1. Partner: walks, runs, turns, goes through a door and comes out, crosses a map border, on a bridge or stairs, by day and night, behind a tree, under the game's menu and message box.

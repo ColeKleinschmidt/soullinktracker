@@ -24,4 +24,5 @@ A Nintendo DS Pokémon soul-link tracker: a Lua reader in DeSmuME, a FastAPI ser
 
 - Python: `.venv/Scripts/python -X utf8 ...` (the bare `python` is not the project's).
 - Web: `cd web && npx tsc --noEmit -p .` to type-check; `npx vite --port 5180` and `tools/preview_server.py` for the preview (`tools/simulate_partner.py` moves a made-up partner in it); Python tests: `.venv/Scripts/python -X utf8 -m unittest tests.test_tracker tests.test_simulate_partner tests.test_helper tests.test_rooms`; web tests: `cd web && npx vitest run --pool=vmThreads`.
+- A screen recording the owner sends (a glitch that moves, jitters or flickers): `node tools/video_frames.mjs <file | --latest> [--fps --from --to --crop --scale --single]` turns it into contact sheets of frames with their times, for the Read tool (nothing to install; the header of the file says how).
 - Files use CRLF; keep each file's line endings when patching.
