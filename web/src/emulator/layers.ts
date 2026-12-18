@@ -13,12 +13,21 @@ const shown = (value6: number) => {
  *  went over it. A pixel the 3D did not draw fully is not asked (what is behind it is not known). The layer must be the one the picture was made from (see `LayerKeeper`). */
 export function coveredBy2D(picture: ArrayLike<number>, finalAt: number, layer: ArrayLike<number>, layerAt: number, fade = 1): boolean {
   if (layer[layerAt + 3] < 31) return false;
-  // While the screen fades (to black between a map and the next) every colour is the 3D's times the fade, which is not something drawn over it.
-  const slack = fade < 1 ? 3 : 1;
+  // While the screen fades (to black between a map and the next) every colour is the 3D's times the fade, which is not something drawn over it. The fade is only as exact as its measure
+  // (a middle ratio over a grid, see pictureFade) and the faded picture is made of few steps (measured on the real game's Start menu fading to the party screen: at 0.45 the colours
+  // come in steps of 8, 173 faded is 66 and 90 is 41, off the ideal by up to 18), so the slack grows with the colour: a flat 3 took the ground itself for a menu and the Pokémon
+  // that follow were left out of it, all but their dark outline (a fizzle at every door's fade and every menu's).
+  if (fade < 1) {
+    for (let c = 0; c < 3; c++) {
+      const expected = shown(layer[layerAt + c]) * fade;
+      if (Math.abs(expected - picture[finalAt + c]) > 10 + 0.2 * expected) return true;
+    }
+    return false;
+  }
   return (
-    Math.abs(shown(layer[layerAt]) * fade - picture[finalAt]) > slack ||
-    Math.abs(shown(layer[layerAt + 1]) * fade - picture[finalAt + 1]) > slack ||
-    Math.abs(shown(layer[layerAt + 2]) * fade - picture[finalAt + 2]) > slack
+    Math.abs(shown(layer[layerAt]) - picture[finalAt]) > 1 ||
+    Math.abs(shown(layer[layerAt + 1]) - picture[finalAt + 1]) > 1 ||
+    Math.abs(shown(layer[layerAt + 2]) - picture[finalAt + 2]) > 1
   );
 }
 
@@ -37,7 +46,16 @@ export function pictureFade(picture: ArrayLike<number>, pictureAt: number, layer
       ratios.push((picture[pictureAt + o] + picture[pictureAt + o + 1] + picture[pictureAt + o + 2]) / lit);
     }
   }
-  if (ratios.length < 8) return 1;
+  if (ratios.length < 8) {
+    // Nothing of the 3D to measure by (it is not drawn yet, or hardly lit): a picture that is black all over is a screen faded right down (the field fading in again after the party screen
+    // or a door: measured on the real page, the Pokémon that follow were drawn alone on the black), anything else is not a fade.
+    let brightest = 0;
+    for (let y = 8; y < 192; y += 16) for (let x = 8; x < 256; x += 16) {
+      const o = pictureAt + (y * 256 + x) * 4;
+      brightest = Math.max(brightest, picture[o] + picture[o + 1] + picture[o + 2]);
+    }
+    return brightest < 16 ? 0 : 1;
+  }
   ratios.sort((p, q) => p - q);
   const middle = ratios[ratios.length >> 1];
   return middle >= 0.97 ? 1 : Math.max(0, middle);

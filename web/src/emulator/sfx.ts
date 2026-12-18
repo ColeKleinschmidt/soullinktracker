@@ -69,6 +69,11 @@ export class SfxMixer {
     this.voices.push({ samples, at: 0 });
   }
 
+  /** Plays samples at this mixer's rate as they are (a Pokémon's cry, drawn from the game's sound archive by sdat.ts). */
+  playSamples(samples: Float32Array) {
+    if (samples.length) this.voices.push({ samples, at: 0 });
+  }
+
   /** Mixes what is playing into a block of 16-bit stereo samples (left, right, left, right...) in place. */
   mixInto(block: Int16Array) {
     if (!this.voices.length) return;

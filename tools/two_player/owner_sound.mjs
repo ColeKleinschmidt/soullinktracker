@@ -4,7 +4,7 @@
 //   SOULLINK_ROM          the game file (your own)
 //   SOULLINK_OWNER_STATE  Ash's game: a packed .slstate (tools/two_player/make_states.mjs makes one)
 //   node tools/two_player/owner_sound.mjs [<folder for what it records>]     (default: in the test folder)
-// A pass is: no silence longer than 50 ms from the press to the end, no drop, no short block. (The picture is black for about 1.6 s: the game goes through its menus at its own
+// A pass is: no silence longer than 50 ms from the press to the end, no drop, no short block. (The picture is black for about 1.2 s: the game goes through its menus at its own
 // pace, so that its music is not hurried.)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";

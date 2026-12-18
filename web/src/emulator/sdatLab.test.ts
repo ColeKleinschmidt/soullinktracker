@@ -3,7 +3,7 @@
 // volume steps were checked, to about half a decibel for the cursor and the opening sound).
 import { describe, expect, it } from "vitest";
 import { effectChannels } from "./effectMute";
-import { Sdat, loadSounds } from "./sdat";
+import { Sdat, loadCry, loadSounds } from "./sdat";
 import { findRomFile } from "./ndsFiles";
 
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
@@ -44,5 +44,26 @@ describe.skipIf(!ready)("the game's menu sounds from its sound archive", () => {
     // A game with no table for them, or a name that is not a player: nothing is left out.
     expect(effectChannels(rom, { archive: spec.archive, sequences: {} })).toBe(0);
     expect(effectChannels(rom, { archive: spec.archive, sequences: {}, mute: ["PLAYER_NO_SUCH"] })).toBe(0);
+  });
+
+  it("draws a Pokémon's cry from the sequence every cry is played with, the Pokémon being the bank (checked against the game's own recording: windows of 50 ms agree to 0.93-0.98, the bands to a decibel)", async () => {
+    const files = (await import(/* @vite-ignore */ "node:" + "fs")) as unknown as Files;
+    const rom = new Uint8Array(files.readFileSync(env.SOULLINK_ROM!));
+    const spec = { archive: "data/sound/pl_sound_data.sdat", sequences: {}, cry: "SEQ_PV001" };
+    // A note of no length is held until the recording ends, so a cry lasts as long as the recording does (not a few milliseconds).
+    for (const [species, least, most] of [[393, 0.3, 1.2], [25, 0.4, 1.4], [441, 0.4, 1.4], [487, 0.8, 2.5]] as const) {
+      const samples = loadCry(rom, spec, species, 48000)!;
+      expect(samples, String(species)).not.toBeNull();
+      let peak = 0;
+      for (const value of samples) peak = Math.max(peak, Math.abs(value));
+      expect(samples.length / 48000, String(species)).toBeGreaterThan(least);
+      expect(samples.length / 48000, String(species)).toBeLessThan(most);
+      expect(peak, String(species)).toBeGreaterThan(0.2);
+      expect(peak, String(species)).toBeLessThan(0.9);
+    }
+    // No cry sequence in the table, or no such Pokémon: nothing.
+    expect(loadCry(rom, { archive: spec.archive, sequences: {} }, 393, 48000)).toBeNull();
+    expect(loadCry(rom, spec, 0, 48000)).toBeNull();
+    expect(loadCry(rom, spec, 99999, 48000)).toBeNull();
   });
 });
