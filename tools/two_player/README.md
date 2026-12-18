@@ -40,6 +40,7 @@ node tools/two_player/rig.mjs down      # stops only what `up` started, by the p
 - A second player needs a game with its **own** trainer and Pokémon: a copy of yours makes every trade fail ("your game could not take the trade"). `make_states.mjs` does this.
 - A person of the town can walk up and speak to Jeff (in Jubilife, the Pokétch campaign woman): the game's message box swallows every click until A is pressed. The trader presses A after a click that opened no menu.
 - After a trade run, restart (`rig.mjs up`): the server keeps the trade, and `owner_trade.mjs` signs in as your seat.
+- No console windows: the pieces are started detached (otherwise they end with the command that started them) and the server runs under `pythonw`, the project's windowless Python (a detached `python.exe` makes itself a visible console window that stays on your screen).
 - Always an absolute folder for browser profiles; every browser here runs `--mute-audio`.
 - Jeff's browser is a second game running: it slows what you measure. Stop it (`rig.mjs down`) when timing frames.
 - Over a network address (not 127.0.0.1 or https) the page cannot fingerprint the game, so every in-game feature is off; the browser console says so.

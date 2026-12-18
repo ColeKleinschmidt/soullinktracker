@@ -19,9 +19,10 @@ const command = process.argv[2];
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const readPids = () => (existsSync(PIDS) ? JSON.parse(readFileSync(PIDS, "utf8")) : {});
 const portTaken = () => new Promise((resolve) => { const c = createConnection({ port: PORT, host: "127.0.0.1" }); c.on("connect", () => { c.destroy(); resolve(true); }); c.on("error", () => resolve(false)); });
-const python = process.env.PYTHON ?? (process.platform === "win32" ? `${ROOT}/.venv/Scripts/python.exe` : `${ROOT}/.venv/bin/python`);
+const python = process.env.PYTHON ?? (process.platform === "win32" ? `${ROOT}/.venv/Scripts/pythonw.exe` : `${ROOT}/.venv/bin/python`);
 
-/** Starts a script in the background with its output in a log file in the test folder; gives its process id. */
+/** Starts a script in the background with its output in a log file in the test folder; gives its process id. It must be `detached` (a process that is not is ended with the command
+ *  that started it), and a detached process on Windows has no console: the project's Python would make itself a visible console window, so the server runs under `pythonw`, which never has one. */
 function background(name, file, args = []) {
   const log = openSync(`${DIR}/${name}.log`, "w");
   const child = spawn(file, args, { detached: true, windowsHide: true, stdio: ["ignore", log, log], env: process.env });
