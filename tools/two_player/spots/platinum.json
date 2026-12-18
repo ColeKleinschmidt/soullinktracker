@@ -1,0 +1,19 @@
+{
+  "_about": "Where Jeff may roam in Platinum (wander.mjs): Jubilife City, found with the headless lab (tools/lab/README.md). A map id is the game's own (the one the live reader reports as location.map); a tile is {x, z} in the reader's units. A new game needs its own file: pick a town the saved state stands in, list its outdoor maps, and find each door by walking the game headless (a warp takes 40+ frames before the map id changes).",
+  "outdoors": [3, 343],
+  "route": { "map": 3, "front": [180, 776], "into": "up" },
+  "keepOut": [
+    { "front": [180, 776], "into": "up" },
+    { "front": [168, 776], "into": "up" }
+  ],
+  "ledgeBelow": 788,
+  "insideDoorway": { "x": 8, "z": 12 },
+  "homeOffset": [3, 3],
+  "notes": {
+    "outdoors": "3 is Jubilife City, 343 the route under it: walking between the two is not going into a building.",
+    "route": "The Pokémon Center's door: the tile in front of it, and the way in. It is visited only when WANDER_VISITS=1 (or the visit argument) is given.",
+    "keepOut": "The tile in front of each door he keeps out of: the Pokémon Center's (map 6, arrival 8,12) and the Trainers' School's (map 29). Any other door he is found to have gone through is added while he runs.",
+    "ledgeBelow": "Never down past this z in the town: the ledge cannot be climbed back.",
+    "insideDoorway": "Where the inside of the Pokémon Center's door is, for walking out when he is in there anyway."
+  }
+}

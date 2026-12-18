@@ -16,6 +16,8 @@ __pycache__/
 *.sav
 *.dsv
 *.dst
+# Saved states of the emulator hold the game's own memory
+*.slstate
 # Personal Claude Code permissions and paths (the shared .claude/settings.json and skills stay)
 .claude/settings.local.json
 # Python virtual environment

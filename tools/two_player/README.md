@@ -1,0 +1,46 @@
+# tools/two_player
+
+The real site on your computer with two players, so that playing together (the partner in your game, following Pokémon, meeting, looking at a party, trading) can be tried and checked. You are Ash. **Jeff**, a second player, is a headless browser that plays his own game, walks about near you and answers trades. Everything is in memory and throwaway: nothing touches the live site or its database.
+
+Needs: Chrome, Node 22, the project's Python (`.venv`) with `mongomock` on `PYTHONPATH` (see below), `web/dist` built (`cd web && npm run build`) and your own game file. No game file or save is in the repository.
+
+## Run it
+
+```
+export SOULLINK_ROM="<your game file>.nds"
+export SOULLINK_TWO_DIR="<an absolute folder for the logs, Jeff's browser and his game>"   # default: soullink-two-player in the temp folder
+
+# 1. Once: make Jeff's game from a saved state of yours standing outdoors (the player's Saves dialog, Export)
+node --experimental-strip-types tools/two_player/make_states.mjs <your .slstate> "$SOULLINK_TWO_DIR"
+
+# 2. Start everything (also the way to restart it: the server keeps old code and Jeff's page the old build, so restart after any change)
+export SOULLINK_JEFF_STATE="$SOULLINK_TWO_DIR/jeff.slstate"
+node tools/two_player/rig.mjs up        # server, Jeff's browser with his game, the wanderer, the trader
+node tools/two_player/rig.mjs status
+node tools/two_player/rig.mjs down      # stops only what `up` started, by the process ids it wrote down
+```
+
+`up` prints the address of the owner's sign-in: open `http://127.0.0.1:8803/e2e/login/1` in your own browser (127.0.0.1, not localhost: the page's Origin is checked), pick your game file, then Saves → import your state → Load. Jeff is player 2 (`/e2e/login/2` signs a browser in as him).
+
+## The pieces
+
+| File | What it does |
+|---|---|
+| `rig.mjs` | `up`, `down`, `status` for everything below |
+| `server.py` | The real server on 127.0.0.1:8803 serving `web/dist`: in-memory store, made-up Discord, Ash and Jeff already in one run; writes `config.json` (tokens, players' keys, process id) |
+| `jeff.mjs` | Jeff's browser (port 9801): `start`, `stop`, `eval <js>`, `key <code> [ms]`, `shot <file>`, `dialogs` |
+| `wander.mjs` | Moves Jeff with real key presses, near you, never into a building (`WANDER_VISITS=1` or `visit` lets him go into one); `spots/platinum.json` says where (the town's maps, the doors he keeps out of, the ledge) |
+| `trader.mjs` | When you offer a trade, Jeff opens the meet menu, chooses his first Pokémon, offers it, agrees and presses A through the scene |
+| `owner_trade.mjs` | You, played by a script: a headless browser as Ash finds Jeff, offers the second Pokémon, agrees, goes through the scene and the evolution, saves a picture of every step (needs `SOULLINK_OWNER_STATE`, from `make_states.mjs`) |
+| `make_states.mjs` | Makes `jeff.slstate` (his own trainer, a Kadabra and a boxed Starly with identities nothing of yours shares) and `owner.slstate` (a second party Pokémon) from one state of yours |
+| `lib.mjs` | Shared: the test folder, Chrome, a small DevTools client (keys, clicks, files, screenshots) |
+
+## Things to know
+
+- A second player needs a game with its **own** trainer and Pokémon: a copy of yours makes every trade fail ("your game could not take the trade"). `make_states.mjs` does this.
+- After a trade run, restart (`rig.mjs up`): the server keeps the trade, and `owner_trade.mjs` signs in as your seat.
+- Always an absolute folder for browser profiles; every browser here runs `--mute-audio`.
+- Jeff's browser is a second game running: it slows what you measure. Stop it (`rig.mjs down`) when timing frames.
+- Over a network address (not 127.0.0.1 or https) the page cannot fingerprint the game, so every in-game feature is off; the browser console says so.
+- A new game needs its own `spots/<game>.json` (`WANDER_SPOT=<file>`) and its own reader table for `make_states.mjs` (`GAME=<name>` reads `tools/data/reader_<name>.json`): find the doors with the headless lab (`tools/lab/README.md`). The Jubilife numbers in `spots/platinum.json` were found that way.
+- The server needs `mongomock` (a stand-in for the database; not a project package): `pip install mongomock --target <a folder>` and set `PYTHONPATH` to that folder. Without it the site has no run pages and shows "Not Found". `SOULLINK_PACK=<map pack file>` gives the site's own map pages data too; the Play page does not need it.
