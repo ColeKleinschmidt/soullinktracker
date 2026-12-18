@@ -1,5 +1,5 @@
-// The small sounds of the in-game menus (opening one, moving the cursor, choosing, going back), made here and mixed into the game's own sound as it goes to the speakers. They are
-// short tones made to feel like the game's own menu sounds; the game's real ones live in its sound archive and are played by its own sound program, which a page cannot ask.
+// The small sounds of the in-game menus (opening one, moving the cursor, choosing, going back), mixed into the game's own sound as it goes to the speakers. They are the game's own
+// sounds, drawn from its sound archive by sdat.ts (the game's sound program plays them itself and a page cannot ask it to); a game whose archive is not known gets short tones made here.
 
 export type Sound = "open" | "move" | "select" | "back";
 
@@ -50,11 +50,18 @@ export function render(sound: Sound, rate: number): Float32Array {
 export class SfxMixer {
   private voices: { samples: Float32Array; at: number }[] = [];
   private readonly cache = new Map<Sound, Float32Array>();
+  private game: Partial<Record<Sound, Float32Array>> = {};
 
   constructor(private readonly rate: number) {}
 
+  /** The game's own sounds, drawn at this mixer's rate (sdat.ts `loadSounds`); a sound not in it is made as a tone. */
+  useGameSounds(sounds: Record<string, Float32Array> | null) {
+    this.game = {};
+    for (const sound of ["open", "move", "select", "back"] as const) if (sounds?.[sound]) this.game[sound] = sounds[sound];
+  }
+
   play(sound: Sound) {
-    let samples = this.cache.get(sound);
+    let samples = this.game[sound] ?? this.cache.get(sound);
     if (!samples) {
       samples = render(sound, this.rate);
       this.cache.set(sound, samples);

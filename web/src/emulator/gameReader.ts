@@ -6,6 +6,7 @@
 // keep this file and the Python reader in step.
 
 import type { MenuArtSpec } from "./menuArt";
+import type { SoundSpec } from "./sdat";
 import type { SceneTable } from "./tradeScene";
 
 export interface ReaderGame {
@@ -37,6 +38,8 @@ export interface ReaderGame {
   scene: (Omit<SceneTable, "fieldTask"> & { pokedex: number }) | null;
   /** The Start menu's pictures (menuArt.ts), or null for a game with no table for them. */
   menuArt: MenuArtSpec | null;
+  /** The game's own menu sounds (sdat.ts): the sound archive and which sequence each of our sounds is, or null for a game with no table for them. */
+  sounds: SoundSpec | null;
 }
 
 /** Bytes at a DS address (0x02xxxxxx), or null if they are not readable. The bytes may be a view of the emulator's memory: copy what is kept. */
@@ -56,6 +59,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
   const openWorld = data.open_world as { maps?: number[] } | undefined;
   const scene = data.scene as Record<string, string> | undefined;
   const art = data.menu_art as Record<string, unknown> | undefined;
+  const sounds = data.sounds as { archive?: string; sequences?: Record<string, string> } | undefined;
   const bytes = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
   return {
     code: data.game_code as string,
@@ -78,6 +82,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
       narc: String(art.narc), palette: Number(art.palette), iconTiles: Number(art.icon_tiles), iconCells: Number(art.icon_cells), iconAnimations: Number(art.icon_animations),
       cursorTiles: Number(art.cursor_tiles), cursorCells: Number(art.cursor_cells), cursorAnimations: Number(art.cursor_animations), icons: (art.icons ?? {}) as Record<string, number>,
     } : null,
+    sounds: sounds && sounds.archive && sounds.sequences ? { archive: sounds.archive, sequences: sounds.sequences } : null,
     scene: scene ? {
       npcTask: hexNumber(scene.npc_trade_task), npcSignature: bytes(scene.npc_trade_signature),
       wirelessTask: hexNumber(scene.union_trade_task), wirelessSignature: bytes(scene.union_trade_signature),
