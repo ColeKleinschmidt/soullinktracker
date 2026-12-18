@@ -633,12 +633,18 @@ function runFrame(wantDraw: boolean) {
   if (audioPort && got > 0 && (!hidden || fading.from > 0)) {
     const block = new Int16Array(core.HEAPU8.buffer, core._getSymbol(6), got * 2).slice();
     ramp(block, fading.from, fading.to);
-    if (!hidden) sfx.mixInto(block);
+    // Our own sounds (the menus') are laid over after the fade, so that nothing the curtain does to the game's sound touches them.
+    sfx.mixInto(block);
     audioBlocks.push(block);
   } else if (audioPort && hidden) {
     // Silence for the time that really passed (not for the frames, which run faster than that): the speakers must not run dry, or the page says the sound is breaking up.
     const length = Math.round((Math.min(100, now - soundAt) * sampleRate) / 1000);
-    if (length > 0) audioBlocks.push(new Int16Array(length * 2));
+    if (length > 0) {
+      const quiet = new Int16Array(length * 2);
+      // (A sound of ours that began before the curtain closed goes on to its end at its own pace, as it would for the speakers.)
+      sfx.mixInto(quiet);
+      audioBlocks.push(quiet);
+    }
   }
   soundAt = now;
   // The 3D that goes with the picture (the core's own, or the copy of the frame before's when that was drawn too: layers.ts), and a copy of the core's for the next.
