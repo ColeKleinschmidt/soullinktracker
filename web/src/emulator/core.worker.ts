@@ -25,6 +25,8 @@ import { drawEmote, hopHeight } from "./emotes";
 import { loadIcons, type Icons } from "./pokemonIcons";
 import { GameFont } from "./gameFont";
 import { pixelLettering, type Lettering } from "./lettering";
+import { AudioFade, ramp } from "./audioFade";
+import { loadSounds } from "./sdat";
 import { SfxMixer } from "./sfx";
 import { drawUi, UI_BUTTONS, type UiScreen } from "./ui";
 import { LookController, readOwnParty, type LookHost } from "./partyView";
@@ -626,9 +628,12 @@ function runFrame(wantDraw: boolean) {
   audioCarry -= wanted;
   const got = core._fillAudioBuffer(wanted);
   const now = performance.now();
-  if (audioPort && got > 0 && !hidden) {
+  // The sound goes down over the fade of the picture and comes back with it (a cut would be heard as a click); once it is down, hidden frames make silence.
+  const fading = audioFade.step(hidden, 1000 / DS_FPS, fast ? FADE_MS / 3 : FADE_MS);
+  if (audioPort && got > 0 && (!hidden || fading.from > 0)) {
     const block = new Int16Array(core.HEAPU8.buffer, core._getSymbol(6), got * 2).slice();
-    sfx.mixInto(block);
+    ramp(block, fading.from, fading.to);
+    if (!hidden) sfx.mixInto(block);
     audioBlocks.push(block);
   } else if (audioPort && hidden) {
     // Silence for the time that really passed (not for the frames, which run faster than that): the speakers must not run dry, or the page says the sound is breaking up.
@@ -663,6 +668,8 @@ function runFrame(wantDraw: boolean) {
 
 /** Whether the last frame was one the player is not shown. */
 let wasHidden = false;
+/** The sound's own fade, going with the curtain's (audioFade.ts). */
+const audioFade = new AudioFade();
 /** When sound was last handed to the speakers. */
 let soundAt = 0;
 /** How long hidden frames may be run at a time before the worker looks at its messages again. */
@@ -803,6 +810,7 @@ function restore(raw: Uint8Array): boolean {
   looking?.abort("A save state was loaded.");
   looking?.forget();
   curtain.reset();
+  audioFade.reset();
   if (scene?.active) {
     scene.forget();
     post({ type: "tradeSceneDone", ticket: sceneTicket, ok: false, why: "A save state was loaded.", species: null, changed: false });
@@ -1014,6 +1022,8 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   iconSet = null;
   iconCanvases.clear();
   menuLook = null;
+  // The menus' sounds are the game's own, drawn from its sound archive now (a hitch while the game is running would be heard); a game without them gets tones.
+  try { sfx.useGameSounds(together?.sounds ? loadSounds(new Uint8Array(rom), together.sounds, sampleRate) : null); } catch { sfx.useGameSounds(null); }
   if (together?.menuArt && typeof OffscreenCanvas !== "undefined") {
     try {
       const art = loadMenuArt(new Uint8Array(rom), together.menuArt);

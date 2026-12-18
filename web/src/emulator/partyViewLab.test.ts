@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { GameReader } from "./gameReader";
 import { READER_GAMES } from "./games";
 import { BIT } from "./input";
-import { LookController, bottomIsBlue, partyCursor, partyListShowing, readOwnParty, readStartMenu, submenuOpen, switchingMoves } from "./partyView";
+import { LookController, bottomIsBlue, partyCursor, partyListShowing, readOwnParty, readStartMenu, submenuOpen, submenuShowing, switchingMoves } from "./partyView";
 import { PARTY_SIZE, blockOrder, checksum, crypt } from "./pokemonBytes";
 import { layoutFor } from "./tradeStorage";
 
@@ -88,7 +88,7 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
       g.frames(1, step.control ? step.keys : keys & ~step.mask, 1);
       frames += 1;
       if (look.active && !look.hides(picture())) {
-        if (submenuOpen(picture())) seen.push(`submenu at ${frames}`);
+        if (submenuShowing(picture())) seen.push(`submenu at ${frames}`);
         if (readStartMenu(picture())) seen.push(`start menu at ${frames}`);
       }
     };
@@ -179,7 +179,7 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
       g.frames(1, step.control ? step.keys : keys & ~step.mask, 1);
       frames += 1;
       if (look.active && !look.hides(picture())) {
-        if (submenuOpen(picture())) seen.push(`submenu at ${frames}`);
+        if (submenuShowing(picture())) seen.push(`submenu at ${frames}`);
         if (readStartMenu(picture())) seen.push(`start menu at ${frames}`);
       }
     };

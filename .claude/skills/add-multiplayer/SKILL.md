@@ -52,7 +52,7 @@ A hack keeps its base game's four-letter code but may keep everything somewhere 
 | 1 | The camera and the view | `position`, `overlay` | [01-seeing.md](reference/01-seeing.md) | A mark drawn on every person of a town lands on their feet |
 | 2 | The partner over the line and on screen | `sprites`, `open_world` | 01 | Two browsers: walk, run, doors, map borders; hidden behind trees and menus |
 | 3 | Following Pokémon | none (art by species number) | 01 | Follows exactly, in and out of doors, a big one and an asymmetric one |
-| 4 | Our menus and meeting | `font`, `menu_art`, `icons` | [02-menus-and-party.md](reference/02-menus-and-party.md) | Side by side with the game's own menu |
+| 4 | Our menus and meeting | `font`, `menu_art`, `icons`, `sounds` | [02-menus-and-party.md](reference/02-menus-and-party.md) | Side by side with the game's own menu |
 | 5 | Their party in the game's screens | `trade.field_task`, `trade.field_running_map` | 02 | Every summary page; own party and bag byte-identical after |
 | 6 | The trade write | `trade`, `scene.pokedex` | [03-trading.md](reference/03-trading.md) | Survives the game's own save and a new game from that file |
 | 7 | The trade animation and evolution | `scene` | 03 | An evolving trade, an Everstone, then the game still saves |

@@ -89,6 +89,11 @@ const SUB_DIALOG = [148, 115, 90];
 export function submenuOpen(pixels: ArrayLike<number>): boolean {
   return near(pixels, 148, 170, SUB_FRAME) && near(pixels, 251, 170, SUB_FRAME) && near(pixels, 136, 170, SUB_DIALOG);
 }
+/** The submenu's list is on the screen, though its dialog box ("Do what with ...?") may not be yet (it is drawn two frames later): enough to keep the picture from the player, which
+ *  `submenuOpen` (the whole of it, to answer it) is not: those two frames were seen. */
+export function submenuShowing(pixels: ArrayLike<number>): boolean {
+  return near(pixels, 148, 170, SUB_FRAME) && near(pixels, 251, 170, SUB_FRAME);
+}
 
 /** Whether the summary is in the mode where A on a move picks it up to put it elsewhere (its header says "A SWITCH"). */
 export function switchingMoves(pixels: ArrayLike<number>): boolean {
@@ -340,7 +345,7 @@ export class LookController {
     // Only the summary was asked for: the list behind it is not shown, before or after.
     if (this.summaryOnly && (!this.summaryShown || (!!pixels && (partyListShowing(pixels) || topIsBlack(pixels))))) return true;
     // The field back under the party screen is the Start menu about to show (asked of the game now, not of what was seen a frame ago: it must not flash).
-    return this.back > 0 || this.host.flags()?.running === 1 || (!!pixels && submenuOpen(pixels));
+    return this.back > 0 || this.host.flags()?.running === 1 || (!!pixels && submenuShowing(pixels));
   }
 
   /** Called before every frame the game is run, with the buttons the player holds: looks at what the last frame did, and says what to press for the next. */
@@ -464,7 +469,7 @@ export class LookController {
               this.go("answering");
               break;
             }
-            this.steady = this.opened > 0 && !!shown && !submenuOpen(shown) && bottomIsBlue(shown) ? this.steady + 1 : 0;
+            this.steady = this.opened > 0 && !!shown && !submenuShowing(shown) && bottomIsBlue(shown) ? this.steady + 1 : 0;
             if (this.steady >= 12) this.summaryShown = true;
           } else if (list || (!!shown && topIsBlack(shown))) {
             // Back from the summary (the game has faded it away): that was all that was asked for.
