@@ -17,7 +17,7 @@ These were written for Platinum's saves and places: a new game needs its own sta
 
 ## Two players in browsers
 
-The things that only show with two: the line, doors and borders, meeting, a whole trade. The design preview (`tools/preview_server.py`, `tools/simulate_partner.py`) shows a made-up partner. For the real thing, run the real server locally (`create_app` with an in-memory store, a made-up Discord and two signed-in players), build `web/dist`, and drive two headless Chromes with `--mute-audio` and an absolute `--user-data-dir`. **Those driver scripts are not in the repo** (they name local files); write them again when needed. A second player needs a save with its own trainer and Pokémon: a copy of the first makes every trade fail.
+The things that only show with two: the line, doors and borders, meeting, a whole trade. The design preview (`tools/preview_server.py`, `tools/simulate_partner.py`) shows a made-up partner. For the real thing use `tools/two_player/` (its README has the commands): `rig.mjs up` runs the real server locally (in-memory store, a made-up Discord, two signed-in players) and a headless Chrome for **Jeff**, who plays his own game, walks about near you (`wander.mjs`) and answers trades (`trader.mjs`); `owner_trade.mjs` plays your side of a whole trade and saves a picture of every step. `make_states.mjs` makes Jeff's game from one state of yours: a second player needs a save with its own trainer and Pokémon, a copy of the first makes every trade fail. A new game needs its own `spots/<game>.json` (where Jeff may walk and which doors he keeps out of) and its reader table.
 
 ## The checklist before adding a fingerprint
 
@@ -34,4 +34,5 @@ The things that only show with two: the line, doors and borders, meeting, a whol
 - A held button needs 2+ frames; a warp takes 40+ frames before the map id changes; the game's save takes about 1200 frames.
 - The headless core draws only the frames asked for, and the game's light shows only after several drawn in a row.
 - A second browser left running keeps running its game and slows everything you measure.
-- After changing the server or the page, restart the test server and reload both players: they keep the old code.
+- After changing the server or the page, restart the test server and reload both players: they keep the old code (`node tools/two_player/rig.mjs up` restarts it all).
+- A file that is not on the checked list loses party viewing and trading with only a short note on the page. The browser console says why and prints the program's print (or that the page cannot hash: browsers only do it on https or 127.0.0.1, so a test over a network address has every feature off).

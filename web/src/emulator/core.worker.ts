@@ -980,6 +980,14 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   // elsewhere. Such a game is still played and tracked. (Worked out first, so nothing below waits between the game starting and running.)
   const print = game ? await programPrint(new Uint8Array(rom)) : null;
   const together = game && print && game.programs.includes(print) ? game : undefined;
+  // Say why in the console, so that a file of another version or a hack can be tried without a terminal: its print is what `tools/rom_probe.py ROM program` shows.
+  if (game && !together) {
+    console.info(print
+      ? `[soul link] Playing together is off: this game file's program is ${print}, which is not on the checked list (tools/data/reader_*.json, "programs"). The add-multiplayer skill says how to check it and add it.`
+      : globalThis.crypto?.subtle
+        ? "[soul link] Playing together is off: this game file is too short to fingerprint."
+        : "[soul link] Playing together is off: this page cannot fingerprint the game (browsers only hash on https or on 127.0.0.1, not on another address).");
+  }
   // The pointer first, then the memory: asking for room can make the core's memory grow, which replaces the view of it (an old one stops working).
   const romAt = core._prepareRomBuffer(rom.byteLength);
   core.HEAPU8.set(new Uint8Array(rom), romAt);
