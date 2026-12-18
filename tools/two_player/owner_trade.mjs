@@ -6,7 +6,7 @@
 //   node tools/two_player/owner_trade.mjs [<folder for the screenshots>]     (default: shots in the test folder)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { DIR, config, connect, launchChrome, need, sleep, startPlaying } from "./lib.mjs";
+import { DIR, config, connect, launchChrome, need, sleep, startPlaying, wipe } from "./lib.mjs";
 
 const out = resolve(process.argv[2] ?? `${DIR}/owner_trade`).replaceAll("\\", "/");
 mkdirSync(out, { recursive: true });
@@ -14,6 +14,8 @@ const cfg = config();
 const rom = need("SOULLINK_ROM", "the game file");
 const state = need("SOULLINK_OWNER_STATE", "Ash's saved game, a packed .slstate (node --experimental-strip-types tools/two_player/make_states.mjs makes it)");
 const port = 9700 + Math.floor(Math.random() * 90);
+// A fresh browser every time: an old profile keeps the saved states of earlier runs, and "Load" would load the oldest of them.
+wipe(`${out}/profile`);
 const chrome = launchChrome(port, `${out}/profile`);
 const a = await connect(port);
 
