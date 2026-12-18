@@ -89,6 +89,24 @@ describe("the screen fading to black", () => {
     expect(pictureFade(both.picture, 0, both.layer, 0)).toBeCloseTo(0.5, 1);
   });
 
+  it("does not take the steps of a deep fade for something drawn over the 3D, and still sees a menu's white in it", () => {
+    // Measured on the real game (the Start menu fading to the party screen, the fade at 0.45): ground colours come out in steps of 8.
+    const six = (value: number) => Math.round((value * 63) / 255);
+    for (const [layer, picture] of [[173, 66], [90, 41], [156, 66], [123, 49], [132, 49]]) {
+      expect(coveredBy2D([picture, picture, picture, 255], 0, [six(layer), six(layer), six(layer), 31], 0, 0.4527)).toBe(false);
+    }
+    const ground = [six(173), six(173), six(173), 31];
+    expect(coveredBy2D([116, 116, 116, 255], 0, ground, 0, 0.4527)).toBe(true);
+  });
+
+  it("is nothing left of the screen when it is black all over and there is no 3D to measure by, and not a fade when it is only dark", () => {
+    const empty = new Array(256 * 192 * 4).fill(0);
+    const black = new Array(256 * 192 * 4).fill(0);
+    expect(pictureFade(black, 0, empty, 0)).toBe(0);
+    const dim = new Array(256 * 192 * 4).fill(40);
+    expect(pictureFade(dim, 0, empty, 0)).toBe(1);
+  });
+
   it("does not take a fade for something drawn over the 3D", () => {
     const half = screen(0.5);
     expect(coveredBy2D(half.picture, 0, half.layer, 0)).toBe(true);

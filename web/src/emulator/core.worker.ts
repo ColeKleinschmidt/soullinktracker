@@ -21,12 +21,13 @@ import { loadPlayerSprites, spriteFrame, type PlayerSprites } from "./playerSpri
 import { MOST_ERROR, clampLight, easeLight, measureLight, type Light } from "./tint";
 import { LayerKeeper, coveredBy2D, pictureFade, type Layers } from "./layers";
 import { followerFrame, frameCentres, sheetCut } from "./spriteBounds";
-import { drawEmote, hopHeight } from "./emotes";
+import { drawEmote, hopHeight, hopsFor } from "./emotes";
 import { loadIcons, type Icons } from "./pokemonIcons";
 import { GameFont } from "./gameFont";
 import { pixelLettering, type Lettering } from "./lettering";
 import { AudioFade, ramp } from "./audioFade";
-import { loadSounds } from "./sdat";
+import { Sdat, loadSounds } from "./sdat";
+import { findRomFile } from "./ndsFiles";
 import { effectChannels } from "./effectMute";
 import { SfxMixer } from "./sfx";
 import { drawUi, UI_BUTTONS, type UiScreen } from "./ui";
@@ -133,6 +134,19 @@ const followerArt = new Map<number, { sheet: ImageBitmap; size: number; count: n
 let talking: "self" | "partner" | null = null;
 /** When the player spoke to it (performance.now), for its hop and the bubble over its head. */
 let talkSince = 0;
+/** A chance drawn once for each talk (some of the cheerful ones hop and some do not, see emotes.ts `hopsFor`), and whether the Pokémon's own cry was played for it (then the menu's
+ *  opening sound is not). */
+let talkRoll = 0;
+let talkCried = false;
+/** The game's sound archive kept for the cries (a Pokémon's cry is drawn from it, as the menus' sounds are, but one at a time as the Pokémon are met: sdat.ts `cry`), the name of the
+ *  sequence that plays them, and the ones drawn so far (null: this game has none for that one). */
+let cryArchive: Sdat | null = null;
+let crySequence = "";
+const cries = new Map<number, Float32Array | null>();
+/** Cries being drawn a little each frame (the whole of one takes about a tenth of a second, which the game's sound would hear as a gap), in the order asked for. */
+const cryJobs: { species: number; task: Generator<void, Float32Array | null> }[] = [];
+/** What each frame may spend on them. */
+const CRY_MS_PER_FRAME = 1.5;
 /** Whether to draw them, and the national number of the Pokémon behind this player and the one behind the other (null: none). */
 let followersShown = false;
 let followerSelf: number | null = null;
@@ -315,6 +329,45 @@ interface Drawable {
   hero?: { profile: HeroProfile; left: number; top: number; right: number; bottom: number; behind: boolean };
 }
 
+/** Starts drawing a Pokémon's cry from the game's sound archive, a little each frame (`pumpCries`), unless it is drawn or being drawn. */
+function askCry(species: number | null) {
+  if (species === null || !cryArchive || cries.has(species) || cryJobs.some((job) => job.species === species)) return;
+  try {
+    const task = cryArchive.cryTask(crySequence, species, sampleRate);
+    if (task) cryJobs.push({ species, task });
+    else cries.set(species, null);
+  } catch { cries.set(species, null); }
+}
+
+/** Spends a moment of this frame on the cries being drawn. */
+function pumpCries() {
+  if (!cryJobs.length) return;
+  const until = performance.now() + CRY_MS_PER_FRAME;
+  while (cryJobs.length && performance.now() < until) {
+    const job = cryJobs[0];
+    let next: IteratorResult<void, Float32Array | null>;
+    try { next = job.task.next(); } catch { next = { done: true, value: null }; }
+    if (next.done) {
+      cryJobs.shift();
+      cries.set(job.species, next.value && next.value.length ? next.value : null);
+    }
+  }
+}
+
+/** A Pokémon's cry (null when this game has no archive or no cry for it). Asked for before it is wanted it is drawn by then; if not (the Pokémon was only just met) it is finished now. */
+function cryOf(species: number | null): Float32Array | null {
+  if (species === null || !cryArchive) return null;
+  askCry(species);
+  const at = cryJobs.findIndex((job) => job.species === species);
+  if (at >= 0) {
+    const [job] = cryJobs.splice(at, 1);
+    let next: IteratorResult<void, Float32Array | null> = { done: false, value: undefined };
+    try { while (!next.done) next = job.task.next(); } catch { next = { done: true, value: null }; }
+    cries.set(species, next.done && next.value && next.value.length ? next.value : null);
+  }
+  return cries.get(species) ?? null;
+}
+
 /** What the picture's depth says this frame: the model of the game's depth values, and a way to read them (null when the core does not keep the depth, or no ground could be seen). */
 let depthNow: { model: DepthModel; at: (x: number, y: number) => number } | null = null;
 const scratch = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(128, 128);
@@ -368,6 +421,8 @@ function readDepth(view: View, layers: Layers | null) {
  *  pictures do. Without depth it is drawn whole. */
 function paintOne(thing: Drawable) {
   if (!context) return;
+  // Nothing drawn over a screen that is black (the game is between two screens: the field fading in again): the Pokémon would be alone on the black.
+  if (fadeNow < 0.02) return;
   const lit = (!thing.unlit && (light.r < 0.995 || light.g < 0.995 || light.b < 0.995 || light.r > 1.005 || light.g > 1.005 || light.b > 1.005)) || fadeNow < 0.995;
   // What the game's light and the screen's fade leave of each colour.
   const tone = thing.unlit ? { r: fadeNow, g: fadeNow, b: fadeNow } : { r: light.r * fadeNow, g: light.g * fadeNow, b: light.b * fadeNow };
@@ -520,7 +575,7 @@ function drawOverlays(view: View, layers: Layers | null) {
       // Talked to: it hops, and a bubble (a heart, a note...) shows over its head while the message is up.
       const emote = talking === who && uiScreen?.kind === "message" ? uiScreen.emote : undefined;
       const age = talking === who ? now - talkSince : 0;
-      const lift = talking === who ? hopHeight(age, emote === "heart") : 0;
+      const lift = talking === who ? hopHeight(age, hopsFor(emote, talkRoll)) : 0;
       const side = sideOnGround(view.camera, view.at, placed.place);
       things.push({
         w: placed.spot.depth - BILLBOARD_NEARER,
@@ -598,6 +653,7 @@ function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[numbe
 
 function step(wantDraw: boolean) {
   runFrame(wantDraw);
+  pumpCries();
   // Behind the curtain (partyView.ts is driving the game's menus): once the screen is black, as many frames as fit are run at once, so the screen the player asked for is there soon.
   // Not while the fade is still going down: frames run at once would leave no moment to paint its steps (and saving, which does not fade, runs at the game's own speed).
   const until = performance.now() + HIDDEN_BURST_MS;
@@ -1047,6 +1103,15 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   effectsMuted = false;
   core._setSpuMute?.(0);
   try { effectMask = together?.sounds && core._setSpuMute ? effectChannels(new Uint8Array(rom), together.sounds) : 0; } catch { effectMask = 0; }
+  // The archive is kept (a copy: the game file itself is let go of) for the cries.
+  cryArchive = null;
+  cries.clear();
+  cryJobs.length = 0;
+  crySequence = together?.sounds?.cry ?? "";
+  try {
+    const file = crySequence && together?.sounds ? findRomFile(new Uint8Array(rom), together.sounds.archive) : null;
+    if (file) cryArchive = new Sdat(file.slice());
+  } catch { cryArchive = null; }
   if (together?.menuArt && typeof OffscreenCanvas !== "undefined") {
     try {
       const art = loadMenuArt(new Uint8Array(rom), together.menuArt);
@@ -1492,6 +1557,11 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
           if (who) {
             talking = who;
             talkSince = performance.now();
+            talkRoll = Math.random();
+            // It answers with its own cry (the game's recording), not a menu sound.
+            const cry = cryOf(who === "self" ? followerSelf : followerPartner);
+            talkCried = !!cry;
+            if (cry) sfx.playSamples(cry);
             post({ type: "followerTalk", who });
           }
         }
@@ -1508,7 +1578,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
           uiArrived = !!before && !!after && before.kind === after.kind;
         }
         uiScreen = data.screen;
-        if (uiScreen && !was) sfx.play("open");
+        if (uiScreen && !was && !(talking && talkCried)) sfx.play("open");
         if (!uiScreen) talking = null;
         if (!uiScreen && was) suppressKeys = keys;
         break;
@@ -1543,6 +1613,8 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         followersShown = data.shown;
         followerSelf = data.self;
         followerPartner = data.partner;
+        // Their cries are drawn from now on, a little in each frame (a hitch while the game's sound goes on would be heard).
+        if (followersShown) { askCry(followerSelf); askCry(followerPartner); }
         break;
       case "resolution": setResolution(data.factor); break;
       case "partner":

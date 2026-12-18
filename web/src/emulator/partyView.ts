@@ -197,7 +197,7 @@ export interface LookFrame {
 }
 
 const MENU_WAIT = 90;
-const SETTLE = 8;
+const SETTLE = 1;
 const AIM_WAIT = 150;
 const APPEAR_WAIT = 600;
 /** Frames the field has to be back before the menus are taken for closed (the screens of the chain pass the game to one another). */
@@ -354,6 +354,11 @@ export class LookController {
     this.frames++;
     if (this.phase === "viewing") this.playerA(playerKeys);
     else this.aWas = (playerKeys & A) !== 0;
+    // Closing the Start menu: the moment the field is the player's again nothing more is pressed (the rest of a tap's wait is not waited out: the curtain is still down).
+    if (this.plan.length > 0 && (this.phase === "closing" || this.phase === "unwinding")) {
+      const flags = this.host.flags();
+      if (flags && flags.task === 0 && flags.running === 1) this.plan = [];
+    }
     if (this.plan.length === 0) this.decide();
     let keys = 0;
     const step = this.plan[0];
@@ -407,7 +412,7 @@ export class LookController {
     const flags = this.host.flags();
     switch (this.phase) {
       case "open":
-        this.tap("x", 6, 2);
+        this.tap("x", 3, 0);
         this.go("menu");
         break;
       case "menu":
@@ -438,7 +443,7 @@ export class LookController {
         if (this.presses >= 10) return this.fail("The cursor would not get there.", true);
         this.presses += 1;
         this.reading = null;
-        this.tap(now.cursor < target ? "down" : "up", 4, 16);
+        this.tap(now.cursor < target ? "down" : "up", 4, 6);
         break;
       }
       case "opening": {
@@ -517,7 +522,7 @@ export class LookController {
         if (flags && flags.running === 1) this.putBack();
         if ((flags && flags.task === 0 && flags.running === 1) || this.frames > 300) this.finish({ ok: true, why: "", picked: this.picked });
         else if (this.frames > 4) {
-          this.tap("b", 4, 20);
+          this.tap("b", 4, 6);
         }
         break;
       case "saving":
@@ -528,7 +533,7 @@ export class LookController {
         break;
       case "unwinding":
         if ((flags && flags.task === 0 && flags.running === 1) || this.frames > 240) this.finish(this.outcome ?? { ok: false, why: "Stopped." });
-        else if (this.plan.length === 0) this.tap("b", 5, 25);
+        else if (this.plan.length === 0) this.tap("b", 5, 8);
         break;
     }
   }
@@ -541,7 +546,7 @@ export class LookController {
       return;
     }
     if (this.mode === "choose") {
-      this.tap("a", 6, 0);
+      this.tap("a", 4, 0);
       this.go("opening");
       return;
     }
@@ -556,7 +561,7 @@ export class LookController {
     for (let slot = 0; slot < layout.partySlots; slot++) slots.set(slot < count ? this.foreign.subarray(1 + slot * PARTY_SIZE, 1 + (slot + 1) * PARTY_SIZE) : emptyPartyMon(), slot * PARTY_SIZE);
     this.saved = { party, bag: items };
     if (!ram.write(layout.partyHeader, header) || !ram.write(layout.party, slots)) return this.fail("The game's memory could not be written.", true);
-    this.tap("a", 6, 0);
+    this.tap("a", 4, 0);
     this.go("opening");
   }
 

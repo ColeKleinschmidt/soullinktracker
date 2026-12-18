@@ -68,6 +68,7 @@
     "_about": "The game's own sounds for the menus drawn inside the game (web/src/emulator/sdat.ts): the sound archive in the game file and the name of the sequence each of our sounds is. Opening the Start menu is SEQ_SE_DP_WIN_OPEN, moving its cursor is SEQ_SE_DP_SELECT78, and choosing and going back (the game's SE_CONFIRM) is SEQ_SE_DP_SELECT: found by pressing the buttons in the real game and laying the recorded sound against each sequence (src/start_menu.c and src/menu.c of pret/pokeplatinum say which sound each press plays). `mute` names the archive's players that play the game's sound effects (the sound system keeps effects and music on channels of their own: music 0 to 10, effects and cries 11, 12, 14 and 15): behind the curtain, while the controller drives the game's menus unseen, those channels are left out of the mix (web/src/emulator/effectMute.ts) so the music goes on and the menus' own sounds are not heard.",
     "archive": "data/sound/pl_sound_data.sdat",
     "sequences": {"open": "SEQ_SE_DP_WIN_OPEN", "move": "SEQ_SE_DP_SELECT78", "select": "SEQ_SE_DP_SELECT", "back": "SEQ_SE_DP_SELECT"},
+    "cry": "SEQ_PV001",
     "mute": ["PLAYER_SE_1", "PLAYER_SE_2", "PLAYER_SE_3", "PLAYER_SE_4"]
   },
   "menu_art": {

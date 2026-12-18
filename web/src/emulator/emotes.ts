@@ -51,8 +51,20 @@ export function drawEmote(draw: OffscreenCanvasRenderingContext2D, emote: Emote,
   draw.restore();
 }
 
-/** How far a Pokémon that is being talked to is off the ground, in pixels, `age` milliseconds after the player spoke to it: it hops when it hears, and once more if it is happy. */
-export function hopHeight(age: number, happy: boolean): number {
+/** How many times a Pokémon hops when the player talks to it, by what it feels (its bubble): twice for love, once for the lively ones (a spark, a start, a cheerful note; of the notes
+ *  only some talks, `roll` is a chance from 0 to 1 drawn once for the talk), not at all when it is sleepy, worried or only looking at them (the owner: they must not always jump). */
+export function hopsFor(emote: Emote | undefined, roll: number): 0 | 1 | 2 {
+  switch (emote) {
+    case "heart": return 2;
+    case "sparkle":
+    case "bang": return 1;
+    case "note": return roll < 0.5 ? 1 : 0;
+    default: return 0;
+  }
+}
+
+/** How far a Pokémon that is being talked to is off the ground, in pixels, `age` milliseconds after the player spoke to it: `hops` hops (see `hopsFor`), the second a little lower. */
+export function hopHeight(age: number, hops: 0 | 1 | 2): number {
   const hop = (start: number, length: number, high: number) => (age >= start && age < start + length ? Math.sin(((age - start) / length) * Math.PI) * high : 0);
-  return Math.round(hop(0, 300, 5) + (happy ? hop(420, 260, 3) : 0));
+  return Math.round(hops >= 1 ? hop(0, 300, 5) + (hops >= 2 ? hop(420, 260, 3) : 0) : 0);
 }

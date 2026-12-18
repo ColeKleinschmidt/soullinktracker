@@ -59,7 +59,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
   const openWorld = data.open_world as { maps?: number[] } | undefined;
   const scene = data.scene as Record<string, string> | undefined;
   const art = data.menu_art as Record<string, unknown> | undefined;
-  const sounds = data.sounds as { archive?: string; sequences?: Record<string, string>; mute?: string[] } | undefined;
+  const sounds = data.sounds as { archive?: string; sequences?: Record<string, string>; cry?: string; mute?: string[] } | undefined;
   const bytes = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
   return {
     code: data.game_code as string,
@@ -82,7 +82,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
       narc: String(art.narc), palette: Number(art.palette), iconTiles: Number(art.icon_tiles), iconCells: Number(art.icon_cells), iconAnimations: Number(art.icon_animations),
       cursorTiles: Number(art.cursor_tiles), cursorCells: Number(art.cursor_cells), cursorAnimations: Number(art.cursor_animations), icons: (art.icons ?? {}) as Record<string, number>,
     } : null,
-    sounds: sounds && sounds.archive && sounds.sequences ? { archive: sounds.archive, sequences: sounds.sequences, ...(Array.isArray(sounds.mute) ? { mute: sounds.mute } : {}) } : null,
+    sounds: sounds && sounds.archive && sounds.sequences ? { archive: sounds.archive, sequences: sounds.sequences, ...(typeof sounds.cry === "string" ? { cry: sounds.cry } : {}), ...(Array.isArray(sounds.mute) ? { mute: sounds.mute } : {}) } : null,
     scene: scene ? {
       npcTask: hexNumber(scene.npc_trade_task), npcSignature: bytes(scene.npc_trade_signature),
       wirelessTask: hexNumber(scene.union_trade_task), wirelessSignature: bytes(scene.union_trade_signature),

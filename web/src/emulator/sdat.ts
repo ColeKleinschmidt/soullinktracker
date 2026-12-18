@@ -138,6 +138,13 @@ interface Voice {
   env: [number, number, number, number];
 }
 
+/** Runs a task to its end and gives what it returns. */
+function finish<T>(task: Generator<void, T>): T {
+  let next = task.next();
+  while (!next.done) next = task.next();
+  return next.value;
+}
+
 /** The sound archive of a game. */
 export class Sdat {
   private readonly info: number;
@@ -266,12 +273,32 @@ export class Sdat {
     return null;
   }
 
-  /** The sound of a sequence as samples at a rate (one channel, loudest about 1), or null if it cannot be drawn. */
-  render(sequence: number, rate: number, maxSeconds = 4): Float32Array | null {
+  /** A Pokémon's cry as samples at a rate, or null if the archive has none for it. The game plays every cry with one sequence (`sequence`, "SEQ_PV001") and picks the Pokémon by the bank:
+   *  the bank with the species' own number is that Pokémon's recording (Sound_PlayPokemonCry: `NNS_SndArcPlayerStartSeqEx(handle, -1, waveID = species, -1, SEQ_PV001)`). */
+  cry(sequence: string, species: number, rate: number, maxSeconds = 3): Float32Array | null {
+    const task = this.cryTask(sequence, species, rate, maxSeconds);
+    return task ? finish(task) : null;
+  }
+
+  /** The same cry drawn a little at a time: each `next()` of the task draws a few steps and gives back, so that a game that is running can spend a millisecond or two of each frame on it
+   *  (drawing one whole takes about a tenth of a second, which the game's sound would have to wait out). Done when `next()` says so; its value is the samples (or null). Null: no such cry. */
+  cryTask(sequence: string, species: number, rate: number, maxSeconds = 3): Generator<void, Float32Array | null> | null {
+    const index = this.findSequence(sequence);
+    if (index < 0 || species < 1 || species >= this.bankRecords.length) return null;
+    return this.renderSteps(index, rate, maxSeconds, species);
+  }
+
+  /** The sound of a sequence as samples at a rate (one channel, loudest about 1), or null if it cannot be drawn. `bankOverride` plays it with another bank than its own (a cry: see `cry`). */
+  render(sequence: number, rate: number, maxSeconds = 4, bankOverride?: number): Float32Array | null {
+    return finish(this.renderSteps(sequence, rate, maxSeconds, bankOverride));
+  }
+
+  /** `render` as a task that gives back every few steps (see `cryTask`). */
+  private *renderSteps(sequence: number, rate: number, maxSeconds: number, bankOverride?: number): Generator<void, Float32Array | null> {
     if (sequence < 0 || sequence >= this.sequenceRecords.length) return null;
     const record = this.info + this.sequenceRecords[sequence];
     const file = this.file(u16(this.data, record));
-    const bank = u16(this.data, record + 4);
+    const bank = bankOverride ?? u16(this.data, record + 4);
     const playerVolume = this.data[record + 6];
     if (tag(file, 0) !== "SSEQ" || bank >= this.bankRecords.length) return null;
     const base = u32(file, 0x18);
@@ -306,12 +333,13 @@ export class Sdat {
           if (voicing) {
             const pick = (index: number, own: number) => (track.envelope[index] === 255 ? own : track.envelope[index]);
             voices.push({
-              voicing, note, track, velocity, left: length, released: false, amplitude: SILENT, phase: "attack", position: 0, noiseState: 0x7fff, noiseOut: 1, pulseStep: 0, done: false, volume: track.volume, expression: track.expression, bend: track.bend, bendRange: track.bendRange,
+              voicing, note, track, velocity, left: length === 0 ? Infinity : length, released: false, amplitude: SILENT, phase: "attack", position: 0, noiseState: 0x7fff, noiseOut: 1, pulseStep: 0, done: false, volume: track.volume, expression: track.expression, bend: track.bend, bendRange: track.bendRange,
               env: [pick(0, voicing.attack), pick(1, voicing.decay), pick(2, voicing.sustain), pick(3, voicing.release)],
             });
             // The note as it is played: its own number (before the track's shift) is how the instrument's regions are picked.
             voices[voices.length - 1].note = note;
           }
+          // (A note of no length is held: the cry sequence plays its one note so, and the recording sounds to its end.)
           if (track.noteWait) track.wait = length;
           continue;
         }
@@ -367,6 +395,7 @@ export class Sdat {
     };
     const steps = maxSeconds * STEPS_PER_SECOND;
     for (let step = 0; step < steps; step++) {
+      if ((step & 1) === 1) yield;
       tempoCount += tempo;
       while (tempoCount >= 240) { tempoCount -= 240; tick(); }
       let sounding = false;
@@ -464,6 +493,8 @@ export interface SoundSpec {
   archive: string;
   /** The name of the sequence each of our sounds is. */
   sequences: Record<string, string>;
+  /** The name of the sequence the game plays every Pokémon's cry with (the Pokémon is the bank, see `Sdat.cry`). */
+  cry?: string;
   /** The names of the players that play the game's sound effects (the music's are not among them): their channels are what effectMute.ts leaves out of the mix behind the curtain. */
   mute?: string[];
 }
@@ -485,4 +516,13 @@ export function loadSounds(rom: Uint8Array, spec: SoundSpec, rate: number): Reco
     if (samples && samples.length) out[name] = samples;
   }
   return out;
+}
+
+/** A Pokémon's cry from the game file, drawn at a sample rate, or null (no archive, no cry for that species, a game whose table has no cry sequence). */
+export function loadCry(rom: Uint8Array, spec: SoundSpec, species: number, rate: number): Float32Array | null {
+  if (!spec.cry) return null;
+  const file = findRomFile(rom, spec.archive);
+  if (!file) return null;
+  const samples = new Sdat(file).cry(spec.cry, species, rate);
+  return samples && samples.length ? samples : null;
 }

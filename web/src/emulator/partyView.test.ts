@@ -264,7 +264,7 @@ describe("looking at the other player's party in the game's own screens", () => 
     const log = run(s, 400, () => 0);
     expect(s.game.shown).toEqual([133, 25, 4]);
     const written = log.findIndex((one) => one.swapped);
-    expect(written).toBeGreaterThan(40);
+    expect(written).toBeGreaterThan(15);
     // The player cannot act while it is written and the menu is not yet the party screen: the controller holds the keys until then.
     expect(log.slice(0, written).every((one) => one.control)).toBe(true);
     expect(s.look.phase).toBe("viewing");
