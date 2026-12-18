@@ -3,6 +3,7 @@
 #include "types.h"
 #include "emufile.h"
 #include "saves.h"
+#include "NDSSystem.h"
 #include <vector>
 #include "utils/decrypt/decrypt.h"
 #include "utils/decrypt/header.h"
@@ -65,6 +66,14 @@ int stateLoad(int size)
 	if (size <= 0 || (size_t)size > stateBytes.size()) return 0;
 	EMUFILE_MEMORY in(stateBytes.data(), size);
 	return savestate_load(in) ? 1 : 0;
+}
+
+// Keeps channels of the sound chip out of what is heard, so that the page can leave the game's sound effects out while the music goes on (the Soul Link Tracker drives the game's
+// menus unseen; see web/src/emulator/effectMute.ts). Bit n of `mask` is channel n. A muted channel still runs, as DeSmuME's own channel mute does (its notes keep time and use up
+// their envelopes): only what it adds to the output is left out, so nothing the game does is changed. It is not part of a save state.
+void setSpuMute(int mask)
+{
+	for (int i = 0; i < 16; i++) CommonSettings.spu_muteChannels[i] = ((mask >> i) & 1) != 0;
 }
 
 }

@@ -46,7 +46,7 @@ FLAGS = ["-O3", "-flto", "-DHAVE_LIBZ", "-sUSE_ZLIB=1", "-w"]
 EXTRA_FLAGS: list[str] = []  # filled in by main(): -DHAVE_JIT when a patch brought the JIT
 EXPORTS = ["_main", "_malloc", "_free", "_prepareRomBuffer", "_loadROM", "_runFrame", "_getSymbol", "_savGetSize", "_savGetPointer", "_savUpdateChangeFlag",
            "_fillAudioBuffer", "_setSampleRate", "_emuSetOpt", "_micWriteSamples", "_reset",
-           "_stateSave", "_stateGetPointer", "_stateLoad"]
+           "_stateSave", "_stateGetPointer", "_stateLoad", "_setSpuMute"]
 
 
 def tools_env() -> dict[str, str]:

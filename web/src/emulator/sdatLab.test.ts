@@ -2,7 +2,9 @@
 // 48000 Hz 16-bit files, to lay against the game's own audio (recorded from the headless core with and without the button pressed, the two subtracted: that is how the release and the
 // volume steps were checked, to about half a decibel for the cursor and the opening sound).
 import { describe, expect, it } from "vitest";
-import { loadSounds } from "./sdat";
+import { effectChannels } from "./effectMute";
+import { Sdat, loadSounds } from "./sdat";
+import { findRomFile } from "./ndsFiles";
 
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const ready = !!env.SOULLINK_ROM;
@@ -29,5 +31,18 @@ describe.skipIf(!ready)("the game's menu sounds from its sound archive", () => {
         files.writeFileSync(`${env.SOULLINK_OUT}/${name}.pcm`, new Uint8Array(out.buffer));
       }
     }
+  });
+
+  it("keeps the sound effects' channels apart from the music's, so that leaving the effects out leaves the music whole", async () => {
+    const files = (await import(/* @vite-ignore */ "node:" + "fs")) as unknown as Files;
+    const rom = new Uint8Array(files.readFileSync(env.SOULLINK_ROM!));
+    const spec = { archive: "data/sound/pl_sound_data.sdat", sequences: {}, mute: ["PLAYER_SE_1", "PLAYER_SE_2", "PLAYER_SE_3", "PLAYER_SE_4"] };
+    // Channels 11, 12, 14 and 15 (the cries share the last two).
+    expect(effectChannels(rom, spec)).toBe(0xd800);
+    const archive = new Sdat(findRomFile(rom, spec.archive)!);
+    for (const music of ["PLAYER_FIELD", "PLAYER_BGM"]) expect(archive.playerChannels(archive.findPlayer(music)) & 0xd800, music).toBe(0);
+    // A game with no table for them, or a name that is not a player: nothing is left out.
+    expect(effectChannels(rom, { archive: spec.archive, sequences: {} })).toBe(0);
+    expect(effectChannels(rom, { archive: spec.archive, sequences: {}, mute: ["PLAYER_NO_SUCH"] })).toBe(0);
   });
 });
