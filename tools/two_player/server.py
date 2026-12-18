@@ -27,6 +27,11 @@ import time
 import urllib.request
 from pathlib import Path
 
+# Under `pythonw` (the windowless Python the rig uses) there may be no stdout or stderr, and uvicorn's logging asks them whether they are a terminal.
+for _name in ("stdout", "stderr"):
+    if getattr(sys, _name) is None:
+        setattr(sys, _name, open(os.devnull, "w"))
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
