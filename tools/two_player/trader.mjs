@@ -62,9 +62,13 @@ async function meet() {
     const at = { x: rect[0] + (x / 256) * rect[2], y: rect[1] + (y / 384) * rect[3] };
     await b.click(at.x, at.y);
     await sleep(450);
-    const up = await menuUp();
+    let up = await menuUp();
+    if (!up) { await sleep(500); up = await menuUp(); }
     console.log("[meet] owner", owner.x, owner.z, "jeff", me.x, me.z, "click", x, y, "menu", up, await b.run("JSON.stringify([window.__emuStats?.fps, [...document.querySelectorAll('dialog')].filter((d) => d.open).map((d) => d.getAttribute('aria-label')), document.elementFromPoint(" + at.x + "," + at.y + ")?.className])"));
     if (up) return true;
+    // A message of the game can be up (a person of the town walked up and spoke to him): it swallows the click, and A closes it.
+    await b.focusGame();
+    await b.tap("KeyX", 110, 700);
     if (attempt === 7) writeFileSync(`${DIR}/meet-fail.png`, await b.shot());
   }
   return false;

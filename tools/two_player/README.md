@@ -38,6 +38,7 @@ node tools/two_player/rig.mjs down      # stops only what `up` started, by the p
 ## Things to know
 
 - A second player needs a game with its **own** trainer and Pokémon: a copy of yours makes every trade fail ("your game could not take the trade"). `make_states.mjs` does this.
+- A person of the town can walk up and speak to Jeff (in Jubilife, the Pokétch campaign woman): the game's message box swallows every click until A is pressed. The trader presses A after a click that opened no menu.
 - After a trade run, restart (`rig.mjs up`): the server keeps the trade, and `owner_trade.mjs` signs in as your seat.
 - Always an absolute folder for browser profiles; every browser here runs `--mute-audio`.
 - Jeff's browser is a second game running: it slows what you measure. Stop it (`rig.mjs down`) when timing frames.
