@@ -55,6 +55,10 @@ the saved memory byte for byte, the 300 frames after it draw the same pictures a
 were clean (the JIT starts again with the reset a load does), a fresh core loads a state made by another one, and a state with a damaged header is refused with the game
 untouched. States belong to the core's build: one that changes DeSmuME's state version would leave older states unloadable (the page then says so and carries on).
 
+## Sound
+
+`stubs.cpp` exports `setSpuMute(mask)`: bit n leaves channel n of the sound chip out of what is heard (DeSmuME's own channel mute: the channel still runs, only what it adds is left out; not part of a state). The page uses it to leave the game's sound effects out while it drives the game's menus unseen and keeps the music (`web/src/emulator/effectMute.ts`). A core built before it was added lacks the export; the page checks.
+
 ## What the core does, and does not
 
 - Loads a ROM the player supplies (read in the browser, never uploaded) and the game's save in DeSmuME's own `.dsv` form (the 512 KB plus a 122-byte footer; a bare

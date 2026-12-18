@@ -164,9 +164,30 @@ export class Sdat {
 
   /** The number of the sequence with this name ("SEQ_SE_DP_WIN_OPEN"), or -1. */
   findSequence(name: string): number {
+    return this.findSymbol(0, name);
+  }
+
+  /** The number of the player (a group of sound channels with its own volume: music, sound effects, cries) with this name ("PLAYER_SE_1"), or -1. */
+  findPlayer(name: string): number {
+    return this.findSymbol(4, name);
+  }
+
+  /** The channels of the sound chip a player may use, as a mask (bit n is channel n), or 0 if there is no such player. The game keeps its music and its sound effects on channels of
+   *  their own, so the channels of the effect players are what to leave out to leave the effects out. */
+  playerChannels(player: number): number {
+    if (player < 0) return 0;
+    const list = this.info + u32(this.data, this.info + 8 + 4 * 4);
+    if (player >= u32(this.data, list)) return 0;
+    const record = u32(this.data, list + 4 + 4 * player);
+    // (A player record: how many sequences it plays at once, the channels it may use, its heap size.)
+    return record ? u16(this.data, this.info + record + 2) : 0;
+  }
+
+  /** The number of the name in one of the archive's symbol lists (sequences 0, banks 2, wave archives 3, players 4), or -1. */
+  private findSymbol(list: number, name: string): number {
     const data = this.data;
     if (!this.symb) return -1;
-    const names = this.symb + u32(data, this.symb + 8);
+    const names = this.symb + u32(data, this.symb + 8 + 4 * list);
     const count = u32(data, names);
     for (let i = 0; i < count; i++) {
       const at = this.symb + u32(data, names + 4 + 4 * i);
@@ -443,6 +464,8 @@ export interface SoundSpec {
   archive: string;
   /** The name of the sequence each of our sounds is. */
   sequences: Record<string, string>;
+  /** The names of the players that play the game's sound effects (the music's are not among them): their channels are what effectMute.ts leaves out of the mix behind the curtain. */
+  mute?: string[];
 }
 
 /** The sounds of a spec, drawn from the game file at a sample rate (a sound the archive does not have is left out), or null if the game has no archive at that path. */

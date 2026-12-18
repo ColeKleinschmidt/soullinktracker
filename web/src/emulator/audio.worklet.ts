@@ -27,7 +27,7 @@ class DsAudio extends AudioWorkletProcessor {
     if (real < left.length) this.under += 1;
     // Once a second: how many blocks went out short of sound, and how much is waiting, so the page can say when the sound is breaking up.
     if (currentTime >= this.nextReport) {
-      this.port.postMessage({ short: this.under, buffered: this.ring.buffered / sampleRate });
+      this.port.postMessage({ short: this.under, buffered: this.ring.buffered / sampleRate, drops: this.ring.drops });
       this.under = 0;
       this.nextReport = currentTime + 1;
     }

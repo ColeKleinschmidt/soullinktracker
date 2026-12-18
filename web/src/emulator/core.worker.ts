@@ -27,6 +27,7 @@ import { GameFont } from "./gameFont";
 import { pixelLettering, type Lettering } from "./lettering";
 import { AudioFade, ramp } from "./audioFade";
 import { loadSounds } from "./sdat";
+import { effectChannels } from "./effectMute";
 import { SfxMixer } from "./sfx";
 import { drawUi, UI_BUTTONS, type UiScreen } from "./ui";
 import { LookController, readOwnParty, type LookHost } from "./partyView";
@@ -50,6 +51,8 @@ interface Core {
   _savGetPointer(size: number): number;
   _savUpdateChangeFlag(): number;
   _fillAudioBuffer(frames: number): number;
+  /** Leaves channels of the sound chip out of what is heard (bit n is channel n; 0 is none). Missing from a core built before it was added. */
+  _setSpuMute?(mask: number): void;
   _setSampleRate(rate: number): void;
   _stateSave(level: number): number;
   _stateGetPointer(size: number): number;
@@ -598,7 +601,8 @@ function step(wantDraw: boolean) {
   // Behind the curtain (partyView.ts is driving the game's menus): once the screen is black, as many frames as fit are run at once, so the screen the player asked for is there soon.
   // Not while the fade is still going down: frames run at once would leave no moment to paint its steps (and saving, which does not fade, runs at the game's own speed).
   const until = performance.now() + HIDDEN_BURST_MS;
-  while (core && looking?.hiding && curtain.state === "black" && performance.now() < until) runFrame(false);
+  // (Not when the sound goes on behind it: frames run faster than the game would make its music would jump it ahead, or pile up in the speakers.)
+  while (core && !effectMask && looking?.hiding && curtain.state === "black" && performance.now() < until) runFrame(false);
 }
 
 function runFrame(wantDraw: boolean) {
@@ -614,6 +618,12 @@ function runFrame(wantDraw: boolean) {
   const playerKeys = keys & ~suppressKeys & ~(lookFrame?.mask ?? 0);
   // No touching while one of the game's screens is up for looking or choosing: nothing on the bottom screen is needed there, and nothing should be movable by it.
   const touched = !held && !controlled && !lookFrame && touch ? touch : null;
+  // The game's own sound effects (what its menus say when the controller presses them) are left out of what is heard for as long as the menus are driven unseen.
+  const muting = effectMask !== 0 && !!looking?.active && looking.hiding;
+  if (muting !== effectsMuted) {
+    effectsMuted = muting;
+    core._setSpuMute?.(muting ? effectMask : 0);
+  }
   core._runFrame(draw ? 1 : 0, controlled ? lookFrame!.keys : held ? 0 : playerKeys, touched ? 1 : 0, touched?.x ?? 0, touched?.y ?? 0);
   // The keys go back to the player: what they happen to be holding is not theirs to press again.
   if (lookHadKeys && !controlled) suppressKeys = keys;
@@ -628,9 +638,10 @@ function runFrame(wantDraw: boolean) {
   audioCarry -= wanted;
   const got = core._fillAudioBuffer(wanted);
   const now = performance.now();
-  // The sound goes down over the fade of the picture and comes back with it (a cut would be heard as a click); once it is down, hidden frames make silence.
-  const fading = audioFade.step(hidden, 1000 / DS_FPS, fast ? FADE_MS / 3 : FADE_MS);
-  if (audioPort && got > 0 && (!hidden || fading.from > 0)) {
+  // With the game's sound effects left out of the mix behind the curtain (below), the sound goes on as the game makes it: the music does not stop for a menu. Without that (a core or a
+  // game that cannot), the sound goes down over the fade of the picture and comes back with it (a cut would be heard as a click), and once it is down, hidden frames make silence.
+  const fading = effectMask ? { from: 1, to: 1 } : audioFade.step(hidden, 1000 / DS_FPS, fast ? FADE_MS / 3 : FADE_MS);
+  if (audioPort && got > 0 && (!hidden || effectMask !== 0 || fading.from > 0)) {
     const block = new Int16Array(core.HEAPU8.buffer, core._getSymbol(6), got * 2).slice();
     ramp(block, fading.from, fading.to);
     // Our own sounds (the menus') are laid over after the fade, so that nothing the curtain does to the game's sound touches them.
@@ -674,8 +685,11 @@ function runFrame(wantDraw: boolean) {
 
 /** Whether the last frame was one the player is not shown. */
 let wasHidden = false;
-/** The sound's own fade, going with the curtain's (audioFade.ts). */
+/** The sound's own fade, going with the curtain's (audioFade.ts): only for a game whose sound effects cannot be left out. */
 const audioFade = new AudioFade();
+/** The channels of the sound chip the game's sound effects are played on (effectMute.ts), 0 if they cannot be left out; and whether they are left out now. */
+let effectMask = 0;
+let effectsMuted = false;
 /** When sound was last handed to the speakers. */
 let soundAt = 0;
 /** How long hidden frames may be run at a time before the worker looks at its messages again. */
@@ -1030,6 +1044,9 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   menuLook = null;
   // The menus' sounds are the game's own, drawn from its sound archive now (a hitch while the game is running would be heard); a game without them gets tones.
   try { sfx.useGameSounds(together?.sounds ? loadSounds(new Uint8Array(rom), together.sounds, sampleRate) : null); } catch { sfx.useGameSounds(null); }
+  effectsMuted = false;
+  core._setSpuMute?.(0);
+  try { effectMask = together?.sounds && core._setSpuMute ? effectChannels(new Uint8Array(rom), together.sounds) : 0; } catch { effectMask = 0; }
   if (together?.menuArt && typeof OffscreenCanvas !== "undefined") {
     try {
       const art = loadMenuArt(new Uint8Array(rom), together.menuArt);

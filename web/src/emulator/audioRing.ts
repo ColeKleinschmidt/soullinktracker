@@ -20,6 +20,8 @@ export class AudioRing {
   private written = 0;
   private played = 0;
   underruns = 0;
+  /** How many times too much waited and the excess was dropped (a jump in the sound: heard as a click). */
+  drops = 0;
 
   constructor(readonly sampleRate: number) {
     this.capacity = 1 << Math.ceil(Math.log2(sampleRate * 1.5));
@@ -45,7 +47,10 @@ export class AudioRing {
     }
     this.written += frames;
     const most = this.sampleRate * (this.following ? MOST_SECONDS_FAST : MOST_SECONDS);
-    if (this.buffered > most) this.played = this.written - this.sampleRate * TARGET_SECONDS;
+    if (this.buffered > most) {
+      this.played = this.written - this.sampleRate * TARGET_SECONDS;
+      this.drops += 1;
+    }
   }
 
   /** Fills the speakers' block. `speed` is how fast the game runs (2 plays the sound twice as fast, and higher); the rate is nudged a little to hold the buffer near its
