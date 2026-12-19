@@ -104,6 +104,9 @@ export interface View {
   at: { x: number; z: number };
   /** What the player is doing: 0 walking or running, 1 on the bike, 2 surfing, 16 and up fishing, using a field move and the like (PlayerAvatar.playerAvatarState). */
   state: number;
+  /** The game has hidden the player's own picture (the status word of the player's map object has its HIDE bit: MAP_OBJ_STATUS_HIDE, bit 9): the player stepped onto a door's tile and
+   *  has gone into it, a moment before the screen fades and the map changes. */
+  hidden?: boolean;
   /** The game's world is on the screen (not a battle, not a screen such as the party): the camera and positions are only meaningful then. */
   running: boolean;
   /** How high the player stands (the partner is drawn at this height: their own is not known, and the ground is mostly level). */
@@ -151,6 +154,8 @@ export function readView(peek: Peek, game: ReaderGame): View | null {
   const facing = dword(object + spec.facing);
   const height = read(object + overlay.object_pos + 4);
   const state = overlay.avatar_state === undefined ? 0 : dword(avatar + overlay.avatar_state);
+  const status = overlay.object_status === undefined || overlay.object_hide === undefined ? null : dword(object + overlay.object_status);
+  const hidden = status !== null && (status & (overlay.object_hide as number)) !== 0;
   const trade = game.trade;
   const running = trade && typeof trade.field_running_map === "number" ? dword(fieldSystem + trade.field_running_map) === 1 : true;
   const exactX = read(object + overlay.object_pos);
@@ -164,7 +169,7 @@ export function readView(peek: Peek, game: ReaderGame): View | null {
   const drawn = { x: (target[0] - TILE / 2) / TILE, z: (target[2] - TILE / 2) / TILE };
   const memory = { x: (exactX - TILE / 2) / TILE, z: (exactZ - TILE / 2) / TILE };
   const at = Math.hypot(drawn.x - memory.x, drawn.z - memory.z) <= 0.6 ? drawn : memory;
-  return { map, x, z, facing, height, state, running, at, camera: { eye, target, up, cot: cos / sin, aspect } };
+  return { map, x, z, facing, height, state, hidden, running, at, camera: { eye, target, up, cot: cos / sin, aspect } };
 }
 
 /** Where the partner's feet are on the top screen, in the game's pixels, and how big a unit of the world is there; null when they are not in the same place as the player (another
@@ -443,11 +448,15 @@ export class Trail {
   private through = false;
   /** Which way the figure faces now. */
   facing = 1;
+  /** Since when the game has had the figure hidden (it went into a door), or -Infinity. */
+  private hiddenSince = -Infinity;
 
-  /** The figure is here now. Another map, or a long way from the last place (a door, a fly), starts the path again. */
-  push(map: number, x: number, z: number, facing: number, now: number, y = 0) {
+  /** The figure is here now. Another map, or a long way from the last place (a door, a fly), starts the path again. `hidden`: the game does not show the figure (it has gone into a door). */
+  push(map: number, x: number, z: number, facing: number, now: number, y = 0, hidden = false) {
     const last = this.points[this.points.length - 1];
     this.facing = facing;
+    if (!hidden) this.hiddenSince = -Infinity;
+    else if (this.hiddenSince === -Infinity) this.hiddenSince = now;
     if (!last || isWarp(this.map, map, Math.hypot(x - last.x, z - last.z))) {
       // Another map the figure walked onto through a door is a door; a long way on the same map (a fly, a teleport, a state loaded) is not, and what follows is put behind the figure at once.
       this.through = !!last && map !== this.map;
@@ -484,6 +493,11 @@ export class Trail {
   /** How far the figure has walked along this path, in tiles. */
   get distance(): number {
     return this.walked;
+  }
+
+  /** How long the figure has been hidden by the game, in milliseconds (0 when it is not). */
+  hiddenFor(now: number): number {
+    return this.hiddenSince === -Infinity ? 0 : Math.max(0, now - this.hiddenSince);
   }
 
   /** Whether the path began at a door. */
@@ -523,6 +537,9 @@ export class Trail {
   }
 }
 
+/** How long the Pokémon that follows takes to step after its owner into a door: a tile at a walk is sixteen frames. */
+const DOOR_STEP_MS = (16 / 60) * 1000;
+
 /** How far behind its owner a following Pokémon stands, in tiles, and how far to the side (toward the right of the screen) it stands when its owner goes up or down the screen. */
 export const FOLLOW_DISTANCE = 1;
 export const FOLLOW_SIDE = 0;
@@ -531,13 +548,18 @@ export const FOLLOW_SIDE = 0;
  *  back along the path its owner walked, as the game's own does (HeartGold and SoulSilver: it steps into the tile its owner left). It faces the way it last walked, and turns only
  *  when it walks: its owner turning on the spot, or stopping, does not turn it. `toward` is a tile it looks at instead (the player who is talking to it). Null before the owner is known. */
 export function followPlace(owner: Trail, now: number, toward?: { x: number; z: number } | null): { place: { x: number; z: number }; height: number; heading: number; moving: boolean; facing: number; step: boolean } | null {
-  const back = owner.head ? owner.behind(FOLLOW_DISTANCE, now) : null;
+  // The figure has stepped onto a door's tile and gone into it: what follows takes the step after it (as the game's own does) at the pace of its walk, and is gone into the door too.
+  const gone = owner.hiddenFor(now);
+  const distance = gone > 0 ? FOLLOW_DISTANCE - gone / (DOOR_STEP_MS) : FOLLOW_DISTANCE;
+  if (gone > 0 && distance <= 0.02) return null;
+  const back = owner.head ? owner.behind(Math.max(0, distance), now) : null;
   if (!back) return null;
   // Through a door: it is not there until the figure has taken a step away from the doorway (then it steps out of it).
   if (owner.cameThroughDoor && owner.distance < 0.4) return null;
   const vertical = back.heading === 0 || back.heading === 1;
   // Its feet keep time with the ground it covers: the standing picture for the first half of every tile, the stepping one for the second.
-  const step = back.moving && Math.floor(Math.max(0, owner.distance - FOLLOW_DISTANCE) * 2) % 2 === 1;
+  const entering = gone > 0;
+  const step = entering ? gone >= DOOR_STEP_MS / 2 : back.moving && Math.floor(Math.max(0, owner.distance - FOLLOW_DISTANCE) * 2) % 2 === 1;
   const place = { x: back.x + (vertical ? FOLLOW_SIDE : 0), z: back.z };
   let facing = back.heading;
   if (toward) {
@@ -545,5 +567,5 @@ export function followPlace(owner: Trail, now: number, toward?: { x: number; z: 
     const dz = toward.z - place.z;
     if (Math.hypot(dx, dz) > 0.01) facing = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 3 : 2) : dz > 0 ? 1 : 0;
   }
-  return { place, height: back.y, heading: back.heading, moving: back.moving, facing, step };
+  return { place, height: back.y, heading: back.heading, moving: entering || back.moving, facing, step };
 }

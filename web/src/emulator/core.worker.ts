@@ -561,7 +561,7 @@ function drawOverlays(view: View, layers: Layers | null) {
   }
 
   // Where each owner is, exactly, a frame at a time: this player from the game's memory (and nothing follows them on a bike or surfing), the partner from their steps.
-  selfTrail.push(view.map, view.at.x, view.at.z, view.facing, now, view.height);
+  selfTrail.push(view.map, view.at.x, view.at.z, view.facing, now, view.height, !!view.hidden);
   if (partnerMotion.present) {
     const at = partnerMotion.at(now);
     partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now, view.height);

@@ -247,6 +247,27 @@ describe("where the Pokémon that follows is placed", () => {
     expect(rest).toMatchObject({ moving: false, facing: 0, step: false });
   });
 
+  it("takes the step after its owner into a door and is gone into it: the game hides the owner on the door's tile", () => {
+    const trail = new Trail();
+    trail.push(3, 180, 777, 0, 0);
+    // The owner steps up onto the door's tile (776) and then is hidden by the game.
+    for (let i = 1; i <= 8; i++) trail.push(3, 180, 777 - i / 8, 0, i * 33);
+    let now = 8 * 33 + 400;
+    trail.push(3, 180, 776, 0, now);
+    expect(followPlace(trail, now)!.place.z).toBeCloseTo(777, 5);
+    // Hidden from now: it walks the tile in a walk's time, facing the way it goes, its feet stepping, and then it is not there.
+    trail.push(3, 180, 776, 0, now + 16, 0, true);
+    const quarter = followPlace(trail, now + 16 + 70)!;
+    expect(quarter.place.z).toBeGreaterThan(776.5);
+    expect(quarter.place.z).toBeLessThan(777);
+    expect(quarter).toMatchObject({ moving: true, facing: 0 });
+    expect(followPlace(trail, now + 16 + 200)!.step).toBe(true);
+    expect(followPlace(trail, now + 16 + 400)).toBeNull();
+    // Shown again once the game shows its owner (a scene that hid them for a moment).
+    trail.push(3, 180, 776, 0, now + 1000, 0, false);
+    expect(followPlace(trail, now + 1000)!.place.z).toBeCloseTo(777, 5);
+  });
+
   it("steps its feet with the ground it covers: standing for half a tile, stepping for half", () => {
     const trail = new Trail();
     trail.push(3, 10, 10, 3, 0);
