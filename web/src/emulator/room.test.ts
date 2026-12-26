@@ -73,6 +73,19 @@ describe("the live line", () => {
     expect(lines[0].sent.map((text) => JSON.parse(text).x)).toEqual([1, 2, 2, 2]);
   });
 
+  it("says at once that the player has gone into a door (hidden), and passes the partner's on", () => {
+    const { room, lines, log } = setup();
+    room.start();
+    lines[0].open();
+    expect(room.sendPosition({ map: 3, x: 1, z: 1, facing: 0, hid: 0 })).toBe(true);
+    expect(room.sendPosition({ map: 3, x: 1, z: 1, facing: 0, hid: 0 })).toBe(false); // the same
+    vi.advanceTimersByTime(100);
+    expect(room.sendPosition({ map: 3, x: 1, z: 1, facing: 0, hid: 1 })).toBe(true); // the same place, now hidden
+    expect(JSON.parse(lines[0].sent[1]).hid).toBe(1);
+    lines[0].say({ t: "pos", map: 3, x: 5, z: 6, facing: 1, hid: 1 });
+    expect(log.partner[0]).toEqual({ map: 3, x: 5, z: 6, facing: 1, hid: 1 });
+  });
+
   it("pings to keep the line, and opens a new one when the old goes quiet", () => {
     const { room, lines, log } = setup();
     room.start();

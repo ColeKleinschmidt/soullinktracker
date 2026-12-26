@@ -565,4 +565,24 @@ describe("the partner's walk played back from timed positions", () => {
     motion.at(2500);
     expect(motion.stride(2500).running).toBe(true);
   });
+
+  it("says they are hidden (gone into a door) when their game said so, as it was when they were there, and not before", () => {
+    const motion = new PartnerMotion();
+    // They walk up to the door's tile; their game hides them there; the map changes a moment later.
+    motion.push({ map: 3, x: 180, z: 778, facing: 0, fx: 180, fz: 778, ms: 0, f: 0, hid: 0 }, 1000);
+    motion.push({ map: 3, x: 180, z: 777, facing: 0, fx: 180, fz: 777, ms: 270, f: 16, hid: 0 }, 1270);
+    motion.push({ map: 3, x: 180, z: 777, facing: 0, fx: 180, fz: 777, ms: 400, f: 24, hid: 1 }, 1400);
+    expect(motion.hidden(1050)).toBe(false);
+    // Played back a little behind (110 ms to start with): not hidden while they are still walking onto the tile, hidden once the playback has passed the sample that says so.
+    expect(motion.hidden(1380)).toBe(false);
+    expect(motion.hidden(1600)).toBe(true);
+    // The other side of the door is not hidden.
+    motion.push({ map: 6, x: 8, z: 12, facing: 0, fx: 8, fz: 12, ms: 1100, f: 70, hid: 0 }, 2100);
+    expect(motion.hidden(2600)).toBe(false);
+    // A page that says nothing of it (an older build) is never hidden.
+    const old = new PartnerMotion();
+    old.push({ map: 3, x: 1, z: 1, facing: 0, fx: 1, fz: 1, ms: 0, f: 0 }, 1000);
+    old.push({ map: 3, x: 1, z: 1, facing: 0, fx: 1, fz: 1, ms: 400, f: 24 }, 1400);
+    expect(old.hidden(1900)).toBe(false);
+  });
 });

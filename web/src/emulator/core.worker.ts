@@ -564,7 +564,7 @@ function drawOverlays(view: View, layers: Layers | null) {
   selfTrail.push(view.map, view.at.x, view.at.z, view.facing, now, view.height, !!view.hidden);
   if (partnerMotion.present) {
     const at = partnerMotion.at(now);
-    partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now, view.height);
+    partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now, view.height, partnerMotion.hidden(now));
   }
   if (now - mapSince < MAP_SETTLE_MS) return;
   const partnerHere = partnerShown && partnerMotion.present && now - partnerHeardAt <= PARTNER_STALE_MS;
@@ -1473,7 +1473,7 @@ function startRoom() {
     const view = readerGame ? readView(peek, readerGame) : null;
     const exact = view?.running && view.map === here.map ? view.at : null;
     const hundredths = (value: number) => Math.round(value * 100) / 100;
-    room.sendPosition({ ...here, fx: exact ? hundredths(exact.x) : here.x, fz: exact ? hundredths(exact.z) : here.z, ms: Math.round(performance.now()), f: totalFrames });
+    room.sendPosition({ ...here, fx: exact ? hundredths(exact.x) : here.x, fz: exact ? hundredths(exact.z) : here.z, ms: Math.round(performance.now()), f: totalFrames, hid: view?.running && view.map === here.map && view.hidden ? 1 : 0 });
   }, POSITION_EVERY_MS));
 }
 

@@ -42,6 +42,16 @@ class MessageTests(unittest.TestCase):
             name = bad.split(":")[0].strip('"')
             self.assertNotIn(name, parse_message('{"t":"pos","map":3,"x":1,"z":2,' + bad + '}'), bad)
 
+    def test_that_the_player_has_gone_into_a_door_is_passed_on_as_a_0_or_a_1(self):
+        # The game hides the player's figure on a door's tile: the partner's page takes the Pokemon that follows them in after them.
+        said = parse_message('{"t":"pos","map":3,"x":1,"z":2,"hid":1}')
+        self.assertEqual(said["hid"], 1)
+        self.assertEqual(json.loads(position_message(said))["hid"], 1)
+        self.assertEqual(parse_message('{"t":"pos","map":3,"x":1,"z":2,"hid":0}')["hid"], 0)
+        for bad in ("2", "-1", "1.0", "true", '"1"', "null"):
+            self.assertNotIn("hid", parse_message('{"t":"pos","map":3,"x":1,"z":2,"hid":' + bad + '}'), bad)
+        self.assertNotIn("hid", json.loads(position_message({"map": 3, "x": 1, "z": 2, "facing": 0, "hid": None})))
+
     def test_a_ping_is_a_ping(self):
         self.assertEqual(parse_message('{"t":"ping","more":1}'), {"t": "ping"})
 
