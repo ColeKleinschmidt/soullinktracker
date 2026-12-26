@@ -66,10 +66,19 @@ export class Pacer {
   }
 }
 
+/** A speed as the page shows it while Fast Forward is on, from the frames a second the game really ran: "400%", to the nearest 10 (it is 4.00 times 100.3%, not a number to watch jitter). */
+export function speedPercent(fps: number): number {
+  return Math.max(0, Math.round((fps / DS_FPS) * 10) * 10);
+}
+
 /** Fast Forward. DeSmuME's runs as fast as it can and skips most pictures; done that way in a page the movement judders (the pictures come at uneven times with a different
  *  number of the game's frames between them). This makes a picture on every beat of a 60 Hz screen with the SAME number of frames of the game between pictures each time,
- *  and chooses that number so that the frames and the picture fill most of a beat: as fast as the computer can go in whole steps (3 times, 4 times, 5 times), and smooth. The
- *  number is kept steady (after coming down it waits a good while before going up again), because changing it shows as a stumble. */
+ *  and chooses that number so that the frames and the picture fill most of a beat: as fast as the computer can go in whole steps (3 times, 4 times, 5 times), and smooth.
+ *
+ *  The number has to be one the computer can HOLD, or the speed is seen to jump about (fast, then hardly sped up, then a little). So: what a frame costs is measured at every
+ *  number of frames (also at one, where the picture and the frame are one lump and the picture's own cost, learned earlier, is taken off), a hitch of the computer is not taken
+ *  for the game's cost, the number is worked from a high-ish cost of the last second or two and not from the best moment, it comes down by a step at a time (never below what
+ *  fits), and after coming down it waits a good while before going up again. */
 export class FastBeat {
   static readonly BEAT_MS = 1000 / 60;
   /** The work for a picture, smoothed, above this means there are too many frames in each (a little over a beat). */
@@ -77,20 +86,30 @@ export class FastBeat {
   /** One more frame is tried when the work would still fit in this much with it. */
   static readonly ROOM_MS = 14.8;
   static readonly MAX_FRAMES = 60;
+  /** A cost counts for no more than this many times what it has been (and a millisecond): a stall of the computer is not what the game costs. */
+  static readonly HITCH = 2.5;
+  /** How many of the latest frame costs the steady cost is taken from (about a second and a half), and how high in them (the share that is at or under it). */
+  static readonly RECENT = 90;
+  static readonly STEADY_SHARE = 0.75;
 
   /** Frames of the game for each picture, the last of them drawn. */
   frames = 4;
   private next = 0;
   private over = 0;
   private under = 0;
-  private wait = 40;
+  private wait = 45;
+  /** What a frame costs, and what the picture costs on top of the frame it is made with, and the work of a whole picture: all smoothed, in milliseconds. */
   private frameMs = 4;
-  private pictureMs = 2;
+  private extraMs = 1;
   private workMs = 10;
+  /** The latest frame costs, and a high one of them (worked out every few pictures). */
+  private recent: number[] = [];
+  private steadyMs = 4;
+  private sinceSteady = 0;
 
-  /** What a frame of the game costs and what making a picture costs on top of one, in milliseconds as the beat last smoothed them (what it works the number of frames from). */
+  /** What a frame of the game costs and what making a picture costs with its frame, in milliseconds as the beat last smoothed them (what it works the number of frames from). */
   get costs(): { frame: number; picture: number } {
-    return { frame: this.frameMs, picture: this.pictureMs };
+    return { frame: this.frameMs, picture: this.frameMs + this.extraMs };
   }
 
   /** Starts the beat afresh (a new speed, a resume): the number of frames is kept, it was what suited this computer. */
@@ -98,13 +117,13 @@ export class FastBeat {
     this.next = 0;
     this.over = 0;
     this.under = 0;
-    this.wait = 40;
+    this.wait = 45;
   }
 
-  /** Records a picture that began at `began`, whose frames before the drawn one were done at `framesDone` and whose drawn frame at `pictureDone`, and the time `now` after it. */
-  finish(began: number, framesDone: number, pictureDone: number, now: number) {
-    const others = this.frames - 1;
-    this.tune(pictureDone - began, others > 0 ? (framesDone - began) / others : null, pictureDone - framesDone);
+  /** Records a picture that began at `began`, whose frames before the drawn one were done at `framesDone` and whose drawn frame at `pictureDone`, and the time `now` after it.
+   *  `trusted` is false for a picture whose time was not the game's alone (the page was driving the game's menus unseen): it keeps the beat but is not learned from. */
+  finish(began: number, framesDone: number, pictureDone: number, now: number, trusted = true) {
+    if (trusted) this.tune(framesDone - began, pictureDone - framesDone, pictureDone - began);
     this.next = this.next === 0 ? began + FastBeat.BEAT_MS : this.next + FastBeat.BEAT_MS;
     // A hitch (a busy computer, a page that was hidden) is not raced through: the beat starts again from now.
     if (this.next < now - 40) this.next = now;
@@ -115,32 +134,62 @@ export class FastBeat {
     return Math.max(0, this.next - now);
   }
 
-  private tune(work: number, frameMs: number | null, pictureMs: number) {
-    // What a frame costs and what making the picture costs on top of one, smoothed (one frame in a busy scene says little).
-    if (frameMs !== null) this.frameMs = this.frameMs * 0.9 + frameMs * 0.1;
-    this.pictureMs = this.pictureMs * 0.9 + pictureMs * 0.1;
-    // The most frames that fit in a beat with the picture: one of them is the picture's own.
-    const fits = Math.min(FastBeat.MAX_FRAMES, Math.max(1, 1 + Math.floor((FastBeat.ROOM_MS - this.pictureMs) / Math.max(this.frameMs, 0.2))));
+  /** `value` smoothed into `was` (a tenth of it), a stall of the computer left out: it counts for no more than HITCH times `was` and a millisecond. */
+  private static smooth(was: number, value: number, share = 0.1): number {
+    return was * (1 - share) + Math.min(value, was * FastBeat.HITCH + 1) * share;
+  }
+
+  private tune(others: number, last: number, work: number) {
+    const more = this.frames - 1;
+    let frame: number;
+    if (more > 0) {
+      frame = others / more;
+      // What the picture costs on top of a frame: the drawn one beside the others.
+      this.extraMs = FastBeat.smooth(this.extraMs, Math.max(0, last - frame));
+    } else {
+      // One frame to a picture: the frame and the picture are one lump of time, and what the frame cost is that less what the picture cost on top of one when it could be told. (A
+      // cost left as it was here, as it once was, could never be corrected: the number of frames, once down to one, stayed there.)
+      frame = Math.max(0.2, last - this.extraMs);
+    }
+    this.frameMs = FastBeat.smooth(this.frameMs, frame);
+    this.noteFrame(frame);
+    this.workMs = FastBeat.smooth(this.workMs, work);
+    // The most frames that fit in a beat with the picture, worked from the higher of what a frame costs lately and what it costs in the busier moments of the last second or so.
+    const cost = Math.max(this.frameMs, this.steadyMs, 0.2);
+    const fits = Math.min(FastBeat.MAX_FRAMES, Math.max(1, Math.floor((FastBeat.ROOM_MS - this.extraMs) / cost)));
     // It is the work on average that has to fit the beat: one long picture is made up for by the short ones round it.
-    this.workMs = this.workMs * 0.9 + work * 0.1;
     if (this.workMs > FastBeat.TOO_LONG_MS && this.frames > 1) {
       this.under = 0;
       if (++this.over >= 10) {
-        this.frames = Math.max(1, Math.min(this.frames - 1, fits));
+        // Down towards what fits, by half at most at a time (a cost that is wrongly high for a moment must not take the speed to one in a stroke).
+        this.frames = Math.max(1, Math.min(this.frames - 1, Math.max(fits, Math.ceil(this.frames / 2))));
         this.over = 0;
         // Having just come down, it waits longer before trying to go up again, so it settles rather than flips between two numbers.
-        this.wait = 200;
+        this.wait = 120;
+        this.workMs = this.frames * this.frameMs + this.extraMs;
       }
     } else if (fits > this.frames) {
       this.over = 0;
       if (++this.under >= this.wait) {
         this.frames = Math.min(fits, this.frames + Math.ceil(this.frames / 4));
         this.under = 0;
-        this.wait = 40;
+        this.wait = 45;
+        this.workMs = this.frames * this.frameMs + this.extraMs;
       }
     } else {
       this.over = 0;
       this.under = 0;
+    }
+  }
+
+  /** Keeps the latest frame costs and, every few pictures, a high one of them. */
+  private noteFrame(frame: number) {
+    this.recent.push(Math.min(frame, this.steadyMs * FastBeat.HITCH + 1));
+    if (this.recent.length > FastBeat.RECENT) this.recent.shift();
+    if (++this.sinceSteady >= 6 && this.recent.length >= 12) {
+      this.sinceSteady = 0;
+      const sorted = [...this.recent].sort((a, b) => a - b);
+      this.steadyMs = sorted[Math.floor((sorted.length - 1) * FastBeat.STEADY_SHARE)];
     }
   }
 }

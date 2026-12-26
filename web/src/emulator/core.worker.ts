@@ -809,7 +809,8 @@ function tick() {
     const framesDone = performance.now();
     step(true);
     const pictureDone = performance.now();
-    beat.finish(now, framesDone, pictureDone, pictureDone);
+    // While the page drives the game's menus unseen (a look at the other player's party) the time is not the game's alone (step() runs hidden frames in a burst): not learned from.
+    beat.finish(now, framesDone, pictureDone, pictureDone, !looking?.active);
   } else {
     const { frames } = pacer.due(now, 8);
     for (let i = 0; i < frames; i++) step(i === frames - 1 && (scale <= 1 || now - lastDraw >= DRAW_EVERY_MS));

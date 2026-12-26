@@ -1,7 +1,7 @@
 // Play the game here: the Nintendo DS game runs in this page (the emulator core in emulator/, in a worker of its own), the tracker follows it, and nothing has to be
 // installed. It sits in the column on the right that DeSmuME mode keeps free. The player brings their own copy of the game; it stays in this browser.
 import { Loading } from "../preview/Loading";
-import { useCallback, useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { apiBase, apiKind } from "../preview/api";
 import { DOCK_BOTTOM_PX, DOCK_CHROME_PX, DOCK_FRACTIONAL, DOCK_MIN_PIXELS, type PlayPlace } from "../preview/emu";
 import { Icon, type IconName } from "../preview/icons";
@@ -22,6 +22,7 @@ import { EmulatorSession } from "./session";
 import { canFollow } from "./tracked";
 import { useEmulatorSettings } from "./settings";
 import { NORMAL_STEP, SPEED_STEPS, clampStep, speedLabel } from "./speed";
+import { fastReadout } from "./fastReadout";
 import { continueFrom, forgetResume, rememberResume, resumeNotes, topScreenOf, type ResumeNote } from "./resume";
 import { ago, firstFreeSlot, hashBytes, isAuto, nextAutoSlot, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type KeptSave, type SlotId, type StateRecord } from "./states";
 
@@ -55,6 +56,12 @@ interface Playing {
   tracked: boolean;
   /** Whether playing together in the game is on for this file (rom.ts `programPrint`). */
   together: boolean;
+}
+
+/** The speed button's words: the speed the game is set to, or while Fast Forward is on what it is really running at ("Fast 400%": it goes as fast as the computer allows, which is not always the same). */
+function SpeedText({ fast, set }: { fast: boolean; set: string }) {
+  const percent = useSyncExternalStore(fastReadout.subscribe, fastReadout.get);
+  return <>{fast ? (percent > 0 ? `Fast ${percent}%` : "Fast") : set}</>;
 }
 
 function IconButton({ icon, label, onClick, pressed = false, disabled = false, quiet = false, compact = false, children }: {
@@ -343,7 +350,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
 
   // What the player has chosen, passed on to the running game.
   useEffect(() => { audio.current?.setVolume(settings.volume, settings.muted || (settings.muteFast && fastOn)); }, [settings.volume, settings.muted, settings.muteFast, fastOn]);
-  useEffect(() => { soundGraceUntil.current = performance.now() + 3000; session.current?.setSpeed(scale, fastOn); }, [scale, fastOn, phase]);
+  useEffect(() => { soundGraceUntil.current = performance.now() + 3000; session.current?.setSpeed(scale, fastOn); if (!fastOn) fastReadout.report(null); }, [scale, fastOn, phase]);
   // A window over the game (controls, saves, the partner): the game gets no buttons and the hotkeys are quiet, so a button pressed to choose a key is only that.
   const windowOpen = controlsOpen || savesOpen;
   useEffect(() => { session.current?.setSuspended(windowOpen); }, [windowOpen, phase]);
@@ -713,7 +720,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           }
         },
         failed: (message) => { stop(); setProblem(message); setPhase("idle"); },
-        stats: (next) => { (window as unknown as { __emuStats?: unknown }).__emuStats = next; },
+        stats: (next) => { (window as unknown as { __emuStats?: unknown }).__emuStats = next; if (fastNow.current) fastReadout.report(next.fps); },
         saved: (bytes, at) => {
           if (isBlank(bytes)) return; // the game formatting its memory on its first start: nothing worth keeping
           if (supported()) library.putSave(id, bytes, at).then(() => { setSavedAt(Date.now()); queueSend(id, playing.title, playing.code, bytes, at); }, (failure) => setNote(isBusy(failure) ? HELD_NOTE : "This browser couldn't keep your save. Download it from the menu."));
@@ -981,7 +988,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
               {stage && <button type="button" title="Speed of the game" aria-label={`Speed of the game: ${shown}`} aria-pressed={fastOn || scale !== 1 || popup === "speed"}
                 onClick={() => setPopup(popup === "speed" ? null : "speed")}
                 className={`inline-flex h-8 min-w-14 items-center justify-center rounded-lg border-2 border-ink px-1.5 tabular-nums transition active:translate-y-0.5 ${
-                  fastOn || scale !== 1 || popup === "speed" ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>{shown}</button>}
+                  fastOn || scale !== 1 || popup === "speed" ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}><SpeedText fast={fastOn} set={shown} /></button>}
               {/* A tap turns Fast Forward on and off; holding it is fast only while it is held. */}
               <button type="button" aria-pressed={fastOn} aria-label={fastLatched ? "Fast forward: on. Tap to turn off" : "Fast forward: tap to turn on, or hold"}
                 title={stage ? `Fast forward: tap to turn on or off, or hold${fastKey ? ` (${fastKey} holds, ${fastToggleKey ?? "no key"} turns it on and off)` : ""}` : undefined}
