@@ -566,6 +566,21 @@ describe("the partner's walk played back from timed positions", () => {
     expect(motion.stride(2500).running).toBe(true);
   });
 
+  it("says how high they stand when their game said so (a stair, a ramp), played back with the walk", () => {
+    const motion = new PartnerMotion();
+    motion.push({ map: 3, x: 3, z: 10, facing: 0, fx: 3, fz: 10, ms: 0, f: 0, hy: 0 }, 1000);
+    motion.push({ map: 3, x: 2, z: 10, facing: 0, fx: 2, fz: 10, ms: 300, f: 18, hy: 8 }, 1300);
+    motion.push({ map: 3, x: 2, z: 10, facing: 0, fx: 2, fz: 10, ms: 700, f: 42, hy: 8 }, 1700);
+    expect(motion.height(1050)).toBe(0);
+    expect(motion.height(1390)).toBeGreaterThan(0);
+    expect(motion.height(1390)).toBeLessThan(8);
+    expect(motion.height(2200)).toBe(8);
+    // A page that says nothing of it (an older build): not known, so this player's own is used.
+    const old = new PartnerMotion();
+    old.push({ map: 3, x: 1, z: 1, facing: 0, fx: 1, fz: 1, ms: 0, f: 0 }, 1000);
+    expect(old.height(1500)).toBeNull();
+  });
+
   it("says they are hidden (gone into a door) when their game said so, as it was when they were there, and not before", () => {
     const motion = new PartnerMotion();
     // They walk up to the door's tile; their game hides them there; the map changes a moment later.

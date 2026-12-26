@@ -82,6 +82,10 @@ def parse_message(text: str) -> dict | None:
         hid = data.get("hid")
         if type(hid) is int and hid in (0, 1):
             message["hid"] = hid
+        # How high their figure stands (the game's own units: a stair or a ramp rises): the partner's page draws them at it, not at its own player's height.
+        height = data.get("hy")
+        if type(height) in (int, float) and -4096 <= height < 4096:
+            message["hy"] = round(float(height), 2)
         # Where they are between the tiles, their page's clock and their game's frame, to play the walk back by: passed on to the partner, never stored.
         for name in ("fx", "fz"):
             value = data.get(name)
@@ -141,7 +145,7 @@ def parse_look(data: dict) -> dict | None:
 
 def position_message(position: dict) -> str:
     message = {"t": "pos", "map": position["map"], "x": position["x"], "z": position["z"], "facing": position["facing"]}
-    for name in ("state", "hid", "fx", "fz", "ms", "f"):
+    for name in ("state", "hid", "hy", "fx", "fz", "ms", "f"):
         if position.get(name) is not None:
             message[name] = position[name]
     return json.dumps(message, separators=(",", ":"))

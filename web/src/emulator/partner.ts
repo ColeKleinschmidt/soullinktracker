@@ -93,6 +93,8 @@ export interface PartnerPose {
   f?: number;
   /** 1 while their game has their figure hidden (it has gone into a door), else 0 or absent. */
   hid?: number;
+  /** How high their figure stands (a stair or a ramp rises), in the game's units; absent: not said (then it is drawn at this player's own height). */
+  hy?: number;
 }
 
 /** What this player's own game is showing: where the player is, and the camera. */
@@ -209,6 +211,8 @@ interface Sample {
   walked: number;
   /** Their game had their figure hidden (it had gone into a door). */
   hidden: boolean;
+  /** How high they stood, when they said. */
+  y?: number;
 }
 
 /** Nothing came for longer than this: they were standing (a page says a new place every few hundredths of a second while its player moves). */
@@ -248,7 +252,7 @@ export class TimedTrack {
 
     const last = this.samples[this.samples.length - 1];
     if (last && pose.ms <= last.t) return;
-    const sample: Sample = { t: pose.ms, f: pose.f, map: pose.map, x: pose.fx, z: pose.fz, tile: { x: pose.x, z: pose.z }, facing: pose.facing, walked: last?.walked ?? 0, hidden: pose.hid === 1 };
+    const sample: Sample = { t: pose.ms, f: pose.f, map: pose.map, x: pose.fx, z: pose.fz, tile: { x: pose.x, z: pose.z }, facing: pose.facing, walked: last?.walked ?? 0, hidden: pose.hid === 1, y: pose.hy };
     const far = last ? Math.hypot(pose.fx - last.x, pose.fz - last.z) : 0;
     if (!last || isWarp(last.map, pose.map, far, this.farTiles)) {
       // A door, a fly: there at once, when the time comes.
@@ -262,7 +266,7 @@ export class TimedTrack {
   }
 
   /** How they look at `now`: where, which way they face, whether they are walking, how far they have walked (the feet keep time with it) and how fast, in tiles a frame of their game. */
-  look(now: number): { map: number; x: number; z: number; facing: number; moving: boolean; walked: number; perFrame: number; hidden: boolean } | null {
+  look(now: number): { map: number; x: number; z: number; facing: number; moving: boolean; walked: number; perFrame: number; hidden: boolean; height: number | null } | null {
     const samples = this.samples;
     if (!samples.length) return null;
     const time = now - this.offset - this.behind;
@@ -273,7 +277,7 @@ export class TimedTrack {
     const k = b === a || time <= a.t ? 0 : Math.min(1, (time - a.t) / (b.t - a.t));
     const length = Math.hypot(b.x - a.x, b.z - a.z);
     const moving = k > 0 && length > 0.004;
-    return { map: a.map, x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, facing: k > 0 ? b.facing : a.facing, moving, walked: a.walked + length * k, perFrame: length / Math.max(1, b.f - a.f), hidden: a.hidden };
+    return { map: a.map, x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, facing: k > 0 ? b.facing : a.facing, moving, walked: a.walked + length * k, perFrame: length / Math.max(1, b.f - a.f), hidden: a.hidden, height: a.y === undefined ? null : b.y === undefined ? a.y : a.y + (b.y - a.y) * k };
   }
 
   /** The tile of the newest position: where meeting them is decided. */
@@ -395,6 +399,11 @@ export class PartnerMotion {
     this.advance(now);
     const done = this.span <= 0 ? 1 : Math.min(1, Math.max(0, (now - this.startedAt) / this.span));
     return { x: this.from.x + (this.to.x - this.from.x) * done, z: this.from.z + (this.to.z - this.from.z) * done };
+  }
+
+  /** How high the figure stands now (a stair or a ramp rises), when their page says; null when it does not (then this player's own height is the best there is). */
+  height(now: number): number | null {
+    return this.track?.look(now)?.height ?? null;
   }
 
   /** Whether their game has the figure hidden now (it went into a door), as it was when they were where the figure is now. */

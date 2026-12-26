@@ -84,6 +84,11 @@ describe("the live line", () => {
     expect(JSON.parse(lines[0].sent[1]).hid).toBe(1);
     lines[0].say({ t: "pos", map: 3, x: 5, z: 6, facing: 1, hid: 1 });
     expect(log.partner[0]).toEqual({ map: 3, x: 5, z: 6, facing: 1, hid: 1 });
+    // How high they stand (a ramp): a change of height alone is a new position.
+    vi.advanceTimersByTime(100);
+    expect(room.sendPosition({ map: 3, x: 1, z: 1, facing: 0, hid: 1, hy: 4 })).toBe(true);
+    lines[0].say({ t: "pos", map: 3, x: 5, z: 6, facing: 1, hy: 4.5 });
+    expect(log.partner[1]).toEqual({ map: 3, x: 5, z: 6, facing: 1, hy: 4.5 });
   });
 
   it("pings to keep the line, and opens a new one when the old goes quiet", () => {

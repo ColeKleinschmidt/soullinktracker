@@ -564,7 +564,7 @@ function drawOverlays(view: View, layers: Layers | null) {
   selfTrail.push(view.map, view.at.x, view.at.z, view.facing, now, view.height, !!view.hidden);
   if (partnerMotion.present) {
     const at = partnerMotion.at(now);
-    partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now, view.height, partnerMotion.hidden(now));
+    partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now, partnerMotion.height(now) ?? view.height, partnerMotion.hidden(now));
   }
   if (now - mapSince < MAP_SETTLE_MS) return;
   const partnerHere = partnerShown && partnerMotion.present && now - partnerHeardAt <= PARTNER_STALE_MS;
@@ -600,7 +600,7 @@ function drawOverlays(view: View, layers: Layers | null) {
   }
 
   if (partnerHere) {
-    const spot = partnerOnScreen(view, { map: partnerMotion.map }, partnerMotion.at(now));
+    const spot = partnerOnScreen(view, { map: partnerMotion.map }, partnerMotion.at(now), partnerMotion.height(now) ?? view.height);
     if (spot && spot.x >= -30 && spot.x <= 286 && spot.y >= -10 && spot.y <= 262) {
       const stride = partnerMotion.stride(now);
       const frames = characterFrames ? (partnerFemale ? characterFrames.girl : characterFrames.boy) : null;
@@ -1457,6 +1457,8 @@ function startRoom() {
       reportRoom();
     },
     partner: (position) => {
+      // The game reports tile 0, 0 for the moment a door or a stair changes the map (an older page says it too): not a place, and the figure must not flash there.
+      if (position.x === 0 && position.z === 0) return;
       partnerState = position.state ?? 0;
       partnerMotion.push(position, performance.now());
       partnerHeardAt = performance.now();
@@ -1469,11 +1471,13 @@ function startRoom() {
     if (paused || !core) return;
     const here = reader.where();
     if (!here || !room?.connected) return;
+    // Tile 0, 0 is what the game says while a door or a stair changes the map: not a place (the partner would see the figure flash far off), so nothing is said until there is one.
+    if (here.x === 0 && here.z === 0) return;
     // Where the player is between the tiles (where the camera has them), with the time and the game's frame: the partner's page plays the walk back from these (partner.ts TimedTrack).
     const view = readerGame ? readView(peek, readerGame) : null;
     const exact = view?.running && view.map === here.map ? view.at : null;
     const hundredths = (value: number) => Math.round(value * 100) / 100;
-    room.sendPosition({ ...here, fx: exact ? hundredths(exact.x) : here.x, fz: exact ? hundredths(exact.z) : here.z, ms: Math.round(performance.now()), f: totalFrames, hid: view?.running && view.map === here.map && view.hidden ? 1 : 0 });
+    room.sendPosition({ ...here, fx: exact ? hundredths(exact.x) : here.x, fz: exact ? hundredths(exact.z) : here.z, ms: Math.round(performance.now()), f: totalFrames, hid: exact && view?.hidden ? 1 : 0, ...(exact && view ? { hy: hundredths(view.height) } : {}) });
   }, POSITION_EVERY_MS));
 }
 

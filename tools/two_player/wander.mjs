@@ -31,7 +31,7 @@ async function where() {
     // Gone from the town into somewhere: the door he went through is kept out of from now on.
     if (OUT.has(lastMap) && !OUT.has(j.location.map) && lastTile) DOORS.push({ front: [lastTile.x, lastTile.z], into: "up" });
     if (OUT.has(j.location.map) && !(j.location.x === 0 && j.location.z === 0)) lastTile = { x: j.location.x, z: j.location.z };
-    if (j.location.map !== lastMap && !(j.location.x === 0 && j.location.z === 0)) { entry = lastMap === null ? null : { map: j.location.map, x: j.location.x, z: j.location.z }; lastMap = j.location.map; }
+    if (j.location.map !== lastMap && !(j.location.x === 0 && j.location.z === 0)) { entry = lastMap === null || !OUT.has(lastMap) ? entry : { map: j.location.map, x: j.location.x, z: j.location.z }; lastMap = j.location.map; }
     return { ...j.location, age: j.age };
   } catch { return null; }
 }
@@ -174,8 +174,16 @@ async function visit() {
   const ok = await goTo(ROUTE.front[0], ROUTE.front[1]);
   if (!ok) { console.log("[wander] could not reach the door"); return; }
   await walk(ROUTE.into, 2);
-  await sleep(2500);
-  let me = await where();
+  // The door takes a moment (the step onto it, the fade, the new map) and the server's last word of him is old until the new map says its first tile: wait for it, or he is taken to be
+  // still outside and the walk out below never happens (he was then found inside by the loop and sent to the nearest stairs).
+  let me = null;
+  for (let t = 0; t < 40 && !stopped(); t++) {
+    await sleep(500);
+    me = await where();
+    if (me && me.map !== ROUTE.map && me.age < 1.5 && !(me.x === 0 && me.z === 0)) break;
+  }
+  await sleep(800);
+  me = await where();
   console.log("[wander] inside?", JSON.stringify(me));
   if (me && me.map !== ROUTE.map) {
     // Look about a little in there, then out the way he came (the door is straight behind him).

@@ -52,6 +52,14 @@ class MessageTests(unittest.TestCase):
             self.assertNotIn("hid", parse_message('{"t":"pos","map":3,"x":1,"z":2,"hid":' + bad + '}'), bad)
         self.assertNotIn("hid", json.loads(position_message({"map": 3, "x": 1, "z": 2, "facing": 0, "hid": None})))
 
+    def test_how_high_the_player_stands_is_passed_on_as_a_small_number(self):
+        said = parse_message('{"t":"pos","map":3,"x":1,"z":2,"hy":8.456}')
+        self.assertEqual(said["hy"], 8.46)
+        self.assertEqual(json.loads(position_message(said))["hy"], 8.46)
+        self.assertEqual(parse_message('{"t":"pos","map":3,"x":1,"z":2,"hy":0}')["hy"], 0.0)
+        for bad in ('"1"', "true", "null", "1e9", "-5000"):
+            self.assertNotIn("hy", parse_message('{"t":"pos","map":3,"x":1,"z":2,"hy":' + bad + '}'), bad)
+
     def test_a_ping_is_a_ping(self):
         self.assertEqual(parse_message('{"t":"ping","more":1}'), {"t": "ping"})
 

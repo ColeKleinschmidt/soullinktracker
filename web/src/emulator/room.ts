@@ -11,6 +11,8 @@ export interface RoomPosition {
   state?: number;
   /** 1 while the game has their figure hidden (it has gone into a door: the Pokémon that follows them goes in after them), 0 when not (absent: not said). */
   hid?: number;
+  /** How high their figure stands, in the game's units (a stair or a ramp rises): the partner is drawn at it. */
+  hy?: number;
   /** Where they are exactly, their page's clock and their game's frame at that moment (partner.ts TimedTrack). */
   fx?: number;
   fz?: number;
@@ -187,7 +189,7 @@ export class RoomClient {
       this.events.look?.(message);
     } else if (message.t === "pos" && isPosition(message)) {
       const extra: Partial<RoomPosition> = {};
-      for (const name of ["state", "hid", "fx", "fz", "ms", "f"] as const) if (typeof message[name] === "number") extra[name] = message[name];
+      for (const name of ["state", "hid", "hy", "fx", "fz", "ms", "f"] as const) if (typeof message[name] === "number") extra[name] = message[name];
       this.events.partner({ map: message.map, x: message.x, z: message.z, facing: message.facing, ...extra });
     }
   }
@@ -222,7 +224,7 @@ export class RoomClient {
     const now = this.now();
     const last = this.lastSent;
     const same = !!last && last.map === position.map && last.x === position.x && last.z === position.z && last.facing === position.facing && last.state === position.state && last.hid === position.hid
-      && Math.abs((last.fx ?? 0) - (position.fx ?? 0)) < 0.005 && Math.abs((last.fz ?? 0) - (position.fz ?? 0)) < 0.005;
+      && Math.abs((last.hy ?? 0) - (position.hy ?? 0)) < 0.005 && Math.abs((last.fx ?? 0) - (position.fx ?? 0)) < 0.005 && Math.abs((last.fz ?? 0) - (position.fz ?? 0)) < 0.005;
     if (same ? now - this.lastSentAt < HEARTBEAT_MS : now - this.lastSentAt < SEND_EVERY_MS) return false;
     try {
       this.socket.send(JSON.stringify({ t: "pos", ...position }));
