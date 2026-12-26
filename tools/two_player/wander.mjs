@@ -50,7 +50,8 @@ const stopped = () => existsSync(STOP);
 function towardDoor(at, dir) {
   // And never down off the bottom of the town: the ledge there cannot be climbed back.
   if (at && dir === "down" && spot.ledgeBelow !== undefined && at.z >= spot.ledgeBelow) return true;
-  if (VISITS || !at || at.map !== ROUTE.map) return false;
+  // Only a deliberate visit (visit(), below) may go toward a door: a dash along a line must not take him through one, visits on or not.
+  if (visiting || !at || at.map !== ROUTE.map) return false;
   return DOORS.some((door) => {
     if (dir !== door.into) return false;
     const [ux, uz] = DELTA[door.into];
@@ -167,7 +168,13 @@ const ROUTE = spot.route;
 // The doors he keeps out of (the tile in front of each, and the way in), and any other he is ever found to have gone through.
 const DOORS = spot.keepOut.map((door) => ({ ...door }));
 
+let visiting = false;
 async function visit() {
+  visiting = true;
+  try { await visitDoor(); } finally { visiting = false; }
+}
+
+async function visitDoor() {
   console.log("[wander] going to the door");
   const me0 = await where();
   if (!me0 || me0.map !== ROUTE.map) { console.log("[wander] not on the town map"); return; }
@@ -209,8 +216,16 @@ async function leave() {
   for (let t = 0, blocked = 0; t < 40 && !stopped(); t++) {
     const now = await where();
     if (now && now.map === ROUTE.map) break;
+    // On another floor of the building (the stairs took him up): down the stairs first, the way out is on the floor below.
+    const upstairs = spot.upstairs;
+    if (upstairs && now && now.map === upstairs.map) {
+      await goTo(upstairs.stairs[0], upstairs.stairs[1], false, 8);
+      await walk(upstairs.into, 3);
+      await sleep(1500);
+      continue;
+    }
     // Back to the doorway he came in by (or the one the spot file names, when he was already in), then straight down and out.
-    const doorway = entry && now && entry.map === now.map ? entry : spot.insideDoorway;
+    const doorway = (now && spot.doorways?.[now.map]) || (entry && now && entry.map === now.map ? entry : spot.insideDoorway);
     if (now && (now.x !== doorway.x || now.z !== doorway.z)) { await goTo(doorway.x, doorway.z, false, 8); continue; }
     if (!(await step("down", false))) { blocked++; await sleep(300 * blocked); }
   }

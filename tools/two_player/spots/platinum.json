@@ -8,12 +8,16 @@
   ],
   "ledgeBelow": 788,
   "insideDoorway": { "x": 8, "z": 12 },
+  "doorways": { "6": { "x": 8, "z": 12 } },
+  "upstairs": { "map": 7, "stairs": [3, 10], "into": "left" },
   "homeOffset": [3, 3],
   "notes": {
     "outdoors": "3 is Jubilife City, 343 the route under it: walking between the two is not going into a building.",
     "route": "The Pokémon Center's door: the tile in front of it, and the way in. It is visited only when WANDER_VISITS=1 (or the visit argument) is given.",
     "keepOut": "The tile in front of each door he keeps out of: the Pokémon Center's (map 6, arrival 8,12) and the Trainers' School's (map 29). Any other door he is found to have gone through is added while he runs.",
     "ledgeBelow": "Never down past this z in the town: the ledge cannot be climbed back.",
+    "doorways": "Inside a building the game knows (by map number), where its door is: the first tile read after a map change is not always the way in (it can be a tile of the old map), so this is trusted before it.",
+    "upstairs": "The Pokémon Center's upper floor (map 7): the tile by its stairs and the way down them (left, two tiles on), for walking back to the floor with the door.",
     "insideDoorway": "Where the inside of the Pokémon Center's door is, for walking out when he is in there anyway."
   }
 }
