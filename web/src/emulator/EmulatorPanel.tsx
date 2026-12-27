@@ -17,7 +17,7 @@ import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
 import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
 import { browserId, cloud, cloudAvailable } from "./cloud";
 import { describeFailure, isBusy, library, sha1, sizeWords, storageRoom, supported, type RomEntry, type SaveRecord } from "./library";
-import { describeRom, formatBytes } from "./rom";
+import { describeRom, formatBytes, gameName } from "./rom";
 import { EmulatorSession } from "./session";
 import { canFollow } from "./tracked";
 import { useEmulatorSettings } from "./settings";
@@ -198,7 +198,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const accountHolds = useRef(new Map<string, string>());
   const startNote = useRef<string | null>(null);
   const choose = useRef<((choice: "account" | "browser" | null) => void) | null>(null);
-  const [which, setWhich] = useState<{ title: string; accountAt: number; browserAt: number } | null>(null);
+  const [which, setWhich] = useState<{ title: string; code: string; accountAt: number; browserAt: number } | null>(null);
 
   const [phase, setPhase] = useState<"idle" | "loading" | "playing">("idle");
   const [game, setGame] = useState<Playing | null>(null);
@@ -677,7 +677,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     }
     const choice = await new Promise<"account" | "browser" | null>((resolve) => {
       choose.current = resolve;
-      setWhich({ title, accountAt: remote.modified, browserAt: local.modified });
+      setWhich({ title, code, accountAt: remote.modified, browserAt: local.modified });
     });
     choose.current = null;
     setWhich(null);
@@ -894,13 +894,13 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   // `stays`: a line that is about the whole game and stays true (shown for as long as it is); the others are about the moment and are shown for a few seconds (see stageLine).
   let tracking: { text: string; tone: "good" | "warn" | "muted"; stays?: boolean } | null = null;
   if (game) {
-    if (!game.tracked) tracking = { text: "The tracker can't follow this game yet. You can still play it.", tone: "muted", stays: true };
-    else if (!player) tracking = { text: "Not connected to a run, so the tracker isn't following this game.", tone: "muted", stays: true };
+    if (!game.tracked) tracking = { text: "The tracker can't follow this game yet.", tone: "muted", stays: true };
+    else if (!player) tracking = { text: "Not connected to a run, so nothing is tracked.", tone: "muted", stays: true };
     else if (uplink?.status.problem) tracking = { text: uplink.status.problem, tone: "warn" };
-    else if (uplink?.state === "no_save") tracking = { text: "At the title screen. The tracker follows once you load your save.", tone: "muted" };
+    else if (uplink?.state === "no_save") tracking = { text: "The tracker follows once you load your save.", tone: "muted" };
     else if (uplink?.status.pending) tracking = { text: "Sending your game to your run…", tone: "muted" };
     else if (uplink?.status.hasFile) tracking = { text: "Your run is following this game.", tone: "good" };
-    else tracking = { text: "Waiting for the game to start before the tracker follows it.", tone: "muted" };
+    else tracking = { text: "Waiting for the game to start…", tone: "muted" };
   }
 
   // Under the screen there are only words when something needs saying (the owner, 2026-12-13: no "Your run is following this game. Click the game to use the keyboard."):
@@ -920,7 +920,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     return () => clearTimeout(timer);
   }, [lineText]);
   const stageLine = lineText && (trackingLine?.tone === "warn" || trackingLine?.stays || lineShown) ? (
-    <p role="status" className={`pointer-events-none absolute inset-x-1.5 bottom-full z-10 mb-1.5 rounded-lg border-2 border-ink bg-white px-2 py-0.5 text-center leading-tight shadow-[0_2px_0_#1c2947] ${
+    <p role="status" className={`pointer-events-none absolute bottom-full left-1/2 z-10 mb-3 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-lg border-2 border-ink bg-white px-3 py-1 text-center text-[13px] font-bold leading-tight shadow-[0_3px_0_#1c2947] ${
       trackingLine?.tone === "warn" ? "text-warn" : trackingLine ? "text-muted" : "text-good"}`}>
       {lineText}
     </p>
@@ -995,7 +995,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
                           <img src={from.picture} alt="Where you left off" className="h-[72px] w-24 shrink-0 rounded border-2 border-ink object-cover [image-rendering:pixelated]" />
                         )}
                         <div className="min-w-[8rem] flex-1">
-                          <p className="truncate" title={`${rom.title} · ${rom.code} · ${formatBytes(rom.size)}`}>{rom.title}<span className="text-muted"> · {rom.code}</span></p>
+                          <p className="truncate" title={`${rom.title} · ${rom.code} · ${formatBytes(rom.size)}`}>{gameName(rom.code, rom.title)}{gameName(rom.code, rom.title) === rom.title && <span className="text-muted"> · {rom.code}</span>}</p>
                           <p className="truncate text-sm text-muted">
                             {from.kind === "state" ? `Left off ${ago(from.at, Date.now())}` : from.kind === "save" ? `From your save, ${ago(from.at, Date.now())}` : "Nothing saved yet"}
                           </p>
@@ -1019,7 +1019,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
 
         {which && (
           <div role="alertdialog" aria-label="Which save?" className="grid w-full gap-2 rounded-xl border-2 border-ink bg-warn-soft p-3 shadow-[0_3px_0_#1c2947]">
-            <p><b>{which.title}</b> has two different saves: one on your account, sent from another computer, and one in this browser.</p>
+            <p><b>{gameName(which.code, which.title)}</b> has two different saves: one on your account, sent from another computer, and one in this browser.</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>On your account, saved {ago(which.accountAt, Date.now())}</span>
               <Button variant="primary" onClick={() => choose.current?.("account")}>Use the account's</Button>
@@ -1058,7 +1058,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
 
         {playing && (
           // On the Play page the buttons are above the screen, so they are in view however much of the page is scrolled.
-          <div ref={strip_} className={`relative w-full ${stage ? "panel mt-auto grid gap-1 p-1.5" : ""}`} style={{ maxWidth: size + 6 }}>
+          <div ref={strip_} className={`relative w-full ${stage ? "panel grid gap-1 p-1.5" : ""}`} style={{ maxWidth: size + 6 }}>
             <div className="flex items-center justify-between gap-1">
               <IconButton quiet={!stage} icon={paused ? "play" : "pause"} label={paused ? "Resume" : `Pause (${settings.controls.hotkeys.pause.keys.map(keyName)[0] ?? "no key"})`} onClick={() => setPaused(!paused)} />
               {/* The speed is a number, so it is on Home only; beside the other tabs the buttons are pictures. */}
@@ -1123,7 +1123,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       <input ref={importer} type="file" accept=".sav,.dsv,.sav.bak" hidden onChange={(event) => { void chooseSave(event.target.files); event.target.value = ""; }} />
       <input ref={stateFiler} type="file" accept=".slstate" hidden onChange={(event) => { void addStateFile(event.target.files); event.target.value = ""; }} />
       {savesOpen && playing && (
-        <SavesDialog title={game?.title ?? ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} cloud={cloudAvailable(player) ? { on: settings.cloudSave, onChange: (on) => change({ cloudSave: on }) } : null} busy={busy} importing={!!importing} problem={saveProblem} notice={toast && !toast.action ? toast.text : null} onDismissProblem={clearProblem}
+        <SavesDialog title={game ? gameName(game.code, game.title) : ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} cloud={cloudAvailable(player) ? { on: settings.cloudSave, onChange: (on) => change({ cloudSave: on }) } : null} busy={busy} importing={!!importing} problem={saveProblem} notice={toast && !toast.action ? toast.text : null} onDismissProblem={clearProblem}
           keys={{ save: settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key", load: settings.controls.hotkeys.quickLoad.keys.map(keyName)[0] ?? "no key", next: settings.controls.hotkeys.nextSlot.keys.map(keyName)[0] ?? "no key" }}
           onSave={(slot) => void saveSlot(slot)} onLoad={(record) => void loadRecord(record)} onDelete={(record) => void deleteState(record)} onDownload={(record) => void downloadState(record)}
           onAddFile={() => stateFiler.current?.click()} onUndo={() => void undoLoad()} onQuickSlot={(number) => change({ quickSlot: number })} onResume={(resume) => change({ resume })}

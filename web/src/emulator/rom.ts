@@ -59,6 +59,16 @@ export async function programPrint(rom: Uint8Array): Promise<string | null> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The games' own names, by the first three letters of the code in their header (the fourth is the language). */
+const GAME_NAMES: Record<string, string> = {
+  CPU: "Pokémon Platinum Version", IPK: "Pokémon HeartGold Version", IPG: "Pokémon SoulSilver Version", ADA: "Pokémon Diamond Version", APA: "Pokémon Pearl Version",
+  IRB: "Pokémon Black Version", IRA: "Pokémon White Version", IRE: "Pokémon Black Version 2", IRD: "Pokémon White Version 2",
+};
+
+/** What to call a game file: the game's own name ("Pokémon Platinum Version") when its code is one of the DS Pokémon games, else what its header says ("POKEMON PL" is a header's
+ *  spelling, not a name). */
+export const gameName = (code: string, title: string): string => GAME_NAMES[code.slice(0, 3)] ?? title;
+
 /** A size as a person reads it: "128 MB". */
 export function formatBytes(bytes: number): string {
   if (bytes >= 1 << 20) return `${Math.round(bytes / (1 << 20))} MB`;

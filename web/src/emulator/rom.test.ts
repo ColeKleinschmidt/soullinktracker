@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { READER_GAMES } from "./games";
-import { describeRom, formatBytes, loadProblem, programBytes, programPrint } from "./rom";
+import { describeRom, formatBytes, gameName, loadProblem, programBytes, programPrint } from "./rom";
 
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
@@ -59,6 +59,13 @@ describe.skipIf(!env.SOULLINK_ROM)("the real game file", () => {
 });
 
 describe("words for the player", () => {
+  it("calls a game by its own name, and a file it does not know by its header", () => {
+    expect(gameName("CPUE", "POKEMON PL")).toBe("Pokémon Platinum Version");
+    expect(gameName("CPUJ", "POKEMON PL")).toBe("Pokémon Platinum Version");
+    expect(gameName("IPKE", "POKEMON HG")).toBe("Pokémon HeartGold Version");
+    expect(gameName("IREO", "POKEMON B2")).toBe("Pokémon Black Version 2");
+    expect(gameName("ZZZZ", "MY HACK")).toBe("MY HACK");
+  });
   it("shows sizes plainly", () => {
     expect([formatBytes(128 << 20), formatBytes(512 * 1024), formatBytes(100)]).toEqual(["128 MB", "512 KB", "1 KB"]);
   });
