@@ -1,6 +1,12 @@
 // Gate 1 of Phase 4 in docs/MULTIPLAYER_PLAN.md (battling): a battle against a party we wrote starts, is played and ends by pointing one of the game's own field tasks at data, with no
 // game code called at a moment of our choosing; the field comes back and the player's save is the same.
-//   SOULLINK_ROM=... SOULLINK_STATE=... node tools/lab/battle_proof.mjs [win|lose]
+//   SOULLINK_ROM=... SOULLINK_STATE=... node tools/lab/battle_proof.mjs [win|lose|link|flip|rng]
+// The rest of Phase 4's gates, with the same start (what the opponent is, in the game's own terms, is below the list of modes):
+//   link: gate 3, the opponent's answers from data. The opponent battler gets the game's "the other machine answers" clients (the link battle's `Task_Link*`, which only acknowledge)
+//         and the answers (fight, move slot 2) are written into the battle server's inbox as the game's own clients write them (the server's message ring), when the server has asked.
+//   flip: gate 4, one numbering for both machines. As link, but the human plays battler 1 (the menus, the player's side of the screen) and battler 0 is the one fed from data.
+//         Battler 0 is then "the host" on both machines and a speed tie, which the game breaks by index order and one random bit, comes out the same.
+//   rng:  gate 2, the same data, seed and answers from games that differ (idle frames before, key timing, options) give the same random state at the start of every turn.
 // "win": the opponent's Pokemon has 1 HP. "lose": ours has. The keys are A pressed over and over (the first move every turn). Exits 0 when the result is the expected one, the game
 // is on the field again with no task, and every page of the save is the same as before apart from the bytes the game's own clock changes (found by a control run of as many frames).
 // What it does, in the game's own terms (US rev 1 addresses, from the decompilation, found by tools described in docs/MULTIPLAYER_PLAN.md):
@@ -13,7 +19,8 @@
 //     entry" (frontier) and "nothing copied back into the save" (debug, encounter.c UpdateFieldSystemFromDTO).
 import { boot, BIT } from "./nds.mjs";
 
-const mode = process.argv[2] === "lose" ? "lose" : "win";
+const mode = ["lose", "link", "flip", "rng"].includes(process.argv[2]) ? process.argv[2] : "win";
+const wired = mode === "link" || mode === "flip" || mode === "rng";
 const K = (name) => 1 << BIT[name];
 const BASE_POINTER = 0x02101d2c;
 const SCRATCH = 0x023c8000, SIZE = 0x4000;
@@ -45,9 +52,73 @@ const withHp = (mon, hp) => {
   return crypt(plain);
 };
 
-async function battle() {
+
+/** Where the battle's server and clients are (US rev 1; the game's `BattleSystem` and `BattlerData`, laid out as include/struct_defs/battle_system.h and battler_data.h declare them, and
+ *  checked against a running battle: the seed we wrote is at +0x244C, the battle type at +0x2C). Only the game's own memory is read and written, between frames. */
+const LINK_CLIENTS = [0x02260ae5, 0x02260e79, 0x022610ed, 0x02261da9, 0x0226230d, 0x0226264d]; // Task_LinkSetCommandSelection, ...ShowMoveSelectMenu, ...ShowTargetSelectMenu, ...ShowBagMenu, ...ShowPartyMenu, ...ShowYesNoMenu
+function newWire(g, { flip, delay, move }) {
+  const them = flip ? 0 : 1; // the battler whose answers come from data
+  const wire = { base: 0, swapped: false, cpos: 0, injected: 0, rngs: [], pending: [] };
+  const rd16 = (a) => { const b = g.peek(a, 2); return b[0] | (b[1] << 8); };
+  const find = () => {
+    const ram = g.peek(0x02000000, 0x400000);
+    const view = new DataView(ram.buffer, ram.byteOffset, ram.byteLength);
+    for (let a = 0; a + 0x2450 < ram.length; a += 4) {
+      if (view.getUint32(a, true) !== 0x80000081) continue;
+      const base = a - 0x2c + 0x02000000;
+      if (base === SCRATCH + DTO) continue;
+      if (g.u32(base + 0x30) > 0x02000000 && g.u32(base + 0x34) > 0x02000000 && g.u32(base + 0x38) > 0x02000000 && g.u32(base + 0x244c) === 0x12345678) { wire.base = base; return; }
+    }
+  };
+  const swap = () => {
+    const b0 = g.u32(wire.base + 0x34), b1 = g.u32(wire.base + 0x38);
+    if (flip) {
+      g.poke(b1, g.peek(b0, 24)); // battler 1 gets the player's menus
+      for (let i = 0; i < 6; i++) g.poke(b0 + 4 * i, w32(LINK_CLIENTS[i]));
+      g.poke(b0 + 0x195, Uint8Array.of(1, 2)); // battler 0 is the other side of the screen and waits for another machine
+      g.poke(b1 + 0x195, Uint8Array.of(0, 0));
+    } else {
+      for (let i = 0; i < 6; i++) g.poke(b1 + 4 * i, w32(LINK_CLIENTS[i]));
+    }
+    wire.swapped = true;
+  };
+  const inject = (word) => {
+    const base = wire.base;
+    let write = rd16(base + 0x23ea); // the server's message ring: where the game's own clients write their answers
+    if (write + 9 > 0x1000) { g.poke(base + 0x23ec, Uint8Array.of(write & 255, write >> 8)); write = 0; }
+    g.poke(base + 0x228 + write, Uint8Array.of(0, them, 4, 0, word & 255, (word >> 8) & 255, 0, 0)); // to the server, from that battler, 4 bytes
+    write += 8;
+    g.poke(base + 0x23ea, Uint8Array.of(write & 255, write >> 8));
+    wire.injected++;
+  };
+  const poll = (frame) => {
+    const base = wire.base, write = rd16(base + 0x23f0);
+    for (let guard = 0; wire.cpos !== write && guard < 40; guard++) {
+      const end = rd16(base + 0x23f2);
+      if (wire.cpos + 4 > 4096 || (end !== 0 && wire.cpos === end)) { wire.cpos = 0; continue; }
+      const head = g.peek(base + 0x1228 + wire.cpos, 4), size = head[2] | (head[3] << 8);
+      if (size > 600 || head[0] > 2) { wire.cpos = write; break; }
+      if (head[1] === them && size >= 4) {
+        const command = g.peek(base + 0x1228 + wire.cpos + 4, 2), asked = command[0] | (command[1] << 8);
+        // 0x0E: "choose what to do", 0x0F: "choose a move" (the game's battle commands for the menus)
+        if (asked === 0x0e) { wire.rngs.push(g.u32(base + 0x2448)); wire.pending.push([frame + delay, 1]); }
+        else if (asked === 0x0f) wire.pending.push([frame + delay, move]);
+      }
+      wire.cpos += 4 + size;
+    }
+    while (wire.pending.length && wire.pending[0][0] <= frame) inject(wire.pending.shift()[1]);
+  };
+  wire.step = (frame) => {
+    if (!wire.base && frame % 20 === 0) find();
+    if (wire.base && !wire.swapped) swap();
+    if (wire.base && frame % 3 === 0) poll(frame);
+  };
+  return wire;
+}
+
+async function battle(cfg = {}) {
   const g = await boot();
-  g.frames(60);
+  g.frames(cfg.idle ?? 60);
   const field = g.u32(g.u32(BASE_POINTER) + 0x1c);
   const saveData = g.u32(field + 0xc);
   const pageAt = (i) => saveData + 0x14 + g.u32(saveData + 0x2002c + 16 * i);
@@ -64,7 +135,7 @@ async function battle() {
   copyPage(PAGE.pokedex, DEX, 0x400);
   copyPage(PAGE.records, RECORDS, 0x200); // the battle adds to this copy, so it must be one
   const player = g.peek(pageAt(PAGE.player), 0x34);
-  putBytes(OPTIONS, player.subarray(0, 4));
+  putBytes(OPTIONS, cfg.options ?? player.subarray(0, 4));
   const info0 = player.slice(4, 36); // TrainerInfo: 32 bytes after the options
   const info1 = info0.slice();
   const name = [0x134, 0x149, 0x14a, 0x14a, 0xffff, 0xffff, 0xffff, 0xffff]; // "Jeff" in the game's characters
@@ -76,7 +147,7 @@ async function battle() {
   putBytes(PARTY, partySave);
   const mon = partySave.slice(8, 8 + 236);
   put(PARTY + PARTY_STRIDE, 6); put(PARTY + PARTY_STRIDE + 4, 1);
-  putBytes(PARTY + PARTY_STRIDE + 8, mode === "win" ? withHp(mon, 1) : mon);
+  putBytes(PARTY + PARTY_STRIDE + 8, mode === "win" || mode === "link" || mode === "flip" ? withHp(mon, 1) : mon);
   for (const i of [2, 3]) put(PARTY + PARTY_STRIDE * i, 6);
   if (mode === "lose") putBytes(PARTY + 8, withHp(mon, 1));
 
@@ -120,7 +191,10 @@ async function battle() {
   g.poke(field + 0x10, w32(SCRATCH + TASK));
   const point = (task, data) => { g.poke(SCRATCH + TASK + 4, w32(task | 1)); g.poke(SCRATCH + TASK + 0xc, w32(data)); };
   let phase = "encounter", result = 0, frame = 0;
+  const wire = wired ? newWire(g, { flip: mode === "flip", delay: mode === "link" ? 150 : 0, move: 2 }) : null;
   for (; frame < 8000 && phase !== "done"; frame++) {
+    if (mode === "rng" && wire.rngs.length >= 4) return { rngs: wire.rngs };
+    if (wire && phase === "battle") wire.step(frame);
     if (phase === "encounter" && g.u32(SCRATCH + TASK + 8) === 3) {
       g.poke(SCRATCH + WIRELESS, w32(8)); point(WIRELESS_TASK, SCRATCH + WIRELESS); phase = "battle";
     } else if (phase === "battle" && g.u32(SCRATCH + DTO + 0x14) !== 0) {
@@ -135,8 +209,9 @@ async function battle() {
     } else if (phase === "fading" && g.u32(field + 0x10) === SCRATCH + TASK) {
       g.poke(field + 0x10, w32(0)); phase = "done";
     }
-    g.frames(1, phase === "battle" && frame % 60 < 4 ? K("a") : 0, 0);
+    g.frames(1, phase === "battle" && (frame + (cfg.keyPhase ?? 0)) % 60 < 4 ? K("a") : 0, 0);
   }
+  if (mode === "rng") return { rngs: wire.rngs };
   g.frames(60);
   const changed = [];
   for (const [i, before] of pages) {
@@ -154,7 +229,7 @@ async function battle() {
   g.frames(4, K("x"), 0); g.frames(40, 0, 0);
   const menu = g.u32(field + 0x10) !== 0;
   g.frames(4, K("b"), 0); g.frames(40, 0, 0);
-  return { phase, result, frames: frame + 60, onField, changed, motion, walked, menu };
+  return { phase, result, frames: frame + 60, onField, changed, motion, walked, menu, injected: wire ? wire.injected : 0 };
 }
 
 /** How many pixels of the top screen change between shots taken 40 frames apart: the people on the map walking about. The first shot is skipped (the screen was just drawn). */
@@ -186,11 +261,20 @@ async function control(frames) {
   return { changed, motion: movement(g) };
 }
 
+if (mode === "rng") {
+  // Gate 2: four games that differ in everything the battle should not depend on (frames idled before, when the keys are pressed, the options) and are given the same data, seed and answers.
+  const configs = [{}, { idle: 97 }, { idle: 131, keyPhase: 23 }, { keyPhase: 41, options: Uint8Array.of(0, 0x41, 0, 0) }];
+  const lists = [];
+  for (const config of configs) lists.push((await battle(config)).rngs);
+  const same = lists.every((list) => list.length >= 4 && list.slice(0, 4).every((value, i) => value === lists[0][i]));
+  console.log(`rng: the battle's random state at the start of turns 1 to 4 in four different games: ${lists.map((l) => l.slice(0, 4).map((v) => v.toString(16)).join(" ")).join(" | ")} -> ${same ? "identical" : "DIFFERENT"}`);
+  process.exit(same ? 0 : 1);
+}
 const run = await battle();
 const still = await control(run.frames);
 const clock = new Set(still.changed);
 const stray = run.changed.filter((c) => !clock.has(c));
-const expected = mode === "win" ? 1 : 2;
+const expected = mode === "win" || mode === "link" ? 1 : 2;
 const alive = run.motion >= 0.4 * still.motion;
-console.log(`${mode}: phase ${run.phase}, result ${run.result} (expected ${expected}), back on the field: ${run.onField}, frames ${run.frames}, bytes of the save changed: ${run.changed.length} (${stray.length} that the game's clock did not change); the people move (${run.motion} changed pixels against ${still.motion} with no battle): ${alive}; the player walks: ${run.walked}; the menu opens: ${run.menu}`);
-process.exit(run.phase === "done" && run.result === expected && run.onField && stray.length === 0 && alive && run.walked && run.menu ? 0 : 1);
+console.log(`${mode}: phase ${run.phase}, result ${run.result} (expected ${expected}), back on the field: ${run.onField}, frames ${run.frames}, bytes of the save changed: ${run.changed.length} (${stray.length} that the game's clock did not change); the people move (${run.motion} changed pixels against ${still.motion} with no battle): ${alive}; the player walks: ${run.walked}; the menu opens: ${run.menu}${wired ? `; answers written for the other player: ${run.injected}` : ""}`);
+process.exit(run.phase === "done" && run.result === expected && run.onField && stray.length === 0 && alive && run.walked && run.menu && (!wired || run.injected >= 2) ? 0 : 1);
