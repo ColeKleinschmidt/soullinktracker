@@ -126,7 +126,11 @@ async function battle() {
     } else if (phase === "battle" && g.u32(SCRATCH + DTO + 0x14) !== 0) {
       result = g.u32(SCRATCH + DTO + 0x14);
       g.poke(SCRATCH + NPC + 4, w32(4)); point(NPC_TASK, SCRATCH + NPC); phase = "returning";
-    } else if (phase === "returning" && g.u32(SCRATCH + NPC + 4) === 6) {
+    } else if (phase === "returning" && g.u32(SCRATCH + NPC + 4) === 5) {
+      // The map is being loaded again. The encounter's own state 4 is next: it lets the map's people move again (its first state paused them) and fades in.
+      g.poke(SCRATCH + TASK + 8, w32(4)); point(ENCOUNTER_TASK, SCRATCH + ENC); phase = "unpausing";
+    } else if (phase === "unpausing" && g.u32(SCRATCH + TASK + 8) === 5) {
+      // Its state 5 would free the data: not given the chance.
       g.poke(SCRATCH + WIRELESS, w32(8)); point(WIRELESS_TASK, SCRATCH + WIRELESS); phase = "fading";
     } else if (phase === "fading" && g.u32(field + 0x10) === SCRATCH + TASK) {
       g.poke(field + 0x10, w32(0)); phase = "done";
@@ -139,7 +143,28 @@ async function battle() {
     const after = Buffer.from(g.peek(pageAt(i), before.length));
     for (let k = 0; k < before.length; k++) if (before[k] !== after[k]) changed.push(`${i}:${k}`);
   }
-  return { phase, result, frames: frame + 60, onField: g.u32(field + 0x10) === 0 && g.u32(field + 0x68) === 1, changed };
+  const onField = g.u32(field + 0x10) === 0 && g.u32(field + 0x68) === 1;
+  // The field is alive: the people on the map move (as many changed pixels over a stretch of frames as in a game that had no battle), the player walks, the menu opens.
+  const motion = movement(g);
+  const pos = () => { const object = g.u32(g.u32(field + 0x3c) + 0x30); return [g.u32(object + 0x64) | 0, g.u32(object + 0x6c) | 0]; };
+  const at = pos();
+  g.frames(24, K("left"), 0); g.frames(30, 0, 0);
+  const walked = pos()[0] !== at[0];
+  g.frames(24, K("right"), 0); g.frames(30, 0, 0);
+  g.frames(4, K("x"), 0); g.frames(40, 0, 0);
+  const menu = g.u32(field + 0x10) !== 0;
+  g.frames(4, K("b"), 0); g.frames(40, 0, 0);
+  return { phase, result, frames: frame + 60, onField, changed, motion, walked, menu };
+}
+
+/** How many pixels of the top screen change between shots taken 40 frames apart: the people on the map walking about. The first shot is skipped (the screen was just drawn). */
+function movement(g) {
+  const shot = () => { g.frames(1, 0, 1); const at = g.core._getSymbol(4); return Buffer.from(g.core.HEAPU8.slice(at, at + 256 * 192 * 4)); };
+  const shots = [];
+  for (let k = 0; k < 16; k++) { shots.push(shot()); g.frames(40); }
+  let total = 0;
+  for (let k = 2; k < shots.length; k++) for (let i = 0; i < shots[k].length; i += 4) if (shots[k][i] !== shots[k - 1][i] || shots[k][i + 1] !== shots[k - 1][i + 1] || shots[k][i + 2] !== shots[k - 1][i + 2]) total++;
+  return total;
 }
 
 async function control(frames) {
@@ -157,12 +182,15 @@ async function control(frames) {
     const after = Buffer.from(g.peek(pageAt(i), before.length));
     for (let k = 0; k < before.length; k++) if (before[k] !== after[k]) changed.push(`${i}:${k}`);
   }
-  return changed;
+  g.frames(60);
+  return { changed, motion: movement(g) };
 }
 
 const run = await battle();
-const clock = new Set(await control(run.frames));
+const still = await control(run.frames);
+const clock = new Set(still.changed);
 const stray = run.changed.filter((c) => !clock.has(c));
 const expected = mode === "win" ? 1 : 2;
-console.log(`${mode}: phase ${run.phase}, result ${run.result} (expected ${expected}), back on the field: ${run.onField}, frames ${run.frames}, bytes of the save changed: ${run.changed.length} (${stray.length} that the game's clock did not change)`);
-process.exit(run.phase === "done" && run.result === expected && run.onField && stray.length === 0 ? 0 : 1);
+const alive = run.motion >= 0.4 * still.motion;
+console.log(`${mode}: phase ${run.phase}, result ${run.result} (expected ${expected}), back on the field: ${run.onField}, frames ${run.frames}, bytes of the save changed: ${run.changed.length} (${stray.length} that the game's clock did not change); the people move (${run.motion} changed pixels against ${still.motion} with no battle): ${alive}; the player walks: ${run.walked}; the menu opens: ${run.menu}`);
+process.exit(run.phase === "done" && run.result === expected && run.onField && stray.length === 0 && alive && run.walked && run.menu ? 0 : 1);
