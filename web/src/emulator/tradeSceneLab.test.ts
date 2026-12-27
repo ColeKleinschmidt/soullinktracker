@@ -23,8 +23,8 @@ interface Lab {
   png(path: string): void;
 }
 
-/** A party Pokémon as another species, holding an item (made from the save's first one). */
-function variant(mon: Uint8Array, species: number, item: number, pid: number): Uint8Array {
+/** A party Pokémon as another species, holding an item (made from the save's first one), and an Egg if asked. */
+function variant(mon: Uint8Array, species: number, item: number, pid: number, egg = false): Uint8Array {
   const out = mon.slice();
   const oldPid = (out[0] | (out[1] << 8) | (out[2] << 16) | (out[3] << 24)) >>> 0;
   const stored = crypt(out.subarray(8, 136), out[6] | (out[7] << 8));
@@ -37,6 +37,8 @@ function variant(mon: Uint8Array, species: number, item: number, pid: number): U
   moved[a + 1] = species >> 8;
   moved[a + 2] = item & 255;
   moved[a + 3] = item >> 8;
+  // The Egg flag is bit 30 of the word of individual values, in the second block.
+  if (egg) moved[to[1] * 32 + 0x10 + 3] |= 0x40;
   const sum = checksum(moved);
   out[0] = pid & 255; out[1] = (pid >>> 8) & 255; out[2] = (pid >>> 16) & 255; out[3] = (pid >>> 24) & 255;
   out[6] = sum & 255;
@@ -65,6 +67,10 @@ const CASES = [
   { name: "an Everstone stops Machoke", species: 67, item: EVERSTONE, becomes: 67, keeps: EVERSTONE },
   { name: "Scyther uses up its Metal Coat", species: 123, item: METAL_COAT, becomes: 212, keeps: 0 },
   { name: "Pikachu just arrives", species: 25, item: 0, becomes: 25, keeps: 0 },
+  // Eggs are traded in the Union Room too: an Egg arrives as an Egg and is not entered in the Pokédex. (A forged Kadabra Egg does evolve in the game's own scene, but an Egg is
+  // always the first stage of its line, and no first stage evolves by trade without an item, which an Egg cannot hold.)
+  { name: "an Egg arrives", species: 25, item: 0, becomes: 25, keeps: 0, egg: true },
+  { name: "an Egg is given away", species: 25, item: 0, becomes: 25, keeps: 0, giveEgg: true },
 ];
 
 describe.skipIf(!ready)("the game's own trade and evolution (the real game)", () => {
@@ -82,11 +88,13 @@ describe.skipIf(!ready)("the game's own trade and evolution (the real game)", ()
       const flags = () => ({ task: g.u32(fieldSystem() + base.game.trade!.field_task) >>> 0, running: g.u32(fieldSystem() + base.game.trade!.field_running_map) >>> 0 });
       expect(TradeScene.supported(ram, table)).toBe(true);
       const own = ram.read(layout.party, PARTY_SIZE)!.slice();
-      const arriving = asReceived(variant(own, one.species, one.item, 0x0badf00d + index))!;
+      const arriving = asReceived(variant(own, one.species, one.item, 0x0badf00d + index, one.egg))!;
+      // What goes away: the player's own first Pokémon, made an Egg for the case that gives one.
+      const given = one.giveEgg ? variant(own, speciesOf(own)!, heldItem(own), (own[0] | (own[1] << 8) | (own[2] << 16) | (own[3] << 24)) >>> 0, true) : own;
       const trainer = g.peek(base.save + base.game.fields.trainer[0], 0x20).slice();
       const scene = new TradeScene(ram, table, fieldSystem);
       let result: Uint8Array | null = null;
-      expect(scene.begin({ sent: own, received: arriving.raw, trainer, background: 0 }, (mon) => { result = mon; })).toEqual({ ok: true, why: "" });
+      expect(scene.begin({ sent: given, received: arriving.raw, trainer, background: 0 }, (mon) => { result = mon; })).toEqual({ ok: true, why: "" });
       let frames = 0;
       let shots = 0;
       for (; scene.active && frames < 20_000; frames++) {
@@ -100,6 +108,8 @@ describe.skipIf(!ready)("the game's own trade and evolution (the real game)", ()
       console.log(`${one.name}: ${frames} frames; came out species ${speciesOf(result!)} holding ${heldItem(result!)}`);
       expect(speciesOf(result!)).toBe(one.becomes);
       expect(heldItem(result!)).toBe(one.keeps);
+      const hatched = readBoxMon(result!.subarray(0, 136));
+      expect(hatched.kind === "mon" && hatched.mon.isEgg).toBe(!!one.egg);
       // The player's party was never touched, the field is theirs again, and nothing of the copies is left behind.
       expect(Array.from(ram.read(layout.party, PARTY_SIZE)!)).toEqual(Array.from(own));
       expect(flags()).toEqual({ task: 0, running: 1 });
@@ -131,7 +141,7 @@ describe.skipIf(!ready)("the game's own trade and evolution (the real game)", ()
       expect(flags()).toEqual({ task: 0, running: 1 });
       // The Pokédex takes an entry the way the game's own does.
       const dex = base.save + base.game.scene!.pokedex;
-      expect(registerCaught(ram, dex, one.becomes, arriving.female)).toBe(true);
+      if (!one.egg) expect(registerCaught(ram, dex, one.becomes, arriving.female)).toBe(true);
     });
   }
 });

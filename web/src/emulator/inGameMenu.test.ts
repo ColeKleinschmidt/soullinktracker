@@ -10,6 +10,16 @@ const context = (more: Partial<MenuContext> = {}): MenuContext => ({
 });
 const at = (stage: MenuState["stage"], cursor = 0): MenuState => ({ stage, cursor });
 
+describe("an offer that is an Egg", () => {
+  it("is called Egg and shows no Pokémon's icon", () => {
+    const egg = { key: "k", species: "Pichu", species_id: 172, nickname: "Egg", level: 1, is_egg: true };
+    const screen = screenFor({ stage: "trade", cursor: 0 }, context({ trade: view({ stage: "choosing", mine: { id: 1, summary: egg }, theirs: { id: 2, summary: { ...egg, is_egg: false, nickname: "Pip", level: 5 } } }) }));
+    const rows = screen && screen.kind === "message" ? screen.rows : undefined;
+    expect(rows?.[0]).toMatchObject({ label: "Egg", icon: null });
+    expect(rows?.[1]).toMatchObject({ label: "Pip Lv5", icon: 172 });
+  });
+});
+
 describe("talking to a Pokémon that follows", () => {
   it("shows what it says and the bubble over its head in the game's message box, and closes on A or B", () => {
     const screen = screenFor({ stage: "talk", cursor: 3, who: "self" }, context());

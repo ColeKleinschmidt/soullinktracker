@@ -5,7 +5,7 @@ import type { Pokemon } from "../types";
 import { PARTNER, type Owner } from "./data";
 import { Icon } from "./icons";
 import { Jolt } from "./Jolt";
-import { Gender, HpMeter, PetName, Pokeball, usePreview } from "./parts";
+import { Gender, HpMeter, PetName, Pokeball, usePreview, waitingText, waitingWords } from "./parts";
 import { PARTY_SIZE, partyRows, type PartyOrder } from "./party";
 import { LevelCapBadge, useCap } from "./levelCap";
 import { Peek, PetSprite } from "./pokemon";
@@ -45,7 +45,7 @@ function Slot({ mon, side, lit, onPoint, rail = false }: {
       <button type="button" onClick={() => bond ? openBond(bond.id) : openSpecies({ species: mon.species_id, mon })}
         onMouseEnter={() => onPoint(bond?.id ?? null)} onMouseLeave={() => onPoint(null)}
         onFocus={() => onPoint(bond?.id ?? null)} onBlur={() => onPoint(null)}
-        aria-label={`${mon.nickname}, level ${mon.level}${split ? `, partner in Box ${partner.box}` : ""}`}
+        aria-label={`${mon.nickname}, level ${mon.level}${split ? `, partner ${partner.location === "traded" ? "traded" : `in Box ${partner.box}`}` : ""}`}
         className={`slot flex h-full w-full flex-col items-center justify-center px-1.5 text-center sm:gap-2.5 sm:px-3 sm:text-left ${side === "mine" ? "sm:flex-row-reverse" : "sm:flex-row"} ${fainted ? "slot-fainted" : ""} ${lit ? "slot-lit" : ""}`}>
         <span className="relative shrink-0">
           {/* Yours are mirrored so the two parties face each other. */}
@@ -85,10 +85,10 @@ function Boxed({ mon, side, row }: { mon: Pokemon; side: Owner; row: number }) {
       style={{ top: `${middle(row)}%` }}>
       <Peek mon={mon} align={side === "mine" ? "start" : "end"}>
         <button type="button" onClick={() => openBond(bond.id)}
-          aria-label={`${mon.nickname}, waiting in Box ${mon.box}`}
+          aria-label={`${mon.nickname}, ${waitingWords(mon)}`}
           className="relative grid size-16 place-items-center rounded-full border-[3px] border-dashed border-[#e0a800] bg-[#fff6d6]">
           <PetSprite mon={mon} className="size-[3.6rem]" itemClass="size-5" />
-          <span className="absolute -bottom-5 whitespace-nowrap rounded border border-ink bg-[#ffd23f] px-1 leading-[20px] text-[#3a2b00]">Box {mon.box}</span>
+          <span className="absolute -bottom-5 whitespace-nowrap rounded border border-ink bg-[#ffd23f] px-1 leading-[20px] text-[#3a2b00]">{waitingText(mon)}</span>
         </button>
       </Peek>
     </span>
@@ -183,11 +183,11 @@ function LinkChip({ mon }: { mon: Pokemon }) {
       </svg>
       <Peek mon={partner} align="end" className="min-w-0 flex-1">
         <button type="button" onClick={() => openBond(bond.id)}
-          aria-label={`${partner.nickname}, level ${partner.level}, ${fallen ? "fallen" : boxed ? `waiting in Box ${partner.box}` : "in the party"}`}
+          aria-label={`${partner.nickname}, level ${partner.level}, ${fallen ? "fallen" : boxed ? waitingWords(partner) : "in the party"}`}
           className="group grid w-full justify-items-center gap-0.5">
           <span className={`relative grid size-14 place-items-center rounded-full border-[3px] ${boxed ? "border-dashed border-[#e0a800] bg-[#fff6d6]" : "border-[#9fc3ee] bg-white/90"} transition group-hover:scale-105 group-focus-visible:scale-105 ${fallen ? "opacity-60 grayscale" : ""}`}>
             <PetSprite mon={partner} className="size-12" itemClass="size-4" />
-            {boxed && <span className="absolute -bottom-1.5 rounded border border-ink bg-[#ffd23f] px-1 text-[11px] leading-[14px] text-[#3a2b00] [text-shadow:none]">Box {partner.box}</span>}
+            {boxed && <span className="absolute -bottom-1.5 rounded border border-ink bg-[#ffd23f] px-1 text-[11px] leading-[14px] text-[#3a2b00] [text-shadow:none]">{waitingText(partner)}</span>}
           </span>
           <span className="block w-full truncate text-center text-[13px] leading-none text-[#dbe6fb]">{partner.nickname}</span>
         </button>

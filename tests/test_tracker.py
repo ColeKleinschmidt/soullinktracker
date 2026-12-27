@@ -1144,6 +1144,57 @@ class ServerTests(unittest.TestCase):
             with self.assertRaises((InvalidStatus, ConnectionError), msg=label):
                 attempt().recv(2)
 
+    def next_trade(self, socket, what):
+        """The first trade message of this kind on a page's line that has not been taken yet. Others are kept for later, in the order they came (the partner's offer can arrive
+        before one's own is acknowledged)."""
+        kept = self.__dict__.setdefault("_kept", {}).setdefault(id(socket), [])
+        for _ in range(40):
+            for message in kept:
+                if message["what"] == what:
+                    kept.remove(message)
+                    return message
+            message = json.loads(socket.recv(5))
+            if message.get("t") == "trade":
+                kept.append(message)
+        raise AssertionError(f"no trade message '{what}'")
+
+    def test_a_whole_trade_over_the_live_line_between_two_real_trackers(self):
+        """Through the real server: two pages on the room's line, each player's tracker told what they own, the steps of the trade, and each tracker marking what it gave away."""
+        first, second = self.two_players()
+        mine = sample(pid=0x1111, nickname="Sprout", party=(5, 20, 20))
+        theirs = make_pokemon(390, pid=0x2222, nickname="Chim", party=(5, 20, 20), trainer=(111, 222), trainer_name="Ash")
+        self.assertEqual(self.send(first, make_snapshot([mine], {}))[0], 200)
+        self.assertEqual(self.send(second, make_snapshot([theirs], {}, trainer_ids=(111, 222)))[0], 200)
+
+        def offer(raw):
+            return json.dumps({"t": "trade", "what": "offer", "mon": raw[:136].hex(), "party": raw.hex(), "trainer": "11" * 32})
+
+        with self.room(first) as a, self.room(second) as b:
+            a.send(offer(mine))
+            b.send(offer(theirs))
+            a_id, b_id = self.next_trade(a, "mine")["id"], self.next_trade(b, "mine")["id"]
+            # Each is shown the other's Pokémon, described by the tracker of the player who owns it.
+            self.assertEqual(self.next_trade(a, "offered")["summary"]["species"], "Chimchar")
+            self.assertEqual(self.next_trade(b, "offered")["summary"]["species"], "Turtwig")
+            a.send(json.dumps({"t": "trade", "what": "confirm", "mine": a_id, "theirs": b_id}))
+            b.send(json.dumps({"t": "trade", "what": "confirm", "mine": b_id, "theirs": a_id}))
+            asked = self.next_trade(a, "prepare")
+            self.assertEqual(self.next_trade(b, "prepare")["trade"], asked["trade"])
+            # Each page is given the other's whole Pokémon to write into its game.
+            self.assertEqual(asked["get"], theirs.hex())
+            for page in (a, b):
+                page.send(json.dumps({"t": "trade", "what": "ready", "trade": asked["trade"], "ok": True}))
+            self.next_trade(a, "commit")
+            self.next_trade(b, "commit")
+            for page in (a, b):
+                page.send(json.dumps({"t": "trade", "what": "done", "trade": asked["trade"], "ok": True}))
+            self.assertEqual(self.next_trade(a, "complete")["gave"]["species"], "Turtwig")
+            self.assertEqual(self.next_trade(b, "complete")["gave"]["species"], "Chimchar")
+        # Each tracker now shows what its player gave away as traded, and no longer lets it be linked.
+        for who, species in ((first, "Turtwig"), (second, "Chimchar")):
+            (entry,) = [one for one in self.state(who[0])["pokemon"] if one["species"] == species]
+            self.assertEqual(entry["location"], "traded")
+
     def test_a_players_steps_reach_their_partner_at_once_and_the_map_still_hears_them(self):
         first, second = self.two_players()
         self.assertEqual(self.send(first)[0], 200)  # the map and the status read a position only while the game is being read

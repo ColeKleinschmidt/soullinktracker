@@ -178,6 +178,13 @@ export function Gender({ mon }: { mon: Pokemon }) {
   );
 }
 
+/** Where a linked Pokémon waits when it is not in the party, for its partner's slot: "Box 3", or "Traded" (given to the other player, back if it is traded back). */
+export const waitingText = (mon: Pokemon) => (mon.location === "traded" ? "Traded" : `Box ${mon.box}`);
+
+/** The same in words, for a screen reader: "waiting in Box 3", or "traded to you" / "traded to your partner". */
+export const waitingWords = (mon: Pokemon) =>
+  mon.location === "traded" ? (mon.key.startsWith("theirs:") ? "traded to you" : "traded to your partner") : `waiting in Box ${mon.box}`;
+
 export const placeText = (mon: Pokemon) =>
   mon.location === "party" ? "In party"
     : mon.location === "box" ? `PC · Box ${mon.box}` : mon.location === "traded" ? (mon.key.startsWith("theirs:") ? "Traded to you" : "Traded to your partner") : "Not in the party or PC";

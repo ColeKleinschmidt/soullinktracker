@@ -62,7 +62,8 @@ export type Action =
 
 export const CLOSED: MenuState = { stage: "closed", cursor: 0 };
 
-const describe = (mon: { nickname?: unknown; species?: unknown; level?: unknown }) => `${String(mon.nickname ?? mon.species ?? "?")} Lv${String(mon.level ?? "?")}`;
+const describe = (mon: { nickname?: unknown; species?: unknown; level?: unknown; is_egg?: unknown }) =>
+  mon.is_egg ? "Egg" : `${String(mon.nickname ?? mon.species ?? "?")} Lv${String(mon.level ?? "?")}`;
 
 /** The choices of the trade screen now, which depend on how far it has got. */
 export function tradeChoices(trade: TradeView): string[] {
@@ -91,7 +92,8 @@ export function tradeLines(trade: TradeView, partner: string): string[] {
   return [trade.mine ? `Waiting for ${partner} to choose.` : `${partner} has offered. Choose yours.`];
 }
 
-const speciesOf = (mon: Record<string, unknown>) => (typeof mon.species_id === "number" ? mon.species_id : null);
+/** The icon of an offered Pokémon: none for an Egg (what is inside is not shown). */
+const speciesOf = (mon: Record<string, unknown>) => (typeof mon.species_id === "number" && !mon.is_egg ? mon.species_id : null);
 
 /** The two Pokémon in the trade, one row each, for the panel above the dialog box. */
 export function tradeRows(trade: TradeView, partner: string): UiRow[] {

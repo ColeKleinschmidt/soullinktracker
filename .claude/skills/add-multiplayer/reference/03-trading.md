@@ -15,7 +15,7 @@ Page: `web/src/emulator/` `tradeStorage.ts` (the writes), `tradeScene.ts` (the a
 
 offer → both confirm the same pair → prepare (each page checks, writes nothing) → commit (each takes a state, writes, reports) → done, or both roll back.
 
-- The server refuses an offer that is not in the sender's own last snapshot or does not decode (no eggs, party only).
+- The server refuses an offer that is not in the sender's own last snapshot or does not decode (party only, as the game's own trades; an Egg is allowed, proved on the real game in `tradeSceneLab`).
 - Keys are held a few seconds between check and write. A page that leaves mid-commit rolls the partner back after 20 s.
 - Then **each game is saved through its own menu** (`LookController.save`), believed only when the save memory really changed; saved again if something evolved.
 - The tracker records a traded Pokémon as traded, never as fallen or released. Open owner question: whether a soul link should follow it (today it is paused with the first owner).

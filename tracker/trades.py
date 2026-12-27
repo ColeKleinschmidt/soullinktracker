@@ -10,7 +10,7 @@ The server is the referee and keeps nothing but what is in flight, in memory. A 
 The game takes the other's Pokémon into the party, as it does in its own trades, so an offer also carries the whole party form (236 bytes) and the player's trainer block (the name the trade
 animation shows). The box form at the front of the party form is what is checked and compared; the rest the other page checks again before it writes anything.
 
-What a page may send is a box Pokémon of 136 bytes, which is checked here (a whole, valid Pokémon, not an egg, not caught mid-change) and, by the server's caller, against what the sender's
+What a page may send is a box Pokémon of 136 bytes, which is checked here (a whole, valid Pokémon, or an Egg, as the game's own trades allow; not caught mid-change) and, by the server's caller, against what the sender's
 own game last reported, so a page cannot offer a Pokémon its game does not have. Nothing here touches a socket: each step returns the messages to send and to whom.
 """
 
@@ -53,8 +53,6 @@ def read_offer(text: object) -> tuple[bytes, Pokemon]:
         raise TradeError("That Pokémon's data is damaged.") from None
     if mon is None:
         raise TradeError("There is no Pokémon there.")
-    if mon.is_egg:
-        raise TradeError("Eggs cannot be traded.")
     return raw, mon
 
 
@@ -251,7 +249,7 @@ class Boards:
 LEAVE_GRACE_SECONDS = 20.0
 
 #: What the partner is shown of an offered Pokémon (from the game's data, made here from the bytes).
-SUMMARY_FIELDS = ("key", "species_id", "species", "nickname", "level", "is_shiny", "gender", "form", "types", "held_item", "ability", "nature", "moves", "original_trainer")
+SUMMARY_FIELDS = ("key", "species_id", "species", "nickname", "is_egg", "level", "is_shiny", "gender", "form", "types", "held_item", "ability", "nature", "moves", "original_trainer")
 
 
 class TradeDesk:

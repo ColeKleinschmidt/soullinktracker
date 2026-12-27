@@ -330,6 +330,8 @@ export function Boxes() {
     const show = (step: number) =>
       setBoxes({ ...boxes, [owner]: ((box - 1 + step + boxCount) % boxCount) + 1 });
     const title = owner === "mine" ? "Your PC" : `${PARTNER}'s PC`;
+    // Pokémon given to the other player in a trade are in neither the party nor a box: they are shown here, with where they went, until they come back.
+    const traded = mons.filter((mon) => mon.location === "traded");
     return (
       <section aria-label={title} className="panel flex min-h-0 min-w-0 flex-col overflow-hidden">
         <h2 className="title-bar"><Pokeball className="size-5" />{title}</h2>
@@ -352,6 +354,14 @@ export function Boxes() {
                 cell(mons.find((m) => m.box === box && m.slot === i + 1), i))}
             </div>
           </div>
+          {traded.length > 0 && (
+            <div className="party-screen flex shrink-0 items-center gap-2 p-1.5" role="group" aria-label={`Traded away, ${placeText(traded[0]).toLowerCase()}`}>
+              <p className="on-color shrink-0 uppercase" title={placeText(traded[0])}>Traded</p>
+              <div className="flex min-w-0 flex-wrap gap-1.5">
+                {traded.map((mon, index) => <div key={mon.key} className="h-12 w-12">{cell(mon, index)}</div>)}
+              </div>
+            </div>
+          )}
         </div>
       </section>
     );

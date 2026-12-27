@@ -36,6 +36,10 @@ class OfferTests(unittest.TestCase):
     def test_a_built_one_is_taken(self):
         self.assertEqual(read_offer(make_mon(0x11111111, 25).hex())[1].species, 25)
 
+    def test_an_egg_is_taken_as_the_games_own_trades_take_one(self):
+        raw, mon = read_offer(make_mon(0x22222222, 25, egg=True).hex())
+        self.assertTrue(mon.is_egg)
+
     def test_anything_else_is_refused_in_words(self):
         damaged = bytearray(PIP)
         damaged[50] ^= 1
@@ -43,7 +47,7 @@ class OfferTests(unittest.TestCase):
         mid_change[4] = 2
         cases = {
             "not text": 5, "short": "abcd", "not hex": "zz" * 136, "damaged": bytes(damaged).hex(), "mid change": bytes(mid_change).hex(),
-            "empty": pk4.crypt(bytes(128), 0).hex().rjust(272, "0"), "egg": make_mon(0x22222222, 25, egg=True).hex(), "unknown species": make_mon(0x33333333, 900).hex(),
+            "empty": pk4.crypt(bytes(128), 0).hex().rjust(272, "0"), "unknown species": make_mon(0x33333333, 900).hex(),
         }
         for label, value in cases.items():
             with self.assertRaises(TradeError, msg=label):

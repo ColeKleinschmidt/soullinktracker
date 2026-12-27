@@ -107,7 +107,7 @@ The owner: "make trading work exactly like it does in-game, including evolving p
 
 **How it looks** (owner, 2026-12-16). Our menus are drawn with the game's Start menu icons and cursor (`menuArt.ts`); every change to and from a screen we drive unseen fades as the game's own do (`curtain.ts`: fully to black before anything new, held until the next screen is steady).
 
-**Limits.** Party Pokémon only, one for one (as the game's own trades); no eggs; US rev 1 gets the scene (others get the swap, the Pokédex and the save). The meet menu, the SUMMARY / TRADE / CANCEL box and the AGREE screen are ours (the game's Union Room selection screen needs the wireless the owner ruled out). If a page closes during the animation the trade is already saved but an evolution that had not run is lost (the Pokémon arrives unevolved). Verified from one early-game save.
+**Limits.** Party Pokémon only, one for one (as the game's own trades: a Pokémon in a PC box is taken out first, owner's phrase "exactly like it does in-game"); Eggs are traded too (2026-12-27: the game's own scene runs with an Egg on either side, in `tradeSceneLab`; the menu calls it "Egg" and shows no icon); US rev 1 gets the scene (others get the swap, the Pokédex and the save). The meet menu, the SUMMARY / TRADE / CANCEL box and the AGREE screen are ours (the game's Union Room selection screen needs the wireless the owner ruled out). If a page closes during the animation the trade is already saved but an evolution that had not run is lost (the Pokémon arrives unevolved). Verified from one early-game save.
 
 ## Risks
 

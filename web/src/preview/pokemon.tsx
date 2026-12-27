@@ -82,7 +82,7 @@ function Summary({ mon }: { mon: Pokemon }) {
         </div>
         <div className="w-44 shrink-0 space-y-1.5 self-start">
           <p className="rounded-md bg-ink px-2 py-0.5 text-center text-white">
-            {ownerOf(mon.key) === "mine" ? "Yours" : `${PARTNER}'s`} · {mon.location === "party" ? "Party" : `Box ${mon.box}`}
+            {ownerOf(mon.key) === "mine" ? "Yours" : `${PARTNER}'s`} · {mon.location === "party" ? "Party" : mon.location === "traded" ? placeText(mon) : `Box ${mon.box}`}
           </p>
           <div className="rounded-md bg-white px-2 py-1"><Health mon={mon} /></div>
         </div>
