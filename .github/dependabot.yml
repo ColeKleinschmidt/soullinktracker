@@ -1,0 +1,16 @@
+# Weekly pull requests for newer versions of what the site is built from (so a fixed vulnerability reaches the site without anyone having to remember to look).
+# The Python packages are pinned in tracker/requirements.txt and the web ones in web/package-lock.json, so nothing changes unless a pull request is merged.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /tracker
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

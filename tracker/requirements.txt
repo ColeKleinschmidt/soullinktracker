@@ -1,4 +1,6 @@
-fastapi>=0.110
-uvicorn>=0.29
-websockets>=12
-pymongo>=4.6
+# The versions the site is built and tested with (checked against the OSV vulnerability database on 2026-12-27: none known). Newer ones come as Dependabot pull requests
+# (.github/dependabot.yml), so nothing changes on its own between two deploys.
+fastapi==0.165.0
+uvicorn==0.54.0
+websockets==17.4
+pymongo==4.20.1

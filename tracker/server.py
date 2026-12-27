@@ -73,8 +73,10 @@ SECURITY_HEADERS = {
         # The browser emulator is WebAssembly, and its JIT makes more of it as the game runs: both need this, and nothing else may evaluate code.
         "script-src 'self' 'wasm-unsafe-eval'; "
         "img-src 'self' data: https://raw.githubusercontent.com https://cdn.discordapp.com; "
-        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     ),
+    # The page asks for none of these; a script that got in could not ask either (the sound goes out through the page's own audio, which no permission covers).
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",

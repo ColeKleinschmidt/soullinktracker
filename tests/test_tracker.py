@@ -1623,6 +1623,8 @@ class ServerTests(unittest.TestCase):
             # The browser emulator is WebAssembly (and makes more of it as the game runs): allowed, and nothing else may evaluate code.
             self.assertIn("script-src 'self' 'wasm-unsafe-eval'", headers["Content-Security-Policy"])
             self.assertNotIn("'unsafe-eval'", headers["Content-Security-Policy"].replace("'wasm-unsafe-eval'", ""))
+            self.assertIn("object-src 'none'", headers["Content-Security-Policy"])
+            self.assertIn("microphone=()", headers["Permissions-Policy"])
         self.assertEqual(self.request("/%2e%2e/%2e%2e/.env")[0], 404)
 
     def test_only_hashed_files_are_cached(self):
