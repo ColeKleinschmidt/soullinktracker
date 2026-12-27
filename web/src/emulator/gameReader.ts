@@ -5,6 +5,7 @@
 // Where things are comes from the tables in tools/data (reader_<game>.json), one per game, shared with the helper and the Lua check; tests/ and the golden test here
 // keep this file and the Python reader in step.
 
+import { findBasePointer } from "./findSave";
 import type { MenuArtSpec } from "./menuArt";
 import type { SoundSpec } from "./sdat";
 import type { SceneTable } from "./tradeScene";
@@ -15,7 +16,10 @@ export interface ReaderGame {
   ramStart: number;
   ramBytes: number;
   codeAddress: number;
+  /** Where the pointer to the save data is, for the release the table is written for (`code`). */
   basePointer: number;
+  /** The game codes of other releases whose data is laid out the same (other regions and languages). Their pointer is found by the save's structure (findSave.ts), not by an address. */
+  regions: string[];
   saveFromPointer: number;
   /** Name: [offset from the start of the save data, length]. */
   fields: Record<string, [number, number]>;
@@ -68,6 +72,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
     ramBytes: hexNumber(data.ram_bytes as string),
     codeAddress: hexNumber(data.game_code_address as string),
     basePointer: hexNumber(data.base_pointer as string),
+    regions: Array.isArray(data.regions) ? (data.regions as unknown[]).map(String) : [],
     saveFromPointer: hexNumber(data.save_from_pointer as string),
     fields: Object.fromEntries(Object.entries(fields).map(([name, [offset, length]]) => [name, [hexNumber(offset), hexNumber(length)]])),
     position: position ? Object.fromEntries(Object.entries(position).map(([name, value]) => [name, hexNumber(value)])) : null,
@@ -92,7 +97,13 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
   };
 }
 
+/** The table for a game code: the one it is written for, or one that lists the code among its `regions`. */
+export const findGame = (games: readonly ReaderGame[], code: string | null | undefined): ReaderGame | null =>
+  games.find((one) => one.code === code || (!!code && one.regions.includes(code))) ?? null;
+
 export const SNAPSHOT_FORMAT = 1;
+/** Looking for the save's pointer (another release than the table's) is not tried more often than this. */
+const SCAN_EVERY_MS = 3000;
 /** The PC (73 KB of the 150) is read afresh only this often while nothing in the party changes. */
 const PC_EVERY_SNAPSHOTS = 3;
 /** Every DS game keeps a copy of its header here, so the game code can be read before anything is known about the game. */
@@ -123,15 +134,36 @@ export class GameReader {
   private pcPointer: number | null = null;
   private pcParty: Uint8Array | null = null;
   private pcAge = 0;
+  /** For a release the table lists as a region: where its pointer to the save data was found, by game code. */
+  private readonly found = new Map<string, number>();
+  private scannedAt = -Infinity;
 
-  constructor(private readonly peek: Peek, private readonly games: readonly ReaderGame[]) {}
+  constructor(private readonly peek: Peek, private readonly games: readonly ReaderGame[], private readonly now: () => number = Date.now) {}
 
   /** The game the memory holds, by the code in its header, or null for one the tracker has no table for. */
   game(): ReaderGame | null {
     const raw = this.peek(HEADER_CODE_ADDRESS, 4);
-    if (!raw) return null;
-    const code = printableCode(raw);
-    return this.games.find((one) => one.code === code) ?? null;
+    return raw ? findGame(this.games, printableCode(raw)) : null;
+  }
+
+  /** The address of the pointer to the save data: the table's for the release it is written for; for another release (its `regions`) found by the save's structure, once a save is
+   *  loaded, and kept. Null while it cannot be found. */
+  private basePointerOf(game: ReaderGame): number | null {
+    const code = this.code();
+    if (code === null || code === game.code) return game.basePointer;
+    const known = this.found.get(code);
+    if (known !== undefined) return known;
+    if (this.now() - this.scannedAt < SCAN_EVERY_MS) return null;
+    this.scannedAt = this.now();
+    const at = findBasePointer(this.peek, game);
+    if (at !== null) this.found.set(code, at);
+    return at;
+  }
+
+  /** What the save pointer holds, or null when it cannot be found or read. */
+  private savePointer(game: ReaderGame): number | null {
+    const where = this.basePointerOf(game);
+    return where === null ? null : this.dword(game, where);
   }
 
   /** The game code in the header ("????" before the game has started). */
@@ -157,12 +189,19 @@ export class GameReader {
 
   /** Where the save data starts in memory, or null while none is loaded (a title screen). */
   private saveAddress(game: ReaderGame): { pointer: number; save: number } | null {
-    const pointer = this.dword(game, game.basePointer);
+    const pointer = this.savePointer(game);
     const [pcOffset, pcBytes] = game.fields.pc;
-    if (pointer === null || !(pointer >= game.ramStart && pointer < game.ramStart + game.ramBytes - (game.saveFromPointer + pcOffset + pcBytes))) return null;
+    if (pointer === null || !(pointer >= game.ramStart && pointer < game.ramStart + game.ramBytes - (game.saveFromPointer + pcOffset + pcBytes))) return this.lost(game);
     const save = pointer + game.saveFromPointer;
     const header = this.ds(game, save + game.fields.party_header[0], 4);
-    return header && (header[0] | (header[1] << 8) | (header[2] << 16) | (header[3] << 24)) === 6 ? { pointer, save } : null;
+    return header && (header[0] | (header[1] << 8) | (header[2] << 16) | (header[3] << 24)) === 6 ? { pointer, save } : this.lost(game);
+  }
+
+  /** No save at the pointer: a title screen, or (for a release found by structure) a pointer that was not the right one, which is looked for again. Always null. */
+  private lost(game: ReaderGame): null {
+    const code = this.code();
+    if (code !== null && code !== game.code) this.found.delete(code);
+    return null;
   }
 
   /** One reading of the game, as the script would write it; null before there is a game in memory to name. */
@@ -231,7 +270,7 @@ export class GameReader {
     const trade = game?.trade;
     const spec = game?.position;
     if (!game || !trade || !spec || !("field_task" in trade)) return false;
-    const savePointer = this.dword(game, game.basePointer);
+    const savePointer = this.savePointer(game);
     if (!this.pointerOk(game, savePointer)) return false;
     const fieldSystem = this.dword(game, savePointer + spec.field_system);
     if (!this.pointerOk(game, fieldSystem)) return false;
@@ -250,7 +289,7 @@ export class GameReader {
     const game = this.game();
     const spec = game?.position;
     if (!game || !spec) return null;
-    const savePointer = this.dword(game, game.basePointer);
+    const savePointer = this.savePointer(game);
     if (!this.pointerOk(game, savePointer)) return null;
     const fieldSystem = this.dword(game, savePointer + spec.field_system);
     if (!this.pointerOk(game, fieldSystem)) return null;

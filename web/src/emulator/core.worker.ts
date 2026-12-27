@@ -6,7 +6,7 @@
 import { createSync } from "../lib/sync";
 import { PositionQueue } from "../lib/position";
 import { createUploader } from "../lib/upload";
-import { GameReader, type Peek } from "./gameReader";
+import { GameReader, findGame, type Peek } from "./gameReader";
 import { READER_GAMES } from "./games";
 import { describeRom, programPrint } from "./rom";
 import { DS_FPS, FastBeat, Pacer } from "./speed";
@@ -1060,7 +1060,7 @@ async function init(message: InitMessage) {
 async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array | null) {
   if (!core) return;
   const info = describeRom(new Uint8Array(rom, 0, Math.min(rom.byteLength, 0x200)), rom.byteLength);
-  const game = READER_GAMES.find((one) => one.code === info?.code);
+  const game = findGame(READER_GAMES, info?.code) ?? undefined;
   // Playing together in the game reads its camera and writes into its memory, so it is on only for a program it was checked on: a hack that keeps the game's code keeps things
   // elsewhere. Such a game is still played and tracked. (Worked out first, so nothing below waits between the game starting and running.)
   const print = game ? await programPrint(new Uint8Array(rom)) : null;

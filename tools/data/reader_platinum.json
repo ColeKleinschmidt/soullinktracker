@@ -1,6 +1,8 @@
 {
   "_about": "Where Pokemon Platinum (US) keeps what the tracker reads, in the DS's main memory (4 MB starting at 0x02000000). One table for every reader: the helper (tools/helper) reads this file, and tests/test_helper.py checks it against lua/soullink_reader.lua, which still has its own copy until the Lua is generated from here (phase 2 of docs/HELPER_AND_INSTALL_PLAN.md). Every number is hex text, so it can be compared with the Lua's.",
   "game_code": "CPUE",
+  "regions": ["CPUP", "CPUD", "CPUF", "CPUI", "CPUS"],
+  "_regions_about": "Other releases of Platinum (Europe; German, French, Italian and Spanish) laid out the same: the emulator's reader follows them by finding the pointer to the save data from the save's structure (web/src/emulator/findSave.ts) instead of the address below, which is the US release's. NONE of them has been run: no file of them was available, so the layout is an assumption that the search checks (a party of up to six whole Pokemon) rather than trusts. The in-game features stay off for them (they are on only for a program in `programs`). The Japanese (CPUJ) and Korean (CPUK) releases are not listed: their text is not in the western character table.",
   "name": "Pokemon Platinum (US)",
   "ram_start": "0x02000000",
   "ram_bytes": "0x400000",

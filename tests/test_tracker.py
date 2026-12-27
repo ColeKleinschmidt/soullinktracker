@@ -314,6 +314,17 @@ class SnapshotTests(unittest.TestCase):
         with self.assertRaisesRegex(platinum.SnapshotError, "Unsupported game"):
             platinum.parse_snapshot(json.dumps(snapshot))
 
+    def test_the_european_releases_are_read_the_same_and_the_japanese_and_korean_are_not(self):
+        for code in ("CPUP", "CPUD", "CPUF", "CPUI", "CPUS"):
+            snapshot = json.loads(make_snapshot([sample(1, party=(5, 20, 20))], {}))
+            snapshot["game_code"] = code
+            self.assertEqual(platinum.parse_snapshot(json.dumps(snapshot)).trainer.name, "Dawn", code)
+        for code in ("CPUJ", "CPUK"):
+            snapshot = json.loads(make_snapshot([], {}))
+            snapshot["game_code"] = code
+            with self.assertRaisesRegex(platinum.SnapshotError, "Unsupported game"):
+                platinum.parse_snapshot(json.dumps(snapshot))
+
     def test_wrong_memory_is_reported(self):
         junk = {(1, slot): b"\x5a" * pk4.BOX_SIZE for slot in range(1, 8)}
         with self.assertRaisesRegex(platinum.SnapshotError, "do not match"):

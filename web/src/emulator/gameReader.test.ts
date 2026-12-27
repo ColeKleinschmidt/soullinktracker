@@ -99,3 +99,86 @@ describe("tables", () => {
     expect(game.fields.pc).toEqual([4, 8]);
   });
 });
+
+describe("another release of the game, whose pointer to the save is found by the save's structure", () => {
+  const POINTER = 0x2101d2c;
+  /** The US memory as it is, but the game code of another release, and the pointer to the save kept somewhere else (the table's address is empty). */
+  function elsewhere(code: string, at = 0x2100c00) {
+    const ram = memory();
+    const value = ram.slice(POINTER - RAM_START, POINTER - RAM_START + 4);
+    ram.fill(0, POINTER - RAM_START, POINTER - RAM_START + 4);
+    ram.set(value, at - RAM_START);
+    ram.set(Uint8Array.from(code, (c) => c.charCodeAt(0)), HEADER_CODE_ADDRESS - RAM_START);
+    return { ram, value };
+  }
+  const sameAsUs = (text: string, code: string) => {
+    const read = JSON.parse(text);
+    const us = JSON.parse(new GameReader(peekOf(memory()), READER_GAMES).snapshot()!.text);
+    expect(read.game_code).toBe(code);
+    expect({ ...read, game_code: "CPUE" }).toEqual(us);
+  };
+
+  it("lists the other releases of the game, and follows each with the same table", () => {
+    const table = READER_GAMES.find((one) => one.code === "CPUE")!;
+    expect(table.regions).toEqual(["CPUP", "CPUD", "CPUF", "CPUI", "CPUS"]);
+    for (const code of table.regions) expect(new GameReader(peekOf(elsewhere(code).ram), READER_GAMES).game()).toBe(table);
+    // The Japanese and Korean releases are not followed: their text is not in the western table.
+    for (const code of ["CPUJ", "CPUK"]) expect(new GameReader(peekOf(elsewhere(code).ram), READER_GAMES).game()).toBeNull();
+  });
+
+  it("finds the pointer and reads the same snapshot as from the release the table is written for", () => {
+    const reader = new GameReader(peekOf(elsewhere("CPUS").ram), READER_GAMES);
+    const reading = reader.snapshot()!;
+    expect(reading.state).toBe("ok");
+    sameAsUs(reading.text, "CPUS");
+  });
+
+  it("finds the lowest of the pointers when several lead to the save, and passes over words that only look like one", () => {
+    const { ram, value } = elsewhere("CPUF", 0x2100c00);
+    ram.set(value, 0x2100d00 - RAM_START); // a second copy of the pointer, higher up
+    // A word that leads to a party header (6 of up to 6) whose Pokémon are not whole: built in free memory.
+    const decoy = 0x23a0000;
+    const header = decoy + 0xcff4 + 0x98 - RAM_START;
+    ram.set([6, 0, 0, 0, 3, 0, 0, 0], header);
+    ram.fill(0x5a, header + 8, header + 8 + 0x588);
+    ram.set([decoy & 255, (decoy >> 8) & 255, (decoy >> 16) & 255, decoy >>> 24], 0x2000100 - RAM_START);
+    const reader = new GameReader(peekOf(ram), READER_GAMES);
+    sameAsUs(reader.snapshot()!.text, "CPUF");
+  });
+
+  it("says no save while none is loaded, looks again only every few seconds, and reads once the save is there", () => {
+    const { ram, value } = elsewhere("CPUD");
+    ram.fill(0, 0x2100c00 - RAM_START, 0x2100c00 - RAM_START + 4);
+    let clock = 1000;
+    let big = 0;
+    const peek: Peek = (address, length) => { if (length >= 0x100000) big += 1; return peekOf(ram)(address, length); };
+    const reader = new GameReader(peek, READER_GAMES, () => clock);
+    expect(JSON.parse(reader.snapshot()!.text).state).toBe("no_save");
+    expect(reader.position()).toBeNull();
+    expect(big).toBe(1);
+    clock += 1000;
+    reader.snapshot();
+    reader.position();
+    expect(big).toBe(1); // not looked for again so soon
+    ram.set(value, 0x2100c00 - RAM_START);
+    clock += 3000;
+    expect(JSON.parse(reader.snapshot()!.text).state).toBe("ok");
+    expect(big).toBe(2);
+    // Once found, it is not searched for again.
+    for (let i = 0; i < 5; i++) { clock += 5000; reader.snapshot(); }
+    expect(big).toBe(2);
+  });
+
+  it("looks again if what it found stops being a save", () => {
+    const { ram } = elsewhere("CPUI");
+    let clock = 1000;
+    const reader = new GameReader(peekOf(ram), READER_GAMES, () => clock);
+    expect(reader.snapshot()!.state).toBe("ok");
+    ram.fill(0, 0x2100c00 - RAM_START, 0x2100c00 - RAM_START + 4); // the game was reset
+    expect(reader.snapshot()!.state).toBe("no_save");
+    const back = memory();
+    ram.set(back.subarray(POINTER - RAM_START, POINTER - RAM_START + 4), 0x2100e00 - RAM_START); // it comes back, at another place
+    clock += 4000;
+    expect(reader.snapshot()!.state).toBe("ok");
+  });
+});

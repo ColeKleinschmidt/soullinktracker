@@ -11,6 +11,9 @@ from . import pk4
 
 SNAPSHOT_FORMAT = 1
 SUPPORTED_GAME_CODE = "CPUE"  # Pokémon Platinum, US English
+# Other releases laid out the same (Europe, and the German, French, Italian and Spanish ones; tools/data/reader_platinum.json `regions`), which only the browser's reader
+# follows (it finds the save by its structure). Not run on any of them yet: no file of one was available. Japanese (CPUJ) and Korean (CPUK) text is not in the western table.
+OTHER_RELEASES = ("CPUP", "CPUD", "CPUF", "CPUI", "CPUS")
 
 PARTY_SLOTS = 6
 BOX_COUNT = 18
@@ -157,10 +160,10 @@ def parse_snapshot(text: str) -> GameState:
         raise SnapshotError("The Lua script and tracker versions do not match.")
 
     game_code = snapshot.get("game_code")
-    if game_code != SUPPORTED_GAME_CODE:
+    if game_code != SUPPORTED_GAME_CODE and game_code not in OTHER_RELEASES:
         raise SnapshotError(
-            f"Unsupported game '{game_code}'. Only US Pokémon Platinum "
-            f"({SUPPORTED_GAME_CODE}) is supported."
+            f"Unsupported game '{game_code}'. Only Pokémon Platinum "
+            f"({SUPPORTED_GAME_CODE}, and the European releases {', '.join(OTHER_RELEASES)}) is supported."
         )
     if snapshot.get("state") == "no_save":
         raise SaveNotLoaded("Waiting for you to load your save.")
