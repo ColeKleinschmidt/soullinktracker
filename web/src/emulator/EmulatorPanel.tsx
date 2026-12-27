@@ -10,6 +10,7 @@ import type { SyncStatus } from "../lib/sync";
 import { AudioOut } from "./audioOut";
 import { ControlsDialog } from "./ControlsDialog";
 import { useInGameMenu } from "./useInGameMenu";
+import { useScreenPlates } from "./useScreenPlates";
 import { TradeController } from "./tradeController";
 import { followerBitmap, prefetchFollower } from "./followerArt";
 import { SavesDialog, type GameAction } from "./SavesDialog";
@@ -390,6 +391,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const partnerFemale = partner?.female ?? false;
   // Meeting the partner is a menu inside the game (inGameMenu.ts): the worker draws it, these decide what it says.
   const menu = useInGameMenu({ session, trade: tradeNow, partner: partnerName, online: partnerOnline, playing });
+  // The level cap on the game's own party screen and the link on its summary are drawn by the worker over the game's bottom screen (screenPlates.ts).
+  useScreenPlates({ session, partner: partnerName, playing });
   const menuApi = useRef(menu);
   menuApi.current = menu;
   useEffect(() => {

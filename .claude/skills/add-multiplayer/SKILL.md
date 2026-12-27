@@ -33,7 +33,8 @@ Needs first: the game boots in our browser core and the reader finds its save an
 - **Trading is exactly the game's own**, trade evolution included. On by default; a run's rules can switch it off. One owner override (2026-12-27): a Pokémon can also be given **from a PC box** (the game's own trades are party-only); see `reference/03-trading.md`.
 - Their party and the trade menu open **from anywhere** on the idle field (key T, or the link button in the strip), not only beside them.
 - The partner is seen **with no lag and no collision**; a run has **up to 2 players**; speed-up keeps working for both.
-- Following Pokémon behave as in **HeartGold/SoulSilver**: one tile back on the owner's path, turning only when walking, looking at you when talked to.
+- Following Pokémon behave as in **HeartGold/SoulSilver**: one tile back on the owner's path, turning only when walking, looking at you when talked to. Talking to one is lively (twelve bubbles and movements, never the same twice running) and has the game's lock: the player is held, the words come out a letter at a time, nothing closes them before 1.2 s, no spamming.
+- The game's own party screen shows the **level cap** and its summary the **link** (the Pokémon this one is linked with), as plates over the bottom screen; the partner's Pokémon show yours.
 - The action-button badge is **blue**. No real DS wireless. Battles only if asked.
 
 Record new decisions here and in `add-game`'s `11-ui-conventions.md`.

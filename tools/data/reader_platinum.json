@@ -94,6 +94,23 @@
     "moves": "poketool/waza/pl_waza_tbl.narc",
     "forms": {"386": [495, 3], "413": [498, 2], "487": [500, 1], "492": [501, 1], "479": [502, 5]}
   },
+  "screens": {
+    "_about": "Which of the game's own screens is up (web/src/emulator/gameReader.ts screen(), proved on the real game in screenLab.test.ts). The field system keeps a process manager (pokeplatinum FieldProcessManager {parent, child}); the screen the player is in (party, summary, bag) is its child application (ApplicationManager {template {init, main, exit, overlay}, state, state, args, data, parent, child}), and it is told apart by the address of its main function, which is fixed in the program (so these two numbers are of the checked program only). The summary's own arguments (PokemonSummary: the party it shows, its type, how many, which one) and its screen's state (the page) say which Pokemon is shown.",
+    "field_process_manager": "0x0",
+    "manager_child": "0x4",
+    "app_main": "0x4",
+    "app_args": "0x18",
+    "app_data": "0x1C",
+    "app_child": "0x24",
+    "party_main": "0x0207E2A9",
+    "summary_main": "0x0208C489",
+    "summary_args_mons": "0x0",
+    "summary_first_mon": "0x8",
+    "summary_args_type": "0x11",
+    "summary_args_count": "0x13",
+    "summary_args_index": "0x14",
+    "summary_page": "0x6A4"
+  },
   "scene": {
     "_about": "The game's own trade animation and trade evolution (web/src/emulator/tradeScene.ts): the in-game trade's and the wireless trade's field tasks and the first bytes of each (nothing is run unless they are exactly there: US rev 1), a stretch of memory the game never uses for the copies of the two Pokemon, where the save data's page table is and which page holds the options, and the Pokedex inside the save. Addresses from pret/pokeplatinum, checked on the real game.",
     "npc_trade_task": "0206C680",

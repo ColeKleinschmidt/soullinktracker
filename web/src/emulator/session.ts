@@ -7,6 +7,7 @@ import type { Controls, Hotkey } from "./input";
 import { loadProblem } from "./rom";
 import { squeeze } from "./squeeze";
 import type { FromWorker, OwnedMon, Stats, ToWorker, TradeTerms, TradeOffer } from "./protocol";
+import type { PlateData } from "./screenPlates";
 import type { UiButton, UiScreen } from "./ui";
 
 export interface SessionHandlers {
@@ -137,6 +138,11 @@ export class EmulatorSession {
   /** What a Pokémon that follows does now that it was talked to (a movement and a bubble; `quiet`: it says nothing, only does it). */
   followerReact(who: "self" | "partner", emote: string, motion: string, quiet: boolean) {
     this.send({ type: "followerReact", who, emote, motion, quiet });
+  }
+
+  /** What to draw on the game's own party screen and summary (the level cap, the link of each Pokémon): the page's half of screenPlates.ts. */
+  setPlates(plates: PlateData) {
+    this.send({ type: "plates", cap: plates.cap, links: plates.links });
   }
 
   /** Asks for the menu about the partner from wherever the player stands (it opens only when the game is free for it). */

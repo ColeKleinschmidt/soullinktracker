@@ -8,6 +8,7 @@
 import { findBasePointer } from "./findSave";
 import type { MenuArtSpec } from "./menuArt";
 import type { PersonalSpec } from "./partyForm";
+import { readBoxMon } from "./pokemonBytes";
 import type { SoundSpec } from "./sdat";
 import type { SceneTable } from "./tradeScene";
 
@@ -41,6 +42,8 @@ export interface ReaderGame {
   programs: string[];
   /** Where the species data is in the game file (partyForm.ts), for the battle half of a Pokémon taken out of a PC box; null for a game with no table for it. */
   personal: PersonalSpec | null;
+  /** Which of the game's own screens is up and how to tell (see `GameReader.screen`); null for a game whose table does not say. */
+  screens: Record<string, number> | null;
   /** The game's own trade animation and evolution (tradeScene.ts), and where its Pokédex is in the save; null for a game whose table does not say. */
   scene: (Omit<SceneTable, "fieldTask"> & { pokedex: number }) | null;
   /** The Start menu's pictures (menuArt.ts), or null for a game with no table for them. */
@@ -65,6 +68,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
   const font = data.font as Record<string, string> | undefined;
   const openWorld = data.open_world as { maps?: number[] } | undefined;
   const scene = data.scene as Record<string, string> | undefined;
+  const screens = data.screens as Record<string, string> | undefined;
   const personal = data.personal as { narc?: string; growth?: string; moves?: string; forms?: Record<string, [number, number]> } | undefined;
   const art = data.menu_art as Record<string, unknown> | undefined;
   const sounds = data.sounds as { archive?: string; sequences?: Record<string, string>; cry?: string; mute?: string[] } | undefined;
@@ -92,6 +96,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
       cursorTiles: Number(art.cursor_tiles), cursorCells: Number(art.cursor_cells), cursorAnimations: Number(art.cursor_animations), icons: (art.icons ?? {}) as Record<string, number>,
     } : null,
     sounds: sounds && sounds.archive && sounds.sequences ? { archive: sounds.archive, sequences: sounds.sequences, ...(typeof sounds.cry === "string" ? { cry: sounds.cry } : {}), ...(Array.isArray(sounds.mute) ? { mute: sounds.mute } : {}) } : null,
+    screens: screens ? Object.fromEntries(Object.entries(screens).filter(([name]) => !name.startsWith("_")).map(([name, value]) => [name, hexNumber(value)])) : null,
     personal: personal && personal.narc && personal.growth ? { narc: personal.narc, growth: personal.growth, moves: personal.moves, forms: personal.forms ?? {} } : null,
     scene: scene ? {
       npcTask: hexNumber(scene.npc_trade_task), npcSignature: bytes(scene.npc_trade_signature),
@@ -105,6 +110,9 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
 /** The table for a game code: the one it is written for, or one that lists the code among its `regions`. */
 export const findGame = (games: readonly ReaderGame[], code: string | null | undefined): ReaderGame | null =>
   games.find((one) => one.code === code || (!!code && one.regions.includes(code))) ?? null;
+
+/** A screen of the game's own that is up (`GameReader.screen`). */
+export type GameScreen = { kind: "party" } | { kind: "summary"; type: number; count: number; index: number; page: number; pid: number | null; key: string | null };
 
 export const SNAPSHOT_FORMAT = 1;
 /** Looking for the save's pointer (another release than the table's) is not tried more often than this. */
@@ -280,6 +288,54 @@ export class GameReader {
     const fieldSystem = this.dword(game, savePointer + spec.field_system);
     if (!this.pointerOk(game, fieldSystem)) return false;
     return this.dword(game, fieldSystem + trade.field_task) === 0 && this.dword(game, fieldSystem + trade.field_running_map) === 1;
+  }
+
+  /** Which of the game's own screens is up, or null for none we know (the field, a menu of the field's own, a screen of a kind not listed, or no table): the party screen, or the
+   *  summary with where it is (which Pokémon of the party it shows, how many there are, the page), and the identity of the Pokémon (`pid` and the tracker's `key` of the one shown,
+   *  with `type` the kind of list it is in: 1 is the party). A few words read, so it is cheap, and never at every frame (the worker asks on a timer). */
+  screen(): GameScreen | null {
+    const game = this.game();
+    const spec = game?.screens;
+    const position = game?.position;
+    if (!game || !spec || !position) return null;
+    const savePointer = this.savePointer(game);
+    if (!this.pointerOk(game, savePointer)) return null;
+    const field = this.dword(game, savePointer + position.field_system);
+    if (!this.pointerOk(game, field)) return null;
+    const manager = this.dword(game, field + spec.field_process_manager);
+    if (!this.pointerOk(game, manager)) return null;
+    let app = this.dword(game, manager + spec.manager_child);
+    // The screen the player is in is the innermost application.
+    for (let depth = 0; depth < 4 && this.pointerOk(game, app); depth++) {
+      const inner = this.dword(game, app + spec.app_child);
+      if (!this.pointerOk(game, inner)) break;
+      app = inner;
+    }
+    if (!this.pointerOk(game, app)) return null;
+    const main = this.dword(game, app + spec.app_main);
+    if (main === spec.party_main) return { kind: "party" };
+    if (main !== spec.summary_main) return null;
+    const args = this.dword(game, app + spec.app_args);
+    const data = this.dword(game, app + spec.app_data);
+    if (!this.pointerOk(game, args) || !this.pointerOk(game, data)) return null;
+    const list = this.dword(game, args + spec.summary_args_mons);
+    const meta = this.ds(game, args + spec.summary_args_type, 4);
+    const page = this.ds(game, data + spec.summary_page, 1);
+    if (!this.pointerOk(game, list) || !meta || !page) return null;
+    const type = meta[0];
+    const count = meta[2];
+    const index = meta[3];
+    // The party is the game's party record (room for six and how many there are, then the Pokémon, whole, 236 bytes each); any other kind of list is not read.
+    let pid: number | null = null;
+    let key: string | null = null;
+    if (type === 1 && index < count && index < 6) {
+      const at = list + spec.summary_first_mon + index * 236;
+      pid = this.dword(game, at);
+      const raw = this.ds(game, at, 136);
+      const read = raw ? readBoxMon(raw.slice()) : null;
+      if (read?.kind === "mon") key = read.mon.key;
+    }
+    return { kind: "summary", type, count, index, page: page[0], pid, key };
   }
 
   /** Where the player is right now, as the script writes it ({"map":..,"x":..,"z":..,"facing":..}), or null while it cannot be read (a title screen, a battle being set

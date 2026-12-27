@@ -6,7 +6,7 @@
 import { createSync } from "../lib/sync";
 import { PositionQueue } from "../lib/position";
 import { createUploader } from "../lib/upload";
-import { GameReader, findGame, type Peek } from "./gameReader";
+import { GameReader, findGame, type GameScreen, type Peek } from "./gameReader";
 import { READER_GAMES } from "./games";
 import { describeRom, programPrint } from "./rom";
 import { DS_FPS, FastBeat, Pacer } from "./speed";
@@ -32,7 +32,8 @@ import { Sdat, loadSounds } from "./sdat";
 import { findRomFile } from "./ndsFiles";
 import { effectChannels } from "./effectMute";
 import { SfxMixer } from "./sfx";
-import { drawUi, lettersOf, UI_BUTTONS, type UiScreen } from "./ui";
+import { drawPlate, drawUi, lettersOf, UI_BUTTONS, type Plate, type UiScreen } from "./ui";
+import { NO_PLATES, ScreenWatch, type PlateData } from "./screenPlates";
 import { LookController, readOwnParty, type LookHost } from "./partyView";
 import { loadMenuArt, menuPictures, type MenuPictures } from "./menuArt";
 import { Curtain, FADE_MS } from "./curtain";
@@ -75,6 +76,8 @@ const SAVE_QUIET_MS = 1500;
 const POSITION_EVERY_MS = 33;
 /** How often the party is looked at, for the Pokémon that follows. */
 const PARTY_EVERY_MS = 250;
+/** How often the game's memory is asked which of its own screens is up (a few words; never at every frame). */
+const SCREEN_EVERY_MS = 150;
 /** While a trade is being made the player's keys are not given to the game for at most this long (the pages check, then both write: nothing may open a menu in between). */
 const TRADE_HOLD_MS = 6_000;
 /** The partner's figure goes if nothing has been heard of them for this long (the line sends their position again every few seconds while they play). */
@@ -261,7 +264,37 @@ function present(seen?: ReturnType<typeof readView>, layers?: Layers | null) {
     drawUi(context, uiScreen, iconImage, lettering, menuLook ? { pictures: menuLook, ticks: totalFrames - uiSince, arrived: uiArrived } : null, reveal);
     context.restore();
   }
+  const plate = plateNow();
+  if (plate) {
+    context.save();
+    context.scale(factor, factor);
+    drawPlate(context, plate, iconImage, lettering);
+    context.restore();
+  }
   cost.present += performance.now() - began;
+}
+
+/** What the page wants drawn on the game's own screens (screenPlates.ts), the screen that is up (read on a timer), and the settling of that reading. */
+let plates: PlateData = NO_PLATES;
+let gameScreen: GameScreen | null = null;
+const screenWatch = new ScreenWatch();
+
+/** The plate for the game's own screen that is up, or null: the level cap on the player's own party screen (not on the partner's, which is shown for looking), and on a summary the link of
+ *  the Pokémon it shows (the player's or, while looking at the partner's party or an offer, the partner's: either way, the one it is linked with). */
+function plateNow(): Plate | null {
+  const now = gameScreen;
+  if (!now || scene?.active) return null;
+  if (now.kind === "party") return plates.cap !== null && !looking?.active && !looking?.swapped ? { kind: "cap", level: plates.cap } : null;
+  const link = now.key ? plates.links[now.key] : null;
+  return link ? { kind: "link", ...link } : null;
+}
+
+/** Asks the game which of its screens is up (cheap, on a timer) and draws again when that changes while the game is paused (otherwise the next picture has it). */
+function watchScreen() {
+  if (!core || !ownReader) return;
+  const before = gameScreen;
+  gameScreen = screenWatch.read(ownReader.screen());
+  if (paused && JSON.stringify(before) !== JSON.stringify(gameScreen)) present();
 }
 
 /** The party icon of a Pokémon as an image to draw (the first of its two frames), made the first time it is wanted. */
@@ -1158,7 +1191,9 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   // Every write into the game goes through this reader: without it nothing is traded, shown or met.
   ownReader = together ? new GameReader(peek, READER_GAMES) : null;
   lastParty = "";
-  if (together) intervals.push(setInterval(watchParty, PARTY_EVERY_MS));
+  gameScreen = null;
+  screenWatch.forget();
+  if (together) intervals.push(setInterval(watchParty, PARTY_EVERY_MS), setInterval(watchScreen, SCREEN_EVERY_MS));
   if (game) startRoom();
   if (player && game) startUplink(player);
 }
@@ -1730,6 +1765,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       case "tradeApply": tradeApply(data.ticket, data); break;
       case "tradeRollback": tradeRollback(data.ticket); break;
       case "tradeRelease": tradeHoldUntil = 0; break;
+      case "plates": plates = { cap: data.cap, links: data.links }; break;
       case "followerReact": {
         // What the Pokémon that was talked to does: a movement and a bubble; with no words it is over after its movement (and no sooner than the least time).
         if (data.motion in MOTION_MS) talkLock.react(data.who, data.emote as Emote, data.motion as Motion, data.quiet);

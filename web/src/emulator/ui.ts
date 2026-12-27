@@ -284,3 +284,37 @@ export function drawUi(draw: Context, screen: UiScreen, icon: (species: number) 
   else drawMessage(draw, screen, icon, letters, look, reveal);
   draw.restore();
 }
+
+/** What is drawn over the bottom (touch) screen of the game's own party screen and summary, where there is only plain ground (screenPlates.ts says what and when). */
+export type Plate =
+  /** The level cap, on the party screen. */
+  | { kind: "cap"; level: number }
+  /** The Pokémon the one on the summary is linked with: its party icon, who it is, how it is. */
+  | { kind: "link"; icon: number | null; title: string; sub: string };
+
+/** Draws a plate on the bottom screen (which lies under the top one in the picture), in the look of the game's list windows, along the top of the screen's free ground: above its
+ *  rings and buttons (measured on the real party screen and summary). */
+export function drawPlate(draw: Context, plate: Plate, icon: (species: number) => CanvasImageSource | null, letters: Lettering) {
+  draw.save();
+  draw.translate(0, SCREEN_H);
+  draw.beginPath();
+  draw.rect(0, 0, SCREEN_W, SCREEN_H);
+  draw.clip();
+  draw.imageSmoothingEnabled = false;
+  const top = 3;
+  if (plate.kind === "cap") {
+    const text = `Level cap ${plate.level}`;
+    const w = letters.width(text) + 2 * FRAME + 20;
+    const inner = panel(draw, Math.round((SCREEN_W - w) / 2), top, w, 2 * FRAME + 18);
+    ink(draw, letters, text, inner.x + 10, inner.y + 1);
+  } else {
+    const inner = panel(draw, 4, top, SCREEN_W - 8, 2 * FRAME + 34);
+    const picture = plate.icon ? icon(plate.icon) : null;
+    if (picture) draw.drawImage(picture, inner.x + 3, inner.y + 1, 32, 32);
+    const textX = inner.x + (picture ? 40 : 10);
+    const room = inner.w - (textX - inner.x) - 8;
+    ink(draw, letters, fit(plate.title, room, letters), textX, inner.y + 1);
+    ink(draw, letters, fit(plate.sub, room, letters), textX, inner.y + 17, true);
+  }
+  draw.restore();
+}
