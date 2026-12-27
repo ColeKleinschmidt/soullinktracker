@@ -486,7 +486,13 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       if (current.current?.id !== id) return;
       statesNow.current = all;
       setStates(all);
-    }, () => undefined);
+    }, (failure) => {
+      // Not swallowed: a window that shows eight empty slots because the list could not be read looks like "no states", which is not what is wrong.
+      console.warn("The saved states could not be read:", failure);
+      if (current.current?.id !== id) return;
+      const why = describeFailure(failure);
+      raiseProblem(why.kind === "busy" ? HELD_NOTE : `The browser wouldn't list the saved states (${why.name}), so the Saves window may show them as empty.`, false);
+    });
   }, []);
 
   /** Takes a snapshot and keeps it in a slot. `say` is what to tell the player when it is kept (null: nothing, as for the automatic ones). */
@@ -885,10 +891,11 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const fastKey = settings.controls.hotkeys.fastForward.keys.map(keyName)[0];
   const fastToggleKey = settings.controls.hotkeys.fastForwardToggle.keys.map(keyName)[0];
   const shown = fastOn ? "Fast" : speedLabel(scale);
-  let tracking: { text: string; tone: "good" | "warn" | "muted" } | null = null;
+  // `stays`: a line that is about the whole game and stays true (shown for as long as it is); the others are about the moment and are shown for a few seconds (see stageLine).
+  let tracking: { text: string; tone: "good" | "warn" | "muted"; stays?: boolean } | null = null;
   if (game) {
-    if (!game.tracked) tracking = { text: "The tracker can't follow this game yet. You can still play it.", tone: "muted" };
-    else if (!player) tracking = { text: "Not connected to a run, so the tracker isn't following this game.", tone: "muted" };
+    if (!game.tracked) tracking = { text: "The tracker can't follow this game yet. You can still play it.", tone: "muted", stays: true };
+    else if (!player) tracking = { text: "Not connected to a run, so the tracker isn't following this game.", tone: "muted", stays: true };
     else if (uplink?.status.problem) tracking = { text: uplink.status.problem, tone: "warn" };
     else if (uplink?.state === "no_save") tracking = { text: "At the title screen. The tracker follows once you load your save.", tone: "muted" };
     else if (uplink?.status.pending) tracking = { text: "Sending your game to your run…", tone: "muted" };
@@ -903,8 +910,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const partnerLine = partnerOnline && partnerName ? `${partnerName} is in the game too${unseen}.` : null;
   const lineText = [trackingLine?.text, partnerLine].filter(Boolean).join(" ");
   // The words about the game lie over the bottom of the screen and never take room in the strip (the owner: the middle window must not change size when a game loads. A line in the strip
-  // made the screen shrink to make room for it, and grow back when it went). A warning stays; anything else is shown for a few seconds each time it changes (the top bar says whether
-  // the partner is here).
+  // made the screen shrink to make room for it, and grow back when it went). A warning, and "the tracker is not following this game", stay; anything else is shown for a few seconds each
+  // time it changes (the top bar says whether the partner is here).
   const [lineShown, setLineShown] = useState(true);
   useEffect(() => {
     if (!lineText) return;
@@ -912,7 +919,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     const timer = setTimeout(() => setLineShown(false), 8000);
     return () => clearTimeout(timer);
   }, [lineText]);
-  const stageLine = lineText && (trackingLine?.tone === "warn" || lineShown) ? (
+  const stageLine = lineText && (trackingLine?.tone === "warn" || trackingLine?.stays || lineShown) ? (
     <p role="status" className={`pointer-events-none absolute inset-x-1.5 bottom-full z-10 mb-1.5 rounded-lg border-2 border-ink bg-white px-2 py-0.5 text-center leading-tight shadow-[0_2px_0_#1c2947] ${
       trackingLine?.tone === "warn" ? "text-warn" : trackingLine ? "text-muted" : "text-good"}`}>
       {lineText}

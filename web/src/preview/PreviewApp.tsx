@@ -287,9 +287,9 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
   );
 }
 
-/** The three tiles at the right of the bar (you, Settings, your partner) are at least this wide when the bar has room for words: a short name ("Ash") made the account tile a narrow sliver
+/** The three tiles at the right of the bar (you, Settings, your partner) are at least this wide in every tier that shows words under the pictures: a short name ("Ash") made the account tile a narrow sliver
  *  beside Settings, and a name is short as often as not. */
-const RIGHT_TILE = "group-data-[bar=wide]/bar:min-w-[5.5rem] group-data-[bar=full]/bar:min-w-[5.5rem]";
+const RIGHT_TILE = "group-data-[bar=wide]/bar:min-w-[5.5rem] group-data-[bar=full]/bar:min-w-[5.5rem] group-data-[bar=short]/bar:min-w-[5.5rem]";
 
 /** A player's Discord picture, or one of Discord's own default ones. */
 function DiscordIcon({ url, fallback }: { url: string | null; fallback: number }) {
