@@ -729,6 +729,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         resumed: (ok) => {
           if (ok && resume) {
             resumedFrom.current = true;
+            // A reload a few seconds after a state goes on updating that place (reloading again and again must not fill the five places with the same moment).
+            autoPlace.current = { slot: resume.slot, since: resume.at };
             flash(`Resumed · ${ago(resume.at, Date.now())}`, { label: "Start over", run: () => void launch(file, again, { fresh: true }) }, 9000);
           } else {
             // The state could not be used: start the game from its own save instead, and say so.

@@ -20,7 +20,7 @@ node tools/two_player/rig.mjs status
 node tools/two_player/rig.mjs down      # stops only what `up` started, by the process ids it wrote down
 ```
 
-`up` prints the address of the owner's sign-in: open `http://127.0.0.1:8803/e2e/login/1` in your own browser (127.0.0.1, not localhost: the page's Origin is checked), pick your game file, then Saves → import your state → Load. Jeff is player 2 (`/e2e/login/2` signs a browser in as him).
+`up` prints the address of the owner's sign-in: open `http://127.0.0.1:8803/e2e/login/1` in your own browser (127.0.0.1, not localhost: the page's Origin is checked), pick your game file, then Saves → import your state → Load (the first time only: the browser keeps the game file and the game's place, so after a page reload or a restart of the server just open the same address again and press **Continue**; it is the same address, so the games kept for it are the same). Jeff is player 2 (`/e2e/login/2` signs a browser in as him).
 
 ## The pieces
 

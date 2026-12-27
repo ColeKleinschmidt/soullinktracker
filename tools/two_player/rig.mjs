@@ -70,7 +70,7 @@ if (command === "up") {
   pids.wander = background("wander", process.execPath, [`${HERE}wander.mjs`]);
   pids.trader = background("trader", process.execPath, [`${HERE}trader.mjs`]);
   writeFileSync(PIDS, JSON.stringify(pids));
-  console.log(`Up. Sign in as the owner at ${cfg.url}/e2e/login/1 (logs and shots are in ${DIR})`);
+  console.log(`Up. Sign in as the owner at ${cfg.url}/e2e/login/1 (logs and shots are in ${DIR}). The first time: pick the game file, then Saves, import the state and Load; after that the browser has the game kept, so press Continue.`);
 } else if (command === "down") {
   await down();
 } else if (command === "status") {
