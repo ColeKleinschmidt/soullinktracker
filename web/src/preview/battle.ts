@@ -39,6 +39,8 @@ export interface TypeChart {
 
 export function typeEffect(attack: string, defend: string): number {
   const row = CHART[attack];
+  // A type the built-in chart does not have (a hack's Fairy, with no table of its own read from the game) hits for the usual amount.
+  if (!row) return 1;
   if (row.none?.includes(defend)) return 0;
   if (row.strong?.includes(defend)) return 2;
   return row.weak?.includes(defend) ? 0.5 : 1;

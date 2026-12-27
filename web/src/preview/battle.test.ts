@@ -46,6 +46,13 @@ describe("Platinum type rules", () => {
     expect(TYPES).not.toContain("Fairy");
   });
 
+  it("does not fail on a hack's Fairy moves when the game has no table of its own", () => {
+    // Renegade Platinum has Fairy moves and Fairy Pokémon, but its type table has no Fairy rows.
+    expect(typeEffect("Fairy", "Dragon")).toBe(1);
+    expect(typeEffect("Water", "Fairy")).toBe(1);
+    expect(() => offence([mon(["Fairy"], "—", ["Tackle"])])).not.toThrow();
+  });
+
   it("matches the totals of the Generation 2 to 5 chart", () => {
     const counts = { 0: 0, 0.5: 0, 2: 0 };
     for (const a of TYPES) {
