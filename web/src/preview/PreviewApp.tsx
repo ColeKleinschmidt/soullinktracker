@@ -287,6 +287,10 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
   );
 }
 
+/** The three tiles at the right of the bar (you, Settings, your partner) are at least this wide when the bar has room for words: a short name ("Ash") made the account tile a narrow sliver
+ *  beside Settings, and a name is short as often as not. */
+const RIGHT_TILE = "group-data-[bar=wide]/bar:min-w-[5.5rem] group-data-[bar=full]/bar:min-w-[5.5rem]";
+
 /** A player's Discord picture, or one of Discord's own default ones. */
 function DiscordIcon({ url, fallback }: { url: string | null; fallback: number }) {
   return <img src={url ?? `https://cdn.discordapp.com/embed/avatars/${fallback}.png`} alt=""
@@ -298,7 +302,7 @@ function DiscordIcon({ url, fallback }: { url: string | null; fallback: number }
 function PartnerTag({ state }: { state: State }) {
   const status = state.partnerOnline ? "is playing" : "is away";
   return (
-    <div className="menu-tile partner-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5" title={`${PARTNER} ${status}`}>
+    <div className={`menu-tile partner-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5 ${RIGHT_TILE}`} title={`${PARTNER} ${status}`}>
       <span className="grid size-8 place-items-center">
         <NavIcon name={state.partnerOnline ? "signal" : "nosignal"} className="size-6" />
       </span>
@@ -336,7 +340,7 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
   // The local design preview has no accounts: it just shows who the made-up player is.
   if (!onLogOut && mode === "preview") {
     return (
-      <div className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5" aria-label={`Preview as ${name}`}>
+      <div className={`menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5 ${RIGHT_TILE}`} aria-label={`Preview as ${name}`}>
         <span className="grid size-8 place-items-center"><DiscordIcon url={avatar_url} fallback={0} /></span>
         <span className="max-w-28 truncate text-sm">{name}</span>
       </div>
@@ -363,7 +367,7 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
     <div ref={box} className="menu-tile-wrap relative flex">
       <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={`Your account, ${name}`}
         onClick={() => setOpen(!open)}
-        className={`menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5 ${open ? "bg-white/20!" : ""}`}>
+        className={`menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5 ${RIGHT_TILE} ${open ? "bg-white/20!" : ""}`}>
         <span className="grid size-8 place-items-center"><DiscordIcon url={avatar_url} fallback={0} /></span>
         <span className="max-w-28 truncate text-sm">{name}</span>
       </button>
@@ -777,7 +781,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
               ["gear", "Settings", "Settings", false, () => setMenu("bar")] as const,
             ]).map(([icon, label, title, pressed, onClick]) => (
               <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
-                className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2 pb-1.5 pt-0.5 ${pressed ? "bg-white/20!" : ""}`}>
+                className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2 pb-1.5 pt-0.5 ${RIGHT_TILE} ${pressed ? "bg-white/20!" : ""}`}>
                 <span className="grid size-8 place-items-center">
                   {icon === "ds" ? <img src={menuDs} alt="" className="sprite size-6" /> : <Icon name={icon} className="size-6" />}
                 </span>

@@ -43,6 +43,31 @@ export class StorageBusy extends Error {
 
 export const isBusy = (error: unknown): error is StorageBusy => error instanceof StorageBusy;
 
+/** What went wrong with a write, sorted by what the player can do about it: another tab holds the database (`busy`), the browser has no room (`room`), or something else (`other`, with the
+ *  browser's own name for it so that it can be told apart). Everything that failed used to be called "out of room", which sent a player with no states at all looking for one to delete. */
+export function describeFailure(failure: unknown): { kind: "busy" | "room" | "other"; name: string } {
+  if (isBusy(failure)) return { kind: "busy", name: "StorageBusy" };
+  const name = failure && typeof failure === "object" && "name" in failure && typeof failure.name === "string" ? failure.name : "Error";
+  // Chrome and Firefox both say QuotaExceededError; an older Firefox said NS_ERROR_DOM_QUOTA_REACHED.
+  return { kind: name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED" ? "room" : "other", name };
+}
+
+/** What this browser says it allows this site to keep, and how much is used (null when it does not say). */
+export async function storageRoom(): Promise<{ used: number; quota: number } | null> {
+  try {
+    const estimate = await navigator.storage?.estimate?.();
+    return estimate?.quota ? { used: estimate.usage ?? 0, quota: estimate.quota } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A size for a sentence: "282 MB", "11 GB". */
+export function sizeWords(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(bytes >= 1e10 ? 0 : 1)} GB`;
+  return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+}
+
 function open(): Promise<IDBDatabase> {
   if (!opened) {
     opened = new Promise((resolve, reject) => {
@@ -92,12 +117,20 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
+/** Done when the transaction is: a write that the browser could not commit (no room left, a disk that said no) fails at the commit, after its request has said it worked, so waiting for the
+ *  request alone reported states as kept that were not. */
 async function run<T>(store: StoreName, mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const database = await open();
   return new Promise((resolve, reject) => {
-    const request = work(database.transaction(store, mode).objectStore(store));
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    try {
+      const transaction = database.transaction(store, mode);
+      const request = work(transaction.objectStore(store));
+      transaction.oncomplete = () => resolve(request.result);
+      // A request that fails aborts its transaction, whose error is the same one; a commit that fails has only the transaction's. So the transaction is what is listened to.
+      transaction.onabort = () => reject(transaction.error ?? request.error ?? new DOMException("The browser cancelled the write.", "AbortError"));
+    } catch (failure) {
+      reject(failure);
+    }
   });
 }
 
@@ -149,7 +182,14 @@ export const library = {
     return run<StateRecord[]>("states", "readonly", (s) => s.index("game").getAll(game));
   },
   async putState(record: StateRecord): Promise<void> {
-    await run("states", "readwrite", (s) => s.put(record));
+    try {
+      await run("states", "readwrite", (s) => s.put(record));
+    } catch (failure) {
+      // A failure that is not about room or another tab (the database closing under us for a newer page, a disk hiccup) is tried once more; the next try reopens it if need be.
+      if (describeFailure(failure).kind !== "other") throw failure;
+      await new Promise((done) => setTimeout(done, 400));
+      await run("states", "readwrite", (s) => s.put(record));
+    }
   },
   async removeState(key: string): Promise<void> {
     await run("states", "readwrite", (s) => s.delete(key));

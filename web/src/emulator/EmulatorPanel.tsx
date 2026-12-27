@@ -16,7 +16,7 @@ import { SavesDialog, type GameAction } from "./SavesDialog";
 import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
 import { BIT, keyName, type Button as DsButton, type Hotkey } from "./input";
 import { browserId, cloud, cloudAvailable } from "./cloud";
-import { isBusy, library, sha1, supported, type RomEntry, type SaveRecord } from "./library";
+import { describeFailure, isBusy, library, sha1, sizeWords, storageRoom, supported, type RomEntry, type SaveRecord } from "./library";
 import { describeRom, formatBytes } from "./rom";
 import { EmulatorSession } from "./session";
 import { canFollow } from "./tracked";
@@ -204,6 +204,11 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const [game, setGame] = useState<Playing | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** Why save states are not being kept (see `keptFailed`): in the Saves window until one is kept or it is dismissed, and over the game for a few seconds when it first happens. */
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
+  const [problemOver, setProblemOver] = useState(false);
+  const problemNow = useRef<string | null>(null);
+  const problemTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [roms, setRoms] = useState<RomEntry[]>([]);
   /** For the kept games' cards: each game's own save as kept, and the note of where its newest automatic state is (resume.ts). */
   const [kept, setKept] = useState<Record<string, KeptSave | null>>({});
@@ -440,6 +445,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     clearTimeout(toastTimer.current);
     setGame(null); setLiveParty(null); setUplink(null); setPartnerOnline(false); setTradeNow(null); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
     setStates([]); setCanUndo(false); setToast(null); setSavesOpen(false);
+    problemNow.current = null; clearTimeout(problemTimer.current); setSaveProblem(null); setProblemOver(false);
   }, []);
 
   const hotkey = useCallback((which: Hotkey) => {
@@ -494,13 +500,47 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     try {
       await library.putState({ key: stateKey(now.id, slot), game: now.id, slot, at: shot.at, bytes: shot.bytes, saveHash: shot.saveHash ?? undefined, thumb: shot.picture, title: now.title });
     } catch (failure) {
-      flash(isBusy(failure) ? HELD_NOTE : "This browser is out of room for save states. Delete one you don't need.");
+      // The player pressing a key or a button is told at once; a state kept by itself fails quietly (said once, not every 20 seconds).
+      const words = await failureWords(failure, say !== null);
+      raiseProblem(words, say !== null);
       return false;
     }
+    clearProblem();
     if (isAuto(slot)) void noteResume(now.id, shot.at, shot.saveHash ?? undefined, shot.picture);
     refreshStates(now.id);
     if (say) flash(say);
     return true;
+  }
+
+  /** Why a state could not be kept, in words that say what really happened. (Every failure used to say "out of room, delete one you don't need", also to a player with no states.) */
+  async function failureWords(failure: unknown, manual: boolean): Promise<string> {
+    console.warn("A save state could not be kept:", failure);
+    const why = describeFailure(failure);
+    if (why.kind === "busy") return HELD_NOTE;
+    if (why.kind === "room") {
+      const room = await storageRoom();
+      const limits = room ? ` (it allows ${sizeWords(room.quota)} and ${sizeWords(room.used)} is used)` : "";
+      return `This browser says it has no room left for this site${limits}. ${statesNow.current.length ? "Delete a state you don't need, or free some space on this computer." : "Free some space on this computer's drive."}`;
+    }
+    return `The browser wouldn't keep the state (${why.name}). ${manual ? "Try again." : "It will try again in a moment."}`;
+  }
+
+  /** Shows why states are not being kept: in the Saves window, and over the game for a few seconds when it first happens (or each time, if the player asked for the state). */
+  function raiseProblem(words: string, loud: boolean) {
+    const was = problemNow.current;
+    problemNow.current = words;
+    setSaveProblem(words);
+    if (!loud && was) return;
+    setProblemOver(true);
+    clearTimeout(problemTimer.current);
+    problemTimer.current = setTimeout(() => setProblemOver(false), 10_000);
+  }
+  function clearProblem() {
+    if (problemNow.current === null) return;
+    problemNow.current = null;
+    clearTimeout(problemTimer.current);
+    setSaveProblem(null);
+    setProblemOver(false);
   }
 
   /** What the picker's card for this game says it will continue from: the newest automatic state (see resume.ts). */
@@ -667,7 +707,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     const slot = firstFreeSlot(statesNow.current);
     if (!slot) { tell("All eight slots are full. Delete one first."); return; }
     await library.putState({ key: stateKey(now.id, slot), game: now.id, slot, at: parsed.info.at, bytes: parsed.bytes, thumb: parsed.thumb, title: now.title })
-      .then(() => { refreshStates(now.id); tell(`Added as slot ${slotNumber(slot)}. Press Load on it to go there.`, slot); }, () => tell("This browser is out of room for save states. Delete one you don't need."));
+      .then(() => { refreshStates(now.id); tell(`Added as slot ${slotNumber(slot)}. Press Load on it to go there.`, slot); }, async (failure) => tell(await failureWords(failure, true)));
   }
 
   /** Starts a game from its file. Called straight from the player's click, drop or key press, so the sound is allowed to start. `fresh`: from the game's own save, not from
@@ -861,9 +901,21 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const trackingLine = tracking && tracking.tone !== "good" ? tracking : null;
   const unseen = game?.tracked && !game.together ? ", but this version of the game can't show them yet" : "";
   const partnerLine = partnerOnline && partnerName ? `${partnerName} is in the game too${unseen}.` : null;
-  const stageLine = trackingLine || partnerLine ? (
-    <p role="status" className={`leading-tight ${trackingLine?.tone === "warn" ? "text-warn" : trackingLine ? "text-muted" : "text-good"}`}>
-      {[trackingLine?.text, partnerLine].filter(Boolean).join(" ")}
+  const lineText = [trackingLine?.text, partnerLine].filter(Boolean).join(" ");
+  // The words about the game lie over the bottom of the screen and never take room in the strip (the owner: the middle window must not change size when a game loads. A line in the strip
+  // made the screen shrink to make room for it, and grow back when it went). A warning stays; anything else is shown for a few seconds each time it changes (the top bar says whether
+  // the partner is here).
+  const [lineShown, setLineShown] = useState(true);
+  useEffect(() => {
+    if (!lineText) return;
+    setLineShown(true);
+    const timer = setTimeout(() => setLineShown(false), 8000);
+    return () => clearTimeout(timer);
+  }, [lineText]);
+  const stageLine = lineText && (trackingLine?.tone === "warn" || lineShown) ? (
+    <p role="status" className={`pointer-events-none absolute inset-x-1.5 bottom-full z-10 mb-1.5 rounded-lg border-2 border-ink bg-white px-2 py-0.5 text-center leading-tight shadow-[0_2px_0_#1c2947] ${
+      trackingLine?.tone === "warn" ? "text-warn" : trackingLine ? "text-muted" : "text-good"}`}>
+      {lineText}
     </p>
   ) : null;
   const infoLines = trackingLine || partnerLine ? (
@@ -978,12 +1030,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         <div ref={host} hidden={!playing} data-smooth={smooth || undefined} style={{ width: size + 6 }}
           className={`emu-screen relative ${paused || !visible ? "emu-paused" : ""} ${focused ? "emu-focused" : ""}`} />
         {/* A passing word (a toast) is one short line in a small white card; a problem that stays is the wider yellow one, which may take as many lines as it needs. */}
-        {playing && (toast || soundBreaking || note) && (
+        {playing && (toast || (problemOver && saveProblem) || soundBreaking || note) && (
           <div role="status" className={`absolute top-12 z-10 flex items-center gap-2 rounded-lg border-2 border-ink shadow-[0_3px_0_#1c2947] ${toast
             ? "left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 whitespace-nowrap bg-white py-1 pl-3 pr-1 text-[13px] font-bold"
             : "inset-x-2 flex-wrap bg-warn-soft p-1.5"}`}>
             <span className={toast ? "min-w-0 truncate" : "min-w-0 flex-1"}>
-              {toast ? toast.text : soundBreaking ? "The sound is breaking up: this computer can't keep up. Try a lower speed, or close other tabs." : note}
+              {toast ? toast.text : problemOver && saveProblem ? saveProblem : soundBreaking ? "The sound is breaking up: this computer can't keep up. Try a lower speed, or close other tabs." : note}
             </span>
             {toast?.action && <Button onClick={() => { toast.action?.run(); setToast(null); }}>{toast.action.label}</Button>}
           </div>
@@ -1050,7 +1102,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
                 </div>
               </Popup>
             )}
-            {/* On the Play page the lines about the game are in the same strip as the buttons, so the strip's bottom is the game's bottom (the cards beside it end there too). */}
+            {/* On the Play page the lines about the game lie over the bottom of the screen, just above the strip (see stageLine): the strip is the buttons alone, so the game is one size. */}
             {stage && !fullscreen && stageLine}
           </div>
         )}
@@ -1064,7 +1116,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       <input ref={importer} type="file" accept=".sav,.dsv,.sav.bak" hidden onChange={(event) => { void chooseSave(event.target.files); event.target.value = ""; }} />
       <input ref={stateFiler} type="file" accept=".slstate" hidden onChange={(event) => { void addStateFile(event.target.files); event.target.value = ""; }} />
       {savesOpen && playing && (
-        <SavesDialog title={game?.title ?? ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} cloud={cloudAvailable(player) ? { on: settings.cloudSave, onChange: (on) => change({ cloudSave: on }) } : null} busy={busy} importing={!!importing}
+        <SavesDialog title={game?.title ?? ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} cloud={cloudAvailable(player) ? { on: settings.cloudSave, onChange: (on) => change({ cloudSave: on }) } : null} busy={busy} importing={!!importing} problem={saveProblem} notice={toast && !toast.action ? toast.text : null} onDismissProblem={clearProblem}
           keys={{ save: settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key", load: settings.controls.hotkeys.quickLoad.keys.map(keyName)[0] ?? "no key", next: settings.controls.hotkeys.nextSlot.keys.map(keyName)[0] ?? "no key" }}
           onSave={(slot) => void saveSlot(slot)} onLoad={(record) => void loadRecord(record)} onDelete={(record) => void deleteState(record)} onDownload={(record) => void downloadState(record)}
           onAddFile={() => stateFiler.current?.click()} onUndo={() => void undoLoad()} onQuickSlot={(number) => change({ quickSlot: number })} onResume={(resume) => change({ resume })}
