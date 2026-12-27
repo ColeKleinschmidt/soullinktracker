@@ -24,10 +24,13 @@ import { useEmulatorSettings } from "./settings";
 import { NORMAL_STEP, SPEED_STEPS, clampStep, speedLabel } from "./speed";
 import { fastReadout } from "./fastReadout";
 import { continueFrom, forgetResume, rememberResume, resumeNotes, topScreenOf, type ResumeNote } from "./resume";
-import { ago, firstFreeSlot, hashBytes, isAuto, nextAutoSlot, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type KeptSave, type SlotId, type StateRecord } from "./states";
+import { ago, autoSlotFor, firstFreeSlot, hashBytes, isAuto, nextQuickSlot, readStateFile, resumableState, slotId, slotNumber, stateFile, stateKey, type KeptSave, type SlotId, type StateRecord } from "./states";
 
-/** How often the game's state is kept by itself while it is played. */
-const AUTO_STATE_MINUTES = 1;
+/** How often the game's state is kept by itself while it is played: often, so a page that is reloaded or closed (which cannot finish a save as it goes) loses a few seconds of play and the
+ *  picker's Continue is there (a state every minute left the first minute of a game with none: the card said "Nothing saved yet", and Play started it over). */
+const AUTO_STATE_EVERY_MS = 20_000;
+/** A new automatic place is started this long after the newest one was; in between the newest is kept up to date (see autoSlotFor), so the five places stay about this far apart. */
+const AUTO_STATE_SPACING_MS = 55_000;
 /** A game that has only just started is at its title screen, which is not worth keeping over a state from the game before. */
 const AUTO_STATE_AFTER_MS = 30_000;
 
@@ -176,6 +179,10 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const statesNow = useRef<StateRecord[]>([]);
   const startedAt = useRef(0);
   const resumedFrom = useRef(false);
+  /** The game was just moved by a load: the next automatic state starts a new place, so what was in the newest one is kept. */
+  const startNewAuto = useRef(false);
+  /** Which automatic place is being kept up to date, and since when (see autoSlotFor). */
+  const autoPlace = useRef<{ slot: SlotId; since: number } | null>(null);
   const busyNow = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stateFiler = useRef<HTMLInputElement>(null);
@@ -415,7 +422,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   // An automatic save state every minute while the game is being played (it costs the game about one frame: see squeeze.ts).
   useEffect(() => {
     if (!playing || !settings.resume) return;
-    const every = setInterval(() => { if (!pausedNow.current && document.visibilityState === "visible") void actions.current.auto(); }, AUTO_STATE_MINUTES * 60_000);
+    const every = setInterval(() => { if (!pausedNow.current && document.visibilityState === "visible") void actions.current.auto(); }, AUTO_STATE_EVERY_MS);
     return () => clearInterval(every);
   }, [playing, settings.resume]);
 
@@ -428,6 +435,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     current.current = null;
     statesNow.current = [];
     resumedFrom.current = false;
+    startNewAuto.current = false;
+    autoPlace.current = null;
     clearTimeout(toastTimer.current);
     setGame(null); setLiveParty(null); setUplink(null); setPartnerOnline(false); setTradeNow(null); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
     setStates([]); setCanUndo(false); setToast(null); setSavesOpen(false);
@@ -516,6 +525,10 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     if (!result.ok) { flash("That state couldn't be loaded. The game carries on as it was."); return; }
     setCanUndo(result.canUndo);
     setSavesOpen(false);
+    // The game is somewhere the player chose, not at its title: it is worth keeping from now on (so a reload a moment later still has Continue), in a place of its own.
+    resumedFrom.current = true;
+    startNewAuto.current = true;
+    window.setTimeout(() => void actions.current.auto(), 1500);
     flash(isAuto(record.slot) ? "Went back to an automatic state." : `Loaded slot ${slotNumber(record.slot)}.`, { label: "Undo", run: () => void undoLoad() });
   });
 
@@ -532,7 +545,10 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     if (!now || !session.current || !settingsNow.current.resume || busyNow.current) return;
     if (!resumedFrom.current && performance.now() - startedAt.current < AUTO_STATE_AFTER_MS) return;
     busyNow.current = true;
-    try { await keepState(nextAutoSlot(statesNow.current.filter((one) => isAuto(one.slot))), null); } finally { busyNow.current = false; }
+    try {
+      const place = autoSlotFor(statesNow.current.filter((one) => isAuto(one.slot)), Date.now(), AUTO_STATE_SPACING_MS, autoPlace.current, startNewAuto.current);
+      if (await keepState(place.slot, null)) { autoPlace.current = place; startNewAuto.current = false; }
+    } finally { busyNow.current = false; }
   }
 
   function quickSave() { void saveSlot(slotId(settingsNow.current.quickSlot)); }

@@ -95,6 +95,15 @@ export function firstFreeSlot(taken: readonly StateRecord[]): SlotId | null {
   return null;
 }
 
+/** Where an automatic state taken at `now` goes, and since when that place has been the one being kept up to date. The state is kept often (so that a page that is reloaded or closed
+ *  loses little of where the player was), and the older places must not be pushed out by that: `place` (what the last one was) is kept up to date in its own place until it has
+ *  been the one for `spacingMs`, and a new place is started only then, so the places stay about a spacing apart (five of them: the last few minutes). `startNew` begins a new
+ *  place at once (the game was just moved by a load, so what was there before is kept). */
+export function autoSlotFor(autos: readonly StateRecord[], now: number, spacingMs: number, place: { slot: SlotId; since: number } | null, startNew = false): { slot: SlotId; since: number } {
+  if (!startNew && place && now >= place.since && now - place.since < spacingMs && autos.some((one) => one.slot === place.slot)) return place;
+  return { slot: nextAutoSlot(autos), since: now };
+}
+
 /** Where the next automatic state goes: an empty place, else the oldest one's. */
 export function nextAutoSlot(autos: readonly StateRecord[]): SlotId {
   let oldest: SlotId = autoId(1);

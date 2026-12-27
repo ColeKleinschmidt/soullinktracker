@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  AUTO_COUNT, SLOT_COUNT, ago, autoId, firstFreeSlot, hashBytes, nextAutoSlot, nextQuickSlot, packState, readStateFile, resumableState, slotId, stateFile, stateKey, unpackState,
+  AUTO_COUNT, SLOT_COUNT, ago, autoId, autoSlotFor, firstFreeSlot, hashBytes, nextAutoSlot, nextQuickSlot, packState, readStateFile, resumableState, slotId, stateFile, stateKey, unpackState,
   type StateRecord,
 } from "./states";
 
@@ -43,6 +43,38 @@ describe("where a state goes", () => {
     expect(nextAutoSlot([record("a1", 10)])).toBe("a2");
     const full = Array.from({ length: AUTO_COUNT }, (_, index) => record(autoId(index + 1), [50, 10, 30, 20, 40][index]));
     expect(nextAutoSlot(full)).toBe("a2");
+  });
+
+  it("keeps one automatic place up to date for a spacing, then starts the next, so the places stay a spacing apart however often a state is kept", () => {
+    const spacing = 55_000;
+    // A state every 20 s for ten minutes, as the panel keeps them: simulate what is kept.
+    let kept: StateRecord[] = [];
+    let place: { slot: string; since: number } | null = null;
+    const slotsUsed: string[] = [];
+    for (let at = 1_000_000; at < 1_000_000 + 600_000; at += 20_000) {
+      place = autoSlotFor(kept, at, spacing, place);
+      slotsUsed.push(place.slot);
+      kept = [...kept.filter((one) => one.slot !== place!.slot), record(place.slot, at)];
+    }
+    // Three states in a place (0, 20 and 40 s), then the next place at 60 s, and so on; the sixth place is the first again (five places).
+    expect(slotsUsed.slice(0, 12)).toEqual(["a1", "a1", "a1", "a2", "a2", "a2", "a3", "a3", "a3", "a4", "a4", "a4"]);
+    expect(new Set(slotsUsed)).toEqual(new Set(["a1", "a2", "a3", "a4", "a5"]));
+    // The places hold times about a minute apart, all five of them kept.
+    const times = kept.map((one) => one.at).sort((a, b) => a - b);
+    expect(times.length).toBe(AUTO_COUNT);
+    for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(55_000);
+  });
+
+  it("starts a new automatic place at once after a load, and when the place was taken away", () => {
+    const spacing = 55_000;
+    const place = { slot: "a1", since: 1_000_000 };
+    const one = [record("a1", 1_020_000)];
+    expect(autoSlotFor(one, 1_030_000, spacing, place)).toEqual(place);
+    expect(autoSlotFor(one, 1_030_000, spacing, place, true)).toEqual({ slot: "a2", since: 1_030_000 });
+    expect(autoSlotFor([], 1_030_000, spacing, place)).toEqual({ slot: "a1", since: 1_030_000 }); // deleted by the player
+    expect(autoSlotFor(one, 900_000, spacing, place)).toEqual({ slot: "a2", since: 900_000 }); // the clock went back
+    // The manual places are never taken for automatic ones.
+    expect(autoSlotFor([record("s1", 1_000_000)], 1_010_000, spacing, null).slot).toBe("a1");
   });
 
   it("steps the quick slot round", () => {
