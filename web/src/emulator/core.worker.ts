@@ -153,6 +153,8 @@ let uiStyle: UiStyle | null = null;
 /** How a person is drawn in this game (the table's `figure` block): without it neither the partner nor the following Pokémon are drawn. */
 let figureSpec: FigureSpec | null = null;
 let followersAllowed = false;
+/** Whether the player's own first Pokémon is drawn behind them (false where the game has its own: only the partner's is then drawn). */
+let ownFollowerAllowed = true;
 /** Whether the menus we draw inside the game can be: the page asked for them (meeting, trading) only when the game's table says how to draw and drive them. */
 const menusOn = () => !!lookSpec && !!uiStyle;
 let talkLock = new TalkLock(null);
@@ -661,7 +663,7 @@ function drawOverlays(view: View, layers: Layers | null) {
         });
       }
     };
-    if (view.state === 0) follower(placeFollower(view, selfTrail, followerSelf, now, talking === "self" ? view.at : null), "self");
+    if (view.state === 0 && ownFollowerAllowed) follower(placeFollower(view, selfTrail, followerSelf, now, talking === "self" ? view.at : null), "self");
     if (partnerHere && partnerState === 0) follower(placeFollower(view, partnerTrail, followerPartner, now, talking === "partner" ? view.at : null), "partner");
   }
 
@@ -1170,6 +1172,7 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   uiStyle = together?.uiStyle ?? null;
   figureSpec = together?.figure ?? null;
   followersAllowed = !!together?.followers;
+  ownFollowerAllowed = together?.ownFollower ?? true;
   // A game with following Pokémon of its own gets none of ours: neither player's is drawn, whatever the page asks.
   if (!followersAllowed) followersShown = false;
   talkLock = new TalkLock(lookSpec?.talk ?? null);
@@ -1211,7 +1214,7 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   if (together?.icons && typeof OffscreenCanvas !== "undefined") {
     try { iconSet = loadIcons(new Uint8Array(rom), together.icons); } catch { iconSet = null; }
   }
-  post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game, together: !!together, followers: followersAllowed });
+  post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game, together: !!together, followers: followersAllowed, ownFollower: followersAllowed && ownFollowerAllowed });
   running = true;
   statSince = performance.now();
   restartPacing();
@@ -1761,7 +1764,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         followerSelf = data.self;
         followerPartner = data.partner;
         // Their cries are drawn from now on, a little in each frame (a hitch while the game's sound goes on would be heard).
-        if (followersShown) { askCry(followerSelf); askCry(followerPartner); }
+        if (followersShown) { if (ownFollowerAllowed) askCry(followerSelf); askCry(followerPartner); }
         break;
       case "resolution": setResolution(data.factor); break;
       case "partner":

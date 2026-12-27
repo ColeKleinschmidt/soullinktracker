@@ -113,10 +113,20 @@ describe("a game's table that leaves things out", () => {
     expect(parseGame({ ...raw, features: { followers: false } }).followers).toBe(false);
     expect(parseGame({ ...raw, features: {} }).followers).toBe(false);
     expect(without("features").followers).toBe(false);
+    expect(without("features").ownFollower).toBe(true);
     // (A game with its own following Pokémon, as HeartGold and SoulSilver have: its table says false and everything else of playing together can stay.)
     const own = parseGame({ ...raw, game_code: "IPKE", features: { followers: false } });
     expect(own.followers).toBe(false);
     expect(own.look).not.toBeNull();
+  });
+
+  it("draws only the partner's following Pokémon where the game has its own for the player", () => {
+    expect(platinum.ownFollower).toBe(true);
+    // HeartGold and SoulSilver: ours are on, for the other player; the player's own is the game's.
+    const hgss = parseGame({ ...raw, game_code: "IPKE", features: { followers: true, own_follower: false } });
+    expect(hgss.followers).toBe(true);
+    expect(hgss.ownFollower).toBe(false);
+    expect(parseGame({ ...raw, features: { followers: true } }).ownFollower).toBe(true);
   });
 
   it("is found by its game code among the tables", () => {

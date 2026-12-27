@@ -128,7 +128,7 @@ export interface Stats {
 export type FromWorker =
   | { type: "ready" }
   /** The game started. `tracked` says whether the tracker has a table for it (a Pokémon game it knows). */
-  | { type: "loaded"; title: string; code: string; tracked: boolean; together: boolean; /** Whether our own following Pokémon are drawn for this game (its table says so); false for a game with its own. */ followers: boolean }
+  | { type: "loaded"; title: string; code: string; tracked: boolean; together: boolean; /** Whether our own following Pokémon are drawn for this game (its table says so); false for a game with its own. */ followers: boolean; /** Whether the player's own first Pokémon is drawn too (false for a game with following Pokémon of its own: only the partner's is). */ ownFollower: boolean }
   | { type: "failed"; code: number }
   | { type: "stats"; stats: Stats }
   /** The game wrote its save (sent a moment after the last write). `at` is when the worker read it: a save state taken after that moment holds this save or a newer one. */

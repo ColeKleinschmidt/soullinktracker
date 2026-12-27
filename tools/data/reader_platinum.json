@@ -129,8 +129,9 @@
     "summary_page": "0x6A4"
   },
   "features": {
-    "_about": "Which of this tool's features a game takes. `followers`: our own following Pokemon (the first Pokemon of each player drawn walking behind them, and talking to it). Leave it out or set it false for a game that has following Pokemon of its own (HeartGold and SoulSilver): neither player's is then drawn and the setting is not offered. A missing block means every one of them is off.",
-    "followers": true
+    "_about": "Which of this tool's features a game takes. `followers`: our own following Pokemon (the first Pokemon of each player drawn walking behind them, and talking to it). Leave it out or set it false for a game that draws none of ours: nothing is drawn and the setting is not offered. `own_follower`: whether the first Pokemon of the player themself is drawn (the default); set it false for a game that has following Pokemon of its own (HeartGold and SoulSilver), so that only the other player's is drawn on this player's screen, and A on a Pokemon behind the player stays the game's. A missing block means every one of them is off.",
+    "followers": true,
+    "own_follower": true
   },
   "look": {
     "_about": "What this game's own screens look like and how its menus answer, for web/src/emulator/partyView.ts (it opens the Start menu, moves to POKeMON or SAVE, and tells the party list, the summary and the submenu apart by pixels of the top and bottom screens), curtain.ts (the fade between screens) and the talk to a following Pokemon. Parsed by lookSpec.ts. Every number here is a plain JSON number (pixels of the 256 by 192 screen, colours as [r, g, b], frames of 1/60 s), NOT hex text, and was measured on the real game's screens (partyViewLab.test.ts). A game whose screens differ gets its own numbers; the driving in partyView.ts assumes the menu's shape (the button opens a list with the Pokemon entry a fixed number of entries from the bottom, A on a Pokemon opens a submenu whose first entry is SUMMARY), which a game with another shape needs code for. A missing or incomplete block turns looking at the partner's party, the partner menu and saving through the menu off.",

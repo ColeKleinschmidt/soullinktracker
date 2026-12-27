@@ -61,6 +61,8 @@ export interface ReaderGame {
   uiStyle: UiStyle | null;
   /** Whether our own following Pokémon are drawn for this game (the table's `features.followers`, and it needs the `figure` block to draw them with); false for a game that has its own, or whose table does not say. */
   followers: boolean;
+  /** Whether the player's own first Pokémon is drawn behind them too (the table's `features.own_follower`, true unless it says false): false for a game that has following Pokémon of its own, where only the other player's is drawn by us. */
+  ownFollower: boolean;
 }
 
 /** Bytes at a DS address (0x02xxxxxx), or null if they are not readable. The bytes may be a view of the emulator's memory: copy what is kept. */
@@ -111,6 +113,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
     uiStyle: parseUiStyle(data.ui),
     figure: parseFigure(data.figure),
     followers: (data.features as { followers?: unknown } | undefined)?.followers === true && parseFigure(data.figure) !== null,
+    ownFollower: (data.features as { own_follower?: unknown } | undefined)?.own_follower !== false,
     screens: screens ? Object.fromEntries(Object.entries(screens).filter(([name]) => !name.startsWith("_")).map(([name, value]) => [name, hexNumber(value)])) : null,
     personal: personal && personal.narc && personal.growth ? { narc: personal.narc, growth: personal.growth, moves: personal.moves, forms: personal.forms ?? {} } : null,
     scene: scene ? {
