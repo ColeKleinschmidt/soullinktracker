@@ -246,7 +246,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         # `claimed` only catches a page left open from a different account or run.
         if claimed is not None and claimed != player.tracking_key:
             raise HTTPException(409, "Your account or run changed. Reload the page.")
-        return trackers.get(player.tracking_key)
+        return trackers.get(player.tracking_key, (player.run or {}).get("game"))
 
     def helper_player(request: Request) -> Player | None:
         """The player a paired helper uploads for, when the request carries its token (`Authorization: Bearer`), else None (a browser's cookie).
@@ -265,7 +265,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
         session and the run in the page's key. A page says it is reading its own emulator (not a folder the Lua script writes) with `X-Reader: emulator`."""
         player = helper_player(request)
         if player:
-            return trackers.get(player.tracking_key), "helper"
+            return trackers.get(player.tracking_key, (player.run or {}).get("game")), "helper"
         require_own_page(request)
         reader = "emulator" if request.headers.get("x-reader") == "emulator" else "page"
         return own_tracker(request, request.headers.get("x-player", "")), reader

@@ -10,7 +10,7 @@ import { spriteUrl } from "../lib/sprites";
 import { AreaPlate } from "./AreaPlate";
 import type { WonWith } from "./data";
 import { Icon } from "./icons";
-import { type LoadedMap, type TrainerMon, type TrainerPack, pictureUrl, useMapPack } from "./mapPack";
+import { type LoadedMap, type TrainerMon, type TrainerPack, pictureUrl, speciesName, speciesTypes, useMapPack } from "./mapPack";
 import { NavIcon } from "./NavIcon";
 import { Chip, Choices, Heading, usePreview } from "./parts";
 import { DoubleLegend, Team } from "./TrainerParts";
@@ -57,7 +57,7 @@ function Portrait({ pack, row, icon = false, className, cls }: { pack: Pack; row
 /** A background in the colours of the types the trainer's team is mostly made of. */
 function vibe(pack: Pack, row: Row) {
   const counts = new Map<string, number>();
-  for (const mon of row[4]) for (const type of pack.species[String(mon[0])]?.[2] ?? []) counts.set(type, (counts.get(type) ?? 0) + 1);
+  for (const mon of row[4]) for (const type of speciesTypes(pack, mon[0])) counts.set(type, (counts.get(type) ?? 0) + 1);
   const [first, second] = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([type]) => TYPE_COLORS[type]).filter(Boolean);
   if (!first) return "linear-gradient(115deg, #1c2947 0%, #2f4170 45%, #5679aa 100%)";
   // A team of one type has no second colour: use the first for both, or the whole background is invalid and shows white.
@@ -305,7 +305,7 @@ function Loaded({ map }: { map: LoadedMap }) {
   // What each trainer can be found by: name, class, place and, unless hidden, their Pokémon.
   const words = useMemo(() => new Map(trainers.list.map((row) => [row[0], [
     row[2], trainers.classes[row[1]], trainers.places[row[3]],
-    ...(teams ? row[4].map((mon) => pack.species[String(mon[0])]?.[0] ?? "") : []),
+    ...(teams ? row[4].map((mon) => speciesName(pack, mon[0])) : []),
   ].join("\n").toLowerCase()])), [trainers, pack, teams]);
   const query = search.trim().toLowerCase();
   // What was typed, exactly; if no trainer has it, allowing for a typing slip.

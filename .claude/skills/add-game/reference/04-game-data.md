@@ -4,7 +4,7 @@ Goal: every name and number the screens show comes from data that is right for t
 
 ## The data file today: `tracker/data/gen4.json`
 
-Built by `tools/build_data.py` from PokeAPI's CSV files, committed, read by `tracker/game_data.py` (`GameData`) and by the map builder. Keys:
+Built by `tools/build_data.py` from PokeAPI's CSV files, committed, read by `tracker/game_data.py` (`GameData`) and by the map builder. It is the **baseline**: a run's Pokémon are described with `GameData.with_dex(pack.dex)`, which puts the game's own facts (read out of the ROM by `tools/build_dex.py`) over it, so a hack's types, base HP, moves and names are right; the baseline fills in what a dex lacks. The type chart is read from the ROM too (`dex.typeChart`). Keys:
 
 | Key | Shape | Example |
 |---|---|---|

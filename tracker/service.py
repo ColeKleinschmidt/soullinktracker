@@ -100,6 +100,11 @@ class TrackerService:
         self._source: str | None = None  # who sent the last thing: "helper", "page" (the browser reading the Lua script's folder) or "emulator" (the game running in the browser)
         self._sender_at: dict[str, float] = {}  # when each kind of sender last sent anything that was heard
 
+    def use_game_data(self, data: GameData) -> None:
+        """The data of the game this tracker is for (the run's own game, from its pack): what later snapshots are described with."""
+        with self._lock:
+            self._game_data = data
+
     def via(self) -> str | None:
         """Who is sending this player's game: "helper", "page" (the browser and the Lua script's folder), "emulator" (the game running in the browser), or None before anything has been sent."""
         with self._lock:
@@ -355,25 +360,57 @@ class TrackerService:
             return state
 
 
+# How long a game's data, built from its pack, is kept before the pack is looked at again (a pack is changed in place when its data is rebuilt), and how long after
+# a failed look the baseline is used before the next try.
+GAME_DATA_KEPT_SECONDS = 300
+GAME_DATA_RETRY_SECONDS = 60
+
+
 class Trackers:
     """One TrackerService for each player in a run."""
 
     def __init__(self, store: Store, clock: Callable[[], float] = time.time,
-                 on_failures: Callable[[list[dict]], None] | None = None) -> None:
+                 on_failures: Callable[[list[dict]], None] | None = None,
+                 dex_source: Callable[[str], dict | None] | None = None) -> None:
         self._store = store
         self._clock = clock
         self._on_failures = on_failures
         self._game_data = GameData()
+        # Where a game's own data is read from: a function from the game's name to the `dex` of its newest map pack (or None). Set by the run routes, which hold the database.
+        self.dex_source = dex_source
+        self._games: dict[str, tuple[float, GameData]] = {}
         self._lock = threading.Lock()
         self._services: dict[str, TrackerService] = {}
 
-    def get(self, owner: str) -> TrackerService:
+    def game_data(self, game: str | None) -> GameData:
+        """The data a run's game is described with: the baseline with the game's own facts (names, types, base HP, moves) from its pack when it has them. Kept for a few minutes."""
+        if not game or not self.dex_source:
+            return self._game_data
+        now = self._clock()
+        with self._lock:
+            kept = self._games.get(game)
+            if kept and now < kept[0]:
+                return kept[1]
+        try:
+            dex = self.dex_source(game)
+            data, until = (self._game_data.with_dex(dex), now + GAME_DATA_KEPT_SECONDS) if dex else (self._game_data, now + GAME_DATA_KEPT_SECONDS)
+        except Exception:  # noqa: BLE001 - a pack that cannot be read must not stop anyone's game from being tracked
+            data, until = self._game_data, now + GAME_DATA_RETRY_SECONDS
+        with self._lock:
+            self._games[game] = (until, data)
+        return data
+
+    def get(self, owner: str, game: str | None = None) -> TrackerService:
+        """The tracker of one player in one run. Given the run's game, it describes Pokémon with that game's own data."""
+        data = self.game_data(game) if game else None
         with self._lock:
             service = self._services.get(owner)
             if service is None:
                 service = TrackerService(self._store, owner, self._clock,
-                                         self._on_failures, self._game_data)
+                                         self._on_failures, data or self._game_data)
                 # Kept only if this works, so a database error is retried.
                 service.restore()
                 self._services[owner] = service
-            return service
+        if data is not None:
+            service.use_game_data(data)
+        return service

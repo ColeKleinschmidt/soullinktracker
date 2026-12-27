@@ -49,6 +49,9 @@ PSEUDO = {149, 248, 373, 376, 445}
 MOVE_GROUPS = {"ohko": [12], "drain": [71, 138, 73]}
 # Pickup's chances, as the running totals of its nine common items (30, 10, 10...); they sit in the battle overlay.
 PICKUP_TOTALS = bytes([30, 40, 50, 60, 70, 80, 90, 94, 98])
+# The first rows of the type table in the battle overlay (attacker, defender, how much: 5 is half, 0 none, 20 double): Normal against Rock and against Steel, then Fire against Fire.
+TYPE_TABLE_START = bytes([0, 5, 5, 0, 8, 5, 10, 10, 5])
+TYPE_MULTIPLIER = {0: 0, 5: 0.5, 20: 2}
 # The friendship a Pokémon needs to evolve by it. The game keeps this number in its program, not in a table, so a hack
 # that changes it has to be set from the hack's own documentation. Generation 4 is 220 (Generation 8 lowered it to 160).
 FRIENDSHIP_TO_EVOLVE = 220
@@ -248,7 +251,14 @@ def write_picture_hashes(rom: Rom) -> None:
     print(f"wrote {len(hashes)} picture hashes to {VANILLA_PICTURES}")
 
 
-def read_forms(personal: list[bytes], learnsets: list[bytes], names: list[str], moves: dict) -> dict:
+def game_types(lines: list[str] | None) -> list[str]:
+    """The game's own names for its 18 types (a hack may rename one: Renegade Platinum's Fairy is the vanilla game's "???"), else the usual ones."""
+    if lines and len(lines) == len(TYPES) and lines[0].strip().lower() == "normal":
+        return [one.strip().title() if one.strip().isupper() and one.strip() != "???" else one.strip() for one in lines]
+    return TYPES
+
+
+def read_forms(personal: list[bytes], learnsets: list[bytes], names: list[str], moves: dict, types: list[str]) -> dict:
     """The forms that have an entry of their own, as {species number: {"base": name of the first form, "forms": [...]}}.
     A form's own entry says its stats, types, abilities and which moves and TMs it learns; the rest it shares with its species."""
     first = SPECIES + 3  # after the Egg and the Bad Egg
@@ -269,7 +279,7 @@ def read_forms(personal: list[bytes], learnsets: list[bytes], names: list[str], 
             bits = int.from_bytes(data[28:44], "little")
             form = {
                 "name": name, "art": art, "stats": list(data[0:6]),
-                "types": [TYPES[data[6]]] if data[6] == data[7] else [TYPES[data[6]], TYPES[data[7]]],
+                "types": [types[data[6]]] if data[6] == data[7] else [types[data[6]], types[data[7]]],
                 "abilities": list(dict.fromkeys(a for a in (data[22], data[23]) if a)),
                 "learns": learned, "machines": [index + 1 for index in range(100) if bits >> index & 1],
             }
@@ -363,10 +373,38 @@ def pickup_tables(rom: Rom, item_count: int) -> dict:
     return {}
 
 
+def type_chart(rom: Rom, types: list[str]) -> dict:
+    """How each attacking type does against each defending type, from the battle overlay: {"types": the game's types in its own order (the placeholder "???" left out),
+    "effects": [[attacker, defender, 0 | 0.5 | 2], ...] for every matchup that is not 1}. The table is rows of three bytes that end with 0xFF; a 0xFE row halfway marks the
+    matchups Foresight ignores (the Ghost immunities), which count as ever when nothing ignores them. Empty when the table is not found, or does not know one of the game's
+    types (a hack's new type, whose matchups are kept somewhere else: Renegade Platinum's Fairy), so a page keeps its own chart rather than call that type neutral."""
+    from rom_probe import overlays
+
+    for _, (_, blob) in sorted(overlays(rom).items()):
+        at = blob.find(TYPE_TABLE_START)
+        if at < 0:
+            continue
+        effects: list[list] = []
+        while at + 3 <= len(blob) and blob[at] != 0xFF:
+            attacker, defender, how = blob[at:at + 3]
+            at += 3
+            if attacker == 0xFE:
+                continue
+            if attacker >= len(types) or defender >= len(types) or how not in TYPE_MULTIPLIER:
+                effects = []
+                break
+            effects.append([types[attacker], types[defender], TYPE_MULTIPLIER[how]])
+        known = {one for row in effects for one in row[:2]}
+        if len(effects) > 50 and all(one in known for one in types if one != "???"):
+            return {"types": [one for one in types if one != "???"], "effects": effects}
+    return {}
+
+
 def read_dex(rom: Rom, machines: list[int]) -> dict:
     """The dex of a Generation 4 game. `machines` is the move each TM then HM teaches (see machine_moves)."""
     names, at = banks_like(rom, {"species": (490, 620, "Bulbasaur"), "moves": (460, 480, "Pound"),
-                             "abilities": (120, 130, "Stench"), "items": (400, 600, "Master Ball")})
+                             "abilities": (120, 130, "Stench"), "items": (400, 600, "Master Ball"), "types": (18, 18, "Fighting")})
+    types = game_types(names.get("types"))
     # What each ability does, in the bank two after the names (the one between is the names in capitals).
     banks = archive(rom.file("msgdata/pl_msg.narc"))
     from build_map_pack import text_bank
@@ -385,9 +423,10 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
 
     # The game writes Pokémon names in capitals. Names the baseline knows keep its spelling (Mr. Mime, Farfetch'd);
     # others, such as a hack's new ones, are capitalised.
-    spelled = {one["name"].lower(): one["name"] for one in json.loads(
+    straight = lambda text: text.lower().replace("\u2019", "'")  # noqa: E731  (the baseline's apostrophe is the curly one)
+    spelled = {straight(one["name"]): one["name"] for one in json.loads(
         (ROOT / "tracker" / "data" / "gen4.json").read_text(encoding="utf-8"))["species"].values()}
-    names["species"] = [spelled.get(line.lower(), line.title()) if line.isupper() else line for line in names["species"]]
+    names["species"] = [spelled.get(straight(line), line.title()) if line.isupper() else line for line in names["species"]]
     # The game runs some names together (SolarBeam, GrassWhistle, Compoundeyes). Where the baseline has the same name
     # with its proper spacing, that is used; a name only the game has gets a space before each inner capital.
     baseline = json.loads((ROOT / "tracker" / "data" / "gen4.json").read_text(encoding="utf-8"))
@@ -403,7 +442,7 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
             continue
         category, power, kind, accuracy, pp = blob[2], blob[3], blob[4], blob[5], blob[6]
         # A power of 1 marks a move whose damage depends on something else (Return, Flail, Grass Knot).
-        moves[str(number)] = [names["moves"][number], TYPES[kind], CATEGORIES[category], power if power > 1 else None,
+        moves[str(number)] = [names["moves"][number], types[kind], CATEGORIES[category], power if power > 1 else None,
                               accuracy or None, pp]
 
     eggs = egg_moves(rom, SPECIES, len(moves))
@@ -422,12 +461,13 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
     groups = {name: [number for number, effect in effect_of_move.items() if effect in {effect_of_move.get(ref) for ref in refs}]
               for name, refs in MOVE_GROUPS.items()}
     pickup = pickup_tables(rom, len(names["items"]))
+    chart = type_chart(rom, types)
     species = {}
     used_abilities: set[int] = set()
     for number in range(1, SPECIES + 1):
         data = personal[number]
         stats = list(data[0:6])
-        types = [TYPES[data[6]]] if data[6] == data[7] else [TYPES[data[6]], TYPES[data[7]]]
+        kinds = [types[data[6]]] if data[6] == data[7] else [types[data[6]], types[data[7]]]
         yields = struct.unpack_from("<H", data, 10)[0]
         items = [struct.unpack_from("<H", data, 12)[0], struct.unpack_from("<H", data, 14)[0]]
         # A Pokémon with one ability has it in both slots (Gallade: Steadfast and Steadfast): listed once.
@@ -450,7 +490,7 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
             if method and target:
                 evolves.append([method, param, target])
         species[str(number)] = {
-            "name": names["species"][number], "stats": stats, "types": types, "abilities": abilities,
+            "name": names["species"][number], "stats": stats, "types": kinds, "abilities": abilities,
             "catch": data[8], "exp": data[9], "yield": [yields >> (2 * i) & 3 for i in range(6)],
             "items": items, "gender": data[16], "cycles": data[17], "friendship": data[18],
             "growth": GROWTH[data[19]] if data[19] < len(GROWTH) else str(data[19]),
@@ -467,7 +507,7 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
     shops = read_shops(rom, names["items"])
     return {
         # Forms with an entry of their own (Deoxys, Wormadam, Giratina, Shaymin, Rotom), the shops, and the pictures of Pokémon a hack redrew.
-        "forms": read_forms(personal, learnsets, names["species"], moves), **({"shops": shops} if shops else {}),
+        "forms": read_forms(personal, learnsets, names["species"], moves, types), **({"shops": shops} if shops else {}),
         "ownSprites": own_sprites(rom, SPECIES),
         "species": species, "moves": moves, "machines": machines, "evolveFriendship": FRIENDSHIP_TO_EVOLVE,
         "abilities": {str(a): names["abilities"][a] for a in sorted(used_abilities) if a < len(names["abilities"])},
@@ -476,6 +516,8 @@ def read_dex(rom: Rom, machines: list[int]) -> dict:
         "abilityField": {str(a): NONCOMBAT[a] for a in sorted(used_abilities) if a in NONCOMBAT},
         # Groups of moves an ability names (one-hit KO, draining: the ability's text links to them), and what Pickup finds.
         "groups": groups, **({"pickup": pickup} if pickup else {}),
+        # How the types match up, from the game's own table (a hack may change it).
+        **({"typeChart": chart} if chart else {}),
         # The game's own words, only where they add something: an ability a hack reworded, or one with no numbers here.
         "abilityText": {str(a): text for a in sorted(used_abilities) if a < len(described)
                         for text in [" ".join(described[a].replace("�", " ").split())]

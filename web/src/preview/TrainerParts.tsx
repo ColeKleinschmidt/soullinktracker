@@ -3,7 +3,7 @@ import { memo, type ReactNode } from "react";
 import { usePreview } from "./parts";
 import { Sprite } from "../components/PokemonVisuals";
 import { itemUrl } from "../lib/sprites";
-import { type LoadedMap, type TrainerMon } from "./mapPack";
+import { type LoadedMap, type TrainerMon, speciesName, speciesTypes } from "./mapPack";
 import { natureInfo } from "./natures";
 import { CategoryIcon, Squeeze, Type } from "./summary";
 import { TYPE_COLORS, typeFill } from "./typeColors";
@@ -47,7 +47,8 @@ function MonCard({ mon, pack, shown, large, animate, accent, ace, hint }: {
       </div>
     );
   }
-  const [name, , types = []] = pack.species[String(species)] ?? [`#${species}`, -1];
+  const name = speciesName(pack, species);
+  const types = speciesTypes(pack, species);
   const itemName = item ? names?.items[String(item)] : undefined;
   const abilityName = ability ? names?.abilities[String(ability)] : undefined;
   const natureOf = natureInfo(nature);

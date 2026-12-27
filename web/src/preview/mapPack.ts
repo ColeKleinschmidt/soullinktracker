@@ -4,6 +4,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { get } from "../api";
 import { setFormPictures, setOwnPictures } from "../lib/sprites";
+import { chartFromDex, type TypeChart } from "./battle";
+import { gameProfile } from "./games";
 import { apiBase } from "./api";
 
 /** One Pokémon of the game's own data (tools/build_dex.py): what the Pokémon page shows. */
@@ -94,6 +96,8 @@ export interface Dex {
   };
   /** Pictures of the Pokémon a hack redrew, by species number, as data addresses (empty for the vanilla game). */
   ownSprites?: Record<string, string>;
+  /** How the types match up in this game (tools/build_dex.py reads the game's own table): its types and every matchup that is not 1 (0, 0.5 or 2). Absent in older packs. */
+  typeChart?: { types: string[]; effects: [attack: string, defend: string, times: number][] };
 }
 
 /** A shop on the map: a marker on its building's door, the area it is in, whether it sells the common stock, and which special stocks
@@ -338,6 +342,22 @@ export interface MapPack {
 
 export interface LoadedMap { pack: MapPack }
 
+/** A species' name, from the game's own data (the pack's dex) when the pack has it, else from the pack's short table of the species it uses. */
+export function speciesName(pack: Pick<MapPack, "dex" | "species">, id: number | string): string {
+  return pack.dex?.species[String(id)]?.name ?? pack.species[String(id)]?.[0] ?? `#${id}`;
+}
+
+/** A species' types, the game's own when the pack has its dex (a hack may change them), else the pack's short table's. */
+export function speciesTypes(pack: Pick<MapPack, "dex" | "species">, id: number | string): string[] {
+  return pack.dex?.species[String(id)]?.types ?? pack.species[String(id)]?.[2] ?? [];
+}
+
+/** Every species of the game as [number, name]: all of the dex when the pack has it, else the species the pack uses. */
+export function speciesList(pack: Pick<MapPack, "dex" | "species">): [number, string][] {
+  return pack.dex ? Object.entries(pack.dex.species).map(([id, one]) => [Number(id), one.name])
+    : Object.entries(pack.species).map(([id, one]) => [Number(id), one[0]]);
+}
+
 export function pictureUrl(pack: MapPack, name: string) {
   const version = pack.edits?.[name];
   return `${apiBase()}/map-picture?game=${encodeURIComponent(pack.game)}&fingerprint=${pack.fingerprint}&name=${name}${version ? `&v=${version}` : ""}`;
@@ -426,6 +446,13 @@ export function useMapPack(game: string): { map?: LoadedMap; problem?: string } 
   }, [game]);
   const mine = late && late.game === game ? late : null;
   return useMemo(() => (known ? { map: known } : mine ? { map: mine.map, problem: mine.problem } : {}), [known, mine]);
+}
+
+/** How the types match up in this run's game: the game's own table when its pack has one (a hack may change it), else the profile's. */
+export function useTypeChart(game: string): TypeChart {
+  const { map } = useMapPack(game);
+  const table = map?.pack.dex?.typeChart;
+  return useMemo(() => (table ? chartFromDex(table) : gameProfile(game).chart), [table, game]);
 }
 
 /** Whether anything can be met here at all. */

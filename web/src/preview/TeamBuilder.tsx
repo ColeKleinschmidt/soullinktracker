@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import type { Pokemon } from "../types";
 import { balance, damageTaken, defence, offence, threats, type Duo } from "./battle";
 import { PARTNER, type Owner } from "./data";
-import { gameProfile } from "./games";
+import { useTypeChart } from "./mapPack";
 import { Icon } from "./icons";
 import { NavIcon } from "./NavIcon";
 import { Button, Choices, Gender, Heading, PetName, Pokeball, usePreview } from "./parts";
@@ -97,7 +97,7 @@ function Picker({ bench, incoming, onPick }: {
   incoming: string | null;
   onPick: (duo: Duo) => void;
 }) {
-  const { chart } = gameProfile(usePreview().state.game);
+  const chart = useTypeChart(usePreview().state.game);
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
   const query = search.trim().toLowerCase();
@@ -212,7 +212,7 @@ const CELLS: Record<string, [label: string, style: string]> = {
 };
 
 function Charts({ team, side }: { team: Pokemon[]; side: Owner }) {
-  const { chart } = gameProfile(usePreview().state.game);
+  const chart = useTypeChart(usePreview().state.game);
   const defending = new Map(defence(team, chart).map((row) => [row.type, row]));
   const attacking = new Map(offence(team, chart).map((row) => [row.type, row]));
   const { physical, special } = balance(team);
@@ -266,7 +266,7 @@ function Section({ icon, title, count, children }: {
 /** One player's team at a glance: who is on it and what to worry about. */
 function TeamWindow({ team, side }: { team: Pokemon[]; side: Owner }) {
   const { motion } = usePreview();
-  const { chart } = gameProfile(usePreview().state.game);
+  const chart = useTypeChart(usePreview().state.game);
   const dangers = threats(team, chart);
   const gaps = offence(team, chart).filter((row) => !row.hitters.length);
   return (

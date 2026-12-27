@@ -5,11 +5,10 @@ import { AreaPlate } from "./AreaPlate";
 import pokemonCenter from "./assets/pokemon-center.png";
 import { threats, type Defence } from "./battle";
 import { PARTNER, ownerOf } from "./data";
-import { gameProfile } from "./games";
 import { Icon, type IconName } from "./icons";
 import { NavIcon, type NavArt } from "./NavIcon";
 import { useNextTrainer } from "./levelCap";
-import { pictureUrl, useMapPack } from "./mapPack";
+import { pictureUrl, useMapPack, useTypeChart } from "./mapPack";
 import { Button, Pokeball, usePreview } from "./parts";
 import { PartyScreen } from "./PartyScreen";
 import { Type } from "./summary";
@@ -106,11 +105,12 @@ export function NextTrainerCard({ goTo }: { goTo: (tab: "trainers") => void }) {
 
 export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => void }) {
   const { state } = usePreview();
+  const chart = useTypeChart(state.game);
   // Each party's biggest weakness.
   const weaknesses = (["mine", "theirs"] as const).map((side): { who: string; row: Defence | undefined } => ({
     who: side === "mine" ? "You" : PARTNER,
     row: threats(Object.values(state.mons)
-      .filter((mon) => ownerOf(mon.key) === side && mon.location === "party"), gameProfile(state.game).chart)[0],
+      .filter((mon) => ownerOf(mon.key) === side && mon.location === "party"), chart)[0],
   }));
 
   return (

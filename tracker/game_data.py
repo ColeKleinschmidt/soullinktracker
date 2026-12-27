@@ -10,11 +10,48 @@ from .pk4 import STATS, Pokemon
 
 SHEDINJA = 292
 DATA_FILE = Path(__file__).resolve().parent / "data" / "gen4.json"
+# The experience curves by the number the baseline gives them, and by the name the game's own table gets in a pack's dex (tools/build_dex.py).
+GROWTH_NUMBER = {"Slow": 1, "Medium Fast": 2, "Fast": 3, "Medium Slow": 4, "Erratic": 5, "Fluctuating": 6}
+
+
+def _plain(name: str) -> str:
+    return name.lower().replace("\u2019", "'")
 
 
 class GameData:
     def __init__(self, path: Path = DATA_FILE) -> None:
         self._data = json.loads(path.read_text(encoding="utf-8"))
+
+    def with_dex(self, dex: dict) -> GameData:
+        """This data with what the game itself says in place of the baseline's (PokeAPI's, which is the vanilla game): a game's pack holds a `dex` read out of the ROM
+        (tools/build_dex.py), so a hack's changed types, base HP, experience curves, moves and names are right here too. What the dex does not hold (the experience tables,
+        places, natures, whether a move deals fixed damage) and any species or move it lacks stay as they were."""
+        data = dict(self._data)
+        species = dict(self._data["species"])
+        hp = dict(self._data["base_hp"])
+        for number, one in dex.get("species", {}).items():
+            if number in species:
+                # The baseline's spelling stays where the game only differs in capitals or the kind of apostrophe (Farfetch'd), so a pack built before that was read the same still agrees.
+                name = species[number]["name"] if _plain(one["name"]) == _plain(species[number]["name"]) else one["name"]
+                species[number] = {**species[number], "name": name, "types": one["types"],
+                                   "growth": GROWTH_NUMBER.get(one.get("growth"), species[number]["growth"])}
+                hp[number] = one["stats"][0]
+        forms = dict(self._data["forms"])
+        for number, entry in dex.get("forms", {}).items():
+            for index, form in enumerate(entry["forms"], 1):
+                forms[f"{number}:{index}"] = form["types"]
+        names = dict(self._data["moves"])
+        info = dict(self._data["move_info"])
+        for number, (name, kind, category, power, accuracy, pp) in dex.get("moves", {}).items():
+            names[number] = name
+            fixed = (info.get(number) or (None, None, False))[2]
+            info[number] = [kind, category, fixed, power, accuracy, pp]
+        data.update(species=species, base_hp=hp, forms=forms, moves=names, move_info=info,
+                    abilities={**self._data["abilities"], **dex.get("abilities", {})},
+                    items={**self._data["items"], **dex.get("items", {})})
+        found = GameData.__new__(GameData)
+        found._data = data
+        return found
 
     def _name(self, table: str, number: int, label: str) -> str:
         return self._data[table].get(str(number), f"{label} #{number}")

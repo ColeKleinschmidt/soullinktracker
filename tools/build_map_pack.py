@@ -2306,8 +2306,10 @@ def build(path: str, draw: bool = True, vanilla: str | None = None) -> tuple[dic
         "buildings": [one for one in buildings if one["id"] in {room["id"] for room in submaps}],
         # People worth looking for (see tools/map_people.py): a marker on their building's door, and a figure in their room at `sub`.
         "people": [one for one in people if one["area"] in {a["id"] for a in kept}],
-        # Names and evolution families of every wild species, for search and the duplicate rule.
-        "species": {str(n): [game["species"][str(n)]["name"], game["species"][str(n)]["family"], game["species"][str(n)]["types"]]
+        # Names, evolution families and types of every wild species, for search and the duplicate rule. The name and types are the game's own (from the dex, which a hack
+        # changes); the family is the baseline's evolution chain (the tracker gives each Pokémon the same, so the two can be compared).
+        "species": {str(n): [dex["species"].get(str(n), {}).get("name", game["species"][str(n)]["name"]), game["species"][str(n)]["family"],
+                             dex["species"].get(str(n), {}).get("types", game["species"][str(n)]["types"])]
                     for n in sorted(used) if str(n) in game["species"]},
     }
     # The same game gives the same fingerprint, so a pack is only ever built once.

@@ -6,7 +6,7 @@ import type { Pokemon } from "../types";
 import { AreaPlate } from "./AreaPlate";
 import { ownerOf } from "./data";
 import { Icon } from "./icons";
-import { hasEncounters, isSpecialCatch, useMapPack, partnerFeed, usePartnerPosition, type Door, type LoadedMap, type MapArea, type MapPack, type Person } from "./mapPack";
+import { hasEncounters, isSpecialCatch, speciesList, speciesName, useMapPack, partnerFeed, usePartnerPosition, type Door, type LoadedMap, type MapArea, type MapPack, type Person } from "./mapPack";
 import { InteriorCard } from "./InteriorCard";
 import { RoomBar } from "./RoomBar";
 import { buildingById, entryOf, hasInterior, itemsIn, partsOf, peopleOf, roomById, roomLabel, roomsOf, roomsOfBuilding, targetOfDoor, targetOfPerson, useInside, type Target } from "./rooms";
@@ -261,10 +261,10 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const look = (loose: boolean) => {
     const said = (text: string) => loose ? fuzzyIncludes(text.toLowerCase(), query) : text.toLowerCase().includes(query);
     const saidItem = (text: string) => loose ? fuzzyIncludes(itemWords(text).toLowerCase(), query) : squash(text).includes(squashed);
-    const species = query ? Object.entries(pack.species).filter(([, [name]]) => said(name)) : [];
+    const species = query ? speciesList(pack).filter(([, name]) => said(name)) : [];
     // Searching an item also finds the Pokémon that may hold it, to Thief it from them (only those that can be met anywhere).
     const heldBy = squashed ? [...catchable].filter((id) => heldOf(pack, id).some(([item]) => saidItem(item))) : [];
-    const wanted = new Set([...species.map(([id]) => Number(id)), ...heldBy]);
+    const wanted = new Set([...species.map(([id]) => id), ...heldBy]);
     const itemsWanted = everyItem.filter((one) => (itemKind !== "none" && fitsChoice(itemKind, one)) || (squashed !== "" && saidItem(one.name)));
     const itemAreas = new Set(itemsWanted.map((one) => one.area));
     // The people worth looking for are found by what they are called and what else they go by ("forgetter" for the Move Deleter).
@@ -417,9 +417,9 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
               <span aria-hidden className="hairline h-6 shrink-0" />
               {heldBy.length > 0 && (
                 <span className="flex min-w-0 items-center gap-1.5 rounded-md border-2 border-[#e0a800] bg-[#fff4cc] px-2 text-[#6b4d00]"
-                  title={`Held by ${heldBy.map((id) => pack.species[String(id)]?.[0] ?? `#${id}`).join(", ")}: Thief it from them.`}>
+                  title={`Held by ${heldBy.map((id) => speciesName(pack, id)).join(", ")}: Thief it from them.`}>
                   <ItemIcon name={heldOf(pack, heldBy[0]).find(([item]) => saidItem(item))?.[0] ?? ""} className="size-5 shrink-0" held />
-                  <span className="truncate">Held by {heldBy.slice(0, 3).map((id) => pack.species[String(id)]?.[0] ?? `#${id}`).join(", ")}{heldBy.length > 3 ? ` +${heldBy.length - 3}` : ""}</span>
+                  <span className="truncate">Held by {heldBy.slice(0, 3).map((id) => speciesName(pack, id)).join(", ")}{heldBy.length > 3 ? ` +${heldBy.length - 3}` : ""}</span>
                 </span>
               )}
               {itemsWanted.length > 0 && (

@@ -46,6 +46,16 @@ export function typeEffect(attack: string, defend: string): number {
 
 export const GEN4_CHART: TypeChart = { types: TYPES, effect: typeEffect };
 
+/** The game's own type table (`dex.typeChart`, read from the game's battle code by tools/build_dex.py): its types and every matchup that is not 1. A type this list
+    does not know (a hack's own) comes after the usual ones. */
+export function chartFromDex(table: { types: string[]; effects: [attack: string, defend: string, times: number][] }): TypeChart {
+  const times = new Map(table.effects.map(([attack, defend, many]) => [`${attack}>${defend}`, many]));
+  return {
+    types: [...TYPES.filter((one) => table.types.includes(one)), ...table.types.filter((one) => !TYPES.includes(one))],
+    effect: (attack, defend) => times.get(`${attack}>${defend}`) ?? 1,
+  };
+}
+
 /** Abilities that change how much damage a type does. */
 const ABILITIES: Record<string, Record<string, number>> = {
   Levitate: { Ground: 0 },

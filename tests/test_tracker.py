@@ -144,6 +144,85 @@ class DecodingTests(unittest.TestCase):
         self.assertEqual(data.types(413, 2), ["Bug", "Steel"])  # Wormadam Trash
 
 
+HACK_DEX = {
+    "species": {"387": {"name": "Turtwig", "types": ["Grass", "Dark"], "stats": [100, 68, 64, 31, 45, 55], "growth": "Fast"}},
+    "forms": {"413": {"base": "Plant Cloak", "forms": [{"name": "Sandy Cloak", "types": ["Bug", "Fairy"]}, {"name": "Trash Cloak", "types": ["Bug", "Steel"]}]}},
+    "moves": {"33": ["Tackle", "Dark", "special", 70, 100, 35]},
+    "abilities": {"65": "Overgrow"},
+    "items": {"4": "Poké Ball"},
+}
+
+
+class GameFromItsOwnDataTests(unittest.TestCase):
+    """A run's game is described with the facts read out of its ROM (a hack changes them), and the baseline for what the ROM's data does not hold."""
+
+    def test_the_games_own_facts_replace_the_baseline(self):
+        data = GameData().with_dex(HACK_DEX)
+        self.assertEqual(data.types(387, 0), ["Grass", "Dark"])
+        self.assertEqual(data.types(413, 1), ["Bug", "Fairy"])  # a form's types
+        self.assertEqual(data.types(413, 2), ["Bug", "Steel"])
+        # Base HP 100 instead of Turtwig's 55: (2 * 100 + 31 + 0) * 50 // 100 + 50 + 10.
+        self.assertEqual(data.full_hp(387, 50, 31, 0), (2 * 100 + 31) * 50 // 100 + 60)
+        # The fast curve: level 5 starts at 100 experience (the medium-slow curve's is 135).
+        self.assertEqual((data.level_for(387, 99), data.level_for(387, 100)), (4, 5))
+        move = data.move(33)
+        self.assertEqual((move["type"], move["category"], move["power"], move["pp"]), ("Dark", "special", 70, 35))
+
+    def test_what_it_does_not_hold_stays_as_it_was(self):
+        data = GameData().with_dex(HACK_DEX)
+        base = GameData()
+        self.assertEqual(data.types(25, 0), base.types(25, 0))
+        self.assertEqual(data.move(85), base.move(85))
+        self.assertEqual(data.location(16), base.location(16))
+        # A move that deals fixed damage still does, whatever its type is in the game.
+        self.assertTrue(base.move(82)["fixed_damage"])
+        self.assertTrue(GameData().with_dex({"moves": {"82": ["Dragon Rage", "Dark", "special", None, 100, 10]}}).move(82)["fixed_damage"])
+        # The baseline itself is not changed by making another.
+        self.assertEqual(base.types(387, 0), ["Grass"])
+
+    def test_a_pokemon_is_described_with_the_changed_data(self):
+        described = GameData().with_dex(HACK_DEX).describe(pk4.decode(sample(moves=(33,))))
+        self.assertEqual(described["types"], ["Grass", "Dark"])
+        self.assertEqual(described["move_details"][0]["type"], "Dark")
+
+    def test_trackers_describe_with_the_runs_game_and_keep_it_a_while(self):
+        now = [1000.0]
+        asked = []
+
+        def source(game):
+            asked.append(game)
+            return HACK_DEX if game == "hack" else None
+
+        trackers = Trackers(MemoryStore(), clock=lambda: now[0], dex_source=source)
+        mon = pk4.decode(sample())
+        kinds = lambda service: service.describe(mon, ("types",))["types"]  # noqa: E731
+        self.assertEqual(kinds(trackers.get("run/a", "hack")), ["Grass", "Dark"])
+        self.assertEqual(kinds(trackers.get("run/b", "platinum")), ["Grass"])  # no pack with a dex: the baseline
+        self.assertEqual(kinds(trackers.get("run/a")), ["Grass", "Dark"])  # asking without a game leaves it as it was
+        trackers.get("run/c", "hack")
+        self.assertEqual(asked, ["hack", "platinum"])  # each game looked up once
+        now[0] += 301
+        trackers.get("run/c", "hack")
+        self.assertEqual(asked, ["hack", "platinum", "hack"])
+
+    def test_a_pack_that_cannot_be_read_does_not_stop_tracking(self):
+        now = [1000.0]
+        calls = []
+
+        def broken(game):
+            calls.append(game)
+            raise RuntimeError("the database is down")
+
+        trackers = Trackers(MemoryStore(), clock=lambda: now[0], dex_source=broken)
+        mon = pk4.decode(sample())
+        self.assertEqual(trackers.get("run/a", "hack").describe(mon, ("types",))["types"], ["Grass"])
+        trackers.get("run/a", "hack")
+        self.assertEqual(len(calls), 1)  # not asked again at once
+        now[0] += 61
+        trackers.get("run/a", "hack")
+        self.assertEqual(len(calls), 2)
+
+
 class TrainerFlagTests(unittest.TestCase):
     def test_reads_defeated_trainers_from_flags(self):
         flags = bytearray(platinum.FLAG_BYTES)
@@ -1899,6 +1978,29 @@ class ServerTests(unittest.TestCase):
         self.assertIn("connect-src 'self' https://raw.githubusercontent.com", worker["Content-Security-Policy"])
         # It is looked at afresh each time, so an update reaches everyone.
         self.assertEqual(worker["Cache-Control"], "no-store")
+
+    def test_a_players_pokemon_are_described_with_their_runs_game_from_its_pack(self):
+        extras = FakeCollection()
+        extras.database = FakeDatabase()
+        extras.database["map_packs"].documents.append(
+            {"_id": "platinum:a", "game": "platinum", "published": 1, "pack": {"game": "platinum", "dex": HACK_DEX}})
+        self.store = FlakyStore()
+        self.store.extras = extras
+        self.url = self.serve()
+        who = self.player()
+        self.assertEqual(self.send(who)[0], 200)
+        # Turtwig is Grass in the baseline; this game's own data (its pack's dex) says Grass and Dark.
+        self.assertEqual(self.state(who[0])["pokemon"][0]["types"], ["Grass", "Dark"])
+
+    def test_without_a_pack_the_baseline_describes_them(self):
+        extras = FakeCollection()
+        extras.database = FakeDatabase()
+        self.store = FlakyStore()
+        self.store.extras = extras
+        self.url = self.serve()
+        who = self.player()
+        self.assertEqual(self.send(who)[0], 200)
+        self.assertEqual(self.state(who[0])["pokemon"][0]["types"], ["Grass"])
 
     def test_the_map_is_kept_by_the_browser_but_asked_about_before_it_is_used(self):
         extras = FakeCollection()

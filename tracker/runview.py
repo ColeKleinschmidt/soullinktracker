@@ -46,6 +46,13 @@ class RunViews:
         self.links = Links(store, trackers)
         self._given_cache: dict[str, tuple[float, set[tuple[int, int]]]] = {}
         self.extras = store.extras
+        # A run's Pokémon are described with its game's own data (types, base HP, moves: a hack changes them), which the trackers read from the game's newest pack.
+        trackers.dex_source = self.dex_of
+
+    def dex_of(self, game: str) -> dict | None:
+        """The dex of a game's newest map pack, read out of its ROM (tools/build_dex.py), or None when it has none."""
+        found = self.extras.database["map_packs"].find_one({"game": game}, {"pack.dex": 1}, sort=[("published", -1)])
+        return ((found or {}).get("pack") or {}).get("dex") or None
 
     def rule(self, run_id: str, name: str):
         """One of a run's rules as it is now (the default until the players set it)."""

@@ -7,7 +7,7 @@ import { AreaPlate } from "./AreaPlate";
 import { linkBlock } from "./battle";
 import { PARTNER, ownerOf, type Owner } from "./data";
 import { Icon } from "./icons";
-import { hasEncounters, isSpecialCatch, type AreaTable, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type SubMap } from "./mapPack";
+import { hasEncounters, isSpecialCatch, speciesList, speciesName, type AreaTable, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type SubMap } from "./mapPack";
 import { type AreaStatus } from "./MapView";
 import { Button, Chip, Choices, usePreview } from "./parts";
 import { ItemNote } from "./ItemNote";
@@ -204,7 +204,8 @@ function EncounterList({ map, rows, area, seen, parts }: {
   return (
     <ul className="space-y-1">
       {rows.map(([species, low, high, chance]) => {
-        const [name, family] = map.pack.species[String(species)] ?? [`#${species}`, -1];
+        const name = speciesName(map.pack, species);
+        const family = map.pack.species[String(species)]?.[1] ?? -1;
         const here = caughtHere.has(species);
         const dupe = state.rules.dupesWarning && !here && owned.has(family);
         const over = !!cap && low > cap.cap;
@@ -454,9 +455,9 @@ export function Condition({ map, parts }: { map: LoadedMap; parts: Part[] }) {
       {parts.map((part, index) => {
         if (typeof part === "string") return <span key={index}>{part}</span>;
         if ("species" in part) {
-          const found = Object.entries(map.pack.species).find(([, [name]]) => squash(name) === squash(part.species));
+          const found = speciesList(map.pack).find(([, name]) => squash(name) === squash(part.species));
           return found
-            ? <button key={index} type="button" className={link} title={`Open ${found[1][0]}'s page`} onClick={() => openSpecies({ species: Number(found[0]) })}>{found[1][0]}</button>
+            ? <button key={index} type="button" className={link} title={`Open ${found[1]}'s page`} onClick={() => openSpecies({ species: found[0] })}>{found[1]}</button>
             : <span key={index}>{part.species.replace(/^./, (c) => c.toUpperCase())}</span>;
         }
         if ("trainer" in part) {
@@ -491,7 +492,7 @@ export function Special({ map, area }: { map: LoadedMap; area: MapArea }) {
   const lines = gameProfile(state.game).starters;
   const picked = lines.some((line) => line.some((id) => caught.has(id)));
   const card = (one: (typeof rest)[number], key: string) => {
-    const name = map.pack.species[String(one.species)]?.[0] ?? `#${one.species}`;
+    const name = speciesName(map.pack, one.species);
     const line = one.kind === "Gift" ? lines.find((starter) => starter[0] === one.species) : undefined;
     // A starter counts as had at any stage of its line (Grotle is Turtwig's line).
     const have = line ? line.some((id) => caught.has(id)) : caught.has(one.species);

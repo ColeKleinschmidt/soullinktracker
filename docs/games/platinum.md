@@ -50,7 +50,7 @@
 
 ## Game data
 
-`tracker/data/gen4.json` from PokeAPI via `tools/build_data.py` still feeds the tracker's own Pokémon descriptions. The Pokémon pages read the ROM instead: `tools/build_dex.py` (stats, types, abilities, learnsets, TMs, evolutions, moves) is stored in the pack as `dex` and equals the baseline for all 493 species.
+`tracker/data/gen4.json` from PokeAPI via `tools/build_data.py` is the baseline for the tracker's own Pokémon descriptions, with the game's own data (the pack's `dex`) put over it per run (`GameData.with_dex`). The Pokémon pages read the ROM: `tools/build_dex.py` (stats, types, abilities, learnsets, TMs, evolutions, moves) is stored in the pack as `dex` and equals the baseline for all 493 species.
 
 ## Encounters
 

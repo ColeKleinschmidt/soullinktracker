@@ -1,11 +1,35 @@
 import { describe, expect, it } from "vitest";
 import {
-  TYPES, balance, damageTaken, defence, offence, threats, typeEffect,
+  GEN4_CHART, TYPES, balance, chartFromDex, damageTaken, defence, offence, threats, typeEffect,
 } from "./battle";
 import { testMon, testMoves } from "./testFixtures";
 
 const mon = (types: string[], ability = "—", moves: string[] = [], key = types.join("-")) =>
   testMon({ key, types, ability, moves, move_details: moves.map((name) => testMoves[name]) });
+
+describe("a game's own type table", () => {
+  // What tools/build_dex.py reads from the game: every matchup that is not 1. For Platinum it is the chart above (compared with the ROM's table row by row).
+  const effects = TYPES.flatMap((a) => TYPES.flatMap((d): [string, string, number][] => (typeEffect(a, d) === 1 ? [] : [[a, d, typeEffect(a, d)]])));
+
+  it("gives the same answers as the built-in chart when it holds the same rows", () => {
+    const chart = chartFromDex({ types: TYPES, effects });
+    expect(effects).toHaveLength(110);
+    expect(chart.types).toEqual(GEN4_CHART.types);
+    for (const a of TYPES) for (const d of TYPES) expect(chart.effect(a, d)).toBe(typeEffect(a, d));
+  });
+
+  it("follows a hack's changes, and keeps the usual order for the types", () => {
+    const changed = effects.filter(([a, d]) => !(a === "Dark" && d === "Steel")).concat([["Electric", "Dark", 2]]);
+    const chart = chartFromDex({ types: [...TYPES].reverse().concat("Fairy"), effects: changed });
+    expect(chart.effect("Dark", "Steel")).toBe(1);
+    expect(chart.effect("Electric", "Dark")).toBe(2);
+    expect(chart.types.slice(0, 3)).toEqual(["Normal", "Fire", "Water"]);
+    expect(chart.types.at(-1)).toBe("Fairy");
+    // Weakness checks follow the table given.
+    expect(damageTaken("Electric", mon(["Dark"]), chart)).toBe(2);
+    expect(damageTaken("Electric", mon(["Dark"]))).toBe(1);
+  });
+});
 
 describe("Platinum type rules", () => {
   it("has the matchups people rely on", () => {
