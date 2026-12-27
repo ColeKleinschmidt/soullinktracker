@@ -5,6 +5,7 @@
 // 30 BoxPokemon of 136 bytes }` in the boxes block. Proved on the real game (tools/lab/trade_proof.mjs): the game saves the boxes block only when `SaveData.fullSaveRequired`
 // is set, and sets it itself whenever a box changes, so a write by memory sets it too, and nothing else (the save's own checksum is made by the game when it saves).
 import type { ReaderGame } from "./gameReader";
+import { forBox, type Personal } from "./partyForm";
 import { BOX_SIZE, PARTY_SIZE, readBoxMon, readVitals, type BoxMon } from "./pokemonBytes";
 
 export interface Ram {
@@ -95,17 +96,19 @@ export function ownedPokemon(ram: Ram, layout: Layout): Owned[] {
 }
 
 /** The first empty box slot, looking from the box the player has open (as the game does) round to the others. */
-export type Trade = { ok: true; slot: number; gave: BoxMon; got: BoxMon } | { ok: false; why: string };
+export type Trade = { ok: true; spot: Spot; slot: number; gave: BoxMon; got: BoxMon } | { ok: false; why: string };
 
-/** A trade as the game makes it: the Pokémon that arrives takes the place in the party of the one given away. `give` is the party slot and the 136-byte box form of what was offered
- *  from it; `incoming` is the other player's Pokémon as the 236 bytes of a party slot. Checks everything and writes nothing: the answer a page gives before the server lets both write. */
-export function checkTrade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array): Trade {
-  return trade(ram, layout, give, incoming, false);
+/** A trade as the game makes it: the Pokémon that arrives takes the place of the one given away, in the party or, for one offered from a PC box, in the same box slot (what the game does
+ *  with a Pokémon put in a box: `forBox`). `give` is where it was and the 136-byte box form of what was offered from it; `incoming` is the other player's Pokémon as the 236 bytes of a
+ *  party slot. `personal` (the game's species data) is needed only for a Pokémon that goes into a box. Checks everything and writes nothing: the answer a page gives before the server
+ *  lets both write. */
+export function checkTrade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array, personal: Personal | null = null): Trade {
+  return trade(ram, layout, give, incoming, false, personal);
 }
 
 /** Makes the swap. Everything is checked before the first byte is written, so a refusal leaves the game as it was. */
-export function applyTrade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array): Trade {
-  return trade(ram, layout, give, incoming, true);
+export function applyTrade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array, personal: Personal | null = null): Trade {
+  return trade(ram, layout, give, incoming, true, personal);
 }
 
 /** Whether a party Pokémon can battle: not an egg, and not fainted (one whose health cannot be read is taken to be able). */
@@ -114,11 +117,30 @@ const canBattle = (mon: Uint8Array): boolean => {
   return read.kind === "mon" && !read.mon.isEgg && (readVitals(mon)?.hp ?? 1) > 0;
 };
 
-function trade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array, write: boolean): Trade {
+/** The same for a Pokémon given from a PC box: what arrives goes into that very slot, as the game puts a Pokémon into a box. */
+function tradeBox(ram: Ram, layout: Layout, give: { spot: { kind: "box"; box: number; slot: number }; raw: Uint8Array }, incoming: Uint8Array, got: BoxMon, write: boolean, personal: Personal | null): Trade {
+  const { spot } = give;
+  if (!Number.isInteger(spot.box) || !Number.isInteger(spot.slot) || spot.box < 0 || spot.box >= layout.boxes || spot.slot < 0 || spot.slot >= layout.slotsPerBox) return { ok: false, why: "that place is not in a box" };
+  const now = readSpot(ram, layout, spot);
+  if (!now) return { ok: false, why: "the game could not be read" };
+  const gave = readBoxMon(give.raw);
+  if (gave.kind !== "mon") return { ok: false, why: "the Pokémon offered is not valid" };
+  if (now.length !== give.raw.length || now.some((byte, i) => byte !== give.raw[i])) return { ok: false, why: "your Pokémon changed after it was offered" };
+  if (ownedPokemon(ram, layout).some((one) => one.mon.key === got.key && !sameSpot(one.spot, spot))) return { ok: false, why: "you already have that Pokémon" };
+  if (!personal) return { ok: false, why: "this game's own data on its Pokémon could not be read" };
+  const stored = forBox(incoming, personal);
+  if (!stored.ok) return { ok: false, why: stored.why };
+  if (!write) return { ok: true, spot, slot: spot.slot, gave: gave.mon, got };
+  if (!ram.write(boxAddress(layout, spot.box, spot.slot), stored.raw)) return { ok: false, why: "the game could not be written" };
+  ram.write(layout.fullSaveRequired, word(1));
+  return { ok: true, spot, slot: spot.slot, gave: gave.mon, got };
+}
+
+function trade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, incoming: Uint8Array, write: boolean, personal: Personal | null): Trade {
   if (incoming.length !== PARTY_SIZE) return { ok: false, why: "what was sent is not a Pokémon" };
   const got = readBoxMon(incoming.subarray(0, BOX_SIZE));
   if (got.kind !== "mon" || !readVitals(incoming)) return { ok: false, why: "what was sent is not a whole Pokémon" };
-  if (give.spot.kind !== "party") return { ok: false, why: "only a Pokémon in your party can be traded" };
+  if (give.spot.kind === "box") return tradeBox(ram, layout, { spot: give.spot, raw: give.raw }, incoming, got.mon, write, personal);
   const slot = give.spot.slot;
 
   const count = partyCount(ram, layout);
@@ -141,10 +163,10 @@ function trade(ram: Ram, layout: Layout, give: { spot: Spot; raw: Uint8Array }, 
   }
   if (!able) return { ok: false, why: "you would have no Pokémon that can battle" };
 
-  if (!write) return { ok: true, slot, gave: gave.mon, got: got.mon };
+  if (!write) return { ok: true, spot: give.spot, slot, gave: gave.mon, got: got.mon };
   if (!ram.write(partyAddress(layout, slot), incoming)) return { ok: false, why: "the game could not be written" };
   ram.write(layout.fullSaveRequired, word(1));
-  return { ok: true, slot, gave: gave.mon, got: got.mon };
+  return { ok: true, spot: give.spot, slot, gave: gave.mon, got: got.mon };
 }
 
 /** After the game has played the trade (tradeScene.ts): the Pokémon it came out with (evolved, or with a move it learned) goes into the party slot of the one that arrived. Only into the
@@ -157,6 +179,23 @@ export function keepShown(ram: Ram, layout: Layout, slot: number, arrived: Uint8
   const there = ram.read(partyAddress(layout, slot), BOX_SIZE);
   if (!there || there.some((byte, i) => byte !== arrived[i])) return null;
   if (!ram.write(partyAddress(layout, slot), after)) return null;
+  ram.write(layout.fullSaveRequired, word(1));
+  return { species: now.mon.species, evolved: now.mon.species !== was.mon.species };
+}
+
+/** The same as `keepShown` for a Pokémon that arrived in a box slot: what the game made of it (`after`, as a party Pokémon) is put into the slot, as a box Pokémon, only if the slot still
+ *  holds that very Pokémon as it was written (`arrived`, the party form it was made from). */
+export function keepShownInBox(ram: Ram, layout: Layout, spot: { box: number; slot: number }, arrived: Uint8Array, after: Uint8Array, personal: Personal): { species: number; evolved: boolean } | null {
+  if (arrived.length !== PARTY_SIZE || after.length !== PARTY_SIZE) return null;
+  const was = readBoxMon(arrived.subarray(0, BOX_SIZE));
+  const now = readBoxMon(after.subarray(0, BOX_SIZE));
+  if (was.kind !== "mon" || now.kind !== "mon" || was.mon.key !== now.mon.key) return null;
+  const written = forBox(arrived, personal);
+  const kept = forBox(after, personal);
+  if (!written.ok || !kept.ok) return null;
+  const there = ram.read(boxAddress(layout, spot.box, spot.slot), BOX_SIZE);
+  if (!there || there.some((byte, i) => byte !== written.raw[i])) return null;
+  if (!ram.write(boxAddress(layout, spot.box, spot.slot), kept.raw)) return null;
   ram.write(layout.fullSaveRequired, word(1));
   return { species: now.mon.species, evolved: now.mon.species !== was.mon.species };
 }

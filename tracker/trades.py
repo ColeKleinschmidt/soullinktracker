@@ -11,7 +11,8 @@ The game takes the other's Pokémon into the party, as it does in its own trades
 animation shows). The box form at the front of the party form is what is checked and compared; the rest the other page checks again before it writes anything.
 
 What a page may send is a box Pokémon of 136 bytes, which is checked here (a whole, valid Pokémon, or an Egg, as the game's own trades allow; not caught mid-change) and, by the server's caller, against what the sender's
-own game last reported, so a page cannot offer a Pokémon its game does not have. Nothing here touches a socket: each step returns the messages to send and to whom.
+own game last reported, so a page cannot offer a Pokémon its game does not have. Where in the game it is (the party or a PC box) makes no difference here: for one from a box the page makes the party form itself,
+as the game does when a Pokémon is taken out of a box (web/src/emulator/partyForm.ts), and the page that receives it does not trust the battle half it brings. Nothing here touches a socket: each step returns the messages to send and to whom.
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ def read_extras(party: object, trainer: object, raw: bytes) -> tuple[str, str]:
     """The party form and trainer block of an offer, as lower-case hex. The party form must begin with the very Pokémon offered (`raw`, its box form, already checked)."""
     for value, length in ((party, PARTY_HEX_CHARS), (trainer, TRAINER_HEX_CHARS)):
         if not isinstance(value, str) or len(value) != length or any(character not in "0123456789abcdefABCDEF" for character in value):
-            raise TradeError("That is not a whole Pokémon from a party.")
+            raise TradeError("That is not a whole Pokémon.")
     if not party.lower().startswith(raw.hex()):  # type: ignore[union-attr]
         raise TradeError("That is not the Pokémon offered.")
     return party.lower(), trainer.lower()  # type: ignore[union-attr]

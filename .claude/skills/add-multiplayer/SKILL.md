@@ -30,7 +30,8 @@ Needs first: the game boots in our browser core and the reader finds its save an
 
 - Interacting happens **in the game**, never in an app dialog, and looks like the game: its real font, icons, box shapes and fades. Measure the real screen; do not imitate from memory.
 - Their party opens **straight to the party screen**, and nothing of theirs can be moved or changed.
-- **Trading is exactly the game's own**, trade evolution included. On by default; a run's rules can switch it off.
+- **Trading is exactly the game's own**, trade evolution included. On by default; a run's rules can switch it off. One owner override (2026-12-27): a Pokémon can also be given **from a PC box** (the game's own trades are party-only); see `reference/03-trading.md`.
+- Their party and the trade menu open **from anywhere** on the idle field (key T, or the link button in the strip), not only beside them.
 - The partner is seen **with no lag and no collision**; a run has **up to 2 players**; speed-up keeps working for both.
 - Following Pokémon behave as in **HeartGold/SoulSilver**: one tile back on the owner's path, turning only when walking, looking at you when talked to.
 - The action-button badge is **blue**. No real DS wireless. Battles only if asked.

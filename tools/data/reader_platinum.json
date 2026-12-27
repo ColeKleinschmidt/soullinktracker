@@ -87,6 +87,12 @@
     "cursor_animations": 0,
     "icons": {"TRADE": 5, "PARTY": 1, "CANCEL": 6, "SUMMARY": 3, "AGREE": 4, "CHANGE": 2, "CHOOSE": 1, "TAKE BACK": 6, "OK": 4}
   },
+  "personal": {
+    "_about": "The species data (web/src/emulator/partyForm.ts reads it out of the player's game file, to make the battle half of a Pokemon taken from a PC box, which a trade needs): the archive of species (a file each, 20 bytes or more: six base stats, then the growth rate at byte 19), the archive of experience tables, and for each species with other forms the first of its other forms' files and how many other forms there are (pokeplatinum, src/pokemon.c Pokemon_GetFormNarcIndex: a form's file is the first minus one plus the form).",
+    "narc": "poketool/personal/pl_personal.narc",
+    "growth": "poketool/personal/pl_growtbl.narc",
+    "forms": {"386": [495, 3], "413": [498, 2], "487": [500, 1], "492": [501, 1], "479": [502, 5]}
+  },
   "scene": {
     "_about": "The game's own trade animation and trade evolution (web/src/emulator/tradeScene.ts): the in-game trade's and the wireless trade's field tasks and the first bytes of each (nothing is run unless they are exactly there: US rev 1), a stretch of memory the game never uses for the copies of the two Pokemon, where the save data's page table is and which page holds the options, and the Pokedex inside the save. Addresses from pret/pokeplatinum, checked on the real game.",
     "npc_trade_task": "0206C680",

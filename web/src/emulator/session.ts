@@ -134,6 +134,16 @@ export class EmulatorSession {
     this.send({ type: "lookStop" });
   }
 
+  /** Asks for the menu about the partner from wherever the player stands (it opens only when the game is free for it). */
+  meetMenu() {
+    this.send({ type: "meetMenu" });
+  }
+
+  /** What the player would offer from a place in a PC box (a Pokémon made whole as the game makes it when it is taken out), or why not. */
+  tradeBoxOffer(box: number, slot: number): Promise<{ offer: TradeOffer | null; why: string }> {
+    return this.ask((ticket) => ({ type: "tradeBoxOffer", ticket, box, slot }), { offer: null, why: "The game did not answer." });
+  }
+
   /** Opens the player's party screen to choose what to trade (partyView.ts). */
   tradeChoose(): Promise<{ ok: boolean; why: string }> {
     return this.ask((ticket) => ({ type: "tradeChoose", ticket }), { ok: false, why: "The game did not answer." });
@@ -195,6 +205,7 @@ export class EmulatorSession {
         else this.handlers.lookEnded();
         break;
       case "tradeChoosing": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
+      case "tradeBoxOffered": this.answered(message.ticket, { offer: message.offer, why: message.why }); break;
       case "tradePick": this.handlers.tradePick(message.place, message.offer); break;
       case "tradeChosen": this.handlers.tradeChosen(message.offer, message.ok ? "" : message.why); break;
       case "tradeSceneDone": this.answered(message.ticket, { ok: message.ok, why: message.why, species: message.species, changed: message.changed }); break;

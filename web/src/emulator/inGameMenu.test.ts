@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLOSED, press, screenFor, type MenuContext, type MenuState } from "./inGameMenu";
+import { CLOSED, press, screenFor, type BoxedMon, type MenuContext, type MenuState } from "./inGameMenu";
 import type { TradeView } from "./tradeController";
 
 const view = (more: Partial<TradeView> = {}): TradeView => ({ stage: "choosing", mine: null, theirs: null, iConfirmed: false, theyConfirmed: false, note: null, owned: [], idle: true, ...more });
@@ -67,8 +67,10 @@ describe("the menu inside the game", () => {
   });
 
   it("opens the game's party screen to choose, asks what to do with the one picked, and shows both sides of the trade", () => {
+    // The Pokémon to offer is in the party or in a box: asked first, then the party screen opens.
     const opened = press(at("interact", 0), "a", context());
-    expect(opened).toMatchObject({ state: { stage: "choosing" }, actions: [{ kind: "refresh" }, { kind: "choose" }] });
+    expect(opened).toMatchObject({ state: { stage: "from" }, actions: [{ kind: "refresh" }] });
+    expect(press(at("from", 0), "a", context())).toMatchObject({ state: { stage: "choosing" }, actions: [{ kind: "choose" }] });
     // The game's own screen is up: nothing of ours over it.
     expect(screenFor(at("choosing"), context())).toBeNull();
     const ask: MenuState = { stage: "ask", cursor: 0, place: 2, name: "PIP" };
@@ -85,7 +87,7 @@ describe("the menu inside the game", () => {
     expect(press(at("trade", 0), "a", both).actions).toEqual([{ kind: "confirm" }]);
     // Their offer in the game's own summary screen; changing goes back to the party screen.
     expect(press(at("trade", 1), "a", both)).toMatchObject({ state: { stage: "showing" }, actions: [{ kind: "show" }] });
-    expect(press(at("trade", 2), "a", both)).toMatchObject({ state: { stage: "choosing" }, actions: [{ kind: "withdraw" }, { kind: "choose" }] });
+    expect(press(at("trade", 2), "a", both)).toMatchObject({ state: { stage: "from" }, actions: [{ kind: "withdraw" }, { kind: "refresh" }] });
     expect(press(at("trade", 3), "a", both)).toMatchObject({ state: { stage: "interact" }, actions: [{ kind: "withdraw" }] });
     expect(press(at("trade", 0), "b", both)).toMatchObject({ state: { stage: "interact" }, actions: [{ kind: "withdraw" }] });
   });
@@ -110,6 +112,77 @@ describe("the menu inside the game", () => {
     const theirs = context({ trade: view({ theirs: { id: 2, summary: {} } }) });
     const screen = screenFor(at("interact"), theirs);
     expect(screen && screen.kind === "menu" && screen.items[0].label).toBe("TRADE !");
+  });
+});
+
+describe("choosing a Pokémon from a PC box", () => {
+  const mon = (box: number, slot: number, name: string, more: Partial<BoxedMon> = {}): BoxedMon => ({ box, slot, species: 10 + slot, name, level: 5 + slot, egg: false, ...more });
+  const boxed = [mon(0, 3, "Pip"), mon(0, 1, "Rattata"), mon(4, 0, "Mew", { level: 50 }), mon(4, 7, "", { egg: true }), mon(17, 29, "Zig")];
+  const ctx = (more: Partial<MenuContext> = {}) => context({ boxed, ...more });
+
+  it("asks where it is, and BOXES cannot be chosen when nothing is in a box", () => {
+    expect(screenFor(at("from"), ctx())).toMatchObject({ kind: "menu", items: [{ label: "PARTY", enabled: true }, { label: "BOXES", enabled: true }, { label: "CANCEL" }] });
+    const empty = context({ boxed: [] });
+    expect(press(at("from", 1), "a", empty)).toMatchObject({ state: { stage: "from" }, actions: [] });
+    expect(press(at("from", 1), "a", ctx())).toMatchObject({ state: { stage: "boxes", cursor: 0 }, actions: [{ kind: "refresh" }] });
+    // B and CANCEL go back to where it was asked from.
+    expect(press(at("from", 0), "b", ctx()).state.stage).toBe("interact");
+    expect(press(at("from", 2), "a", ctx()).state.stage).toBe("interact");
+    const table = ctx({ trade: view({ theirs: { id: 2, summary: {} } }) });
+    expect(press(at("from", 0), "b", table).state.stage).toBe("trade");
+  });
+
+  it("lists the boxes that hold something, each with how many and the first one's picture", () => {
+    const screen = screenFor(at("boxes"), ctx());
+    expect(screen).toMatchObject({ kind: "list", cursor: 0 });
+    expect(screen && screen.kind === "list" && screen.rows).toEqual([
+      { label: "BOX 1", sub: "2 POKéMON", icon: 11 },
+      { label: "BOX 5", sub: "2 POKéMON", icon: 10 },
+      { label: "BOX 18", sub: "1 POKéMON", icon: 39 },
+    ]);
+    expect(press(at("boxes", 1), "a", ctx())).toMatchObject({ state: { stage: "boxmons", cursor: 0, box: 4 }, actions: [] });
+    expect(press(at("boxes", 2), "down", ctx()).state.cursor).toBe(2);
+    expect(press(at("boxes", 0), "b", ctx())).toMatchObject({ state: { stage: "from", cursor: 1 } });
+  });
+
+  it("lists a box's Pokémon in the order of their places, an Egg as Egg with no picture", () => {
+    const screen = screenFor({ stage: "boxmons", cursor: 0, box: 4 }, ctx());
+    expect(screen && screen.kind === "list" && screen.rows).toEqual([{ label: "Mew", sub: "Lv50", icon: 10 }, { label: "Egg", icon: null }]);
+    expect(screen && screen.kind === "list" && screen.prompt).toEqual(["BOX 5. Choose a POKéMON."]);
+    const first = screenFor({ stage: "boxmons", cursor: 0, box: 0 }, ctx());
+    expect(first && first.kind === "list" && first.rows.map((row) => row.label)).toEqual(["Rattata", "Pip"]);
+  });
+
+  it("goes to the box before and the box after with left and right, round the ends, and back to the list of boxes with B", () => {
+    const on = (box: number): MenuState => ({ stage: "boxmons", cursor: 1, box });
+    expect(press(on(0), "right", ctx()).state).toMatchObject({ stage: "boxmons", box: 4, cursor: 0 });
+    expect(press(on(17), "right", ctx()).state).toMatchObject({ box: 0 });
+    expect(press(on(0), "left", ctx()).state).toMatchObject({ box: 17 });
+    expect(press(on(4), "b", ctx()).state).toEqual({ stage: "boxes", cursor: 1 });
+    expect(press(on(4), "down", ctx()).state.cursor).toBe(1);
+    // With only one box there is nowhere to go.
+    expect(press(on(4), "right", context({ boxed: [mon(4, 0, "Mew")] })).state.box).toBe(4);
+  });
+
+  it("asks what to do with the one chosen, then shows it in the game's summary or puts it on the table", () => {
+    const chosen = press({ stage: "boxmons", cursor: 1, box: 0 }, "a", ctx());
+    expect(chosen.state).toEqual({ stage: "askbox", cursor: 0, box: 0, slot: 3, name: "Pip" });
+    expect(screenFor(chosen.state, ctx())).toMatchObject({ kind: "menu", prompt: ["What will you do with Pip?"], items: [{ label: "SUMMARY" }, { label: "TRADE" }, { label: "CANCEL" }] });
+    expect(press(chosen.state, "a", ctx())).toMatchObject({ state: { stage: "boxlook", box: 0, slot: 3 }, actions: [{ kind: "boxOffer", box: 0, slot: 3, then: "summary" }] });
+    expect(press({ ...chosen.state, cursor: 1 }, "a", ctx())).toMatchObject({ state: { stage: "trade" }, actions: [{ kind: "boxOffer", box: 0, slot: 3, then: "trade" }] });
+    // CANCEL and B go back to the box with the cursor on the same Pokémon.
+    expect(press({ ...chosen.state, cursor: 2 }, "a", ctx()).state).toEqual({ stage: "boxmons", cursor: 1, box: 0 });
+    expect(press(chosen.state, "b", ctx()).state).toEqual({ stage: "boxmons", cursor: 1, box: 0 });
+    // The game's own screen is up: nothing of ours, and nothing the buttons do.
+    expect(screenFor({ stage: "boxlook", cursor: 0, box: 0, slot: 3 }, ctx())).toBeNull();
+    expect(press({ stage: "boxlook", cursor: 0, box: 0, slot: 3 }, "a", ctx()).actions).toEqual([]);
+  });
+
+  it("calls an Egg the Egg, and says where an offered Pokémon is", () => {
+    expect(press({ stage: "boxmons", cursor: 1, box: 4 }, "a", ctx()).state.name).toBe("the Egg");
+    const both = context({ trade: view({ mine: { id: 1, summary: { nickname: "Pip", level: 9 }, place: "Box 3" }, theirs: { id: 2, summary: { nickname: "Mew", level: 5 } } }) });
+    const screen = screenFor(at("trade", 0), both);
+    expect(screen && screen.kind === "message" && screen.rows).toMatchObject([{ sub: "You give (Box 3)" }, { sub: "Jeff gives" }]);
   });
 });
 

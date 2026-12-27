@@ -37,7 +37,8 @@ import { Curtain, FADE_MS } from "./curtain";
 import { BOX_SIZE, PARTY_SIZE, asReceived, readBoxMon } from "./pokemonBytes";
 import { registerCaught } from "./pokedex";
 import { TradeScene } from "./tradeScene";
-import { applyTrade, checkTrade, keepShown, layoutFor, ownedPokemon, partyLook, type Ram } from "./tradeStorage";
+import { applyTrade, checkTrade, keepShown, keepShownInBox, layoutFor, ownedPokemon, partyLook, readSpot, type Layout, type Ram, type Spot } from "./tradeStorage";
+import { blankKeepsakes, partyFormOf, readPersonal, type Personal } from "./partyForm";
 import { toHex } from "./gameReader";
 import type { FromWorker, InitMessage, Stats, ToWorker, TradeTerms, TradeOffer } from "./protocol";
 
@@ -155,6 +156,8 @@ let followerPartner: number | null = null;
 const selfTrail = new Trail();
 const partnerTrail = new Trail();
 let tradeUndo: Uint8Array | null = null;
+/** What the game's data says of each species (base stats, growth), for the battle half of a Pokémon taken out of a PC box; null for a game without a table for it. */
+let personal: Personal | null = null;
 let touch: { x: number; y: number } | null = null;
 let scale = 1;
 let fast = false;
@@ -1094,6 +1097,7 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
     if (!ok) return;
   }
   readerGame = together;
+  try { personal = together?.personal ? readPersonal(new Uint8Array(rom), together.personal) : null; } catch { personal = null; }
   setOpenWorld(together?.openWorld ?? []);
   characterFrames = readCharacterFrames(rom, together);
   iconSet = null;
@@ -1146,6 +1150,28 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
 // Trading (docs/MULTIPLAYER_PLAN.md, Phase 3; the writes are in tradeStorage.ts) -----------------------
 
 const fromHex = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+
+/** The player's party as the game keeps it now (each Pokémon as 236 bytes; none while it cannot be read). */
+function partyMons(layout: Layout): Uint8Array[] {
+  const header = memory.read(layout.partyHeader, 8);
+  if (!header) return [];
+  const count = (header[4] | (header[5] << 8) | (header[6] << 16) | (header[7] << 24)) >>> 0;
+  const mons: Uint8Array[] = [];
+  for (let slot = 0; slot < Math.min(count, layout.partySlots); slot++) {
+    const mon = memory.read(layout.party + slot * PARTY_SIZE, PARTY_SIZE);
+    if (mon) mons.push(mon);
+  }
+  return mons;
+}
+
+/** A boxed Pokémon (136 bytes) as a whole party Pokémon, the way the game makes it when it is taken out of the box (partyForm.ts). */
+function partyFormFor(layout: Layout, raw: Uint8Array): { ok: true; party: Uint8Array } | { ok: false; why: string } {
+  if (!personal) return { ok: false, why: "This game's own data on its Pokémon could not be read." };
+  const keepsakes = blankKeepsakes(partyMons(layout));
+  if (!keepsakes) return { ok: false, why: "The game's own empty mail could not be found in your party." };
+  const made = partyFormOf(raw, personal, keepsakes);
+  return made.ok ? { ok: true, party: made.party } : { ok: false, why: made.why };
+}
 const memory: Ram = {
   read: (address, length) => { const raw = peek(address, length); return raw ? raw.slice() : null; },
   write: (address, bytes) => {
@@ -1188,7 +1214,7 @@ function tradeList(ticket: number) {
 }
 
 /** The last trade written, kept for the scene that shows it (tradeScene.ts): what went and what came, as 236 bytes, the other player's trainer block and the party slot. */
-let lastTrade: { slot: number; sent: Uint8Array; received: Uint8Array; trainer: Uint8Array } | null = null;
+let lastTrade: { spot: Spot; slot: number; sent: Uint8Array; received: Uint8Array; trainer: Uint8Array } | null = null;
 /** The game's own trade animation and evolution, while it plays. */
 let scene: TradeScene | null = null;
 
@@ -1203,7 +1229,12 @@ function tradeCheck(ticket: number, terms: TradeTerms) {
   if (!ground.reader.fieldIdle()) return answer(false, "close the menu and stand in the game first");
   const { give, received } = tradeTerms(terms);
   if (!received) return answer(false, "what was sent is not a whole Pokémon");
-  const result = checkTrade(memory, ground.layout, give, received.raw);
+  const result = checkTrade(memory, ground.layout, give, received.raw, personal);
+  // One going into a box is shown to the game as the whole Pokémon it makes of it: that must be possible before anything is written.
+  if (result.ok && give.spot.kind === "box") {
+    const whole = partyFormFor(ground.layout, received.raw.subarray(0, BOX_SIZE));
+    if (!whole.ok) return answer(false, whole.why);
+  }
   // Held from now: the player's keys do not reach the game until the trade is written or called off.
   if (result.ok) tradeHoldUntil = performance.now() + TRADE_HOLD_MS;
   answer(result.ok, result.ok ? "" : result.why);
@@ -1224,16 +1255,20 @@ function tradeApply(ticket: number, terms: TradeTerms) {
   if (!received) return failed("what was sent is not a whole Pokémon");
   // What the game was a moment ago, to go back to if the other player's game could not take its half.
   tradeUndo = snapshot();
-  const sent = give.spot.kind === "party" ? memory.read(ground.layout.party + give.spot.slot * PARTY_SIZE, PARTY_SIZE) : null;
-  const result = applyTrade(memory, ground.layout, give, received.raw);
+  // What goes away, as the whole Pokémon the game's animation needs: a party Pokémon as it is, one from a box as the game makes it when it is taken out.
+  const goes = give.spot.kind === "party" ? memory.read(ground.layout.party + give.spot.slot * PARTY_SIZE, PARTY_SIZE) : null;
+  const sentForm = goes ? { ok: true as const, party: goes } : partyFormFor(ground.layout, give.raw);
+  const result = applyTrade(memory, ground.layout, give, received.raw, personal);
   tradeHoldUntil = 0;
-  if (!result.ok || !sent) {
+  if (!result.ok || !sentForm.ok) {
     tradeUndo = null;
-    return failed(result.ok ? "the party could not be read" : result.why);
+    return failed(result.ok ? (sentForm.ok ? "the party could not be read" : sentForm.why) : result.why);
   }
   // As the game does for a Pokémon that arrives: into the Pokédex.
   if (!received.isEgg) registerInPokedex(received.species, received.female);
-  lastTrade = { slot: result.slot, sent, received: received.raw, trainer };
+  // What comes, for the scene: as written for a party place; for a box slot, made whole here from its box form (what the other page sent beyond that is not used).
+  const arrived = give.spot.kind === "box" ? partyFormFor(ground.layout, received.raw.subarray(0, BOX_SIZE)) : { ok: true as const, party: received.raw };
+  lastTrade = { spot: result.spot, slot: result.slot, sent: sentForm.party, received: arrived.ok ? arrived.party : received.raw, trainer };
   post({ type: "tradeApplied", ticket, ok: true, why: "", gave: result.gave.key, got: result.got.key });
 }
 
@@ -1282,7 +1317,9 @@ function playScene(ticket: number) {
   const background = hour >= 20 || hour < 4 ? 2 : hour >= 17 ? 1 : 0;
   const started = scene.begin({ sent: played.sent, received: played.received, trainer: played.trainer, background }, (after) => {
     const ground = tradeGround();
-    const kept = ground ? keepShown(memory, ground.layout, played.slot, played.received, after) : null;
+    const kept = !ground ? null : played.spot.kind === "box"
+      ? (personal ? keepShownInBox(memory, ground.layout, played.spot, played.received, after, personal) : null)
+      : keepShown(memory, ground.layout, played.slot, played.received, after);
     if (kept?.evolved) registerInPokedex(kept.species, asReceived(after)?.female ?? false);
     lastTrade = null;
     // Changed (it evolved, or learned a move): worth saving again.
@@ -1321,6 +1358,25 @@ function offerOf(place: number): TradeOffer | null {
   const read = party ? readBoxMon(party.subarray(0, BOX_SIZE)) : null;
   if (!party || !trainer || !read || read.kind !== "mon") return null;
   return { spot: { kind: "party", slot: place }, hex: toHex(party.subarray(0, BOX_SIZE)), party: toHex(party), trainer: toHex(trainer), key: read.mon.key, species: read.mon.species, egg: read.mon.isEgg };
+}
+
+/** What the player would offer from a place in a PC box: the Pokémon made whole as the game makes it when it is taken out of the box (the server and the partner's page get its party form). */
+function offerOfBox(box: number, slot: number): { offer: TradeOffer | null; why: string } {
+  const ground = tradeGround();
+  const base = ownReader?.saveBase();
+  const trainerAt = base?.game.fields.trainer;
+  if (!ground || !base || !trainerAt) return { offer: null, why: "This game cannot trade." };
+  if (!ground.reader.fieldIdle()) return { offer: null, why: "Stand in the game with nothing open to trade." };
+  const spot: Spot = { kind: "box", box, slot };
+  if (!Number.isInteger(box) || !Number.isInteger(slot) || box < 0 || box >= ground.layout.boxes || slot < 0 || slot >= ground.layout.slotsPerBox) return { offer: null, why: "That is not a place in a box." };
+  const raw = readSpot(memory, ground.layout, spot);
+  const read = raw ? readBoxMon(raw) : null;
+  if (!raw || !read || read.kind !== "mon") return { offer: null, why: "There is no POKéMON there." };
+  const whole = partyFormFor(ground.layout, raw);
+  if (!whole.ok) return { offer: null, why: whole.why };
+  const trainer = memory.read(base.save + trainerAt[0], trainerAt[1]);
+  if (!trainer) return { offer: null, why: "Your game could not be read." };
+  return { offer: { spot, hex: toHex(raw), party: toHex(whole.party), trainer: toHex(trainer), key: read.mon.key, species: read.mon.species, egg: read.mon.isEgg }, why: "" };
 }
 
 /** Opens the player's own party screen for them to choose what to trade (partyView.ts "choose"): A on a Pokémon tells the page, which asks what to do with it. */
@@ -1655,6 +1711,9 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       case "tradeScene": tradeShowScene(data.ticket); break;
       case "tradeSave": tradeSave(data.ticket); break;
       case "tradeChoose": tradeChoose(data.ticket); break;
+      // The menu about the partner from anywhere on the field (a key or the button under the game): as when A is pressed beside them, only when the game is free for it.
+      case "meetMenu": if (partnerName && !uiScreen && ownReader && !looking?.active && !scene?.active && performance.now() >= tradeHoldUntil && ownReader.fieldIdle()) post({ type: "meet" }); break;
+      case "tradeBoxOffer": { const made = offerOfBox(data.box, data.slot); post({ type: "tradeBoxOffered", ticket: data.ticket, offer: made.offer, why: made.why }); break; }
       case "tradeAnswer": looking?.answer(data.choice, data.place); break;
       case "tradeShow": tradeShowOffer(data.ticket, data.party); break;
       case "lookAsk": lookAsk(data.ticket); break;

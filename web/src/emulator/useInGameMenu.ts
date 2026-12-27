@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { keyFor } from "../preview/data";
 import { usePreview } from "../preview/parts";
 import { leadMon } from "../preview/lead";
-import { CLOSED, press, screenFor, type Lead, type MenuContext, type MenuState } from "./inGameMenu";
+import { CLOSED, press, screenFor, type BoxedMon, type Lead, type MenuContext, type MenuState } from "./inGameMenu";
+import { BOX_SIZE, readBoxMon } from "./pokemonBytes";
 import type { EmulatorSession } from "./session";
 import type { TradeController, TradeView } from "./tradeController";
 import type { UiButton } from "./ui";
@@ -11,6 +12,7 @@ import type { TradeOffer } from "./protocol";
 
 const NO_TRADE: TradeView = { stage: "choosing", mine: null, theirs: null, iConfirmed: false, theyConfirmed: false, note: null, owned: [], idle: false };
 const never = () => () => undefined;
+const bytesOf = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
 
 export function useInGameMenu({ session, trade, partner, online, playing }: {
   session: { current: EmulatorSession | null };
@@ -38,7 +40,17 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
         ? { name: mon.nickname, friendship: mon.friendship ?? null, level: mon.level, hp: mon.hp, maxHp: mon.max_hp, status: mon.status, shiny: mon.is_shiny, item: mon.held_item, types: mon.types }
         : null;
     };
-    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, trade: view, leads: { self: lead("mine"), partner: lead("theirs") }, hour: new Date().getHours() };
+    // The Pokémon in the player's PC boxes, named as the tracker knows them.
+    const boxed: BoxedMon[] = [];
+    for (const one of view.owned) {
+      if (one.spot.kind !== "box") continue;
+      const raw = bytesOf(one.hex);
+      const read = raw.length === BOX_SIZE ? readBoxMon(raw) : null;
+      if (!read || read.kind !== "mon") continue;
+      const known = state.mons[keyFor("mine", one.key)];
+      boxed.push({ box: one.spot.box, slot: one.spot.slot, species: read.mon.species, name: known?.nickname ?? known?.species ?? `#${read.mon.species}`, level: known?.level ?? null, egg: read.mon.isEgg });
+    }
+    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, trade: view, leads: { self: lead("mine"), partner: lead("theirs") }, hour: new Date().getHours(), boxed };
   }, [state.mons, state.rules.partnerTrades, view, trade, partner, online]);
   const contextNow = useRef(context);
   contextNow.current = context;
@@ -94,6 +106,17 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
         if (!party) back();
         else void session.current?.tradeShow(party).then((outcome) => { if (!outcome.ok) back(); });
       }
+      else if (action.kind === "boxOffer") {
+        // A Pokémon of a PC box is made whole as the game makes it when it is taken out, then shown in the game's summary screen or offered.
+        void session.current?.tradeBoxOffer(action.box, action.slot).then(({ offer, why }) => {
+          const stage = menuNow.current.stage;
+          if (stage !== (action.then === "trade" ? "trade" : "boxlook")) return;
+          if (!offer) return go({ stage: "look", cursor: 0, note: why });
+          if (action.then === "trade") return trade?.offer(offer);
+          const back = () => { if (menuNow.current.stage === "boxlook") go({ stage: "askbox", cursor: 0, box: action.box, slot: action.slot, name: menuNow.current.name }); };
+          void session.current?.tradeShow(offer.party).then((outcome) => { if (!outcome.ok) back(); });
+        });
+      }
       else if (action.kind === "confirm") trade?.confirm();
       else if (action.kind === "withdraw") trade?.withdraw();
       else if (action.kind === "close") trade?.acknowledge();
@@ -114,12 +137,14 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
     if (!playing) return;
     // The other's offer could not be shown: back to the trade. Otherwise only when no menu is up already.
     if (menuNow.current.stage === "showing") return go({ stage: "trade", cursor: 0 });
+    if (menuNow.current.stage === "boxlook") return go({ stage: "askbox", cursor: 0, box: menuNow.current.box, slot: menuNow.current.slot, name: menuNow.current.name });
     if (menuNow.current.stage === "closed") go({ stage: "look", cursor: 0, note: text });
   }, [playing, go]);
 
   /** A look at one of the game's own screens is over. */
   const lookOver = useCallback(() => {
     if (menuNow.current.stage === "showing") go({ stage: "trade", cursor: 0 });
+    else if (menuNow.current.stage === "boxlook") go({ stage: "askbox", cursor: 0, box: menuNow.current.box, slot: menuNow.current.slot, name: menuNow.current.name });
   }, [go]);
 
   /** Choosing what to trade: the player pressed A on a Pokémon of their party. */

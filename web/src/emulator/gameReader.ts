@@ -7,6 +7,7 @@
 
 import { findBasePointer } from "./findSave";
 import type { MenuArtSpec } from "./menuArt";
+import type { PersonalSpec } from "./partyForm";
 import type { SoundSpec } from "./sdat";
 import type { SceneTable } from "./tradeScene";
 
@@ -38,6 +39,8 @@ export interface ReaderGame {
   openWorld: number[];
   /** The programs the in-game features were checked on (rom.ts `programPrint`); they are off for any other file with this game code. */
   programs: string[];
+  /** Where the species data is in the game file (partyForm.ts), for the battle half of a Pokémon taken out of a PC box; null for a game with no table for it. */
+  personal: PersonalSpec | null;
   /** The game's own trade animation and evolution (tradeScene.ts), and where its Pokédex is in the save; null for a game whose table does not say. */
   scene: (Omit<SceneTable, "fieldTask"> & { pokedex: number }) | null;
   /** The Start menu's pictures (menuArt.ts), or null for a game with no table for them. */
@@ -62,6 +65,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
   const font = data.font as Record<string, string> | undefined;
   const openWorld = data.open_world as { maps?: number[] } | undefined;
   const scene = data.scene as Record<string, string> | undefined;
+  const personal = data.personal as { narc?: string; growth?: string; forms?: Record<string, [number, number]> } | undefined;
   const art = data.menu_art as Record<string, unknown> | undefined;
   const sounds = data.sounds as { archive?: string; sequences?: Record<string, string>; cry?: string; mute?: string[] } | undefined;
   const bytes = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
@@ -88,6 +92,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
       cursorTiles: Number(art.cursor_tiles), cursorCells: Number(art.cursor_cells), cursorAnimations: Number(art.cursor_animations), icons: (art.icons ?? {}) as Record<string, number>,
     } : null,
     sounds: sounds && sounds.archive && sounds.sequences ? { archive: sounds.archive, sequences: sounds.sequences, ...(typeof sounds.cry === "string" ? { cry: sounds.cry } : {}), ...(Array.isArray(sounds.mute) ? { mute: sounds.mute } : {}) } : null,
+    personal: personal && personal.narc && personal.growth ? { narc: personal.narc, growth: personal.growth, forms: personal.forms ?? {} } : null,
     scene: scene ? {
       npcTask: hexNumber(scene.npc_trade_task), npcSignature: bytes(scene.npc_trade_signature),
       wirelessTask: hexNumber(scene.union_trade_task), wirelessSignature: bytes(scene.union_trade_signature),

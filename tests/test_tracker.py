@@ -1206,6 +1206,44 @@ class ServerTests(unittest.TestCase):
             (entry,) = [one for one in self.state(who[0])["pokemon"] if one["species"] == species]
             self.assertEqual(entry["location"], "traded")
 
+    def test_a_pokemon_from_a_pc_box_is_offered_and_traded_like_one_from_the_party(self):
+        """The server cannot tell where in the game an offered Pokémon is (the page sends the same box form and a whole party form made from it): a boxed one that the player's tracker
+        has, and no other, is accepted, shown to the partner, and marked as traded when the trade is done."""
+        first, second = self.two_players()
+        kept = sample(pid=0x1111, nickname="Sprout", party=(5, 20, 20))
+        boxed = sample(pid=0x3333, nickname="Boxy")
+        theirs = make_pokemon(390, pid=0x2222, nickname="Chim", party=(5, 20, 20), trainer=(111, 222), trainer_name="Ash")
+        self.assertEqual(self.send(first, make_snapshot([kept], {(2, 5): boxed}))[0], 200)
+        self.assertEqual(self.send(second, make_snapshot([theirs], {}, trainer_ids=(111, 222)))[0], 200)
+
+        def offer(raw, box=None):
+            return json.dumps({"t": "trade", "what": "offer", "mon": raw[:136].hex(), "party": raw.hex() if len(raw) == 236 else (raw[:136] + bytes(100)).hex(), "trainer": "11" * 32})
+
+        with self.room(first) as a, self.room(second) as b:
+            # A Pokémon the player's game has not reported is refused, boxed or not.
+            a.send(offer(sample(pid=0x4444, nickname="Nobody")))
+            self.assertIn("has not reported", self.next_trade(a, "failed")["why"])
+            a.send(offer(boxed))
+            b.send(offer(theirs))
+            a_id, b_id = self.next_trade(a, "mine")["id"], self.next_trade(b, "mine")["id"]
+            self.assertEqual(self.next_trade(b, "offered")["summary"]["nickname"], "Boxy")
+            self.assertEqual(self.next_trade(a, "offered")["summary"]["species"], "Chimchar")
+            a.send(json.dumps({"t": "trade", "what": "confirm", "mine": a_id, "theirs": b_id}))
+            b.send(json.dumps({"t": "trade", "what": "confirm", "mine": b_id, "theirs": a_id}))
+            asked = self.next_trade(a, "prepare")
+            self.assertEqual(self.next_trade(b, "prepare")["trade"], asked["trade"])
+            for page in (a, b):
+                page.send(json.dumps({"t": "trade", "what": "ready", "trade": asked["trade"], "ok": True}))
+            self.next_trade(a, "commit")
+            self.next_trade(b, "commit")
+            for page in (a, b):
+                page.send(json.dumps({"t": "trade", "what": "done", "trade": asked["trade"], "ok": True}))
+            self.assertEqual(self.next_trade(a, "complete")["gave"]["nickname"], "Boxy")
+        # Only the boxed Pokémon is marked as traded; the one in the party stays.
+        entries = {one["nickname"]: one["location"] for one in self.state(first[0])["pokemon"]}
+        self.assertEqual(entries["Boxy"], "traded")
+        self.assertNotEqual(entries["Sprout"], "traded")
+
     def test_a_players_steps_reach_their_partner_at_once_and_the_map_still_hears_them(self):
         first, second = self.two_players()
         self.assertEqual(self.send(first)[0], 200)  # the map and the status read a position only while the game is being read

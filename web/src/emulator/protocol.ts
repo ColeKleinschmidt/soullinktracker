@@ -89,6 +89,10 @@ export type ToWorker =
   | { type: "tradeRelease" }
   /** Open the player's party screen for them to choose what to trade (answered by "tradeChoosing"; then "tradePick" for each A on a Pokémon, and "tradeChosen" when it closes). */
   | { type: "tradeChoose"; ticket: number }
+  /** Open the menu about the partner from wherever the player stands: only if the game is on the field with nothing open (then the worker says "meet", as if the player had pressed A beside them). */
+  | { type: "meetMenu" }
+  /** What the player would offer from a place in a PC box (answered by "tradeBoxOffered"): the Pokémon made whole, as the game makes it when it is taken out of the box. */
+  | { type: "tradeBoxOffer"; ticket: number; box: number; slot: number }
   /** What the player decided about the Pokémon they pressed A on. */
   | { type: "tradeAnswer"; choice: "summary" | "trade" | "cancel"; place: number }
   /** Show the partner's offered Pokémon (236 bytes as hex) in the game's own summary screen (answered by "lookAsked"; the end by "lookEnded"). */
@@ -151,6 +155,7 @@ export type FromWorker =
   | { type: "tradeApplied"; ticket: number; ok: boolean; why: string; gave: string | null; got: string | null }
   | { type: "tradeRolledBack"; ticket: number; ok: boolean }
   | { type: "tradeChoosing"; ticket: number; ok: boolean; why: string }
+  | { type: "tradeBoxOffered"; ticket: number; offer: TradeOffer | null; why: string }
   | { type: "tradePick"; place: number; offer: TradeOffer | null }
   | { type: "tradeChosen"; ok: boolean; why: string; offer: TradeOffer | null }
   /** The trade's scene is over (`species`: what the received Pokémon is now). */

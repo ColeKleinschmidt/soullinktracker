@@ -463,6 +463,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     else if (which === "quickSave") actions.current.quickSave();
     else if (which === "quickLoad") actions.current.quickLoad();
     else if (which === "nextSlot") actions.current.nextSlot();
+    else if (which === "partnerMenu") session.current?.meetMenu();
   }, [change]);
 
   async function toggleFullscreen() {
@@ -1091,6 +1092,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
               <IconButton quiet={!stage} icon={settings.muted || settings.volume === 0 ? "muted" : "sound"} label="Sound" pressed={popup === "sound"} onClick={() => setPopup(popup === "sound" ? null : "sound")} />
               {stage && <IconButton icon="expand" label={fullscreen ? "Leave full screen" : "Full screen"} pressed={fullscreen} onClick={() => void toggleFullscreen()} />}
               <IconButton quiet={!stage} icon="pad" label={pads ? "Controls (a controller is connected)" : "Controls"} pressed={pads > 0} onClick={() => setControlsOpen(true)} />
+              {/* The menu about the partner (their party, trading) from wherever you stand; it opens when the game is free for it. */}
+              {partnerName && game?.together && <IconButton quiet={!stage} icon="link" label={`${partnerName}: their party and trading (${settings.controls.hotkeys.partnerMenu.keys.map(keyName)[0] ?? "no key"})`} onClick={() => session.current?.meetMenu()} />}
               <IconButton quiet={!stage} icon="save" label={`Saves (${settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key"} saves quickly)`} pressed={savesOpen} onClick={() => { setPopup(null); setSavesOpen(true); }} />
             </div>
 

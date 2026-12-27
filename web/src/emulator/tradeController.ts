@@ -23,7 +23,7 @@ export interface TradeView {
   /** "choosing": offers on the table (or none); "working": both agreed and the games are checking and writing; "scene": the game is playing the trade (and saving); "done": it happened. */
   stage: "choosing" | "working" | "scene" | "done";
   /** The player's own offer, and the other player's (with their Pokémon as its 236 bytes, to show in the game's own summary screen). */
-  mine: { id: number; summary: Summary } | null;
+  mine: { id: number; summary: Summary; /** Where it is in the player's game: "Party" or "Box 3". */ place?: string } | null;
   theirs: { id: number; summary: Summary; party?: string } | null;
   iConfirmed: boolean;
   theyConfirmed: boolean;
@@ -91,7 +91,7 @@ export class TradeController {
   handle(message: Record<string, unknown>) {
     const summary = (message.summary ?? {}) as Summary;
     switch (message.what) {
-      case "mine": this.set({ mine: { id: whole(message.id), summary }, iConfirmed: false, theyConfirmed: false, note: null }); break;
+      case "mine": this.set({ mine: { id: whole(message.id), summary, place: this.offered ? (this.offered.spot.kind === "box" ? `Box ${this.offered.spot.box + 1}` : "Party") : undefined }, iConfirmed: false, theyConfirmed: false, note: null }); break;
       case "offered": this.set({ theirs: { id: whole(message.id), summary, party: text(message.party) || undefined }, iConfirmed: false, theyConfirmed: false, note: null }); break;
       case "withdrawn":
         if (message.by === "you") { this.offered = null; this.set({ mine: null }); } else this.set({ theirs: null });

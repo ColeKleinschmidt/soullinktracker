@@ -7,8 +7,9 @@ import type { UiButton, UiRow, UiScreen } from "./ui";
 export type { Lead } from "./followerTalk";
 
 /** "choosing" and "showing": one of the game's own screens is up (the player's party to choose from, the other's offered Pokémon) and the menu shows nothing; "ask": what to do with the
- *  Pokémon the player pressed A on in their party. */
-export type Stage = "closed" | "interact" | "look" | "choosing" | "ask" | "showing" | "trade" | "talk";
+ *  Pokémon the player pressed A on in their party. "from": where the Pokémon to offer is (the party or a PC box); "boxes", "boxmons" and "askbox": choosing it from a box (the list of boxes,
+ *  the Pokémon in one, what to do with the one chosen); "boxlook": the game's own summary screen is up for it. */
+export type Stage = "closed" | "interact" | "look" | "choosing" | "ask" | "showing" | "trade" | "talk" | "from" | "boxes" | "boxmons" | "askbox" | "boxlook";
 
 export interface MenuState {
   stage: Stage;
@@ -21,6 +22,20 @@ export interface MenuState {
   /** For "ask": the party place the player pressed A on, and its Pokémon's name. */
   place?: number;
   name?: string;
+  /** For "boxmons", "askbox" and "boxlook": the box (from 0) and, for the last two, the place in it of the Pokémon. */
+  box?: number;
+  slot?: number;
+}
+
+/** A Pokémon in one of the player's PC boxes, as the menu lists it. */
+export interface BoxedMon {
+  /** The box, from 0, and the place in it, from 0. */
+  box: number;
+  slot: number;
+  species: number;
+  name: string;
+  level: number | null;
+  egg: boolean;
 }
 
 export interface ShownMon {
@@ -46,6 +61,8 @@ export interface MenuContext {
   leads: { self: Lead | null; partner: Lead | null };
   /** The hour of the day on the player's clock (0 to 23): what a Pokémon says depends on it. */
   hour: number;
+  /** What is in the player's PC boxes (a game with none: nothing). */
+  boxed?: readonly BoxedMon[];
 }
 
 export type Action =
@@ -54,6 +71,8 @@ export type Action =
   | { kind: "choose" }
   | { kind: "answer"; choice: "summary" | "trade" | "cancel"; place: number }
   | { kind: "show" }
+  /** Make the Pokémon in this place in a box whole, as the game does when it is taken out, to show in the game's summary screen or to offer. */
+  | { kind: "boxOffer"; box: number; slot: number; then: "summary" | "trade" }
   | { kind: "confirm" }
   | { kind: "withdraw" }
   | { kind: "close" }
@@ -98,8 +117,23 @@ const speciesOf = (mon: Record<string, unknown>) => (typeof mon.species_id === "
 /** The two Pokémon in the trade, one row each, for the panel above the dialog box. */
 export function tradeRows(trade: TradeView, partner: string): UiRow[] {
   const side = (offer: TradeView["mine"], whose: string, empty: string): UiRow =>
-    offer ? { label: describe(offer.summary), sub: whose, icon: speciesOf(offer.summary) } : { label: empty, sub: whose, dim: true };
+    offer ? { label: describe(offer.summary), sub: "place" in offer && offer.place ? `${whose} (${offer.place})` : whose, icon: speciesOf(offer.summary) } : { label: empty, sub: whose, dim: true };
   return [side(trade.mine, "You give", "Not chosen yet"), side(trade.theirs, `${partner} gives`, "Not chosen yet")];
+}
+
+/** The boxes that hold a Pokémon, in order. */
+const boxesWithMons = (ctx: MenuContext): number[] => [...new Set((ctx.boxed ?? []).map((one) => one.box))].sort((a, b) => a - b);
+/** The Pokémon in a box, in the order of their places. */
+const inBox = (ctx: MenuContext, box: number): BoxedMon[] => (ctx.boxed ?? []).filter((one) => one.box === box).sort((a, b) => a.slot - b.slot);
+const boxName = (box: number) => `BOX ${box + 1}`;
+
+/** Where to take the Pokémon to offer from. */
+export function fromItems(ctx: MenuContext): { label: string; enabled: boolean }[] {
+  return [
+    { label: "PARTY", enabled: true },
+    { label: "BOXES", enabled: (ctx.boxed ?? []).length > 0 },
+    { label: "CANCEL", enabled: true },
+  ];
 }
 
 export function interactItems(ctx: MenuContext): { label: string; enabled: boolean }[] {
@@ -116,13 +150,28 @@ export function interactItems(ctx: MenuContext): { label: string; enabled: boole
 export function screenFor(state: MenuState, ctx: MenuContext): UiScreen | null {
   switch (state.stage) {
     case "closed": return null;
-    case "interact": return { kind: "menu", items: interactItems(ctx), cursor: state.cursor, prompt: [`What would you like to do with ${ctx.partner}?`] };
+    case "interact": return { kind: "menu", items: interactItems(ctx), cursor: state.cursor, prompt: [ctx.online ? `What would you like to do with ${ctx.partner}?` : `${ctx.partner} is not in the game right now.`] };
     // Waiting for the partner's game to show its party (then the game's own screens open and this goes away), or why that could not be done.
     case "look": return { kind: "message", lines: state.note ? [state.note] : [`Asking ${ctx.partner} to show their POKéMON...`], choices: state.note ? ["OK"] : [], cursor: 0 };
     // The game's own screen is up: nothing of ours over it, until the player presses A on a Pokémon there.
     case "choosing": case "showing": return null;
     // Over the party screen: low, where the game puts its own menu there.
     case "ask": return { kind: "menu", low: true, items: ASK.map((label) => ({ label, enabled: true })), cursor: state.cursor, prompt: [`What will you do with ${state.name ?? "this POKéMON"}?`] };
+    case "from": return { kind: "menu", items: fromItems(ctx), cursor: state.cursor, prompt: ["Where is the POKéMON you will trade?"] };
+    case "boxes": {
+      const rows: UiRow[] = boxesWithMons(ctx).map((box) => {
+        const here = inBox(ctx, box);
+        return { label: boxName(box), sub: `${here.length} POKéMON`, icon: here.find((one) => !one.egg)?.species ?? null };
+      });
+      return { kind: "list", rows, cursor: state.cursor, empty: "Nothing is kept in your boxes.", prompt: ["Choose a box."] };
+    }
+    case "boxmons": {
+      const rows: UiRow[] = inBox(ctx, state.box ?? 0).map((one) => (one.egg ? { label: "Egg", icon: null } : { label: one.name, sub: one.level === null ? undefined : `Lv${one.level}`, icon: one.species }));
+      return { kind: "list", rows, cursor: state.cursor, empty: "Nothing is kept in this box.", prompt: [`${boxName(state.box ?? 0)}. Choose a POKéMON.`] };
+    }
+    case "askbox": return { kind: "menu", items: ASK.map((label) => ({ label, enabled: true })), cursor: state.cursor, prompt: [`What will you do with ${state.name ?? "this POKéMON"}?`] };
+    // The game's own summary screen is up for a Pokémon of a box.
+    case "boxlook": return null;
     // While the game plays the trade (and saves) the screen is the game's.
     case "trade": return ctx.trade.stage === "scene" ? null : { kind: "message", rows: ctx.trade.stage === "done" ? undefined : tradeRows(ctx.trade, ctx.partner), lines: tradeLines(ctx.trade, ctx.partner), choices: tradeChoices(ctx.trade), cursor: state.cursor };
     case "talk": {
@@ -161,7 +210,7 @@ export function press(state: MenuState, button: UiButton, ctx: MenuContext): { s
       if (!item?.enabled) return stay;
       if (state.cursor === 0) {
         // Something is already on the table (from either side): the trade screen. Otherwise the party screen, to choose what to give.
-        return ctx.trade.mine || ctx.trade.theirs ? go("trade", 0, [{ kind: "refresh" }]) : go("choosing", 0, [{ kind: "refresh" }, { kind: "choose" }]);
+        return ctx.trade.mine || ctx.trade.theirs ? go("trade", 0, [{ kind: "refresh" }]) : go("from", 0, [{ kind: "refresh" }]);
       }
       if (state.cursor === 1) return go("look", 0, [{ kind: "look" }]);
       return go("closed", 0, [{ kind: "close" }]);
@@ -171,7 +220,56 @@ export function press(state: MenuState, button: UiButton, ctx: MenuContext): { s
       if (state.note) return button === "a" || button === "b" ? go("interact", 1) : stay;
       return button === "b" ? go("interact", 1, [{ kind: "lookStop" }]) : stay;
     }
-    case "choosing": case "showing": return stay;
+    case "choosing": case "showing": case "boxlook": return stay;
+    case "from": {
+      const items = fromItems(ctx);
+      const moved = move(items.length);
+      if (moved) return moved;
+      const back = () => (ctx.trade.mine || ctx.trade.theirs ? go("trade", 0) : go("interact", 0));
+      if (button === "b") return back();
+      if (button !== "a") return stay;
+      if (!items[state.cursor]?.enabled) return stay;
+      if (state.cursor === 0) return go("choosing", 0, [{ kind: "choose" }]);
+      if (state.cursor === 1) return go("boxes", 0, [{ kind: "refresh" }]);
+      return back();
+    }
+    case "boxes": {
+      const boxes = boxesWithMons(ctx);
+      const moved = move(boxes.length);
+      if (moved) return moved;
+      if (button === "b") return go("from", 1);
+      if (button !== "a" || !boxes.length) return stay;
+      return { state: { stage: "boxmons", cursor: 0, box: boxes[Math.min(state.cursor, boxes.length - 1)] }, actions: [] };
+    }
+    case "boxmons": {
+      const box = state.box ?? 0;
+      const here = inBox(ctx, box);
+      const boxes = boxesWithMons(ctx);
+      const moved = move(here.length);
+      if (moved) return moved;
+      if (button === "b") return { state: { stage: "boxes", cursor: Math.max(0, boxes.indexOf(box)) }, actions: [] };
+      // Left and right go to the box before and the box after, as in the game's own PC.
+      if (button === "left" || button === "right") {
+        const now = boxes.indexOf(box);
+        const next = boxes[(Math.max(0, now) + boxes.length + (button === "left" ? -1 : 1)) % boxes.length];
+        return boxes.length > 1 ? { state: { stage: "boxmons", cursor: 0, box: next }, actions: [] } : stay;
+      }
+      const one = here[Math.min(state.cursor, here.length - 1)];
+      if (button !== "a" || !one) return stay;
+      return { state: { stage: "askbox", cursor: 0, box, slot: one.slot, name: one.egg ? "the Egg" : one.name }, actions: [] };
+    }
+    case "askbox": {
+      const moved = move(ASK.length);
+      if (moved) return moved;
+      const box = state.box ?? 0;
+      const slot = state.slot ?? 0;
+      const backToTheBox = () => ({ state: { stage: "boxmons" as const, cursor: Math.max(0, inBox(ctx, box).findIndex((one) => one.slot === slot)), box }, actions: [] as Action[] });
+      if (button === "b") return backToTheBox();
+      if (button !== "a") return stay;
+      if (state.cursor === 0) return { state: { stage: "boxlook", cursor: 0, box, slot, name: state.name }, actions: [{ kind: "boxOffer", box, slot, then: "summary" }] };
+      if (state.cursor === 1) return { state: { stage: "trade", cursor: 0 }, actions: [{ kind: "boxOffer", box, slot, then: "trade" }] };
+      return backToTheBox();
+    }
     case "ask": {
       const moved = move(ASK.length);
       if (moved) return moved;
@@ -193,8 +291,8 @@ export function press(state: MenuState, button: UiButton, ctx: MenuContext): { s
       const choice = choices[state.cursor];
       if (choice === "AGREE") return { state, actions: [{ kind: "confirm" }] };
       if (choice === "TAKE BACK") return { state: { ...state, cursor: 0 }, actions: [{ kind: "withdraw" }] };
-      if (choice === "CHANGE") return go("choosing", 0, [{ kind: "withdraw" }, { kind: "choose" }]);
-      if (choice === "CHOOSE") return go("choosing", 0, [{ kind: "choose" }]);
+      if (choice === "CHANGE") return go("from", 0, [{ kind: "withdraw" }, { kind: "refresh" }]);
+      if (choice === "CHOOSE") return go("from", 0, [{ kind: "refresh" }]);
       if (choice === "SUMMARY") return go("showing", state.cursor, [{ kind: "show" }]);
       if (choice === "CANCEL") return go("interact", 0, [{ kind: "withdraw" }]);
       if (choice === "OK") return go("closed", 0, [{ kind: "close" }]);
