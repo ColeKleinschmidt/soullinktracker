@@ -65,9 +65,42 @@ const GAME_NAMES: Record<string, string> = {
   IRB: "Pokémon Black Version", IRA: "Pokémon White Version", IRE: "Pokémon Black Version 2", IRD: "Pokémon White Version 2",
 };
 
-/** What to call a game file: the game's own name ("Pokémon Platinum Version") when its code is one of the DS Pokémon games, else what its header says ("POKEMON PL" is a header's
- *  spelling, not a name). */
-export const gameName = (code: string, title: string): string => GAME_NAMES[code.slice(0, 3)] ?? title;
+/** What the games' own headers say as their title (the same code prefix as above). A file whose header says something else is a hack that named itself. */
+const STOCK_TITLES: Record<string, string> = {
+  CPU: "POKEMON PL", IPK: "POKEMON HG", IPG: "POKEMON SS", ADA: "POKEMON D", APA: "POKEMON P",
+  IRB: "POKEMON B", IRA: "POKEMON W", IRE: "POKEMON B2", IRD: "POKEMON W2",
+};
+
+/** A header's capitals as a name: "POKEMON RENEG" becomes "Pokémon Reneg". */
+const tidyTitle = (title: string) => title.toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase()).replace(/^Pokemon\b/, "Pokémon");
+
+/** A game file's name as a title: "Pokemon - Renegade Platinum.nds" is "Pokémon Renegade Platinum" (no extension, no dump number in front, no (USA) or [!] tags). */
+export function tidyFileName(name: string): string {
+  return name
+    .replace(/\.[a-z0-9]{2,4}$/i, "")
+    .replace(/_+/g, " ")
+    .replace(/^\s*\d+\s*-\s*/, "")
+    .replace(/\s*[([][^)\]]*[)\]]/g, "")
+    .replace(/^pokemon\s*-\s*/i, "Pokémon ")
+    .replace(/^pokemon\b/i, "Pokémon")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** What to call a game file. A header title that is not the game's own is a hack naming itself: that title. A game the tracker knows whose program is not one it checked (`custom`: a
+ *  hack that keeps the game's header, as Renegade Platinum does, or another version) is called what its file is called, when that says something. Otherwise the game's own name
+ *  ("Pokémon Platinum Version"), and a file that is none of the DS Pokémon games keeps its header's title ("POKEMON PL" is a header's spelling, not a name). */
+export function gameName(game: { code: string; title: string; fileName?: string; custom?: boolean }): string {
+  const key = game.code.slice(0, 3);
+  const official = GAME_NAMES[key];
+  if (!official) return game.title;
+  if (STOCK_TITLES[key] && game.title && game.title.trim().toUpperCase() !== STOCK_TITLES[key]) return tidyTitle(game.title.trim());
+  if (game.custom && game.fileName) {
+    const named = tidyFileName(game.fileName);
+    if (named.length >= 6) return named;
+  }
+  return official;
+}
 
 /** A size as a person reads it: "128 MB". */
 export function formatBytes(bytes: number): string {

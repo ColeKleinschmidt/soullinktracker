@@ -56,6 +56,9 @@ interface Playing {
   file: Blob;
   title: string;
   code: string;
+  /** What the file was called, and whether its program is not one the tracker checked (see `gameName`). */
+  fileName?: string;
+  custom?: boolean;
   tracked: boolean;
   /** Whether playing together in the game is on for this file (rom.ts `programPrint`). */
   together: boolean;
@@ -198,7 +201,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const accountHolds = useRef(new Map<string, string>());
   const startNote = useRef<string | null>(null);
   const choose = useRef<((choice: "account" | "browser" | null) => void) | null>(null);
-  const [which, setWhich] = useState<{ title: string; code: string; accountAt: number; browserAt: number } | null>(null);
+  const [which, setWhich] = useState<{ title: string; accountAt: number; browserAt: number } | null>(null);
 
   const [phase, setPhase] = useState<"idle" | "loading" | "playing">("idle");
   const [game, setGame] = useState<Playing | null>(null);
@@ -651,7 +654,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   /** Before a game starts: what the account holds of its save against what this browser holds. The same: nothing to do. Only the account's (a new browser): the game starts from it. Only this
    *  browser's, or the account's is this browser's own older copy: this browser's goes up. Different, from another computer: the player says which (clocks differ between computers, so
    *  their times are shown and not used to choose). Returns this browser's save as it should be started from; undefined when the player backed out. */
-  async function settleWithAccount(id: string, title: string, code: string, local: SaveRecord | null): Promise<SaveRecord | null | undefined> {
+  async function settleWithAccount(id: string, title: string, code: string, local: SaveRecord | null, name: string): Promise<SaveRecord | null | undefined> {
     const remote = await cloud.get(id);
     if (!remote) {
       // None on the account (null), or it could not be asked (undefined): this browser's goes up when there is a way to.
@@ -677,7 +680,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     }
     const choice = await new Promise<"account" | "browser" | null>((resolve) => {
       choose.current = resolve;
-      setWhich({ title, code, accountAt: remote.modified, browserAt: local.modified });
+      setWhich({ title: name, accountAt: remote.modified, browserAt: local.modified });
     });
     choose.current = null;
     setWhich(null);
@@ -733,17 +736,17 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       if (supported()) {
         if (known) void library.played(id).then(refresh, () => undefined);
         else {
-          void library.putRom({ id, title: info.title, code: info.code, size: buffer.byteLength, added: Date.now(), played: Date.now() }, file)
+          void library.putRom({ id, title: info.title, code: info.code, size: buffer.byteLength, added: Date.now(), played: Date.now(), fileName: file instanceof File ? file.name : undefined }, file)
             .then(refresh, (failure) => { setHeld(isBusy(failure)); setNote(isBusy(failure) ? HELD_NOTE : "This browser couldn't keep the game (it is out of room), so choose it again next time."); });
         }
       }
       let saved = supported() ? await library.save(id).catch(() => null) : null;
       if (cloudOnNow.current && supported()) {
-        const settled = await settleWithAccount(id, info.title, info.code, saved);
+        const settled = await settleWithAccount(id, info.title, info.code, saved, gameName({ code: info.code, title: info.title, fileName: file instanceof File ? file.name : known?.fileName, custom: known?.custom }));
         if (settled === undefined) { stop(); setPhase("idle"); return; }
         saved = settled;
       }
-      const playing: Playing = { id, file, title: info.title, code: info.code, tracked: false, together: false };
+      const playing: Playing = { id, file, title: info.title, code: info.code, fileName: file instanceof File ? file.name : known?.fileName, custom: known?.custom, tracked: false, together: false };
       current.current = playing;
       // Where the player left off: the newest automatic state, if it is newer than the game's own save (see resumableState).
       const kept = supported() ? await library.states(id).catch(() => [] as StateRecord[]) : [];
@@ -764,6 +767,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       const next = new EmulatorSession(canvas, root.current!, audio.current!, {
         loaded: (details) => {
           playing.title = details.title || playing.title;
+          // A game the tracker knows whose program is not one it checked is a hack (or another version): its card is named from its file. (Not when the page cannot fingerprint: then nothing is known.)
+          const custom = details.tracked && !details.together && !!globalThis.crypto?.subtle;
+          playing.custom = custom;
+          if (supported() && (playing.custom !== known?.custom || (playing.fileName && playing.fileName !== known?.fileName))) {
+            void library.noteGame(id, { custom, ...(playing.fileName ? { fileName: playing.fileName } : {}) }).then(refresh, () => undefined);
+          }
           startedAt.current = performance.now();
           setGame({ ...playing, ...details, title: playing.title });
           setPhase("playing");
@@ -995,7 +1004,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
                           <img src={from.picture} alt="Where you left off" className="h-[72px] w-24 shrink-0 rounded border-2 border-ink object-cover [image-rendering:pixelated]" />
                         )}
                         <div className="min-w-[8rem] flex-1">
-                          <p className="truncate" title={`${rom.title} · ${rom.code} · ${formatBytes(rom.size)}`}>{gameName(rom.code, rom.title)}{gameName(rom.code, rom.title) === rom.title && <span className="text-muted"> · {rom.code}</span>}</p>
+                          <p className="truncate" title={`${rom.title} · ${rom.code} · ${formatBytes(rom.size)}`}>{gameName(rom)}{gameName(rom) === rom.title && <span className="text-muted"> · {rom.code}</span>}</p>
                           <p className="truncate text-sm text-muted">
                             {from.kind === "state" ? `Left off ${ago(from.at, Date.now())}` : from.kind === "save" ? `From your save, ${ago(from.at, Date.now())}` : "Nothing saved yet"}
                           </p>
@@ -1019,7 +1028,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
 
         {which && (
           <div role="alertdialog" aria-label="Which save?" className="grid w-full gap-2 rounded-xl border-2 border-ink bg-warn-soft p-3 shadow-[0_3px_0_#1c2947]">
-            <p><b>{gameName(which.code, which.title)}</b> has two different saves: one on your account, sent from another computer, and one in this browser.</p>
+            <p><b>{which.title}</b> has two different saves: one on your account, sent from another computer, and one in this browser.</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>On your account, saved {ago(which.accountAt, Date.now())}</span>
               <Button variant="primary" onClick={() => choose.current?.("account")}>Use the account's</Button>
@@ -1123,7 +1132,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       <input ref={importer} type="file" accept=".sav,.dsv,.sav.bak" hidden onChange={(event) => { void chooseSave(event.target.files); event.target.value = ""; }} />
       <input ref={stateFiler} type="file" accept=".slstate" hidden onChange={(event) => { void addStateFile(event.target.files); event.target.value = ""; }} />
       {savesOpen && playing && (
-        <SavesDialog title={game ? gameName(game.code, game.title) : ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} cloud={cloudAvailable(player) ? { on: settings.cloudSave, onChange: (on) => change({ cloudSave: on }) } : null} busy={busy} importing={!!importing} problem={saveProblem} notice={toast && !toast.action ? toast.text : null} onDismissProblem={clearProblem}
+        <SavesDialog title={game ? gameName(game) : ""} states={states} quickSlot={settings.quickSlot} canUndo={canUndo} resume={settings.resume} cloud={cloudAvailable(player) ? { on: settings.cloudSave, onChange: (on) => change({ cloudSave: on }) } : null} busy={busy} importing={!!importing} problem={saveProblem} notice={toast && !toast.action ? toast.text : null} onDismissProblem={clearProblem}
           keys={{ save: settings.controls.hotkeys.quickSave.keys.map(keyName)[0] ?? "no key", load: settings.controls.hotkeys.quickLoad.keys.map(keyName)[0] ?? "no key", next: settings.controls.hotkeys.nextSlot.keys.map(keyName)[0] ?? "no key" }}
           onSave={(slot) => void saveSlot(slot)} onLoad={(record) => void loadRecord(record)} onDelete={(record) => void deleteState(record)} onDownload={(record) => void downloadState(record)}
           onAddFile={() => stateFiler.current?.click()} onUndo={() => void undoLoad()} onQuickSlot={(number) => change({ quickSlot: number })} onResume={(resume) => change({ resume })}

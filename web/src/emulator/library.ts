@@ -11,6 +11,10 @@ export interface RomEntry {
   size: number;
   added: number;
   played: number;
+  /** What the file was called when it was chosen (a hack is named from it: see `gameName` in rom.ts). Absent for a game kept before this was noted. */
+  fileName?: string;
+  /** The tracker knows the game but this file's program is not one it checked (a hack that keeps the game's header, or another version). Known once the game has been started. */
+  custom?: boolean;
 }
 
 interface RomRecord extends RomEntry {
@@ -158,6 +162,11 @@ export const library = {
     await run("roms", "readwrite", (s) => s.put({ ...entry, file }));
     // Ask the browser not to clear it when it needs room (it may say no, and that is fine).
     void navigator.storage?.persist?.().catch(() => undefined);
+  },
+  /** What starting the game showed about the file (see `RomEntry.custom`). */
+  async noteGame(id: string, about: Partial<Pick<RomEntry, "fileName" | "custom">>): Promise<void> {
+    const record = await run<RomRecord | undefined>("roms", "readonly", (s) => s.get(id));
+    if (record) await run("roms", "readwrite", (s) => s.put({ ...record, ...about }));
   },
   async played(id: string): Promise<void> {
     const record = await run<RomRecord | undefined>("roms", "readonly", (s) => s.get(id));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { READER_GAMES } from "./games";
-import { describeRom, formatBytes, gameName, loadProblem, programBytes, programPrint } from "./rom";
+import { describeRom, formatBytes, gameName, loadProblem, programBytes, programPrint, tidyFileName } from "./rom";
 
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
@@ -60,11 +60,28 @@ describe.skipIf(!env.SOULLINK_ROM)("the real game file", () => {
 
 describe("words for the player", () => {
   it("calls a game by its own name, and a file it does not know by its header", () => {
-    expect(gameName("CPUE", "POKEMON PL")).toBe("Pokémon Platinum Version");
-    expect(gameName("CPUJ", "POKEMON PL")).toBe("Pokémon Platinum Version");
-    expect(gameName("IPKE", "POKEMON HG")).toBe("Pokémon HeartGold Version");
-    expect(gameName("IREO", "POKEMON B2")).toBe("Pokémon Black Version 2");
-    expect(gameName("ZZZZ", "MY HACK")).toBe("MY HACK");
+    expect(gameName({ code: "CPUE", title: "POKEMON PL" })).toBe("Pokémon Platinum Version");
+    expect(gameName({ code: "CPUJ", title: "POKEMON PL" })).toBe("Pokémon Platinum Version");
+    expect(gameName({ code: "IPKE", title: "POKEMON HG" })).toBe("Pokémon HeartGold Version");
+    expect(gameName({ code: "IREO", title: "POKEMON B2" })).toBe("Pokémon Black Version 2");
+    expect(gameName({ code: "ZZZZ", title: "MY HACK" })).toBe("MY HACK");
+  });
+
+  it("names a hack from its own header, or from its file when the header is the game's (Renegade Platinum's is)", () => {
+    // The real file: header "POKEMON PL", code CPUE, a program of its own.
+    const renegade = { code: "CPUE", title: "POKEMON PL", fileName: "Pokemon - Renegade Platinum.nds", custom: true };
+    expect(gameName(renegade)).toBe("Pokémon Renegade Platinum");
+    expect(gameName({ ...renegade, custom: false })).toBe("Pokémon Platinum Version");
+    expect(gameName({ ...renegade, fileName: undefined })).toBe("Pokémon Platinum Version");
+    expect(gameName({ ...renegade, fileName: "a.nds" })).toBe("Pokémon Platinum Version");
+    expect(gameName({ code: "CPUE", title: "POKEMON RENEG", fileName: "x.nds" })).toBe("Pokémon Reneg");
+    expect(gameName({ code: "CPUE", title: "POKEMON PL", fileName: "3541 - Pokemon Platinum Version (US)(XenoPhobia).nds", custom: true })).toBe("Pokémon Platinum Version");
+  });
+
+  it("makes a title of a file's name", () => {
+    expect(tidyFileName("4998 - Pokemon - Platinum Version (v01) (U).nds")).toBe("Pokémon Platinum Version");
+    expect(tidyFileName("Pokemon - White Version (USA, Europe) (NDSi Enhanced).nds")).toBe("Pokémon White Version");
+    expect(tidyFileName("Pokemon_Sacred_Gold [!].nds")).toBe("Pokémon Sacred Gold");
   });
   it("shows sizes plainly", () => {
     expect([formatBytes(128 << 20), formatBytes(512 * 1024), formatBytes(100)]).toEqual(["128 MB", "512 KB", "1 KB"]);
