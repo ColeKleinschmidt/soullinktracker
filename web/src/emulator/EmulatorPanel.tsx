@@ -63,6 +63,8 @@ interface Playing {
   tracked: boolean;
   /** Whether playing together in the game is on for this file (rom.ts `programPrint`). */
   together: boolean;
+  /** Whether our own following Pokémon are drawn in this game: its table says so (a game with following Pokémon of its own, as HeartGold and SoulSilver have, has none of ours). */
+  followers: boolean;
 }
 
 /** The speed button's words: the speed the game is set to, or while Fast Forward is on what it is really running at ("Fast 400%": it goes as fast as the computer allows, which is not always the same). */
@@ -403,10 +405,12 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   // The Pokémon that follows is the one the game says is in front now (read from its memory a few times a second), not what the site last heard, which is seconds late.
   const [liveParty, setLiveParty] = useState<{ species: number[]; lead: number | null } | null>(null);
   const myLead = liveParty ? liveParty.lead : partner?.myLead ?? null;
+  // Ours are drawn only for a game whose table takes them (a game with following Pokémon of its own has its own).
+  const followersOn = playing && settings.showFollowers && !!game?.followers;
   useEffect(() => {
     const live = session.current;
-    live?.setFollowers(playing && settings.showFollowers, myLead, partnerLead);
-    if (!live || !playing || !settings.showFollowers) return;
+    live?.setFollowers(followersOn, myLead, partnerLead);
+    if (!live || !followersOn) return;
     // The pictures come from another site: one that does not arrive (a moment without a connection) is asked for again a few times.
     let stopped = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
@@ -421,7 +425,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     // The rest of the party's pictures are fetched now, so that the one put in front next is there the moment it is.
     for (const species of liveParty?.species ?? []) if (species) prefetchFollower(species);
     return () => { stopped = true; timers.forEach(clearTimeout); };
-  }, [playing, settings.showFollowers, myLead, partnerLead, liveParty?.species.join(",")]);
+  }, [followersOn, myLead, partnerLead, liveParty?.species.join(",")]);
   // The saves window holds the game too: the moment it opened on is the moment a state saved from it is of.
   useEffect(() => {
     soundGraceUntil.current = performance.now() + 3000;
@@ -750,7 +754,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         if (settled === undefined) { stop(); setPhase("idle"); return; }
         saved = settled;
       }
-      const playing: Playing = { id, file, title: info.title, code: info.code, fileName: file instanceof File ? file.name : known?.fileName, custom: known?.custom, tracked: false, together: false };
+      const playing: Playing = { id, file, title: info.title, code: info.code, fileName: file instanceof File ? file.name : known?.fileName, custom: known?.custom, tracked: false, together: false, followers: false };
       current.current = playing;
       // Where the player left off: the newest automatic state, if it is newer than the game's own save (see resumableState).
       const kept = supported() ? await library.states(id).catch(() => [] as StateRecord[]) : [];
@@ -1149,7 +1153,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       {controlsOpen && (
         <ControlsDialog controls={settings.controls} pads={pads} onChange={(controls) => change({ controls })} onClose={() => setControlsOpen(false)}
           showPartner={settings.showPartner} onShowPartner={game && !game.together ? undefined : (showPartner) => change({ showPartner })}
-          showFollowers={settings.showFollowers} onShowFollowers={game && !game.together ? undefined : (showFollowers) => change({ showFollowers })} />
+          showFollowers={settings.showFollowers} onShowFollowers={game && (!game.together || !game.followers) ? undefined : (showFollowers) => change({ showFollowers })} />
       )}
     </section>
   );

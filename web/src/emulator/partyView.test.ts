@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BIT } from "./input";
 import { BOX_SIZE, PARTY_SIZE, blockOrder, checksum, crypt, emptyPartyMon } from "./pokemonBytes";
+import { LOOK } from "./testGame";
 import { LookController, bottomIsBlue, checkParty, readOwnParty, readStartMenu, type LookHost, type LookOutcome } from "./partyView";
 import type { Layout, Ram } from "./tradeStorage";
 
@@ -190,6 +191,7 @@ function setup(rows = 7, cursor = 0) {
   ram.write(0x2000, Uint8Array.from({ length: 64 }, (_, i) => i + 1));
   const game = new FakeGame(ram, rows, cursor);
   const host: LookHost = {
+    look: LOOK,
     ram,
     layout,
     bag: { address: 0x2000, length: 64 },
@@ -217,15 +219,15 @@ const press = (button: keyof typeof BIT) => (frame: number) => (frame < 6 ? 1 <<
 
 describe("the Start menu, read from the picture", () => {
   it("counts the entries and finds the cursor", () => {
-    for (const rows of [6, 7]) for (let cursor = 0; cursor < rows; cursor++) expect(readStartMenu(picture({ rows, cursor }, "tan"))).toEqual({ rows, cursor });
+    for (const rows of [6, 7]) for (let cursor = 0; cursor < rows; cursor++) expect(readStartMenu(picture({ rows, cursor }, "tan"), LOOK)).toEqual({ rows, cursor });
   });
   it("is nothing when the menu is not on the screen", () => {
-    expect(readStartMenu(picture(null, "tan"))).toBeNull();
+    expect(readStartMenu(picture(null, "tan"), LOOK)).toBeNull();
   });
   it("tells the party screen's blue bottom from the field's", () => {
-    expect(bottomIsBlue(picture(null, "blue"))).toBe(true);
-    expect(bottomIsBlue(picture(null, "tan"))).toBe(false);
-    expect(bottomIsBlue(picture(null, "black"))).toBe(false);
+    expect(bottomIsBlue(picture(null, "blue"), LOOK)).toBe(true);
+    expect(bottomIsBlue(picture(null, "tan"), LOOK)).toBe(false);
+    expect(bottomIsBlue(picture(null, "black"), LOOK)).toBe(false);
   });
 });
 

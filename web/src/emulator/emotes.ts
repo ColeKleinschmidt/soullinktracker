@@ -73,14 +73,10 @@ const BEHIND = [1, 0, 3, 2];
 /** Which way the pixels go when it leans toward where it faces. */
 const LEAN: ReadonlyArray<readonly [number, number]> = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 
-/** How long each movement lasts, in milliseconds (the reaction as a whole is held longer than this: see `REACTION_MIN_MS`). */
+/** How long each movement lasts, in milliseconds (the reaction as a whole is held longer than this: the game's least time, the table's `look.talk.least_ms`). */
 export const MOTION_MS: Record<Motion, number> = { hop: 300, hop2: 680, bounce: 640, spin: 650, wiggle: 700, nuzzle: 800, sway: 1400, shiver: 800, nod: 500, turnAway: 700, lookAround: 850, proud: 900 };
 
-/** The most that is asked of the player's patience: no reaction is over before this (the owner: 1.2 seconds, you cannot spam through), and A and B do nothing until the words are all out. */
-export const REACTION_MIN_MS = 1200;
-
-/** The game prints a letter every four frames at its usual text speed (pokeplatinum `TEXT_SPEED_NORMAL`: 8 slow, 4 normal, 1 fast), 60 frames a second. */
-export const FRAMES_PER_LETTER = 4;
+/** The DS runs 60 frames a second. How many a letter of a message takes, and the least time a talk lasts, are the game's: the table's `look.talk` (lookSpec.ts). */
 export const DS_FRAME_MS = 1000 / 60;
 
 export function poseOf(motion: Motion, age: number, toward: number): Pose {

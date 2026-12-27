@@ -12,6 +12,8 @@
 // The controller has no game inside it: the worker gives it the memory, the two flags of the field system, and the picture of the last frame.
 import { BIT } from "./input";
 import { PARTY_SIZE, emptyPartyMon, readBoxMon, readVitals, BOX_SIZE } from "./pokemonBytes";
+import type { LookSpec } from "./lookSpec";
+import type { Rgb } from "./specParse";
 import type { Layout, Ram } from "./tradeStorage";
 
 /** What a party is on the line: the number of Pokémon (one byte), then that many 236-byte Pokémon as the game keeps them in memory. */
@@ -47,116 +49,111 @@ export function checkParty(bytes: Uint8Array): { ok: true; count: number } | { o
   return { ok: true, count };
 }
 
-// What the Start menu looks like, measured on the real game (the top screen is 256 wide): a panel at the right, a green band round it, rows 24 pixels tall from y 7, and an orange
-// outline round the row the cursor is on. The panel is as tall as its entries are many (Pokédex, Pokémon, Bag, trainer card, Save, Options, Exit; no Pokédex before the player has it).
-const MENU_COLUMN = 246;
-const BAND = [165, 231, 222];
-const EDGE = [49, 74, 99];
-const near = (pixels: ArrayLike<number>, x: number, y: number, want: number[], slack = 6) => {
+// What the game's screens look like is the table's `look` block (lookSpec.ts), measured on the real game's screens: the Start menu is a panel at the right with a green band round it and
+// rows of a fixed height, an orange outline round the row the cursor is on, and as tall as its entries are many (Platinum: Pokédex, Pokémon, Bag, trainer card, Save, Options, Exit; no
+// Pokédex before the player has it). Nothing about one game's screens is in this file: every number comes in with the spec.
+const near = (pixels: ArrayLike<number>, x: number, y: number, want: Rgb, slack: number) => {
   const at = (y * 256 + x) * 4;
   return Math.abs(pixels[at] - want[0]) <= slack && Math.abs(pixels[at + 1] - want[1]) <= slack && Math.abs(pixels[at + 2] - want[2]) <= slack;
 };
-const ENTRIES_BELOW_POKEMON = 5;
-/** SAVE is above OPTIONS and EXIT. */
-const ENTRIES_BELOW_SAVE = 2;
+
+/** Whether the pixel at `at` (an index into the picture) is of the cursor's orange outline. */
+const outlined = (pixels: ArrayLike<number>, at: number, outline: LookSpec["outline"]) =>
+  pixels[at] > outline.redOver && pixels[at + 1] > outline.greenOver && pixels[at + 1] < outline.greenUnder && pixels[at + 2] < outline.blueUnder;
 
 /** How many entries the Start menu has and which one the cursor is on, from the top screen's pixels (256 by 192 RGBA at least); null when the menu is not there or cannot be read. */
-export function readStartMenu(pixels: ArrayLike<number>): { rows: number; cursor: number } | null {
+export function readStartMenu(pixels: ArrayLike<number>, look: LookSpec): { rows: number; cursor: number } | null {
+  const menu = look.startMenu;
+  const same = (y: number, want: Rgb) => near(pixels, menu.column, y, want, look.slack);
   let bottom = -1;
-  for (let y = 40; y < 186; y++) {
-    if (near(pixels, MENU_COLUMN, y, BAND) && near(pixels, MENU_COLUMN, y + 3, EDGE) && !near(pixels, MENU_COLUMN, y - 1, BAND)) { bottom = y; break; }
+  for (let y = menu.scanFrom; y < menu.scanTo; y++) {
+    if (same(y, menu.band) && same(y + menu.edgeBelow, menu.edge) && !same(y - 1, menu.band)) { bottom = y; break; }
   }
   if (bottom < 0) return null;
-  const rows = (bottom - 9) / 24;
-  if (!Number.isInteger(rows) || rows < 3 || rows > 8) return null;
+  const rows = (bottom - menu.bottomPad) / menu.rowHeight;
+  if (!Number.isInteger(rows) || rows < menu.minRows || rows > menu.maxRows) return null;
   let top = -1;
   for (let y = 0; y < 192 && top < 0; y++) {
     let orange = 0;
-    for (let x = 150; x < 256; x++) {
-      const at = (y * 256 + x) * 4;
-      if (pixels[at] > 230 && pixels[at + 1] > 80 && pixels[at + 1] < 130 && pixels[at + 2] < 50) orange++;
-    }
-    if (orange >= 60) top = y;
+    for (let x = menu.outlineFrom; x < menu.outlineTo; x++) if (outlined(pixels, (y * 256 + x) * 4, look.outline)) orange++;
+    if (orange >= look.outline.count) top = y;
   }
   if (top < 0) return null;
-  const cursor = (top - 7) / 24;
+  const cursor = (top - menu.firstRowTop) / menu.rowHeight;
   return Number.isInteger(cursor) && cursor >= 0 && cursor < rows ? { rows, cursor } : null;
 }
 
-// The party screen's submenu ("Do what with ...?"), measured on the real game: its frame down both sides at a height every size of it reaches, and the brown edge of its dialog box.
-const SUB_FRAME = [74, 99, 123];
-const SUB_DIALOG = [148, 115, 90];
-export function submenuOpen(pixels: ArrayLike<number>): boolean {
-  return near(pixels, 148, 170, SUB_FRAME) && near(pixels, 251, 170, SUB_FRAME) && near(pixels, 136, 170, SUB_DIALOG);
+/** The party screen's submenu ("Do what with ...?"): its frame down both sides at a height every size of it reaches, and the brown edge of its dialog box. */
+export function submenuOpen(pixels: ArrayLike<number>, look: LookSpec): boolean {
+  const sub = look.submenu;
+  return near(pixels, sub.left[0], sub.left[1], sub.frame, look.slack) && near(pixels, sub.right[0], sub.right[1], sub.frame, look.slack) && near(pixels, sub.dialogAt[0], sub.dialogAt[1], sub.dialog, look.slack);
 }
 /** The submenu's list is on the screen, though its dialog box ("Do what with ...?") may not be yet (it is drawn two frames later): enough to keep the picture from the player, which
  *  `submenuOpen` (the whole of it, to answer it) is not: those two frames were seen. */
-export function submenuShowing(pixels: ArrayLike<number>): boolean {
-  return near(pixels, 148, 170, SUB_FRAME) && near(pixels, 251, 170, SUB_FRAME);
+export function submenuShowing(pixels: ArrayLike<number>, look: LookSpec): boolean {
+  const sub = look.submenu;
+  return near(pixels, sub.left[0], sub.left[1], sub.frame, look.slack) && near(pixels, sub.right[0], sub.right[1], sub.frame, look.slack);
 }
 
 /** Whether the summary is in the mode where A on a move picks it up to put it elsewhere (its header says "A SWITCH"). */
-export function switchingMoves(pixels: ArrayLike<number>): boolean {
-  const ink = [82, 82, 82];
-  const white = [255, 255, 255];
-  return near(pixels, 208, 7, ink) && near(pixels, 223, 7, ink) && near(pixels, 229, 7, ink) && near(pixels, 226, 3, white) && near(pixels, 235, 3, white);
+export function switchingMoves(pixels: ArrayLike<number>, look: LookSpec): boolean {
+  const { ink, white, inkAt, whiteAt } = look.switching;
+  return inkAt.every(([x, y]) => near(pixels, x, y, ink, look.slack)) && whiteAt.every(([x, y]) => near(pixels, x, y, white, look.slack));
 }
 
-// The party list, measured on the real game: CANCEL's blue (lighter with the cursor on it), and the top edge of the orange outline of each of the six places.
-const CANCEL_BLUE = [0, 90, 255];
-const CANCEL_CHOSEN = [132, 198, 247];
-/** The left edge and the outline's top row of each party place, in party order (two across, the right column eight pixels lower). */
-const PLACES: readonly (readonly [number, number])[] = [[0, 3], [128, 11], [0, 51], [128, 59], [0, 99], [128, 107]];
-
-export function partyListShowing(pixels: ArrayLike<number>): boolean {
-  return near(pixels, 230, 176, CANCEL_BLUE) || near(pixels, 230, 176, CANCEL_CHOSEN);
+/** Whether the party list is up: CANCEL's blue (lighter with the cursor on it) is where it is. */
+export function partyListShowing(pixels: ArrayLike<number>, look: LookSpec): boolean {
+  const list = look.partyList;
+  return near(pixels, list.cancelAt[0], list.cancelAt[1], list.cancel, look.slack) || near(pixels, list.cancelAt[0], list.cancelAt[1], list.cancelChosen, look.slack);
 }
 
 /** Which party place the cursor is on in the party list, or "cancel"; null when this is not the list (or it cannot be told). */
-export function partyCursor(pixels: ArrayLike<number>): number | "cancel" | null {
-  if (!partyListShowing(pixels)) return null;
-  if (near(pixels, 230, 176, CANCEL_CHOSEN)) return "cancel";
-  for (let place = 0; place < PLACES.length; place++) {
-    const [left, top] = PLACES[place];
+export function partyCursor(pixels: ArrayLike<number>, look: LookSpec): number | "cancel" | null {
+  if (!partyListShowing(pixels, look)) return null;
+  const list = look.partyList;
+  if (near(pixels, list.cancelAt[0], list.cancelAt[1], list.cancelChosen, look.slack)) return "cancel";
+  for (let place = 0; place < list.places.length; place++) {
+    const [left, top] = list.places[place];
     let orange = 0;
-    for (let x = left; x < left + 128; x++) {
-      const at = (top * 256 + x) * 4;
-      if (pixels[at] > 230 && pixels[at + 1] > 80 && pixels[at + 1] < 130 && pixels[at + 2] < 50) orange++;
-    }
-    if (orange >= 60) return place;
+    for (let x = left; x < left + list.placeWidth; x++) if (outlined(pixels, (top * 256 + x) * 4, look.outline)) orange++;
+    if (orange >= look.outline.count) return place;
   }
   return null;
 }
 
 /** Whether the top screen is all but black (the game is between two of its own screens). */
-export function topIsBlack(pixels: ArrayLike<number>): boolean {
+export function topIsBlack(pixels: ArrayLike<number>, look: LookSpec): boolean {
+  const { start, step, perChannel } = look.topBlack;
   let total = 0;
   let count = 0;
-  for (let y = 4; y < 192; y += 8) {
-    for (let x = 4; x < 256; x += 8) {
+  for (let y = start; y < 192; y += step) {
+    for (let x = start; x < 256; x += step) {
       const at = (y * 256 + x) * 4;
       total += pixels[at] + pixels[at + 1] + pixels[at + 2];
       count += 3;
     }
   }
-  return total < 6 * count;
+  return total < perChannel * count;
 }
 
 /** Whether the bottom screen is blue (the party and summary screens' background; the field, the bag, the save screen and the Pokédex are not). */
-export function bottomIsBlue(pixels: ArrayLike<number>): boolean {
+export function bottomIsBlue(pixels: ArrayLike<number>, look: LookSpec): boolean {
+  const { start, step, lead, share } = look.bottomBlue;
   let blue = 0;
   let counted = 0;
-  for (let y = 192 + 4; y < 384; y += 7) {
-    for (let x = 4; x < 256; x += 7) {
+  for (let y = 192 + start; y < 384; y += step) {
+    for (let x = start; x < 256; x += step) {
       const at = (y * 256 + x) * 4;
       counted++;
-      if (pixels[at + 2] > pixels[at] + 40) blue++;
+      if (pixels[at + 2] > pixels[at] + lead) blue++;
     }
   }
-  return counted > 0 && blue > counted * 0.5;
+  return counted > 0 && blue > counted * share;
 }
 
 export interface LookHost {
+  /** What this game's screens look like and how its menus answer (the table's `look` block). */
+  look: LookSpec;
   ram: Ram;
   layout: Layout;
   /** The bag, which the menus can change (an item given or taken): put back with the party. */
@@ -196,18 +193,7 @@ export interface LookFrame {
   mask: number;
 }
 
-const MENU_WAIT = 90;
-const SETTLE = 1;
-const AIM_WAIT = 150;
-const APPEAR_WAIT = 600;
-/** Frames the field has to be back before the menus are taken for closed (the screens of the chain pass the game to one another). */
-const BACK_FOR = 3;
-/** Frames after the player's A in which the submenu may open. */
-const WATCH = 40;
 const A = 1 << BIT.a;
-/** How long a save may take before it is given up on, and how often A is pressed through its questions. */
-const SAVE_WAIT = 3600;
-const SAVE_EVERY = 40;
 
 export class LookController {
   phase: LookPhase = "idle";
@@ -237,6 +223,11 @@ export class LookController {
   private onDone: ((outcome: LookOutcome) => void) | null = null;
 
   constructor(private readonly host: LookHost) {}
+
+  /** What the game's screens look like and how long its menus take (the table's `look` block): every wait, press and pixel of the controller. */
+  private get look() {
+    return this.host.look;
+  }
 
   get active() {
     return this.phase !== "idle";
@@ -275,7 +266,8 @@ export class LookController {
     if (choice === "summary") {
       // A opens the submenu, which is answered with SUMMARY as always.
       this.presses = 0;
-      this.plan = [{ keys: 0, left: 3 }, { keys: A, left: 4 }, { keys: 0, left: 8 }];
+      const { pressGap, pressTap } = this.look.timing;
+      this.plan = [{ keys: 0, left: pressGap }, { keys: A, left: pressTap[0] }, { keys: 0, left: pressTap[1] }];
       this.go("answering");
     } else if (choice === "trade") {
       this.picked = place;
@@ -287,6 +279,7 @@ export class LookController {
   private start(mode: LookMode, done: (outcome: LookOutcome) => void, party: Uint8Array | null, options: LookOptions): LookOutcome {
     const flags = this.host.flags();
     if (!flags || flags.task !== 0 || flags.running !== 1) return { ok: false, why: "Close the menu and stand in the game first." };
+    if (!(this.look.menuButton in BIT)) return { ok: false, why: "This game's table names a button that does not exist." };
     this.mode = mode;
     this.foreign = party ? party.slice() : null;
     this.onDone = done;
@@ -335,7 +328,7 @@ export class LookController {
   get hiding(): boolean {
     const phase = this.phase;
     // (A moment of "saving" is hidden too: the Start menu is still up after SAVE is pressed, before the game's save window.)
-    return phase === "open" || phase === "menu" || phase === "settle" || phase === "aim" || phase === "opening" || phase === "answering" || phase === "closing" || phase === "unwinding" || (phase === "saving" && this.frames < 24);
+    return phase === "open" || phase === "menu" || phase === "settle" || phase === "aim" || phase === "opening" || phase === "answering" || phase === "closing" || phase === "unwinding" || (phase === "saving" && this.frames < this.look.timing.saveHide);
   }
 
   /** Whether the picture of the frame just run is to be kept from the player (asked after running it: the submenu shows the moment the game draws it). */
@@ -343,9 +336,9 @@ export class LookController {
     if (this.hiding) return true;
     if (this.phase !== "viewing") return false;
     // Only the summary was asked for: the list behind it is not shown, before or after.
-    if (this.summaryOnly && (!this.summaryShown || (!!pixels && (partyListShowing(pixels) || topIsBlack(pixels))))) return true;
+    if (this.summaryOnly && (!this.summaryShown || (!!pixels && (partyListShowing(pixels, this.look) || topIsBlack(pixels, this.look))))) return true;
     // The field back under the party screen is the Start menu about to show (asked of the game now, not of what was seen a frame ago: it must not flash).
-    return this.back > 0 || this.host.flags()?.running === 1 || (!!pixels && submenuShowing(pixels));
+    return this.back > 0 || this.host.flags()?.running === 1 || (!!pixels && submenuShowing(pixels, this.look));
   }
 
   /** Called before every frame the game is run, with the buttons the player holds: looks at what the last frame did, and says what to press for the next. */
@@ -388,14 +381,14 @@ export class LookController {
       this.judging = false;
       const pixels = this.host.picture();
       // Choosing: A on a Pokémon of the list is this program's to answer (what to do with it), not the game's.
-      const place = pixels && this.mode === "choose" ? partyCursor(pixels) : null;
+      const place = pixels && this.mode === "choose" ? partyCursor(pixels, this.look) : null;
       if (typeof place === "number") {
         this.blocking = true;
         this.onPick?.(place);
         return;
       }
-      this.blocking = !!pixels && switchingMoves(pixels);
-      if (!this.blocking) this.watch = WATCH;
+      this.blocking = !!pixels && switchingMoves(pixels, this.look);
+      if (!this.blocking) this.watch = this.look.timing.watch;
     } else if (pressed) this.judging = true;
   }
 
@@ -410,73 +403,75 @@ export class LookController {
 
   private decide() {
     const flags = this.host.flags();
+    const look = this.look;
+    const t = look.timing;
     switch (this.phase) {
       case "open":
-        this.tap("x", 3, 0);
+        this.tap(look.menuButton as keyof typeof BIT, ...t.openTap);
         this.go("menu");
         break;
       case "menu":
         if (flags && flags.task !== 0) this.go("settle");
-        else if (this.frames > MENU_WAIT) this.fail("The menu did not open.", false);
+        else if (this.frames > t.menuWait) this.fail("The menu did not open.", false);
         break;
       case "settle":
-        if (this.frames >= SETTLE) {
+        if (this.frames >= t.settle) {
           this.go("aim");
           this.reading = null;
         }
         break;
       case "aim": {
         const pixels = this.host.picture();
-        const now = pixels ? readStartMenu(pixels) : null;
+        const now = pixels ? readStartMenu(pixels, look) : null;
         if (!now) {
           this.reading = null;
-          if (this.frames > AIM_WAIT) this.fail("The menu could not be read.", true);
+          if (this.frames > t.aimWait) this.fail("The menu could not be read.", true);
           break;
         }
         // The same twice running (the cursor's outline can be in the middle of a blink).
         const same = this.reading && this.reading.rows === now.rows && this.reading.cursor === now.cursor;
         this.reading = now;
         if (!same) break;
-        const target = now.rows - 1 - (this.mode === "save" ? ENTRIES_BELOW_SAVE : ENTRIES_BELOW_POKEMON);
+        const target = now.rows - 1 - (this.mode === "save" ? look.startMenu.entriesBelowSave : look.startMenu.entriesBelowPokemon);
         if (target < 0) return this.fail("The menu does not have what is needed.", true);
         if (now.cursor === target) return this.commit();
-        if (this.presses >= 10) return this.fail("The cursor would not get there.", true);
+        if (this.presses >= t.cursorTries) return this.fail("The cursor would not get there.", true);
         this.presses += 1;
         this.reading = null;
-        this.tap(now.cursor < target ? "down" : "up", 4, 6);
+        this.tap(now.cursor < target ? "down" : "up", ...t.cursorTap);
         break;
       }
       case "opening": {
         if (flags && flags.running === 0) this.stoppedSeen = true;
         const pixels = this.host.picture();
-        if (this.stoppedSeen && pixels && bottomIsBlue(pixels)) {
+        if (this.stoppedSeen && pixels && bottomIsBlue(pixels, look)) {
           this.back = 0;
           this.go("viewing");
-        } else if (this.frames > APPEAR_WAIT || (!this.stoppedSeen && this.frames > 240)) this.fail("The POKéMON screen did not open.", true);
+        } else if (this.frames > t.appearWait || (!this.stoppedSeen && this.frames > t.stopWait)) this.fail("The POKéMON screen did not open.", true);
         break;
       }
       case "viewing": {
         if (this.summaryOnly) {
           const shown = this.host.picture();
-          const list = !!shown && partyListShowing(shown);
+          const list = !!shown && partyListShowing(shown, look);
           if (!this.summaryShown) {
             if (list) {
               // The list is up (not still fading in, when the game takes no button): the Pokémon is pressed.
               this.steady = 0;
-              if (this.opened >= 4) {
+              if (this.opened >= t.listTries) {
                 this.go("closing");
                 break;
               }
               this.opened += 1;
               this.presses = 0;
-              this.plan.push({ keys: 0, left: 3 });
-              this.tap("a", 4, 8);
+              this.plan.push({ keys: 0, left: t.pressGap });
+              this.tap("a", ...t.pressTap);
               this.go("answering");
               break;
             }
-            this.steady = this.opened > 0 && !!shown && !submenuShowing(shown) && bottomIsBlue(shown) ? this.steady + 1 : 0;
-            if (this.steady >= 12) this.summaryShown = true;
-          } else if (list || (!!shown && topIsBlack(shown))) {
+            this.steady = this.opened > 0 && !!shown && !submenuShowing(shown, look) && bottomIsBlue(shown, look) ? this.steady + 1 : 0;
+            if (this.steady >= t.steadyFrames) this.summaryShown = true;
+          } else if (list || (!!shown && topIsBlack(shown, look))) {
             // Back from the summary (the game has faded it away): that was all that was asked for.
             this.go("closing");
             break;
@@ -484,7 +479,7 @@ export class LookController {
         }
         if (flags && flags.running === 1) this.back += 1;
         else this.back = 0;
-        if (this.back >= BACK_FOR) {
+        if (this.back >= t.backFor) {
           // The party screen is closed: the player's own party goes back at once, and the Start menu is closed behind the curtain.
           this.putBack();
           this.go("closing");
@@ -493,60 +488,61 @@ export class LookController {
         // Every picture is looked at, however the submenu came to be (watching only makes sure that there is a picture to look at).
         const pixels = this.host.picture();
         if (this.watch > 0) this.watch -= 1;
-        if (pixels && submenuOpen(pixels)) {
+        if (pixels && submenuOpen(pixels, look)) {
           // The submenu: SUMMARY is under the cursor. Let go, then A.
           this.watch = 0;
           this.presses = 0;
-          this.plan.push({ keys: 0, left: 3 });
-          this.tap("a", 4, 8);
+          this.plan.push({ keys: 0, left: t.pressGap });
+          this.tap("a", ...t.pressTap);
           this.go("answering");
         }
         break;
       }
       case "answering": {
         const pixels = this.host.picture();
-        if (pixels && submenuOpen(pixels)) {
-          if (this.presses >= 3) {
+        if (pixels && submenuOpen(pixels, look)) {
+          if (this.presses >= t.submenuTries) {
             // It will not take the answer: close the submenu, which changes nothing.
-            this.tap("b", 4, 12);
+            this.tap("b", ...t.submenuBack);
           } else {
             this.presses += 1;
-            this.tap("a", 4, 8);
+            this.tap("a", ...t.pressTap);
           }
           this.frames = 0;
-        } else if (this.frames > 24) this.go("viewing");
+        } else if (this.frames > t.answerWait) this.go("viewing");
         break;
       }
       case "closing":
         // The player's own party goes back the moment the field does (its Start menu is up then).
         if (flags && flags.running === 1) this.putBack();
-        if ((flags && flags.task === 0 && flags.running === 1) || this.frames > 300) this.finish({ ok: true, why: "", picked: this.picked });
-        else if (this.frames > 4) {
-          this.tap("b", 4, 6);
+        if ((flags && flags.task === 0 && flags.running === 1) || this.frames > t.closeWait) this.finish({ ok: true, why: "", picked: this.picked });
+        else if (this.frames > t.closeAfter) {
+          this.tap("b", ...t.closeBack);
         }
         break;
       case "saving":
         // Yes to each question, until the menu has gone and the field is the player's again.
         if (flags && flags.task === 0 && flags.running === 1) this.finish({ ok: true, why: "" });
-        else if (this.frames > SAVE_WAIT) this.fail("The game did not finish saving.", true);
-        else if (this.frames % SAVE_EVERY === SAVE_EVERY - 1) this.tap("a", 5, 2);
+        else if (this.frames > t.saveWait) this.fail("The game did not finish saving.", true);
+        else if (this.frames % t.saveEvery === t.saveEvery - 1) this.tap("a", ...t.saveTap);
         break;
       case "unwinding":
-        if ((flags && flags.task === 0 && flags.running === 1) || this.frames > 240) this.finish(this.outcome ?? { ok: false, why: "Stopped." });
-        else if (this.plan.length === 0) this.tap("b", 5, 8);
+        if ((flags && flags.task === 0 && flags.running === 1) || this.frames > t.unwindWait) this.finish(this.outcome ?? { ok: false, why: "Stopped." });
+        else if (this.plan.length === 0) this.tap("b", ...t.unwindBack);
         break;
     }
   }
 
   /** The cursor is where it was wanted. Showing another party: it is written (the player cannot act: the keys are ours) just before A is pressed. */
   private commit() {
+    const t = this.look.timing;
     if (this.mode === "save") {
-      this.tap("a", 6, 20);
+      this.tap("a", ...t.saveStart);
       this.go("saving");
       return;
     }
     if (this.mode === "choose") {
-      this.tap("a", 4, 0);
+      this.tap("a", ...t.commitTap);
       this.go("opening");
       return;
     }
@@ -561,7 +557,7 @@ export class LookController {
     for (let slot = 0; slot < layout.partySlots; slot++) slots.set(slot < count ? this.foreign.subarray(1 + slot * PARTY_SIZE, 1 + (slot + 1) * PARTY_SIZE) : emptyPartyMon(), slot * PARTY_SIZE);
     this.saved = { party, bag: items };
     if (!ram.write(layout.partyHeader, header) || !ram.write(layout.party, slots)) return this.fail("The game's memory could not be written.", true);
-    this.tap("a", 4, 0);
+    this.tap("a", ...t.commitTap);
     this.go("opening");
   }
 

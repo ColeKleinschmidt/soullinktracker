@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { READER_GAMES } from "./games";
 import { loadPlayerSprites } from "./playerSprites";
+import { FIGURE } from "./testGame";
 
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const ready = !!env.SOULLINK_ROM && !!env.SOULLINK_STATE;
@@ -17,7 +18,7 @@ describe.skipIf(!ready)("the player's pictures from the real game", () => {
     const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(path: string): Uint8Array };
     const rom = fs.readFileSync(env.SOULLINK_ROM as string);
     const spec = READER_GAMES.find((game) => game.code === "CPUE")!.sprites!;
-    const found = loadPlayerSprites(rom, spec)!;
+    const found = loadPlayerSprites(rom, spec, FIGURE)!;
     expect(found.boy).toHaveLength(32);
     expect(found.girl).toHaveLength(32);
     // The values tools/nds_models.py gives for the boy's second picture.

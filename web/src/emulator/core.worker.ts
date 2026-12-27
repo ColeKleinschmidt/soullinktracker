@@ -14,7 +14,7 @@ import { hashBytes, unpackState } from "./states";
 import { BIT } from "./input";
 import { canMeet, figureBounds, hits, stepOf } from "./meet";
 import { PartnerMotion, Trail, followPlace, isWarp, partnerOnScreen, readView, setOpenWorld, sideOnGround } from "./partner";
-import { BILLBOARD_NEARER, HIDING_MARGIN, distanceOf, fitDepth, groundSamples, heroProfile, isHeroPixel, type DepthModel, type HeroProfile } from "./occlusion";
+import { distanceOf, fitDepth, groundSamples, heroProfile, isHeroPixel, type DepthModel, type HeroProfile } from "./occlusion";
 import { RoomClient } from "./room";
 import { drawFigure, drawFollower, drawScale } from "./partnerFigure";
 import { loadPlayerSprites, spriteFrame, type PlayerSprites } from "./playerSprites";
@@ -36,7 +36,10 @@ import { drawPlate, drawUi, lettersOf, UI_BUTTONS, type Plate, type UiScreen } f
 import { NO_PLATES, ScreenWatch, type PlateData } from "./screenPlates";
 import { LookController, readOwnParty, type LookHost } from "./partyView";
 import { loadMenuArt, menuPictures, type MenuPictures } from "./menuArt";
-import { Curtain, FADE_MS } from "./curtain";
+import { Curtain } from "./curtain";
+import type { FigureSpec } from "./figureSpec";
+import type { LookSpec } from "./lookSpec";
+import type { UiStyle } from "./uiStyle";
 import { BOX_SIZE, PARTY_SIZE, asReceived, readBoxMon } from "./pokemonBytes";
 import { registerCaught } from "./pokedex";
 import { TradeScene } from "./tradeScene";
@@ -143,7 +146,16 @@ let talkCried = false;
 /** What a Pokémon that follows is doing now that the player spoke to it, as the game does it: it faces the player and cries at once, the page says what else it does (a movement, a
  *  bubble over its head, words or none), the player cannot move or talk to it again until it is over (`until`), and when there are words they come out a letter at a time and A and B
  *  do nothing until they are all out and the reaction has lasted its least time. Times are the game's own (`gameMs`: frames run, 60 a second), so speed-up and pausing carry over. */
-const talkLock = new TalkLock();
+/** What this game's own screens look like and how its menus answer (the table's `look` block), how its windows look (`ui`), and whether our own following Pokémon are drawn for it (`features`):
+ *  all from the game's table, none known to this file. Without the first two the menus, looking at the partner's party, trading and the talk to a following Pokémon are off. */
+let lookSpec: LookSpec | null = null;
+let uiStyle: UiStyle | null = null;
+/** How a person is drawn in this game (the table's `figure` block): without it neither the partner nor the following Pokémon are drawn. */
+let figureSpec: FigureSpec | null = null;
+let followersAllowed = false;
+/** Whether the menus we draw inside the game can be: the page asked for them (meeting, trading) only when the game's table says how to draw and drive them. */
+const menusOn = () => !!lookSpec && !!uiStyle;
+let talkLock = new TalkLock(null);
 const gameMs = () => totalFrames * DS_FRAME_MS;
 /** The game's sound archive kept for the cries (a Pokémon's cry is drawn from it, as the menus' sounds are, but one at a time as the Pokémon are met: sdat.ts `cry`), the name of the
  *  sequence that plays them, and the ones drawn so far (null: this game has none for that one). */
@@ -184,6 +196,8 @@ let partnerName = "";
 let partnerFemale = false;
 /** Whether to draw them (the player may have switched it off, and a partner who has not been heard from lately is not drawn). */
 let partnerShown = false;
+/** The partner is drawn: asked for, and this game's table says how a person is drawn. */
+const partnerOn = () => partnerShown && !!figureSpec;
 let partnerHeardAt = -Infinity;
 /** What the partner is doing (0 walking or running, 1 on the bike, 2 surfing): their Pokémon is put away unless it is 0. */
 let partnerState = 0;
@@ -226,7 +240,7 @@ function peek(address: number, length: number): ReturnType<Peek> {
  *  frame's 3D a frame late; measured on the real game: the picture follows the memory with a lag of one frame), so a figure placed by the memory as it is now slides against the ground
  *  by a frame's worth of the camera's movement, which is several pixels when running. */
 function overlaysWanted() {
-  return !!readerGame && (partnerShown || followersShown);
+  return !!readerGame && !!figureSpec && (partnerOn() || followersShown);
 }
 
 /** The core's own 3D colours and depth for the frame last run (null for a core that does not export them), and the keeper of the copy that goes with the picture (see LayerKeeper). */
@@ -256,19 +270,19 @@ function present(seen?: ReturnType<typeof readView>, layers?: Layers | null) {
   const view = seen !== undefined ? seen : readerGame && overlaysWanted() ? readView(peek, readerGame) : null;
   figureBox = null;
   if (view) drawOverlays(view, layers === undefined ? liveLayers() : layers);
-  if (uiScreen) {
+  if (uiScreen && uiStyle) {
     context.save();
     context.scale(factor, factor);
     // Words that are printed come out a letter at a time, at the game's usual text speed.
     const reveal = uiScreen.kind === "message" && uiScreen.typed ? talkLock.reveal(totalFrames) : undefined;
-    drawUi(context, uiScreen, iconImage, lettering, menuLook ? { pictures: menuLook, ticks: totalFrames - uiSince, arrived: uiArrived } : null, reveal);
+    drawUi(context, uiScreen, iconImage, lettering, uiStyle, menuLook ? { pictures: menuLook, ticks: totalFrames - uiSince, arrived: uiArrived } : null, reveal);
     context.restore();
   }
-  const plate = plateNow();
-  if (plate) {
+  const plate = uiStyle ? plateNow() : null;
+  if (plate && uiStyle) {
     context.save();
     context.scale(factor, factor);
-    drawPlate(context, plate, iconImage, lettering);
+    drawPlate(context, plate, iconImage, lettering, uiStyle);
     context.restore();
   }
   cost.present += performance.now() - began;
@@ -482,7 +496,7 @@ function paintOne(thing: Drawable) {
   scratchDraw.restore();
   const picture = scratchDraw.getImageData(0, 0, size, size);
   const data = picture.data;
-  const limit = thing.w - HIDING_MARGIN;
+  const limit = thing.w - (figureSpec?.hidingMargin ?? 0);
   for (let y = 0; y < size; y++) {
     const screenY = top + y;
     for (let x = 0; x < size; x++) {
@@ -543,23 +557,24 @@ function updateLight(view: View, now: number) {
   if (view.state !== 0 || now - lightAt < LIGHT_EVERY_MS) return;
   // Not while the screen is fading (every colour is darker by the fade then, which is not the light): the figures are faded with it, and measured again when it is over.
   if (fadeNow < 0.97) return;
+  const spec = figureSpec;
   const spot = partnerOnScreen(view, { map: view.map }, view.at);
-  if (!spot) return;
+  if (!spot || !spec) return;
   const k = drawScale(spot.scale);
   // The player's own pictures for the way they face, walking or running, of the character they are once known (before that, of both).
   const own = characterOwn ? [characterOwn] : (["boy", "girl"] as const);
   const candidates: { rgba: Uint8ClampedArray }[] = [];
   const of: ("boy" | "girl")[] = [];
   for (const kind of own) {
-    for (const base of [view.facing * 4, 16 + view.facing * 4]) {
-      for (let n = 0; n < 4; n++) {
+    for (const base of [view.facing * spec.perFacing, spec.runningOffset + view.facing * spec.perFacing]) {
+      for (let n = 0; n < spec.perFacing; n++) {
         candidates.push(characterPictures[kind][base + n]);
         of.push(kind);
       }
     }
   }
   lightAt = now;
-  const measure = measureLight(core.HEAPU8.subarray(core._getSymbol(4), core._getSymbol(4) + WIDTH * HEIGHT * 4), WIDTH, Math.round(spot.x - 15 * k), Math.round(spot.y - 27 * k), candidates, 32, k);
+  const measure = measureLight(core.HEAPU8.subarray(core._getSymbol(4), core._getSymbol(4) + WIDTH * HEIGHT * 4), WIDTH, Math.round(spot.x - spec.feet[0] * k), Math.round(spot.y - spec.feet[1] * k), candidates, spec.picture, k);
   if (!measure || measure.error > MOST_ERROR) return;
   characterOwn = of[measure.index];
   const target = clampLight(measure.light);
@@ -591,6 +606,8 @@ function drawOverlays(view: View, layers: Layers | null) {
   const lightFrom = performance.now();
   updateLight(view, now);
   cost.light += performance.now() - lightFrom;
+  const spec = figureSpec;
+  if (!spec) return;
   const things: Drawable[] = [];
   // Where the player's own picture is in the game's depth, so that a Pokémon a tile behind them is behind them on a stair as on the flat (see sideOnGround).
   let heroGuard: { profile: HeroProfile; left: number; top: number; right: number; bottom: number } | null = null;
@@ -598,7 +615,9 @@ function drawOverlays(view: View, layers: Layers | null) {
   const heroLine = depthNow && heroSpot ? heroProfile(depthNow.at, heroSpot) : null;
   if (heroSpot && heroLine) {
     const k = drawScale(heroSpot.scale);
-    heroGuard = { profile: heroLine, left: Math.floor(heroSpot.x - 17 * k), right: Math.ceil(heroSpot.x + 17 * k), top: Math.floor(heroSpot.y - 29 * k), bottom: Math.ceil(heroSpot.y + 3 * k) };
+    // The player's picture and two pixels round it: from the left of the picture, to its right, to the top, and to its bottom less the same two.
+    const [feetLeft, feetUp] = spec.feet;
+    heroGuard = { profile: heroLine, left: Math.floor(heroSpot.x - (feetLeft + 2) * k), right: Math.ceil(heroSpot.x + (spec.picture - feetLeft) * k), top: Math.floor(heroSpot.y - (feetUp + 2) * k), bottom: Math.ceil(heroSpot.y + (spec.picture - feetUp - 2) * k) };
   }
 
   // Where each owner is, exactly, a frame at a time: this player from the game's memory (and nothing follows them on a bike or surfing), the partner from their steps.
@@ -608,7 +627,7 @@ function drawOverlays(view: View, layers: Layers | null) {
     partnerTrail.push(partnerMotion.map, at.x, at.z, partnerMotion.facing, now, partnerMotion.height(now) ?? view.height, partnerMotion.hidden(now));
   }
   if (now - mapSince < MAP_SETTLE_MS) return;
-  const partnerHere = partnerShown && partnerMotion.present && now - partnerHeardAt <= PARTNER_STALE_MS;
+  const partnerHere = partnerOn() && partnerMotion.present && now - partnerHeardAt <= PARTNER_STALE_MS;
   if (followersShown) {
     const follower = (placed: ReturnType<typeof placeFollower>, who: "self" | "partner") => {
       if (!placed) return;
@@ -624,10 +643,10 @@ function drawOverlays(view: View, layers: Layers | null) {
       const shown = turned ? { frame: turned.frame, flip: turned.flip, facing: pose!.facing! } : { frame: placed.frame, flip: placed.flip, facing: placed.facing };
       const side = sideOnGround(view.camera, view.at, placed.place);
       things.push({
-        w: placed.spot.depth - BILLBOARD_NEARER,
+        w: placed.spot.depth - spec.billboardNearer,
         hero: heroGuard && side !== 0 ? { ...heroGuard, behind: side === 1 } : undefined,
         box: { left: Math.round(placed.spot.x) - placed.art.size, top: Math.round(placed.spot.y) - (placed.art.size > 32 ? 96 : 44), size: placed.art.size * 2 },
-        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, size: placed.art.size, frame: shown.frame, bottom: placed.art.bottom, centre: placed.art.centres[shown.frame], flip: shown.flip, lift, dx, dy, facing: shown.facing }),
+        paint: (draw) => drawFollower(draw, { ...placed.spot, spec, sheet: placed.art.sheet, size: placed.art.size, frame: shown.frame, bottom: placed.art.bottom, centre: placed.art.centres[shown.frame], flip: shown.flip, lift, dx, dy, facing: shown.facing }),
       });
       if (emote) {
         const k = drawScale(placed.spot.scale);
@@ -651,10 +670,10 @@ function drawOverlays(view: View, layers: Layers | null) {
     if (spot && spot.x >= -30 && spot.x <= 286 && spot.y >= -10 && spot.y <= 262) {
       const stride = partnerMotion.stride(now);
       const frames = characterFrames ? (partnerFemale ? characterFrames.girl : characterFrames.boy) : null;
-      const frame = frames?.[spriteFrame(partnerMotion.facing, stride.moving, stride.secondHalf, stride.odd, stride.running)];
-      const figure = { ...spot, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: stride.moving, now, canMeet: canMeet(view, partnerMotion.tile), frame, lettering };
+      const frame = frames?.[spriteFrame(spec, partnerMotion.facing, stride.moving, stride.secondHalf, stride.odd, stride.running)];
+      const figure = { ...spot, spec, facing: partnerMotion.facing, name: partnerName, female: partnerFemale, walking: stride.moving, now, canMeet: canMeet(view, partnerMotion.tile), frame, lettering };
       things.push({
-        w: spot.depth - BILLBOARD_NEARER,
+        w: spot.depth - spec.billboardNearer,
         box: { left: Math.round(spot.x) - 32, top: Math.round(spot.y) - 44, size: 64 },
         paint: (draw) => drawFigure(draw, { ...figure, part: "body" }),
       });
@@ -682,9 +701,9 @@ function drawOverlays(view: View, layers: Layers | null) {
 function readCharacterFrames(rom: ArrayBuffer, game: (typeof READER_GAMES)[number] | undefined): typeof characterFrames {
   characterPictures = null;
   characterOwn = null;
-  if (!game?.sprites || typeof OffscreenCanvas === "undefined") return null;
+  if (!game?.sprites || !game.figure || typeof OffscreenCanvas === "undefined") return null;
   try {
-    const found = loadPlayerSprites(new Uint8Array(rom), game.sprites);
+    const found = loadPlayerSprites(new Uint8Array(rom), game.sprites, game.figure);
     if (!found) return null;
     characterPictures = found;
     const canvases = (set: typeof found.boy) => set.map((picture) => {
@@ -748,7 +767,8 @@ function runFrame(wantDraw: boolean) {
   const now = performance.now();
   // With the game's sound effects left out of the mix behind the curtain (below), the sound goes on as the game makes it: the music does not stop for a menu. Without that (a core or a
   // game that cannot), the sound goes down over the fade of the picture and comes back with it (a cut would be heard as a click), and once it is down, hidden frames make silence.
-  const fading = effectMask ? { from: 1, to: 1 } : audioFade.step(hidden, 1000 / DS_FPS, fast ? FADE_MS / 3 : FADE_MS);
+  const fadeMs = lookSpec?.fade.ms ?? 0;
+  const fading = effectMask ? { from: 1, to: 1 } : audioFade.step(hidden, 1000 / DS_FPS, fast ? fadeMs / 3 : fadeMs);
   if (audioPort && got > 0 && (!hidden || effectMask !== 0 || fading.from > 0)) {
     const block = new Int16Array(core.HEAPU8.buffer, core._getSymbol(6), got * 2).slice();
     ramp(block, fading.from, fading.to);
@@ -775,7 +795,7 @@ function runFrame(wantDraw: boolean) {
   }
   // What goes on the canvas: the new picture, or the one before under a fade made as the game's own are (curtain.ts). Saving only holds the picture: the game does not fade for it.
   const drawn = draw;
-  const faded = curtain.step(hidden, looking?.mode === "save", performance.now(), () => (drawn ? topBrightness() : null), fast ? FADE_MS / 3 : FADE_MS);
+  const faded = curtain.step(hidden, looking?.mode === "save", performance.now(), () => (drawn ? topBrightness() : null), fast ? fadeMs / 3 : fadeMs);
   if (faded.keep) keepPicture();
   if (faded.show === "frame" && draw) {
     present(seen, overlaysWanted() ? (live ? layerKeeper.forPicture(live) : null) : undefined);
@@ -803,7 +823,7 @@ let soundAt = 0;
 /** How long hidden frames may be run at a time before the worker looks at its messages again. */
 const HIDDEN_BURST_MS = 70;
 /** The fade over the menus driven unseen, and the picture kept under it. */
-const curtain = new Curtain();
+let curtain = new Curtain(null);
 let keptPicture: OffscreenCanvas | null = null;
 
 /** Keeps what is on the canvas now, to fade out from. */
@@ -1146,6 +1166,14 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
     if (!ok) return;
   }
   readerGame = together;
+  lookSpec = together?.look ?? null;
+  uiStyle = together?.uiStyle ?? null;
+  figureSpec = together?.figure ?? null;
+  followersAllowed = !!together?.followers;
+  // A game with following Pokémon of its own gets none of ours: neither player's is drawn, whatever the page asks.
+  if (!followersAllowed) followersShown = false;
+  talkLock = new TalkLock(lookSpec?.talk ?? null);
+  curtain = new Curtain(lookSpec?.fade ?? null);
   try { personal = together?.personal ? readPersonal(new Uint8Array(rom), together.personal) : null; } catch { personal = null; }
   setOpenWorld(together?.openWorld ?? []);
   characterFrames = readCharacterFrames(rom, together);
@@ -1183,7 +1211,7 @@ async function load(rom: ArrayBuffer, save: Uint8Array | null, state: Uint8Array
   if (together?.icons && typeof OffscreenCanvas !== "undefined") {
     try { iconSet = loadIcons(new Uint8Array(rom), together.icons); } catch { iconSet = null; }
   }
-  post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game, together: !!together });
+  post({ type: "loaded", title: info?.title ?? "", code: info?.code ?? "", tracked: !!game, together: !!together, followers: followersAllowed });
   running = true;
   statSince = performance.now();
   restartPacing();
@@ -1474,10 +1502,11 @@ function lookHost(): LookHost | null {
   const base = ownReader?.saveBase();
   const game = base?.game;
   const bag = game?.fields.bag;
-  if (!core || !ground || !base || !game || !game.trade || !game.position || !bag) return null;
+  if (!core || !ground || !base || !game || !game.trade || !game.position || !bag || !game.look) return null;
   const trade = game.trade;
   const spec = game.position;
   return {
+    look: game.look,
     ram: memory,
     layout: ground.layout,
     bag: { address: base.save + bag[0], length: bag[1] },
@@ -1662,11 +1691,11 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         }
         // Only on the field with nothing open: an A pressed in one of the game's own menus (its party screen, its Start menu, a message) is the game's, wherever the partner stands.
         const onField = pressed && !!ownReader?.fieldIdle() && !looking?.active;
-        if (onField && partnerShown && partnerMotion.present && performance.now() - partnerHeardAt < PARTNER_STALE_MS) {
+        if (onField && partnerOn() && partnerMotion.present && performance.now() - partnerHeardAt < PARTNER_STALE_MS) {
           const here = ownReader?.where();
-          if (here && canMeet(here, partnerMotion.tile)) { post({ type: "meet" }); break; }
+          if (here && menusOn() && canMeet(here, partnerMotion.tile)) { post({ type: "meet" }); break; }
         }
-        if (onField && followersShown) {
+        if (onField && followersShown && menusOn()) {
           const here = ownReader?.where();
           const who = here ? followerFacing(here) : null;
           if (who) {
@@ -1683,7 +1712,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         }
         break;
       }
-      case "click": if (!uiScreen && figureBox && !looking?.active && ownReader?.fieldIdle() && hits(figureBox, data.x, data.y)) post({ type: "meet" }); break;
+      case "click": if (menusOn() && !uiScreen && figureBox && !looking?.active && ownReader?.fieldIdle() && hits(figureBox, data.x, data.y)) post({ type: "meet" }); break;
       case "ui": {
         const was = uiScreen !== null;
         // The cursor's animation starts again when it moves to another entry (with the swell the game gives an icon it arrives on), or the menu changes.
@@ -1728,7 +1757,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         break;
       }
       case "followers":
-        followersShown = data.shown;
+        followersShown = data.shown && followersAllowed;
         followerSelf = data.self;
         followerPartner = data.partner;
         // Their cries are drawn from now on, a little in each frame (a hitch while the game's sound goes on would be heard).
@@ -1775,7 +1804,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       case "tradeSave": tradeSave(data.ticket); break;
       case "tradeChoose": tradeChoose(data.ticket); break;
       // The menu about the partner from anywhere on the field (a key or the button under the game): as when A is pressed beside them, only when the game is free for it.
-      case "meetMenu": if (partnerName && !uiScreen && ownReader && !looking?.active && !scene?.active && performance.now() >= tradeHoldUntil && ownReader.fieldIdle()) post({ type: "meet" }); break;
+      case "meetMenu": if (menusOn() && partnerName && !uiScreen && ownReader && !looking?.active && !scene?.active && performance.now() >= tradeHoldUntil && ownReader.fieldIdle()) post({ type: "meet" }); break;
       case "tradeBoxOffer": { const made = offerOfBox(data.box, data.slot); post({ type: "tradeBoxOffered", ticket: data.ticket, offer: made.offer, why: made.why }); break; }
       case "tradeAnswer": looking?.answer(data.choice, data.place); break;
       case "tradeShow": tradeShowOffer(data.ticket, data.party); break;

@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { READER_GAMES } from "./games";
 import { loadPlayerSprites } from "./playerSprites";
+import { FIGURE } from "./testGame";
 import { readView } from "./partner";
 
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
@@ -16,7 +17,7 @@ describe.skipIf(!ready)("where the hero is drawn", () => {
     const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(path: string): Uint8Array };
     const rom = fs.readFileSync(env.SOULLINK_ROM as string);
     const game = READER_GAMES.find((one) => one.code === "CPUE")!;
-    const found = loadPlayerSprites(rom, game.sprites!)!;
+    const found = loadPlayerSprites(rom, game.sprites!, FIGURE)!;
     const lab = (await import(/* @vite-ignore */ new URL("../../../tools/lab/nds.mjs", import.meta.url).href)) as { boot(): Promise<Lab>; BIT: Record<string, number> };
     const g = await lab.boot();
     g.frames(90);

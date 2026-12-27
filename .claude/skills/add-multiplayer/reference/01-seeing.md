@@ -22,10 +22,10 @@ Nothing here is per game, except that the server limits a party message to Gen 4
 
 ## 3. Drawing over the game (`core.worker.ts` `drawOverlays`, `partnerFigure.ts`)
 
-- **The partner's pictures** come from the player's file (`playerSprites.ts`, table `sprites`: Platinum's `mmodel.narc`, `pl_boy01c` / `pl_girl01c`; 32 pictures of 32×32: walk then run, four to a way). Idle is the third; half of each tile stands, half shows a step, feet alternating. Top-left is the feet's point minus (15, 27).
+- **The partner's pictures** come from the player's file (`playerSprites.ts`, table `sprites`: Platinum's `mmodel.narc`, `pl_boy01c` / `pl_girl01c`; 32 pictures of 32×32: walk then run, four to a way). Idle is the third; half of each tile stands, half shows a step, feet alternating. Top-left is the feet's point minus (15, 27). These numbers, which picture is which and the shadow's rows are the table's `figure` block (`figureSpec.ts`); a game with no `figure` block draws neither the partner nor the following Pokémon.
 - **Hidden like a game object** (`occlusion.ts`, `layers.ts`; needs our core patch `emulator/patches/soullink-depth.patch`, which exports the 3D's depth and colour layer):
   - depth = a + b/w, fitted each frame from ground tiles; keep the last good fit (tall grass and trees hide the ground);
-  - a person's picture is 13.3 units nearer than their feet, hiding margin 3.5 (measured on Platinum: **measure again** per game);
+  - a person's picture is 13.3 units nearer than their feet, hiding margin 3.5 (measured on Platinum, the table's `figure.billboard_nearer` and `figure.hiding_margin`: **measure again** per game);
   - a pixel that differs from the 3D layer is the game's 2D (menu, message): draw nothing there;
   - the picture on show goes with the 3D of the frame before (`LayerKeeper`); without this walking "glitches".
 - **Lit like the game** (`tint.ts`): the ratio of the screen to the player's own picture from the file, a few times a second, eased. No `sprites` table means no lighting.

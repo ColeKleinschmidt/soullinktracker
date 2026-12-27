@@ -117,7 +117,7 @@ describe.skipIf(!ready)("the game's own trade and evolution (the real game)", ()
       // The game is whole: it runs on, saves through its own menu, and a save state goes out and comes back.
       g.frames(600, 0, 1);
       const picture = () => { const at = g.core._getSymbol(4); return g.core.HEAPU8.subarray(at, at + 256 * 384 * 4); };
-      const look = new LookController({ ram, layout, bag: { address: base.save + base.game.fields.bag[0], length: base.game.fields.bag[1] }, flags, picture });
+      const look = new LookController({ look: base.game.look!, ram, layout, bag: { address: base.save + base.game.fields.bag[0], length: base.game.fields.bag[1] }, flags, picture });
       let saved: { ok: boolean; why: string } | null = null;
       const saveMemory = () => { const core = g.core as unknown as { _savGetSize(): number; _savGetPointer(n: number): number; HEAPU8: Uint8Array }; const at = core._savGetPointer(0); return core.HEAPU8.slice(at, at + core._savGetSize()); };
       const savedBefore = saveMemory();

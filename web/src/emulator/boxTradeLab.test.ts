@@ -209,7 +209,7 @@ describe.skipIf(!ready)("a boxed Pokémon's battle half (the real game)", () => 
     // Saved through the game's own menu, then a new game from that file.
     g.frames(600, 0, 1);
     const picture = () => { const at = g.core._getSymbol(4); return g.core.HEAPU8.subarray(at, at + 256 * 384 * 4); };
-    const saver = new LookController({ ram, layout, bag: { address: base.save + base.game.fields.bag[0], length: base.game.fields.bag[1] }, flags, picture });
+    const saver = new LookController({ look: base.game.look!, ram, layout, bag: { address: base.save + base.game.fields.bag[0], length: base.game.fields.bag[1] }, flags, picture });
     let saved: { ok: boolean; why: string } | null = null;
     expect(saver.save((outcome) => { saved = outcome; }).ok).toBe(true);
     for (let i = 0; i < 5000 && saver.active; i++) {

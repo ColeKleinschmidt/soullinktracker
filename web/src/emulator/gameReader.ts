@@ -8,7 +8,10 @@
 import { findBasePointer } from "./findSave";
 import type { MenuArtSpec } from "./menuArt";
 import type { PersonalSpec } from "./partyForm";
-import { readBoxMon } from "./pokemonBytes";
+import { BOX_SIZE, PARTY_SIZE, readBoxMon } from "./pokemonBytes";
+import { parseFigure, type FigureSpec } from "./figureSpec";
+import { parseLook, type LookSpec } from "./lookSpec";
+import { parseUiStyle, type UiStyle } from "./uiStyle";
 import type { SoundSpec } from "./sdat";
 import type { SceneTable } from "./tradeScene";
 
@@ -50,6 +53,14 @@ export interface ReaderGame {
   menuArt: MenuArtSpec | null;
   /** The game's own menu sounds (sdat.ts): the sound archive and which sequence each of our sounds is, or null for a game with no table for them. */
   sounds: SoundSpec | null;
+  /** What the game's own screens look like and how its menus answer (lookSpec.ts), or null for a game whose table does not say: looking at the partner's party, the partner menu and saving through the menu are then off. */
+  look: LookSpec | null;
+  /** How a person is drawn in this game (figureSpec.ts), or null for a game whose table does not say: the partner and the following Pokémon are then not drawn. */
+  figure: FigureSpec | null;
+  /** How the game's own windows look (uiStyle.ts), or null for a game whose table does not say: our menus and plates are then not drawn. */
+  uiStyle: UiStyle | null;
+  /** Whether our own following Pokémon are drawn for this game (the table's `features.followers`, and it needs the `figure` block to draw them with); false for a game that has its own, or whose table does not say. */
+  followers: boolean;
 }
 
 /** Bytes at a DS address (0x02xxxxxx), or null if they are not readable. The bytes may be a view of the emulator's memory: copy what is kept. */
@@ -96,6 +107,10 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
       cursorTiles: Number(art.cursor_tiles), cursorCells: Number(art.cursor_cells), cursorAnimations: Number(art.cursor_animations), icons: (art.icons ?? {}) as Record<string, number>,
     } : null,
     sounds: sounds && sounds.archive && sounds.sequences ? { archive: sounds.archive, sequences: sounds.sequences, ...(typeof sounds.cry === "string" ? { cry: sounds.cry } : {}), ...(Array.isArray(sounds.mute) ? { mute: sounds.mute } : {}) } : null,
+    look: parseLook(data.look),
+    uiStyle: parseUiStyle(data.ui),
+    figure: parseFigure(data.figure),
+    followers: (data.features as { followers?: unknown } | undefined)?.followers === true && parseFigure(data.figure) !== null,
     screens: screens ? Object.fromEntries(Object.entries(screens).filter(([name]) => !name.startsWith("_")).map(([name, value]) => [name, hexNumber(value)])) : null,
     personal: personal && personal.narc && personal.growth ? { narc: personal.narc, growth: personal.growth, moves: personal.moves, forms: personal.forms ?? {} } : null,
     scene: scene ? {
@@ -328,10 +343,10 @@ export class GameReader {
     // The party is the game's party record (room for six and how many there are, then the Pokémon, whole, 236 bytes each); any other kind of list is not read.
     let pid: number | null = null;
     let key: string | null = null;
-    if (type === 1 && index < count && index < 6) {
-      const at = list + spec.summary_first_mon + index * 236;
+    if (type === 1 && index < count && index < (game.trade?.party_slots ?? 6)) {
+      const at = list + spec.summary_first_mon + index * PARTY_SIZE;
       pid = this.dword(game, at);
-      const raw = this.ds(game, at, 136);
+      const raw = this.ds(game, at, BOX_SIZE);
       const read = raw ? readBoxMon(raw.slice()) : null;
       if (read?.kind === "mon") key = read.mon.key;
     }

@@ -17,12 +17,6 @@ export interface Sample {
   d: number;
 }
 
-/** A person drawn by the game is a flat picture facing the camera, and its distance is that of the middle of it, a little nearer than its feet: measured on the real game, the player's own
- *  picture is 13.3 units nearer than the point its feet stand on (666.5 against 653.2, from the camera). What is drawn over the game is put at the same distance. */
-export const BILLBOARD_NEARER = 13.3;
-/** How much nearer than a sprite the game's picture must be at a pixel for it to hide the sprite there: less than the step of one tile (about 9 units for the next tile toward the camera). */
-export const HIDING_MARGIN = 3.5;
-
 /** The depth the core gives for a pixel with nothing drawn (the clear value at the far end). */
 export const NOTHING_DRAWN = 0x00ffffff;
 

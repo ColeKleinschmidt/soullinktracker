@@ -34,6 +34,7 @@ Needs first: the game boots in our browser core and the reader finds its save an
 - Their party and the trade menu open **from anywhere** on the idle field (key T, or the link button in the strip), not only beside them.
 - The partner is seen **with no lag and no collision**; a run has **up to 2 players**; speed-up keeps working for both.
 - Following Pokémon behave as in **HeartGold/SoulSilver**: one tile back on the owner's path, turning only when walking, looking at you when talked to. Talking to one is lively (twelve bubbles and movements, never the same twice running) and has the game's lock: the player is held, the words come out a letter at a time, nothing closes them before 1.2 s, no spamming.
+- **Everything measured on a game's screens, windows or sprites is in its table, never in the code** (the owner, 2026-12-27: "all things should be on a per game spec and be dynamic, nothing hardcoded to one game"): the `look`, `ui`, `figure` and `features` blocks. Only the DS's own facts (two 256 by 192 screens, 60 frames a second, memory at 0x02000000) and the Generation 4 Pokémon format are in code.
 - The game's own party screen shows the **level cap** and its summary the **link** (the Pokémon this one is linked with), as plates over the bottom screen; the partner's Pokémon show yours.
 - The action-button badge is **blue**. No real DS wireless. Battles only if asked.
 
@@ -52,7 +53,7 @@ A hack keeps its base game's four-letter code but may keep everything somewhere 
 | # | Piece | Table block in `reader_<game>.json` | Reference | Gate |
 |---|---|---|---|---|
 | 1 | The camera and the view | `position`, `overlay` | [01-seeing.md](reference/01-seeing.md) | A mark drawn on every person of a town lands on their feet |
-| 2 | The partner over the line and on screen | `sprites`, `open_world` | 01 | Two browsers: walk, run, doors, map borders; hidden behind trees and menus |
+| 2 | The partner over the line and on screen | `sprites`, `figure`, `open_world` | 01 | Two browsers: walk, run, doors, map borders; hidden behind trees and menus |
 | 3 | Following Pokémon | none (art by species number) | 01 | Follows exactly, in and out of doors, a big one and an asymmetric one |
 | 4 | Our menus and meeting | `font`, `menu_art`, `icons`, `sounds` | [02-menus-and-party.md](reference/02-menus-and-party.md) | Side by side with the game's own menu |
 | 5 | Their party in the game's screens | `trade.field_task`, `trade.field_running_map` | 02 | Every summary page; own party and bag byte-identical after |
@@ -67,7 +68,7 @@ A piece a game cannot have yet is left out of its table: each reader of a block 
 Only Platinum is proved. Everything below is a starting expectation, **not tested**.
 
 - **Diamond / Pearl:** the same engine family (pret/pokediamond). Expect the same shapes at other addresses: find every number again.
-- **HeartGold / SoulSilver:** pret/pokeheartgold. The game has its **own following Pokémon**, so ours must be off (there is no switch for that in the table yet: add one), and ask the owner what the partner's follower should be. Its main menu is used by touch, so the menu driving in step 5 has to be written for it.
+- **HeartGold / SoulSilver:** pret/pokeheartgold. The game has its **own following Pokémon**, so ours are off: leave `features.followers` out of its table or set it false (since 2026-12-27 the worker then draws neither player's, the Controls window does not offer the setting, and A on a Pokémon behind you is the game's own). Neither player's follower is drawn in a run on it; ask the owner whether the partner's own follower should be shown on the other player's screen. Its main menu is used by touch, so the menu driving in step 5 has to be written for it (the `look` block holds numbers, not a different way of driving).
 - **Black / White, B2W2:** a different engine and Pokémon format (the server's trade check is Gen 4's `pk4.py`); the follower table stops at species 493. Plan each piece as new work.
 - **ROM hacks:** if the program fingerprint equals a checked one, nothing to do but look at art the hack replaced. If it differs, run every gate on the hack before adding it.
 

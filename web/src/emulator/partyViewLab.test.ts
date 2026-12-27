@@ -72,6 +72,7 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
     const fieldSystem = () => g.u32(savePointer() + base.game.position!.field_system);
     const picture = () => { const at = g.core._getSymbol(4); return g.core.HEAPU8.subarray(at, at + 256 * 384 * 4); };
     const host = {
+      look: base.game.look!,
       ram,
       layout,
       bag,
@@ -88,8 +89,8 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
       g.frames(1, step.control ? step.keys : keys & ~step.mask, 1);
       frames += 1;
       if (look.active && !look.hides(picture())) {
-        if (submenuShowing(picture())) seen.push(`submenu at ${frames}`);
-        if (readStartMenu(picture())) seen.push(`start menu at ${frames}`);
+        if (submenuShowing(picture(), base.game.look!)) seen.push(`submenu at ${frames}`);
+        if (readStartMenu(picture(), base.game.look!)) seen.push(`start menu at ${frames}`);
       }
     };
     const run = (count: number, keys = 0) => { for (let i = 0; i < count; i++) frame(keys); };
@@ -102,7 +103,7 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
     expect(phase()).toBe("viewing");
     const took = frames;
     run(60);
-    expect(bottomIsBlue(picture())).toBe(true);
+    expect(bottomIsBlue(picture(), base.game.look!)).toBe(true);
     expect(Array.from(g.peek(layout.party, 8))).not.toEqual(Array.from(partyBefore.subarray(8, 16)));
     shot("look-party");
     // Every other button on the list and in the summary, and the bottom screen touched all over: nothing of theirs moves while it is on the screen.
@@ -117,7 +118,7 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
     prod();
     // A on the Pokémon: its summary, with no submenu on the way.
     tap("a", 150);
-    expect(submenuOpen(picture())).toBe(false);
+    expect(submenuOpen(picture(), base.game.look!)).toBe(false);
     shot("look-summary");
     prod();
     const moves = movesOf(g.peek(layout.party, PARTY_SIZE));
@@ -125,7 +126,7 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
     // To the moves page, into the mode where A reorders moves, and try to reorder.
     tap("right", 40); tap("right", 40); tap("right", 40);
     tap("a");
-    expect(switchingMoves(picture())).toBe(true);
+    expect(switchingMoves(picture(), base.game.look!)).toBe(true);
     shot("look-moves");
     tap("a"); tap("down", 30); tap("a"); tap("down", 30); tap("a");
     expect(movesOf(g.peek(layout.party, PARTY_SIZE))).toEqual(moves);
@@ -163,6 +164,7 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
     const fieldSystem = () => g.u32(g.u32(base.game.basePointer) + base.game.position!.field_system);
     const picture = () => { const at = g.core._getSymbol(4); return g.core.HEAPU8.subarray(at, at + 256 * 384 * 4); };
     const host = {
+      look: base.game.look!,
       ram,
       layout,
       bag: { address: base.save + base.game.fields.bag[0], length: base.game.fields.bag[1] },
@@ -179,8 +181,8 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
       g.frames(1, step.control ? step.keys : keys & ~step.mask, 1);
       frames += 1;
       if (look.active && !look.hides(picture())) {
-        if (submenuShowing(picture())) seen.push(`submenu at ${frames}`);
-        if (readStartMenu(picture())) seen.push(`start menu at ${frames}`);
+        if (submenuShowing(picture(), base.game.look!)) seen.push(`submenu at ${frames}`);
+        if (readStartMenu(picture(), base.game.look!)) seen.push(`start menu at ${frames}`);
       }
     };
     const run = (count: number, keys = 0) => { for (let i = 0; i < count; i++) frame(keys); };
@@ -193,18 +195,18 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
     run(60);
     // Right to the second Pokémon, A: the program is asked, the game does not get it.
     tap("right", 30);
-    expect(partyCursor(picture())).toBe(1);
+    expect(partyCursor(picture(), base.game.look!)).toBe(1);
     tap("a");
     expect(picks).toEqual([1]);
-    expect(partyCursor(picture())).toBe(1);
+    expect(partyCursor(picture(), base.game.look!)).toBe(1);
     shot("choose-picked");
     look.answer("summary", 1);
     run(200);
-    expect(partyListShowing(picture())).toBe(false);
-    expect(bottomIsBlue(picture())).toBe(true);
+    expect(partyListShowing(picture(), base.game.look!)).toBe(false);
+    expect(bottomIsBlue(picture(), base.game.look!)).toBe(true);
     shot("choose-summary");
     tap("b", 150);
-    expect(partyListShowing(picture())).toBe(true);
+    expect(partyListShowing(picture(), base.game.look!)).toBe(true);
     tap("left", 30);
     tap("a");
     expect(picks).toEqual([1, 0]);
@@ -236,12 +238,12 @@ describe.skipIf(!ready)("looking at another party in the game's own screens (the
     for (let i = 0; i < 1500 && firstShown < 0; i++) { frame(); if (look.active && !look.hides(picture())) firstShown = frames - shownBefore; }
     run(60);
     // What is first shown is the summary, not the party list.
-    expect(partyListShowing(picture())).toBe(false);
-    expect(bottomIsBlue(picture())).toBe(true);
+    expect(partyListShowing(picture(), base.game.look!)).toBe(false);
+    expect(bottomIsBlue(picture(), base.game.look!)).toBe(true);
     shot("offer-summary");
     run(6, 1 << BIT.b);
     let listShown = false;
-    for (let i = 0; i < 900 && look.active; i++) { frame(); if (look.active && !look.hides(picture()) && partyListShowing(picture())) listShown = true; }
+    for (let i = 0; i < 900 && look.active; i++) { frame(); if (look.active && !look.hides(picture()) && partyListShowing(picture(), base.game.look!)) listShown = true; }
     console.log(`the offered Pokémon's summary after ${firstShown} frames; list shown: ${listShown}; seen that should not be: ${seen.join(", ") || "nothing"}`);
     expect(listShown).toBe(false);
     expect(end).toEqual({ ok: true, why: "", picked: undefined });

@@ -4,20 +4,21 @@
 
 import { drawPixelText } from "./pixelText";
 import { pixelLettering, type Lettering } from "./lettering";
+import type { FigureSpec } from "./figureSpec";
 
-/** The shadow under a person or a Pokémon, as the game draws its own: its shadow picture (a flat oval, data/mmodel/fldeff.narc) comes out as these nine rows on the screen, the first two
- *  pixels above the feet, the same whichever way the person faces (matched row for row against the real game's screen; the top row is always behind the person). It is not black laid
- *  over the ground: a dark grey is blended in at about three fifths, so pale floors are darkened much more than dark pavement is. */
-const SHADOW_ROWS = [7, 13, 15, 17, 17, 17, 15, 13, 7];
-const SHADOW_COLOUR = "rgba(66,66,66,0.6)";
-export function drawShadow(draw: OffscreenCanvasRenderingContext2D, x: number, y: number, k = 1) {
-  draw.fillStyle = SHADOW_COLOUR;
+/** The shadow under a person or a Pokémon, as the game draws its own: on Platinum its shadow picture (a flat oval, data/mmodel/fldeff.narc) comes out as nine rows on the screen, the first
+ *  two pixels above the feet, the same whichever way the person faces (matched row for row against the real game's screen; the top row is always behind the person). It is not black laid
+ *  over the ground: a dark grey is blended in at about three fifths, so pale floors are darkened much more than dark pavement is. The rows, the colour and the blend are the game's
+ *  `figure` spec's (figureSpec.ts). */
+export function drawShadow(draw: OffscreenCanvasRenderingContext2D, x: number, y: number, k: number, spec: FigureSpec) {
+  const grey = spec.shadowColour;
+  draw.fillStyle = `rgba(${parseInt(grey.slice(1, 3), 16)},${parseInt(grey.slice(3, 5), 16)},${parseInt(grey.slice(5, 7), 16)},${spec.shadowAlpha})`;
   const left = Math.round(x);
-  SHADOW_ROWS.forEach((width, row) => {
+  spec.shadowRows.forEach((width, row) => {
     const w = Math.max(1, Math.round(width * k));
     // Each row runs from where the one above ends to where the next begins: rounded one by one, a scale a little over 1 would leave a row empty.
-    const top = Math.round(y + (row - 2) * k);
-    const bottom = Math.round(y + (row - 1) * k);
+    const top = Math.round(y + (row - spec.shadowAbove) * k);
+    const bottom = Math.round(y + (row - spec.shadowAbove + 1) * k);
     if (bottom > top) draw.fillRect(Math.round(left - w / 2), top, w, bottom - top);
   });
 }
@@ -29,6 +30,8 @@ export function drawScale(scale: number): number {
 }
 
 export interface Figure {
+  /** How a person is drawn in this game (the table's `figure` block). */
+  spec: FigureSpec;
   /** The feet's place on the picture, in the game's pixels. */
   x: number;
   y: number;
@@ -48,13 +51,9 @@ export interface Figure {
   part?: "body" | "plate";
   /** What the name plate is lettered with: the game's own font when it was read from the game file (the site's pixel font if not). */
   lettering?: Lettering;
-  /** The game's own picture of the character for this moment (32 by 32, see playerSprites.ts `spriteFrame`); without it the stand-in is drawn. */
+  /** The game's own picture of the character for this moment (square, `spec.picture` across, see playerSprites.ts `spriteFrame`); without it the stand-in is drawn. */
   frame?: CanvasImageSource;
 }
-
-/** Where the game's 32 by 32 pictures sit on a person's tile: measured on the real game, the hero's picture has its top left 15 pixels left of and 27 above the point the feet are at. */
-const SPRITE_LEFT = 15;
-const SPRITE_UP = 27;
 
 const FIGURE_SIZE = 0.83;
 const OUTLINE = "#1c2947";
@@ -86,13 +85,16 @@ export function drawFigure(draw: OffscreenCanvasRenderingContext2D, figure: Figu
   const wantBody = figure.part !== "plate";
   const wantPlate = figure.part !== "body";
   // The shadow.
-  if (wantBody) drawShadow(draw, x, y, drawScale(figure.scale));
+  if (wantBody) drawShadow(draw, x, y, drawScale(figure.scale), figure.spec);
 
   if (figure.frame) {
-    // The game's own picture, at the size the game draws it here (1 on the player's own tile: the picture is 32 pixels for a person two tiles tall).
+    // The game's own picture, at the size the game draws it here (1 on the player's own tile: on Platinum the picture is 32 pixels for a person two tiles tall, its top left 15 pixels
+    // left of and 27 above the point the feet are at, measured on the real game: the spec says).
     const k = drawScale(figure.scale);
-    if (wantBody) draw.drawImage(figure.frame, Math.round(x - SPRITE_LEFT * k), Math.round(y - SPRITE_UP * k), Math.round(32 * k), Math.round(32 * k));
-    if (wantPlate) nameTag(draw, figure, x, Math.round(y - SPRITE_UP * k) + 3);
+    const [feetLeft, feetUp] = figure.spec.feet;
+    const side = Math.round(figure.spec.picture * k);
+    if (wantBody) draw.drawImage(figure.frame, Math.round(x - feetLeft * k), Math.round(y - feetUp * k), side, side);
+    if (wantPlate) nameTag(draw, figure, x, Math.round(y - feetUp * k) + 3);
     draw.restore();
     return;
   }
@@ -188,6 +190,8 @@ function nameTag(draw: OffscreenCanvasRenderingContext2D, figure: Figure, x: num
 }
 
 export interface FollowerDrawing {
+  /** How a person is drawn in this game (for its shadow). */
+  spec: FigureSpec;
   /** The feet's place on the picture, in the game's pixels, and how many pixels a unit of the world is here (1 on the player's own tile). */
   x: number;
   y: number;
@@ -223,7 +227,7 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   draw.rect(0, 0, 256, 192);
   draw.clip();
   draw.imageSmoothingEnabled = false;
-  drawShadow(draw, follower.x, follower.y, k);
+  drawShadow(draw, follower.x, follower.y, k, follower.spec);
   const top = Math.round(follower.y + 4 - follower.bottom * k) - Math.round((follower.lift ?? 0) * k);
   // Stood as the game stands its own people: the middle of what is drawn half a pixel to the right of the feet's point, as the player's is, so the two line up when one is behind the other.
   const centre = follower.centre ?? cut / 2 - 0.5;

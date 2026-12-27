@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { READER_GAMES } from "./games";
 import { loadPlayerSprites } from "./playerSprites";
+import { FIGURE } from "./testGame";
 import { measureLight } from "./tint";
 
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
@@ -14,7 +15,7 @@ describe.skipIf(!ready)("the game's light on the player", () => {
     const nodeFs = "node:fs";
     const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(path: string): Uint8Array };
     const rom = fs.readFileSync(env.SOULLINK_ROM as string);
-    const found = loadPlayerSprites(rom, READER_GAMES.find((one) => one.code === "CPUE")!.sprites!)!;
+    const found = loadPlayerSprites(rom, READER_GAMES.find((one) => one.code === "CPUE")!.sprites!, FIGURE)!;
     const lab = (await import(/* @vite-ignore */ new URL("../../../tools/lab/nds.mjs", import.meta.url).href)) as { boot(): Promise<Lab>; BIT: Record<string, number> };
     const g = await lab.boot();
     g.frames(90);

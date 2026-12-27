@@ -52,6 +52,23 @@
     "boy": "pl_boy01c",
     "girl": "pl_girl01c"
   },
+  "figure": {
+    "_about": "How a person is drawn in this game (web/src/emulator/figureSpec.ts). `picture`: the side of the game's square picture of a person; `feet`: how far its top left is left of and above the point the person's feet are at. The sheet of those pictures (the `sprites` block) has `per_facing` pictures for each way of facing (up, down, left, right, in that order), the running set starts `running_offset` pictures on, `standing` is the one a person stands in and `step_even` and `step_odd` are the two feet, one after the other tile after tile; `default_facing` is taken for a facing the game does not know. `billboard_nearer`: how much nearer to the camera than their feet a person's flat picture is (so what we draw hides behind the trees and walls the game's people do); `hiding_margin`: how much nearer than our figure the game's picture must be at a pixel to hide it there. All measured on the real game. Plain numbers, not hex text. `shadow_rows`: the widths of the rows of the game's shadow under a person or a Pokemon, top to bottom, the first `shadow_above` pixels above the feet, in `shadow_colour` blended in at `shadow_alpha`. Leave the block out and the partner and the following Pokemon are not drawn.",
+    "picture": 32,
+    "feet": [15, 27],
+    "per_facing": 4,
+    "running_offset": 16,
+    "standing": 2,
+    "step_even": 1,
+    "step_odd": 3,
+    "default_facing": 1,
+    "billboard_nearer": 13.3,
+    "hiding_margin": 3.5,
+    "shadow_rows": [7, 13, 15, 17, 17, 17, 15, 13, 7],
+    "shadow_above": 2,
+    "shadow_colour": "#424242",
+    "shadow_alpha": 0.6
+  },
   "icons": {
     "_about": "The party-screen icons (web/src/emulator/pokemonIcons.ts reads them out of the player's game file, for the Pokemon that follow a player): the archive (a palette file, cell and animation files, then one 32x32 picture in two frames for each icon, the first at member 7), how many there are, and the first entries of the table in the game's program that says which of three palettes each icon uses (to find it).",
     "narc": "poketool/icongra/pl_poke_icon.narc",
@@ -110,6 +127,55 @@
     "summary_args_count": "0x13",
     "summary_args_index": "0x14",
     "summary_page": "0x6A4"
+  },
+  "features": {
+    "_about": "Which of this tool's features a game takes. `followers`: our own following Pokemon (the first Pokemon of each player drawn walking behind them, and talking to it). Leave it out or set it false for a game that has following Pokemon of its own (HeartGold and SoulSilver): neither player's is then drawn and the setting is not offered. A missing block means every one of them is off.",
+    "followers": true
+  },
+  "look": {
+    "_about": "What this game's own screens look like and how its menus answer, for web/src/emulator/partyView.ts (it opens the Start menu, moves to POKeMON or SAVE, and tells the party list, the summary and the submenu apart by pixels of the top and bottom screens), curtain.ts (the fade between screens) and the talk to a following Pokemon. Parsed by lookSpec.ts. Every number here is a plain JSON number (pixels of the 256 by 192 screen, colours as [r, g, b], frames of 1/60 s), NOT hex text, and was measured on the real game's screens (partyViewLab.test.ts). A game whose screens differ gets its own numbers; the driving in partyView.ts assumes the menu's shape (the button opens a list with the Pokemon entry a fixed number of entries from the bottom, A on a Pokemon opens a submenu whose first entry is SUMMARY), which a game with another shape needs code for. A missing or incomplete block turns looking at the partner's party, the partner menu and saving through the menu off.",
+    "menu_button": "x",
+    "slack": 6,
+    "start_menu": {
+      "_about": "The Start menu: a column of pixels through the right side of its panel where the panel's bottom is found (the green band, with the dark edge 3 pixels below it), the rows' height, how the panel's height gives the number of entries, where the first row's orange outline starts, which columns the outline is looked for in, and how many entries are below POKeMON and below SAVE.",
+      "column": 246, "band": [165, 231, 222], "edge": [49, 74, 99], "edge_below": 3, "scan_from": 40, "scan_to": 186, "bottom_pad": 9,
+      "row_height": 24, "min_rows": 3, "max_rows": 8, "first_row_top": 7, "outline_from": 150, "outline_to": 256,
+      "entries_below_pokemon": 5, "entries_below_save": 2
+    },
+    "outline": {"red_over": 230, "green_over": 80, "green_under": 130, "blue_under": 50, "count": 60},
+    "submenu": {"frame": [74, 99, 123], "dialog": [148, 115, 90], "left": [148, 170], "right": [251, 170], "dialog_at": [136, 170]},
+    "switching": {"ink": [82, 82, 82], "white": [255, 255, 255], "ink_at": [[208, 7], [223, 7], [229, 7]], "white_at": [[226, 3], [235, 3]]},
+    "party_list": {"cancel_at": [230, 176], "cancel": [0, 90, 255], "cancel_chosen": [132, 198, 247], "places": [[0, 3], [128, 11], [0, 51], [128, 59], [0, 99], [128, 107]], "place_width": 128},
+    "top_black": {"start": 4, "step": 8, "per_channel": 6},
+    "bottom_blue": {"start": 4, "step": 7, "lead": 40, "share": 0.5},
+    "fade": {"ms": 200, "steps": 6, "most_black_ms": 1200, "steady_frames": 3, "black_below": 6},
+    "talk": {"frames_per_letter": 4, "least_ms": 1200},
+    "timing": {
+      "_about": "Frames of the controller that drives the menus. A pair is [frames held, frames released].",
+      "open_tap": [3, 0], "commit_tap": [4, 0], "menu_wait": 90, "settle": 1, "aim_wait": 150, "cursor_tap": [4, 6], "cursor_tries": 10, "appear_wait": 600, "stop_wait": 240,
+      "back_for": 3, "watch": 40, "steady_frames": 12, "list_tries": 4, "press_gap": 3, "press_tap": [4, 8], "submenu_tries": 3, "submenu_back": [4, 12], "answer_wait": 24,
+      "close_wait": 300, "close_after": 4, "close_back": [4, 6], "unwind_wait": 240, "unwind_back": [5, 8], "save_hide": 24, "save_tap": [5, 2], "save_start": [6, 20], "save_wait": 3600, "save_every": 40
+    }
+  },
+  "ui": {
+    "_about": "How this game's own windows look, for web/src/emulator/ui.ts (the menus, message boxes and plates drawn in the game's look; parsed by uiStyle.ts). Colours are \"#rrggbb\"; every other number is a plain JSON number in pixels of the 256 by 192 screen, NOT hex text, measured on the real game's screens (the Start menu, a person's message window, the party and summary screens). A missing or incomplete block turns the menus and plates off.",
+    "colours": {"ink": "#52525a", "ink_shadow": "#a5a5ad", "dim_ink": "#a5a5ad", "dim_shadow": "#d6d6de", "white": "#ffffff", "edge": "#314a63", "green": "#a5e7de", "orange": "#ff6b10", "dialog_edge": "#293129", "brown": "#94735a", "brown_light": "#b5a594", "brown_pale": "#ded6ce", "arrow_shadow": "#423121"},
+    "panel": {"frame": 5, "edge": 2, "corner": [2, 1]},
+    "outline": {"bar": 2, "side": 3, "over": 1, "pad": 2},
+    "dialog": {
+      "x": 2, "y": 146, "w": 252, "h": 44, "text_x": 14, "text_y": 5, "line_step": 16, "text_room": 40, "outer_corner": [1], "inner_corner": [1], "border": 3,
+      "left_bands": [[3, 4], [7, 1], [8, 2]], "left_bands_colours": ["brown", "brown_light", "brown_pale"],
+      "right_bands": [[20, 2], [18, 2], [16, 13]], "right_bands_colours": ["brown_pale", "brown_light", "brown"],
+      "arrow": {"widths": [8, 8, 6, 6, 4, 4, 2, 2], "from_right": 9, "top": 32, "shadow": [1, 0]}
+    },
+    "rows": {
+      "row": 24, "icon_row": 32, "pad": 2, "text_lift": 5, "label_y": 1, "sub_y": 17, "icon_size": 32, "icon_x": 3, "icon_y": 1, "icon_text_x": 40, "bare_text_x": 10, "text_room": 12,
+      "empty_x": 8, "empty_y": 8, "empty_room": 16, "scroll_inset": 11, "scroll_rows": 4, "scroll_top": 3, "scroll_bottom": 7
+    },
+    "choices": {"min_width": 66, "text_x": 12, "width_pad": 24, "margin": 2, "gap": 2, "wide_gap": 6},
+    "start_menu": {"x": 154, "y": 2, "w": 100, "icon_x": 20, "icon_y": 18, "text_x": 34, "text_right": 14},
+    "screen": {"margin": 2, "list_gap": 4},
+    "plates": {"top": 3, "cap_pad": 20, "cap_height": 18, "cap_text_x": 10, "cap_text_y": 1, "link_inset": 4, "link_height": 34, "link_icon_x": 3, "link_icon_y": 1, "link_text_x": 40, "link_bare_x": 10, "link_room": 8, "link_sub_y": 17}
   },
   "scene": {
     "_about": "The game's own trade animation and trade evolution (web/src/emulator/tradeScene.ts): the in-game trade's and the wireless trade's field tasks and the first bytes of each (nothing is run unless they are exactly there: US rev 1), a stretch of memory the game never uses for the copies of the two Pokemon, where the save data's page table is and which page holds the options, and the Pokedex inside the save. Addresses from pret/pokeplatinum, checked on the real game.",

@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { TalkLock } from "./followerReaction";
-import { DS_FRAME_MS, FRAMES_PER_LETTER, REACTION_MIN_MS } from "./emotes";
+import { DS_FRAME_MS } from "./emotes";
+import { LOOK } from "./testGame";
+
+const FRAMES_PER_LETTER = LOOK.talk.framesPerLetter;
+const REACTION_MIN_MS = LOOK.talk.leastMs;
 
 const frames = (n: number) => n * DS_FRAME_MS;
 
 describe("a Pokémon that follows has been talked to", () => {
   it("holds the player at once, and drops the reaction if the page never says what it does", () => {
-    const lock = new TalkLock();
+    const lock = new TalkLock(LOOK.talk);
     expect(lock.holds).toBe(false);
     expect(lock.press("self", 1000)).toBe(true);
     expect(lock.holds).toBe(true);
@@ -16,7 +20,7 @@ describe("a Pokémon that follows has been talked to", () => {
   });
 
   it("cannot be talked to again, nor can the player move, until a quiet reaction is over; then it is as it was", () => {
-    const lock = new TalkLock();
+    const lock = new TalkLock(LOOK.talk);
     lock.press("self", 0);
     lock.react("self", "smile", "hop", true);
     // A hop is 0.3 seconds, but nothing is over before 1.2 seconds.
@@ -31,7 +35,7 @@ describe("a Pokémon that follows has been talked to", () => {
   });
 
   it("lasts as long as a long movement, a sway is 1.4 seconds and a moment more", () => {
-    const lock = new TalkLock();
+    const lock = new TalkLock(LOOK.talk);
     lock.press("partner", 0);
     lock.react("partner", "sleep", "sway", true);
     expect(lock.expire(1500)).toBe(false);
@@ -39,7 +43,7 @@ describe("a Pokémon that follows has been talked to", () => {
   });
 
   it("ignores what a different Pokémon's page says, and a movement that is not known", () => {
-    const lock = new TalkLock();
+    const lock = new TalkLock(LOOK.talk);
     lock.press("self", 0);
     lock.react("partner", "heart", "hop2", true);
     expect(lock.current?.motion).toBeNull();
@@ -48,7 +52,7 @@ describe("a Pokémon that follows has been talked to", () => {
   });
 
   it("prints words a letter at a time, four frames each, and nothing closes them before they are all out", () => {
-    const lock = new TalkLock();
+    const lock = new TalkLock(LOOK.talk);
     lock.press("self", 0);
     lock.react("self", "heart", "nuzzle", false);
     // 40 letters: 160 frames, 2.67 seconds.
@@ -68,7 +72,7 @@ describe("a Pokémon that follows has been talked to", () => {
   });
 
   it("holds even a short line for the least time, 1.2 seconds, so it cannot be skipped through", () => {
-    const lock = new TalkLock();
+    const lock = new TalkLock(LOOK.talk);
     lock.press("self", 0);
     lock.react("self", "smile", "hop", false);
     lock.wordsUp(10, 6, frames(6));
@@ -79,7 +83,7 @@ describe("a Pokémon that follows has been talked to", () => {
   });
 
   it("prints the words once, even if the screen is sent again", () => {
-    const lock = new TalkLock();
+    const lock = new TalkLock(LOOK.talk);
     lock.press("self", 0);
     lock.react("self", "smile", "hop", false);
     lock.wordsUp(30, 5, frames(5));
@@ -89,7 +93,7 @@ describe("a Pokémon that follows has been talked to", () => {
   });
 
   it("holds for a while if the words were promised and never came up, then lets go", () => {
-    const lock = new TalkLock();
+    const lock = new TalkLock(LOOK.talk);
     lock.press("self", 0);
     lock.react("self", "smile", "hop", false);
     expect(lock.expire(2900)).toBe(false);

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DS_FRAME_MS, FRAMES_PER_LETTER, MOTION_MS, REACTION_MIN_MS, poseOf } from "./emotes";
+import { DS_FRAME_MS, MOTION_MS, poseOf } from "./emotes";
+import { LOOK } from "./testGame";
+
+const FRAMES_PER_LETTER = LOOK.talk.framesPerLetter;
+const REACTION_MIN_MS = LOOK.talk.leastMs;
 import type { Motion } from "./followerTalk";
 
 const MOTIONS = Object.keys(MOTION_MS) as Motion[];

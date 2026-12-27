@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { Curtain, FADE_MS, type CurtainStep } from "./curtain";
+import { Curtain, type CurtainStep } from "./curtain";
+import { LOOK } from "./testGame";
+
+const FADE_MS = LOOK.fade.ms;
 
 /** Frames 16 ms apart; `of(i)` says whether frame i is hidden and how bright the game's picture is. */
 function play(of: (i: number) => { hidden: boolean; bright: number; hold?: boolean }, frames: number) {
-  const curtain = new Curtain();
+  const curtain = new Curtain(LOOK.fade);
   const out: (CurtainStep & { hidden: boolean })[] = [];
   for (let i = 0; i < frames; i++) {
     const { hidden, bright, hold } = of(i);
