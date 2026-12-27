@@ -104,7 +104,7 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
 ## Next tasks after that
 
 - [x] **Confirm the Lua script no longer breaks DeSmuME's speed-up button.** The owner confirmed it works: `lua/soullink_reader.lua` uses `emu.registerafter` and reads the PC one box per frame instead of driving the frame loop. If it ever misbehaves again, read the emulator's memory from outside DeSmuME with no Lua (see [docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md](docs/RESEARCH_SPEEDUP_AND_LINKCABLE.md)).
-- [ ] **Any region must work.** Make the live reader find the save by its structure instead of a US memory address, and test it in DeSmuME (including for lag). Only `CPUE` works today.
+- [ ] **Other regions and revisions of Platinum must work.** The browser emulator reads the game by memory address, and the addresses are for the US release only (`CPUE`, revision 1). Make the reader find the save by its structure (checked once when a game starts, never every frame) and prove each release on its own file. Only `CPUE` works today. Playing together (trading, the in-game menu) stays limited to checked programs.
 
 ## Requested features
 
@@ -178,7 +178,7 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
 ## Check in the game (Platinum)
 
 - [ ] Trainers' defeated flags on more trainers, including a gym leader and each of Barry's six fights, and that each of those six really blocks the story.
-- [ ] The rival's name: load a save where he is not called Barry and check the site shows the name from the save (the reader reads it from `save + 0x27E8`; players need the newest reader script).
+- [x] The rival's name: the site shows the name from the save (owner, 2026-12-26: "rival name from what you name it appears correctly in the app so you can check that as done"); the reader reads it from `save + 0x27E8`.
 - [ ] The 48 trainers in `docs/trainer-review.md` whose place needs a look.
 - [ ] Friendship and boxed Pokémon HP against a real game.
 - [ ] Pokémon decoding compared field by field with summary screens, and encounters compared with a wiki for a sample of areas (record the areas in `docs/games/platinum.md`).
@@ -187,16 +187,11 @@ Follow `.claude/skills/add-game/reference/11-ui-conventions.md` for the look (on
 
 Found by reading the code, not yet built:
 
-- [ ] **Reconnecting the game folder on every visit.** The folder is remembered, but Chrome drops its read permission when the page reloads, so a click is needed each time.
-  - [x] Tell players to choose "Allow on every visit" in Chrome's prompt (Chrome 122+): said on the Run page and in the Reconnect banner.
-  - [x] The reconnect is one obvious button in a banner shown the moment the page opens, not buried in the Run page.
-  - [ ] Consider the app being installable (PWA), and a helper that doesn't need the browser to read the folder. **Planned (2026-12-10): [docs/HELPER_AND_INSTALL_PLAN.md](docs/HELPER_AND_INSTALL_PLAN.md)** (seven ways, from today's Lua and folder to a memory helper, BizHawk and a browser emulator, with the partner shown inside your own game and runs of more than two players kept in view; an onboarding text for each; five phases). The owner's answers (2026-12-10): no Lua for the player, so the target is a helper that reads the game from outside (pairing code, no folder, no browser tab); the partner is to be seen, and met, in the game itself (a decoy object, proved on a copy of a save first; an overlay only as the fallback); a PWA is optional polish. All of phase 0 is decided (Windows only, signing before anything that writes ships, more than two players, the web app stays the interface). Next: phase 1 (device-token pairing and the helper that reads the game from outside), nothing built yet. **Started (2026-12-10): the server's pairing and token uploads and a read-only helper in `tools/helper/` are built and tested with a made-up emulator; next: a real-game check (`python -m tools.helper check`, `compare`), the tray, a double-clickable program, then the Connect and Settings screens. See the Status in the plan.**
 - [x] **Discord sign-in after logging out.** Done: sign-in asks Discord to skip its approval screen (`prompt=none`) and falls back to the normal screen when Discord says it needs one (`consent_required`, `interaction_required`, `login_required`); the account menu's "Switch account" asks for the full screen on purpose (`/api/login?switch=1`).
   - [x] Sessions last 90 days and are extended while people use the site (`accounts.player`, the cookie is re-set by `/api/me`).
   - [x] The account menu says what logging out does, with "Log out" (this device) separate from "Switch account".
 - [x] **Inviting a partner with a link.** Done: a run's invite is a link (`/?join=CODE`, copied from Settings, Run); opening it asks you to sign in with Discord if needed, then shows which run it is for and asks before joining (`JoinInvite.tsx`, `POST /api/runs/peek`). The code stays as a fallback, and the join box on the set-up page takes a pasted link or a code.
   - [ ] Show who has joined and whether their game is connected, on the Run page.
-- [ ] **Easier setup: one helper instead of Lua + folder.** Researched in [docs/SETUP_FLOW.md](docs/SETUP_FLOW.md): a small Windows helper that reads DeSmuME from outside (proved by `tools/direct_read_test.py`) and sends to the site, paired with the account by a code or a named download. Open: code signing, pairing, the guided screen. Long term: DeSmuME in the browser. **Started 2026-12-10: see docs/HELPER_AND_INSTALL_PLAN.md, Status.**
 - [x] **Partner on the map, live** (built and checked against a running game; see docs/SETUP_FLOW.md). The reader follows a pointer chain to the player's map object and writes a 37-byte `position.json` twice a second, the page forwards it to the server's memory (never the database), and the partner's map glides the marker. **Owner steps to see it: the newest `soullink_reader.lua` for both players, and `tools/update_trainers.py <ROM> --database soullink` (adds `pack.maps` and `pack.origin`).**
   - [x] The speed-up key with the new reader: the owner confirmed it works.
   - [x] The partner is the game's player head icon (Lucas or Dawn by their gender), not a Discord picture (2026-12-10); the map says why there is no partner marker (no partner yet, game not connected, lost contact, no position sent, a spot the map cannot place); the starters' tick boxes cannot be clicked (they fill in by themselves). The owner reported not seeing the partner on the live site with the game running; the live pack has `maps` and `origin`, so the likely causes are the partner's game not connected or an old reader script, which the new box now says. Not seen with a real partner.
@@ -230,7 +225,6 @@ Found by reading the code, not yet built:
 
 ## Earlier open items
 
-- [ ] Measure what causes lag while another game is running.
 - [ ] Limit the database login to what the site needs. Use **two Atlas users**, never `atlasAdmin` or "read and write to any database":
   - **The website's user** (the `MONGODB_URI` on Render), limited to the `soullink` database and to the one cluster ("Restrict Access to Specific Clusters"). Best is a custom role (Database Access, Custom Roles) with these privileges:
     - On `saves`, `users`, `sessions`, `runs`, `links`, `run_extras`, `map_overrides`, `map_markers`: Find, Insert, Update, Remove, CreateIndex (the server creates its indexes each time it starts). Add ListIndexes on `runs` so it can see whether the old one-run-per-player index is still there (without it the site still works once `tools/drop_run_index.py` has been run).
