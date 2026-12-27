@@ -91,6 +91,7 @@
     "_about": "The species data (web/src/emulator/partyForm.ts reads it out of the player's game file, to make the battle half of a Pokemon taken from a PC box, which a trade needs): the archive of species (a file each, 20 bytes or more: six base stats, then the growth rate at byte 19), the archive of experience tables, and for each species with other forms the first of its other forms' files and how many other forms there are (pokeplatinum, src/pokemon.c Pokemon_GetFormNarcIndex: a form's file is the first minus one plus the form).",
     "narc": "poketool/personal/pl_personal.narc",
     "growth": "poketool/personal/pl_growtbl.narc",
+    "moves": "poketool/waza/pl_waza_tbl.narc",
     "forms": {"386": [495, 3], "413": [498, 2], "487": [500, 1], "492": [501, 1], "479": [502, 5]}
   },
   "scene": {

@@ -136,6 +136,7 @@ const DATA: Personal = {
   abilities: (species, form) => (species === 492 ? (form === 0 ? [30, 0] : [32, 0]) : [1, 2]),
   rate: () => 0,
   table: () => Array.from({ length: 101 }, (_, level) => level * level * level),
+  pp: () => null,
 };
 
 describe("a Pokémon given from a PC box", () => {

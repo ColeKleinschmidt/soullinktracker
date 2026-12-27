@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankKeepsakes, forBox, levelAt, partyFormOf, type Personal } from "./partyForm";
+import { blankKeepsakes, forBox, levelAt, maxPp, partyFormOf, type Personal } from "./partyForm";
 import { BOX_SIZE, PARTY_SIZE, blockOrder, checksum, crypt, readBoxMon, readVitals } from "./pokemonBytes";
 
 /** What a game's species data says, made up: every species has Bulbasaur's base stats but Shedinja (which has 1 hit point), a cubic experience curve, and Shaymin's two forms differ in ability. */
@@ -8,15 +8,17 @@ const DATA: Personal = {
   abilities: (species, form) => (species === 492 ? (form === 0 ? [30, 0] : [32, 0]) : [1, 2]),
   rate: () => 0,
   table: () => Array.from({ length: 101 }, (_, level) => level * level * level),
+  // Move 33 has 35 PP, move 85 has 15, move 1 has 5.
+  pp: (move) => ({ 33: 35, 85: 15, 1: 5 }[move] ?? null),
 };
 
 /** A personality with a nature (the remainder by 25: 0 Hardy, 3 Adamant, 12 Serious...). */
 const pidFor = (nature: number) => 100_000_000 + nature;
 
-interface Made { species?: number; pid?: number; experience?: number; evs?: number[]; ivs?: number[]; item?: number; form?: number; ability?: number }
+interface Made { species?: number; pid?: number; experience?: number; evs?: number[]; ivs?: number[]; item?: number; form?: number; ability?: number; moves?: number[]; pp?: number[]; ppUps?: number[] }
 
 /** A box Pokémon built as the game stores one. */
-function boxMon({ species = 1, pid = pidFor(0), experience = 125000, evs = [0, 0, 0, 0, 0, 0], ivs = [31, 31, 31, 31, 31, 31], item = 0, form = 0, ability = 0 }: Made = {}): Uint8Array {
+function boxMon({ species = 1, pid = pidFor(0), experience = 125000, evs = [0, 0, 0, 0, 0, 0], ivs = [31, 31, 31, 31, 31, 31], item = 0, form = 0, ability = 0, moves = [], pp = [], ppUps = [] }: Made = {}): Uint8Array {
   const plain = new Uint8Array(128);
   const view = new DataView(plain.buffer);
   const order = blockOrder(pid);
@@ -29,6 +31,9 @@ function boxMon({ species = 1, pid = pidFor(0), experience = 125000, evs = [0, 0
   evs.forEach((ev, index) => { plain[a + 0x10 + index] = ev; });
   view.setUint32(b + 0x10, ivs.reduce((sum, iv, index) => sum | (iv << (5 * index)), 0) >>> 0, true);
   plain[b + 0x18] = form << 3;
+  moves.forEach((move, index) => view.setUint16(b + index * 2, move, true));
+  pp.forEach((value, index) => { plain[b + 8 + index] = value; });
+  ppUps.forEach((value, index) => { plain[b + 12 + index] = value; });
   const sum = checksum(plain);
   const out = new Uint8Array(BOX_SIZE);
   new DataView(out.buffer).setUint32(0, pid, true);
@@ -128,6 +133,27 @@ describe("what a box keeps", () => {
     expect(alone.ok && whole.ok).toBe(true);
     if (alone.ok && whole.ok) expect(Array.from(whole.raw)).toEqual(Array.from(alone.raw));
     if (alone.ok) expect(Array.from(alone.raw)).toEqual(Array.from(mon));
+  });
+
+  it("fills the PP of every move it knows again, to what its PP Ups allow, and leaves the rest alone", () => {
+    const kept = forBox(boxMon({ moves: [33, 85, 1, 0], pp: [2, 0, 5, 9], ppUps: [0, 3, 1, 0] }), DATA);
+    expect(kept.ok).toBe(true);
+    if (!kept.ok) return;
+    const plain = crypt(kept.raw.subarray(8, BOX_SIZE), word(kept.raw, 6));
+    const b = blockOrder(pidFor(0))[1] * 32;
+    // 35 PP with no PP Up is 35; 15 with all three is 15 + 9 = 24; 5 with one is 5 + 1 = 6; no move, no PP (the 9 stays).
+    expect(Array.from(plain.subarray(b + 8, b + 12))).toEqual([35, 24, 6, 9]);
+    expect(checksum(plain)).toBe(word(kept.raw, 6));
+    expect(maxPp(35, 3)).toBe(56);
+    expect(maxPp(5, 3)).toBe(8);
+    expect(maxPp(20, 9)).toBe(32);
+  });
+
+  it("keeps the PP of a move whose data the game has nothing on", () => {
+    const mon = boxMon({ moves: [999], pp: [3], ppUps: [0] });
+    const kept = forBox(mon, DATA);
+    expect(kept.ok).toBe(true);
+    if (kept.ok) expect(Array.from(kept.raw)).toEqual(Array.from(mon));
   });
 
   it("does not keep Mail, and turns Shaymin's Sky Forme back to its Land Forme with that form's ability", () => {

@@ -65,7 +65,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
   const font = data.font as Record<string, string> | undefined;
   const openWorld = data.open_world as { maps?: number[] } | undefined;
   const scene = data.scene as Record<string, string> | undefined;
-  const personal = data.personal as { narc?: string; growth?: string; forms?: Record<string, [number, number]> } | undefined;
+  const personal = data.personal as { narc?: string; growth?: string; moves?: string; forms?: Record<string, [number, number]> } | undefined;
   const art = data.menu_art as Record<string, unknown> | undefined;
   const sounds = data.sounds as { archive?: string; sequences?: Record<string, string>; cry?: string; mute?: string[] } | undefined;
   const bytes = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
@@ -92,7 +92,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
       cursorTiles: Number(art.cursor_tiles), cursorCells: Number(art.cursor_cells), cursorAnimations: Number(art.cursor_animations), icons: (art.icons ?? {}) as Record<string, number>,
     } : null,
     sounds: sounds && sounds.archive && sounds.sequences ? { archive: sounds.archive, sequences: sounds.sequences, ...(typeof sounds.cry === "string" ? { cry: sounds.cry } : {}), ...(Array.isArray(sounds.mute) ? { mute: sounds.mute } : {}) } : null,
-    personal: personal && personal.narc && personal.growth ? { narc: personal.narc, growth: personal.growth, forms: personal.forms ?? {} } : null,
+    personal: personal && personal.narc && personal.growth ? { narc: personal.narc, growth: personal.growth, moves: personal.moves, forms: personal.forms ?? {} } : null,
     scene: scene ? {
       npcTask: hexNumber(scene.npc_trade_task), npcSignature: bytes(scene.npc_trade_signature),
       wirelessTask: hexNumber(scene.union_trade_task), wirelessSignature: bytes(scene.union_trade_signature),

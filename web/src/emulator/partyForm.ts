@@ -12,6 +12,8 @@ import { BOX_SIZE, PARTY_SIZE, blockOrder, checksum, crypt, readBoxMon } from ".
 export interface PersonalSpec {
   narc: string;
   growth: string;
+  /** The archive of the moves' data (the first PP of each move is in it); without it a Pokémon put in a box keeps the PP it had. */
+  moves?: string;
   forms: Record<string, [first: number, others: number]>;
 }
 
@@ -24,6 +26,8 @@ export interface Personal {
   rate(species: number): number | null;
   /** The experience each level needs, from level 0 to 100. */
   table(rate: number): readonly number[] | null;
+  /** The PP a move starts with (before any PP Up), or null if the game's data has nothing on it. */
+  pp(move: number): number | null;
 }
 
 const u16 = (bytes: Uint8Array, at: number) => bytes[at] | (bytes[at + 1] << 8);
@@ -35,6 +39,8 @@ export function readPersonal(rom: Uint8Array, spec: PersonalSpec): Personal | nu
   const growthFile = findRomFile(rom, spec.growth);
   const entries = personalFile ? narcMembers(personalFile) : [];
   const tables = growthFile ? narcMembers(growthFile) : [];
+  const movesFile = spec.moves ? findRomFile(rom, spec.moves) : null;
+  const moves = movesFile ? narcMembers(movesFile) : [];
   if (entries.length < 494 || !tables.length) return null;
   const entryOf = (species: number, form: number) => {
     const forms = spec.forms[String(species)];
@@ -57,6 +63,11 @@ export function readPersonal(rom: Uint8Array, spec: PersonalSpec): Personal | nu
       const data = tables[rate];
       if (!data || data.length < 101 * 4) return null;
       return Array.from({ length: 101 }, (_, level) => u32(data, level * 4));
+    },
+    pp(move) {
+      // A move's record is 16 bytes: its effect (2), kind, power, type, accuracy, then PP.
+      const data = moves[move];
+      return data && data.length >= 7 && data[6] > 0 ? data[6] : null;
     },
   };
 }
@@ -151,9 +162,12 @@ export function partyFormOf(box: Uint8Array, personal: Personal, keepsakes: Uint
 const MAIL = [137, 148] as const;
 const SHAYMIN = 492;
 
-/** What the game keeps of a Pokémon put into a PC box (pokeplatinum, pc_boxes.c `PCBoxes_TryStoreBoxMonAt`): its 136 bytes, with a Shaymin in Sky Forme turned back to Land Forme (and the
- *  ability that goes with it chosen again, as `BoxPokemon_CalcAbility` does). A Pokémon holding Mail is refused. (The game also restores the Pokémon's PP there; that is left as it
- *  was.) Takes the Pokémon's box form or its whole party form. */
+/** The most PP a move can have with some PP Ups (pokeplatinum, move_table.c `MoveTable_CalcMaxPP`: a fifth more of the first PP for each, three at most). */
+export const maxPp = (first: number, ppUps: number): number => (first + Math.floor((first * 20 * Math.min(ppUps, 3)) / 100)) & 255;
+
+/** What the game keeps of a Pokémon put into a PC box (pokeplatinum, pc_boxes.c `PCBoxes_TryStoreBoxMonAt`): its 136 bytes, with the PP of every move it knows filled up again
+ *  (`BoxPokemon_RestorePP`, to the most the move's PP Ups allow), and a Shaymin in Sky Forme turned back to Land Forme (and the ability that goes with it chosen again, as
+ *  `BoxPokemon_CalcAbility` does). A Pokémon holding Mail is refused. Takes the Pokémon's box form or its whole party form. */
 export function forBox(mon: Uint8Array, personal: Personal): { ok: true; raw: Uint8Array } | { ok: false; why: string } {
   if (mon.length !== BOX_SIZE && mon.length !== PARTY_SIZE) return { ok: false, why: "that is not a Pokémon" };
   const raw = mon.slice(0, BOX_SIZE);
@@ -167,11 +181,23 @@ export function forBox(mon: Uint8Array, personal: Personal): { ok: true; raw: Ui
   const item = u16(stored, a + 2);
   if (item >= MAIL[0] && item <= MAIL[1]) return { ok: false, why: "a Pokémon holding Mail cannot be kept in a box" };
   const form = stored[b + 0x18] >> 3;
+  let changed = false;
   if (read.mon.species === SHAYMIN && form !== 0) {
     const abilities = personal.abilities(SHAYMIN, 0);
     if (!abilities) return { ok: false, why: "the game's data has nothing on that Pokémon" };
     stored[b + 0x18] &= 7;
     stored[a + 0x0d] = abilities[1] !== 0 && (read.mon.pid & 1) ? abilities[1] : abilities[0];
+    changed = true;
+  }
+  // The four moves are in the second block as numbers (2 bytes each), then each one's PP (a byte each), then each one's PP Ups.
+  for (let i = 0; i < 4; i++) {
+    const move = u16(stored, b + i * 2);
+    const first = move ? personal.pp(move) : null;
+    if (first === null) continue;
+    const full = maxPp(first, stored[b + 12 + i]);
+    if (stored[b + 8 + i] !== full) { stored[b + 8 + i] = full; changed = true; }
+  }
+  if (changed) {
     const fresh = checksum(stored);
     raw[6] = fresh & 255;
     raw[7] = fresh >> 8;

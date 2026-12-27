@@ -88,6 +88,12 @@ const EVOLVERS = [
 ];
 
 describe.skipIf(!ready)("a boxed Pokémon's battle half (the real game)", () => {
+  it("reads the first PP of moves from the game's own move table", { timeout: 120_000 }, async () => {
+    const { personal } = await game();
+    // Tackle 35, Thunder 10, Pound 35, Hydro Pump 5, Surf 15 (the game's table; the first PP of a move is what a Pokémon starts with).
+    expect([33, 87, 1, 56, 57].map((move) => personal.pp(move))).toEqual([35, 10, 35, 5, 15]);
+  });
+
   it("is what the game made for each Pokémon of the party, from its box part alone", { timeout: 120_000 }, async () => {
     const { personal, party } = await game();
     const mons = party();
