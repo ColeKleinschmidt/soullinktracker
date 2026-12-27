@@ -134,6 +134,11 @@ export class EmulatorSession {
     this.send({ type: "lookStop" });
   }
 
+  /** What a Pokémon that follows does now that it was talked to (a movement and a bubble; `quiet`: it says nothing, only does it). */
+  followerReact(who: "self" | "partner", emote: string, motion: string, quiet: boolean) {
+    this.send({ type: "followerReact", who, emote, motion, quiet });
+  }
+
   /** Asks for the menu about the partner from wherever the player stands (it opens only when the game is free for it). */
   meetMenu() {
     this.send({ type: "meetMenu" });

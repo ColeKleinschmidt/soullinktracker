@@ -91,6 +91,8 @@ export type ToWorker =
   | { type: "tradeChoose"; ticket: number }
   /** Open the menu about the partner from wherever the player stands: only if the game is on the field with nothing open (then the worker says "meet", as if the player had pressed A beside them). */
   | { type: "meetMenu" }
+  /** A Pokémon that follows is being talked to: what it does (a movement, a bubble over its head), and whether it says nothing and only does it. */
+  | { type: "followerReact"; who: "self" | "partner"; emote: string; motion: string; quiet: boolean }
   /** What the player would offer from a place in a PC box (answered by "tradeBoxOffered"): the Pokémon made whole, as the game makes it when it is taken out of the box. */
   | { type: "tradeBoxOffer"; ticket: number; box: number; slot: number }
   /** What the player decided about the Pokémon they pressed A on. */

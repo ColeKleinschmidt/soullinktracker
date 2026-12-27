@@ -1,7 +1,7 @@
 // What the menu inside the game says and does when its buttons are pressed (meeting the partner, trading). Pure: given where the menu is and what the page knows, `screenFor` is
 // what the game's worker draws (ui.ts), and `press` is where a button takes it and what to ask the trade to do. The worker draws and reports buttons; this decides.
 import type { TradeView } from "./tradeController";
-import { talkTo, type Lead } from "./followerTalk";
+import { talkTo, type Lead, type Talk } from "./followerTalk";
 import type { UiButton, UiRow, UiScreen } from "./ui";
 
 export type { Lead } from "./followerTalk";
@@ -15,8 +15,9 @@ export interface MenuState {
   stage: Stage;
   /** Which row or choice the cursor is on in the screen shown (for "talk": which of the things the Pokémon may do it shows). */
   cursor: number;
-  /** For "talk": whose Pokémon it is. */
+  /** For "talk": whose Pokémon it is, and what it does (picked when the player spoke to it, so the screen shows the same thing each time it is made). */
   who?: "self" | "partner";
+  said?: Talk;
   /** For "look": what went wrong (the partner is away, their game did not answer...); absent while the partner is being asked. */
   note?: string;
   /** For "ask": the party place the player pressed A on, and its Pokémon's name. */
@@ -177,8 +178,9 @@ export function screenFor(state: MenuState, ctx: MenuContext): UiScreen | null {
     case "talk": {
       const lead = state.who ? ctx.leads[state.who] : null;
       if (!lead || !state.who) return null;
-      const said = talkTo(lead, state.who, ctx.partner, state.cursor, ctx.hour);
-      return { kind: "message", more: true, lines: said.lines, emote: said.emote };
+      const said = state.said ?? talkTo(lead, state.who, ctx.partner, state.cursor, ctx.hour);
+      // Printed a letter at a time, as the game prints its own words, and nothing closes it until they are all out.
+      return { kind: "message", more: true, lines: said.lines, emote: said.emote, typed: true };
     }
   }
 }

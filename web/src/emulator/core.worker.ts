@@ -21,7 +21,9 @@ import { loadPlayerSprites, spriteFrame, type PlayerSprites } from "./playerSpri
 import { MOST_ERROR, clampLight, easeLight, measureLight, type Light } from "./tint";
 import { LayerKeeper, coveredBy2D, pictureFade, type Layers } from "./layers";
 import { followerFrame, frameCentres, sheetCut } from "./spriteBounds";
-import { drawEmote, hopHeight, hopsFor } from "./emotes";
+import { DS_FRAME_MS, MOTION_MS, drawEmote, poseOf } from "./emotes";
+import { TalkLock } from "./followerReaction";
+import type { Emote, Motion } from "./followerTalk";
 import { loadIcons, type Icons } from "./pokemonIcons";
 import { GameFont } from "./gameFont";
 import { pixelLettering, type Lettering } from "./lettering";
@@ -30,7 +32,7 @@ import { Sdat, loadSounds } from "./sdat";
 import { findRomFile } from "./ndsFiles";
 import { effectChannels } from "./effectMute";
 import { SfxMixer } from "./sfx";
-import { drawUi, UI_BUTTONS, type UiScreen } from "./ui";
+import { drawUi, lettersOf, UI_BUTTONS, type UiScreen } from "./ui";
 import { LookController, readOwnParty, type LookHost } from "./partyView";
 import { loadMenuArt, menuPictures, type MenuPictures } from "./menuArt";
 import { Curtain, FADE_MS } from "./curtain";
@@ -133,12 +135,13 @@ const MAP_SETTLE_MS = 220;
 const followerArt = new Map<number, { sheet: ImageBitmap; size: number; count: number; bottom: number; head: number; centres: number[] }>();
 /** Who the player is talking to (the Pokémon that follows them or their partner's): it looks at the player until they have done. */
 let talking: "self" | "partner" | null = null;
-/** When the player spoke to it (performance.now), for its hop and the bubble over its head. */
-let talkSince = 0;
-/** A chance drawn once for each talk (some of the cheerful ones hop and some do not, see emotes.ts `hopsFor`), and whether the Pokémon's own cry was played for it (then the menu's
- *  opening sound is not). */
-let talkRoll = 0;
+/** Whether the Pokémon's own cry was played for the talk (then the menu's opening sound is not). */
 let talkCried = false;
+/** What a Pokémon that follows is doing now that the player spoke to it, as the game does it: it faces the player and cries at once, the page says what else it does (a movement, a
+ *  bubble over its head, words or none), the player cannot move or talk to it again until it is over (`until`), and when there are words they come out a letter at a time and A and B
+ *  do nothing until they are all out and the reaction has lasted its least time. Times are the game's own (`gameMs`: frames run, 60 a second), so speed-up and pausing carry over. */
+const talkLock = new TalkLock();
+const gameMs = () => totalFrames * DS_FRAME_MS;
 /** The game's sound archive kept for the cries (a Pokémon's cry is drawn from it, as the menus' sounds are, but one at a time as the Pokémon are met: sdat.ts `cry`), the name of the
  *  sequence that plays them, and the ones drawn so far (null: this game has none for that one). */
 let cryArchive: Sdat | null = null;
@@ -253,7 +256,9 @@ function present(seen?: ReturnType<typeof readView>, layers?: Layers | null) {
   if (uiScreen) {
     context.save();
     context.scale(factor, factor);
-    drawUi(context, uiScreen, iconImage, lettering, menuLook ? { pictures: menuLook, ticks: totalFrames - uiSince, arrived: uiArrived } : null);
+    // Words that are printed come out a letter at a time, at the game's usual text speed.
+    const reveal = uiScreen.kind === "message" && uiScreen.typed ? talkLock.reveal(totalFrames) : undefined;
+    drawUi(context, uiScreen, iconImage, lettering, menuLook ? { pictures: menuLook, ticks: totalFrames - uiSince, arrived: uiArrived } : null, reveal);
     context.restore();
   }
   cost.present += performance.now() - began;
@@ -575,26 +580,32 @@ function drawOverlays(view: View, layers: Layers | null) {
     const follower = (placed: ReturnType<typeof placeFollower>, who: "self" | "partner") => {
       if (!placed) return;
       standing[who] = { map: who === "self" ? view.map : partnerMotion.map, x: placed.place.x, z: placed.place.z };
-      // Talked to: it hops, and a bubble (a heart, a note...) shows over its head while the message is up.
-      const emote = talking === who && uiScreen?.kind === "message" ? uiScreen.emote : undefined;
-      const age = talking === who ? now - talkSince : 0;
-      const lift = talking === who ? hopHeight(age, hopsFor(emote, talkRoll)) : 0;
+      // Talked to: it moves as it does when it is happy, wary, sleepy... and a bubble (a heart, a smile, a note...) shows over its head.
+      const mine = talkLock.current && talkLock.current.who === who ? talkLock.current : null;
+      const emote = mine?.emote ?? undefined;
+      const age = mine ? gameMs() - mine.since : 0;
+      const pose = mine?.motion ? poseOf(mine.motion, age, placed.facing) : null;
+      const { lift, dx, dy } = pose ?? { lift: 0, dx: 0, dy: 0 };
+      // Turning (a spin, a look round, turning away) shows the picture for the way it turns.
+      const turned = pose?.facing != null ? followerFrame(pose.facing, false, placed.art.count) : null;
+      const shown = turned ? { frame: turned.frame, flip: turned.flip, facing: pose!.facing! } : { frame: placed.frame, flip: placed.flip, facing: placed.facing };
       const side = sideOnGround(view.camera, view.at, placed.place);
       things.push({
         w: placed.spot.depth - BILLBOARD_NEARER,
         hero: heroGuard && side !== 0 ? { ...heroGuard, behind: side === 1 } : undefined,
         box: { left: Math.round(placed.spot.x) - placed.art.size, top: Math.round(placed.spot.y) - (placed.art.size > 32 ? 96 : 44), size: placed.art.size * 2 },
-        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, size: placed.art.size, frame: placed.frame, bottom: placed.art.bottom, centre: placed.art.centres[placed.frame], flip: placed.flip, lift, facing: placed.facing }),
+        paint: (draw) => drawFollower(draw, { ...placed.spot, sheet: placed.art.sheet, size: placed.art.size, frame: shown.frame, bottom: placed.art.bottom, centre: placed.art.centres[shown.frame], flip: shown.flip, lift, dx, dy, facing: shown.facing }),
       });
       if (emote) {
         const k = drawScale(placed.spot.scale);
-        const headY = Math.round(placed.spot.y + 4 - placed.art.bottom * k) + Math.round(placed.art.head * k) - Math.round(lift * k);
+        const headY = Math.round(placed.spot.y + dy * k + 4 - placed.art.bottom * k) + Math.round(placed.art.head * k) - Math.round(lift * k);
+        const headX = Math.round(placed.spot.x + dx * k);
         things.push({
           w: -1e9,
           flat: true,
           unlit: true,
-          box: { left: Math.round(placed.spot.x) - 32, top: headY - 28, size: 64 },
-          paint: (draw) => drawEmote(draw, emote, Math.round(placed.spot.x), headY - 1, age),
+          box: { left: headX - 32, top: headY - 28, size: 64 },
+          paint: (draw) => drawEmote(draw, emote, headX, headY - 1, age),
         });
       }
     };
@@ -673,7 +684,12 @@ function runFrame(wantDraw: boolean) {
   const draw = (wantDraw && shown) || !!lookFrame?.picture;
   const seen = draw && overlaysWanted() ? readView(peek, readerGame!) : undefined;
   const controlled = !!lookFrame?.control;
-  const held = performance.now() < tradeHoldUntil || uiScreen !== null;
+  // A Pokémon that follows has been talked to: the player is held where they are (as the game's own script holds them) until it is over, then it is the player's again.
+  if (!uiScreen && talkLock.expire(gameMs())) {
+    talking = null;
+    suppressKeys |= keys & ((1 << BIT.a) | (1 << BIT.b));
+  }
+  const held = performance.now() < tradeHoldUntil || uiScreen !== null || talkLock.holds;
   const playerKeys = keys & ~suppressKeys & ~(lookFrame?.mask ?? 0);
   // No touching while one of the game's screens is up for looking or choosing: nothing on the bottom screen is needed there, and nothing should be movable by it.
   const touched = !held && !controlled && !lookFrame && touch ? touch : null;
@@ -1597,6 +1613,9 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         suppressKeys &= keys;
         if (uiScreen) {
           // A menu of the game's is up: its buttons go to the page, which decides what they do; the game gets nothing.
+          // The words of a Pokémon that was talked to are still coming out, or it has not yet done what it does: the buttons do nothing (as in the game, where the message waits to be
+          // printed before a button can close it).
+          if (uiScreen.kind === "message" && uiScreen.typed && !talkLock.mayClose(gameMs())) break;
           for (const button of UI_BUTTONS) {
             if (!(newly & (1 << BIT[button]))) continue;
             if (button === "up" || button === "down") sfx.play("move");
@@ -1616,9 +1635,10 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
           const here = ownReader?.where();
           const who = here ? followerFacing(here) : null;
           if (who) {
+            // Still busy being talked to: nothing happens (the player cannot start it again until it is over).
+            if (!talkLock.press(who, gameMs())) break;
             talking = who;
-            talkSince = performance.now();
-            talkRoll = Math.random();
+            // It turns to the player and cries at once; what else it does comes from the page a moment later (`followerReact`).
             // It answers with its own cry (the game's recording), not a menu sound.
             const cry = cryOf(who === "self" ? followerSelf : followerPartner);
             talkCried = !!cry;
@@ -1640,7 +1660,9 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         }
         uiScreen = data.screen;
         if (uiScreen && !was && !(talking && talkCried)) sfx.play("open");
-        if (!uiScreen) talking = null;
+        if (!uiScreen) { talking = null; talkLock.closed(); }
+        // The words begin to be printed (once for these words), and the reaction lasts until they are closed.
+        else if (uiScreen.kind === "message" && uiScreen.typed) talkLock.wordsUp(lettersOf(uiScreen.lines), totalFrames, gameMs());
         if (!uiScreen && was) suppressKeys = keys;
         break;
       }
@@ -1708,6 +1730,11 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       case "tradeApply": tradeApply(data.ticket, data); break;
       case "tradeRollback": tradeRollback(data.ticket); break;
       case "tradeRelease": tradeHoldUntil = 0; break;
+      case "followerReact": {
+        // What the Pokémon that was talked to does: a movement and a bubble; with no words it is over after its movement (and no sooner than the least time).
+        if (data.motion in MOTION_MS) talkLock.react(data.who, data.emote as Emote, data.motion as Motion, data.quiet);
+        break;
+      }
       case "tradeScene": tradeShowScene(data.ticket); break;
       case "tradeSave": tradeSave(data.ticket); break;
       case "tradeChoose": tradeChoose(data.ticket); break;

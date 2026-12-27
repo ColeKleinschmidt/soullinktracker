@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { keyFor } from "../preview/data";
 import { usePreview } from "../preview/parts";
 import { leadMon } from "../preview/lead";
+import { talkTo } from "./followerTalk";
 import { CLOSED, press, screenFor, type BoxedMon, type Lead, type MenuContext, type MenuState } from "./inGameMenu";
 import { BOX_SIZE, readBoxMon } from "./pokemonBytes";
 import type { EmulatorSession } from "./session";
@@ -80,13 +81,25 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
     void trade?.refresh();
   }, [playing, partner, trade]);
 
-  /** A was pressed facing a Pokémon that follows: it does one of the things it does (picked at random, so it is not the same every time). */
+  /** What each Pokémon that follows did last time it was talked to, so that it does something else now. */
+  const lastTalk = useRef<{ self?: string; partner?: string }>({});
+
+  /** A was pressed facing a Pokémon that follows: it does one of the things it does (picked at random, never the same twice running). The movement and the bubble are the game
+   *  picture's (the worker draws them); when it has words they come up in the game's box, and when it has none it only does it and the player waits for it to be over. */
   const talk = useCallback((who: "self" | "partner") => {
     if (!playing || menuNow.current.stage !== "closed") return;
-    const next: MenuState = { stage: "talk", cursor: Math.floor(Math.random() * 100000), who };
+    const ctx = contextNow.current;
+    const lead = ctx.leads[who];
+    if (!lead) return;
+    const variant = Math.floor(Math.random() * 100000);
+    const said = talkTo(lead, who, ctx.partner, variant, ctx.hour, lastTalk.current[who]);
+    lastTalk.current[who] = said.id;
+    session.current?.followerReact(who, said.emote, said.motion, said.quiet);
+    if (said.quiet) return;
+    const next: MenuState = { stage: "talk", cursor: variant, who, said };
     menuNow.current = next;
     setMenu(next);
-  }, [playing]);
+  }, [playing, session]);
 
   const pressed = useCallback((button: UiButton) => {
     const result = press(menuNow.current, button, contextNow.current);

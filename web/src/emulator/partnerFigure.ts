@@ -203,6 +203,9 @@ export interface FollowerDrawing {
   /** The top row of what is drawn in the sheet (where its head is), to put a bubble over, and how far off the ground it is (a hop), in pixels. */
   head?: number;
   lift?: number;
+  /** Moved to the side and forward from its place, in pixels (a nuzzle, a wiggle): the shadow moves with it. */
+  dx?: number;
+  dy?: number;
   /** Which way it faces (0 up, 1 down, 2 left, 3 right), for the shape of its shadow. */
   facing?: number;
   /** Turned round (the sheet has left, and a Pokémon facing right is that turned). */
@@ -214,6 +217,7 @@ export function drawFollower(draw: OffscreenCanvasRenderingContext2D, follower: 
   const k = drawScale(follower.scale);
   const cut = follower.size ?? 32;
   const side = Math.round(cut * k);
+  follower = { ...follower, x: follower.x + (follower.dx ?? 0) * k, y: follower.y + (follower.dy ?? 0) * k };
   draw.save();
   draw.beginPath();
   draw.rect(0, 0, 256, 192);

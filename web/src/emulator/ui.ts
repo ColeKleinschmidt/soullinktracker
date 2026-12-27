@@ -23,7 +23,7 @@ export type UiScreen =
   /** A tall list (Pokémon) a few rows at a time, with words in the dialog box under it. */
   | { kind: "list"; rows: UiRow[]; cursor: number; empty?: string; prompt?: string[] }
   /** Words in the dialog box, with a panel of rows above it at the left (what each side gives) and choices at the right when there are some. `more` shows the arrow of a message that waits for a button. */
-  | { kind: "message"; lines: string[]; more?: boolean; rows?: UiRow[]; choices?: string[]; cursor?: number; emote?: Emote };
+  | { kind: "message"; lines: string[]; more?: boolean; rows?: UiRow[]; choices?: string[]; cursor?: number; emote?: Emote; /** The words are printed a letter at a time, as the game prints its own, and buttons do nothing until they are all out. */ typed?: boolean };
 
 export const UI_BUTTONS = ["up", "down", "left", "right", "a", "b"] as const;
 export type UiButton = (typeof UI_BUTTONS)[number];
@@ -89,8 +89,14 @@ function cursorBox(draw: Context, x: number, y: number, w: number, h: number) {
   fill(draw, ORANGE, x + w - 4, y + h - 3, 1, 1);
 }
 
-/** The game's dialog box at the bottom of the screen, with up to two lines of words, and the arrow that waits for a button when `more`. */
-function dialog(draw: Context, letters: Lettering, lines: readonly string[], more = false) {
+/** How many letters a message has to print (what `dialog` would draw, the lines it wraps to, without the gaps where a line broke). */
+export function lettersOf(lines: readonly string[]): number {
+  return lines.join("").replace(/\s/g, "").length;
+}
+
+/** The game's dialog box at the bottom of the screen, with up to two lines of words, and the arrow that waits for a button when `more`. With `reveal` only that many letters are drawn so far
+ *  (spaces do not count: the game's printer does not wait over a space), and the arrow waits until they all are. */
+function dialog(draw: Context, letters: Lettering, lines: readonly string[], more = false, reveal?: number) {
   const { x, y, w, h } = DIALOG;
   rounded(draw, WHITE, x, y, w, h, [1]);
   rounded(draw, DIALOG_EDGE, x + 1, y + 1, w - 2, h - 2, [1]);
@@ -103,8 +109,20 @@ function dialog(draw: Context, letters: Lettering, lines: readonly string[], mor
   fill(draw, BROWN_PALE, x + w - 20, y + 3, 2, inside);
   fill(draw, BROWN_LIGHT, x + w - 18, y + 3, 2, inside);
   fill(draw, BROWN, x + w - 16, y + 3, 13, inside);
-  wrap(lines, w - 40, letters).forEach((text, i) => ink(draw, letters, text, x + DIALOG.textX, y + DIALOG.textY + i * DIALOG.lineStep));
-  if (more) {
+  let left = reveal ?? Infinity;
+  wrap(lines, w - 40, letters).forEach((text, i) => {
+    let shown = text;
+    if (left !== Infinity) {
+      // Cut after the `left`th letter that is not a space.
+      let seen = 0;
+      let cut = 0;
+      while (cut < text.length && seen < left) { if (text[cut] !== " ") seen++; cut++; }
+      shown = text.slice(0, cut);
+      left -= seen;
+    }
+    if (shown) ink(draw, letters, shown, x + DIALOG.textX, y + DIALOG.textY + i * DIALOG.lineStep);
+  });
+  if (more && (reveal === undefined || left > 0 || lettersOf(lines) <= reveal)) {
     // The arrow: a white triangle pointing down, with a dark shadow to its right and under it.
     const widths = [8, 8, 6, 6, 4, 4, 2, 2];
     const centre = x + w - 9;
@@ -245,8 +263,8 @@ function drawList(draw: Context, screen: Extract<UiScreen, { kind: "list" }>, ic
   rowsPanel(draw, letters, screen.rows, icon, 2, 2, SCREEN_W - 4, LIST_VISIBLE, screen.cursor, screen.empty);
 }
 
-function drawMessage(draw: Context, screen: Extract<UiScreen, { kind: "message" }>, icon: (species: number) => CanvasImageSource | null, letters: Lettering, look: MenuLook | null) {
-  dialog(draw, letters, screen.lines, screen.more);
+function drawMessage(draw: Context, screen: Extract<UiScreen, { kind: "message" }>, icon: (species: number) => CanvasImageSource | null, letters: Lettering, look: MenuLook | null, reveal?: number) {
+  dialog(draw, letters, screen.lines, screen.more, reveal);
   if (screen.rows?.length) {
     const wide = screen.choices?.length ? (look ? SCREEN_W - START_MENU.x : choicesWidth(screen.choices, letters) + 6) : 0;
     rowsPanel(draw, letters, screen.rows, icon, 2, 2, SCREEN_W - 4 - wide, screen.rows.length, null);
@@ -255,7 +273,7 @@ function drawMessage(draw: Context, screen: Extract<UiScreen, { kind: "message" 
 }
 
 /** Draws a screen over the top of the game (the top screen is 256 by 192; nothing goes beyond it). The game is not dimmed behind it: the game's own menus do not. */
-export function drawUi(draw: Context, screen: UiScreen, icon: (species: number) => CanvasImageSource | null, letters: Lettering, look: MenuLook | null = null) {
+export function drawUi(draw: Context, screen: UiScreen, icon: (species: number) => CanvasImageSource | null, letters: Lettering, look: MenuLook | null = null, reveal?: number) {
   draw.save();
   draw.beginPath();
   draw.rect(0, 0, SCREEN_W, SCREEN_H);
@@ -263,6 +281,6 @@ export function drawUi(draw: Context, screen: UiScreen, icon: (species: number) 
   draw.imageSmoothingEnabled = false;
   if (screen.kind === "menu") drawMenu(draw, screen, letters, look);
   else if (screen.kind === "list") drawList(draw, screen, icon, letters);
-  else drawMessage(draw, screen, icon, letters, look);
+  else drawMessage(draw, screen, icon, letters, look, reveal);
   draw.restore();
 }
