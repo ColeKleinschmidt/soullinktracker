@@ -536,6 +536,8 @@ export class BattleScene {
     if (command === asks.selectCommand) return value >= 1 && value <= 4;
     if (command === asks.selectMove) return (value >= 1 && value <= asks.moves) || value === asks.cancel;
     if (command === asks.party || command === asks.selectTarget) return (value >= 1 && value <= 6) || value === asks.cancel;
+    // The yes or no of the game's own forfeit question (it is asked when a player chooses RUN in a battle with the frontier's rules): 1 is the first button, 2 the second, 255 is B.
+    if (command === asks.yesNo) return value === 1 || value === 2 || value === asks.cancel;
     return false;
   }
 
