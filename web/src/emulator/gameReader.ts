@@ -9,6 +9,7 @@ import { findBasePointer } from "./findSave";
 import type { MenuArtSpec } from "./menuArt";
 import type { PersonalSpec } from "./partyForm";
 import { BOX_SIZE, PARTY_SIZE, readBoxMon } from "./pokemonBytes";
+import { parseBattle, type BattleSpec } from "./battleSpec";
 import { parseFigure, type FigureSpec } from "./figureSpec";
 import { parseLook, type LookSpec } from "./lookSpec";
 import { parseUiStyle, type UiStyle } from "./uiStyle";
@@ -49,6 +50,8 @@ export interface ReaderGame {
   screens: Record<string, number> | null;
   /** The game's own trade animation and evolution (tradeScene.ts), and where its Pokédex is in the save; null for a game whose table does not say. */
   scene: (Omit<SceneTable, "fieldTask"> & { pokedex: number }) | null;
+  /** What a battle with the partner needs (battleSpec.ts, battleScene.ts), or null for a game whose table does not say: battling is then off. */
+  battle: BattleSpec | null;
   /** The Start menu's pictures (menuArt.ts), or null for a game with no table for them. */
   menuArt: MenuArtSpec | null;
   /** The game's own menu sounds (sdat.ts): the sound archive and which sequence each of our sounds is, or null for a game with no table for them. */
@@ -110,6 +113,7 @@ export function parseGame(data: Record<string, unknown>): ReaderGame {
     } : null,
     sounds: sounds && sounds.archive && sounds.sequences ? { archive: sounds.archive, sequences: sounds.sequences, ...(typeof sounds.cry === "string" ? { cry: sounds.cry } : {}), ...(Array.isArray(sounds.mute) ? { mute: sounds.mute } : {}) } : null,
     look: parseLook(data.look),
+    battle: parseBattle(data.battle),
     uiStyle: parseUiStyle(data.ui),
     figure: parseFigure(data.figure),
     followers: (data.features as { followers?: unknown } | undefined)?.followers === true && parseFigure(data.figure) !== null,

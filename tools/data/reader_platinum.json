@@ -202,5 +202,33 @@
     "full_save_required_below_save": "0x8",
     "field_task": "0x10",
     "field_running_map": "0x68"
+  },
+  "battle": {
+    "_about": "A battle with the partner (web/src/emulator/battleScene.ts, docs/MULTIPLAYER_PLAN.md Phase 4; proved on the real game by tools/lab/battle_proof.mjs, US rev 1). The game's own 'a trainer wants to battle' field task is pointed at a FieldBattleDTO we write, the opponent's side is answered from data by giving its battler the link battle's clients (they only acknowledge: the server waits), and both games number the host as battler 0. Addresses are the program's (so only a checked program has them: nothing is run unless the first bytes of each function are exactly the signatures here); offsets are those of pokeplatinum's structs (include/field_battle_data_transfer.h, battle_system.h, battler_data.h), found and confirmed in a running battle. INVARIANT: battle_type has the FRONTIER bit (0x80): the game's disobedience check and its item use both return at once on it, which is what keeps the two games drawing the same random numbers; never clear it.",
+    "encounter_task": "02050B30",
+    "encounter_signature": "f8b5071cfff794ff061c381cfff792ff",
+    "battle_type": "80000081",
+    "intro_effect": 29,
+    "music": 1119,
+    "background": 6,
+    "terrain": 9,
+    "link_clients": ["02260AE5", "02260E79", "022610ED", "02261DA9", "0226230D", "0226264D"],
+    "link_signatures": ["38b50c1c617a051c227a206805f0e4ff", "38b50c1c617f051c227f206805f01afe", "38b50c1c617b051c227b206805f0e0fc", "38b50c1c617b051c227b206804f082fe", "38b50c1c617a051c227a206804f0d0fb", "38b50c1c617b051c227b206804f030fa"],
+    "pages": {"player": 1, "party": 2, "bag": 3, "pokedex": 7, "records": 20},
+    "copy_bytes": {"bag": "0x800", "pokedex": "0x400", "records": "0x200"},
+    "fast_options": {"mask": "0x008F", "value": "0x0082"},
+    "dto": {
+      "battle_type": "0x00", "parties": "0x04", "result": "0x14", "trainer_ids": "0x18", "trainers": "0x28", "trainer_info": "0xF8", "bag": "0x108", "bag_cursor": "0x10C", "pokedex": "0x110",
+      "chatot": "0x118", "options": "0x130", "capture": "0x134", "records": "0x144", "background": "0x150", "terrain": "0x154", "visited_hall": "0x168", "met_bebe": "0x16C", "seed": "0x19C", "subscreen": "0x1B8"
+    },
+    "trainer": {"size": "0x34", "party_count": "0x3", "name": "0x14", "win": "0x24", "lose": "0x2C", "sentence_type": 3, "sentence_words": ["0x4", "0x6"], "id": 10000},
+    "party": {"header": "0x8", "slot_bytes": "0xEC", "stride": "0x5A0", "chatot_bytes": "0x400"},
+    "system": {
+      "battle_type": "0x2C", "context": "0x30", "battlers": "0x34", "server_ring": "0x228", "client_ring": "0x1228", "ring_bytes": "0x1000", "server_indices": "0x23E8", "client_indices": "0x23EE",
+      "random": "0x2448", "seed": "0x244C"
+    },
+    "battler": {"funcs": "0x0", "func_count": 6, "type": "0x195", "boot": "0x196"},
+    "hp": {"current": "0x2D8C", "max": "0x2D90", "stride": "0xC0"},
+    "asks": {"select_command": 14, "select_move": 15, "select_target": 16, "bag": 17, "party": 18, "yes_no": 19, "fight": 1, "switch": 3, "moves": 4, "cancel": 255}
   }
 }
