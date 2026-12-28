@@ -4,7 +4,7 @@
     .venv/Scripts/python -X utf8 tools/publish_example.py --database soullink_mock     # first: put the example run there
     .venv/Scripts/python -X utf8 tools/example_server.py
 
-Only /api/example is meant to be used (tools/landing_shots.mjs asks for it). Nobody can sign in: Discord is a stand-in, and the server never writes.
+Only /api/example is asked of it (tools/landing_shots.mjs does). Discord is a stand-in, so nobody can really sign in; use it for nothing else, since it is the real server over a database.
 """
 
 from __future__ import annotations

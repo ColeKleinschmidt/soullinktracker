@@ -184,8 +184,8 @@ def main() -> None:
     except StorageError as error:
         raise SystemExit(str(error))
     database = store.client[MOCK_DATABASE]
-    # Never clear a database that holds anyone who isn't made up.
-    if database["users"].count_documents({"_id": {"$not": {"$regex": "^mock:"}}}):
+    # Never clear a database that holds anyone who isn't made up (the example run's two players are, and tools/publish_example.py puts them here to be photographed).
+    if database["users"].count_documents({"_id": {"$not": {"$regex": "^(mock|example):"}}}):
         raise SystemExit(f"'{MOCK_DATABASE}' holds other accounts. Nothing was changed.")
     for name in ("users", "saves", "links", APP_COLLECTION):
         database[name].delete_many({})
