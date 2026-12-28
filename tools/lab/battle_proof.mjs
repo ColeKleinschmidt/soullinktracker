@@ -1,6 +1,6 @@
 // Gate 1 of Phase 4 in docs/MULTIPLAYER_PLAN.md (battling): a battle against a party we wrote starts, is played and ends by pointing one of the game's own field tasks at data, with no
 // game code called at a moment of our choosing; the field comes back and the player's save is the same.
-//   SOULLINK_ROM=... SOULLINK_STATE=... node tools/lab/battle_proof.mjs [win|lose|link|flip|rng|cross|fast]
+//   SOULLINK_ROM=... SOULLINK_STATE=... node tools/lab/battle_proof.mjs [win|lose|link|flip|rng|cross|fast|swap|abort]
 // The rest of Phase 4's gates, with the same start (what the opponent is, in the game's own terms, is below the list of modes):
 //   link: gate 3, the opponent's answers from data. The opponent battler gets the game's "the other machine answers" clients (the link battle's `Task_Link*`, which only acknowledge)
 //         and the answers (fight, move slot 2) are written into the battle server's inbox as the game's own clients write them (the server's message ring), when the server has asked.
@@ -12,6 +12,10 @@
 //   fast: the owner's choice for partner battles: text speed fast and the battle scene (the moves' animations) off, written in the Options copy of the battle's data (the game's Options, a u16: text
 //         speed in bits 0-3 (2 is fast), the battle scene in bit 7 (1 is off)). The same battle as `cross` is played with the player's own options and with these; the outcome must be the same
 //         (the options do not touch the random numbers) and it should take fewer frames.
+//   swap: two Pokemon each (the host's lead strong, the guest's lead at 3 hit points): the first faint makes the game ask its side for the next one (the party menu, answered with a slot)
+//         and both games must still agree turn by turn. Whoever is the human answers with the keys (Right once, then A), the other side with the word from data.
+//   abort: the way out of a battle that cannot go on (a partner who left, a check that failed): the game is saved just before the battle starts and put back in the middle of it; the field must
+//         be alive again (people move, the player walks, the menu opens) and the save the same.
 //   rng:  gate 2, the same data, seed and answers from games that differ (idle frames before, key timing, options) give the same random state at the start of every turn.
 // "win": the opponent's Pokemon has 1 HP. "lose": ours has. The keys are A pressed over and over (the first move every turn). Exits 0 when the result is the expected one, the game
 // is on the field again with no task, and every page of the save is the same as before apart from the bytes the game's own clock changes (found by a control run of as many frames).
@@ -25,8 +29,8 @@
 //     entry" (frontier) and "nothing copied back into the save" (debug, encounter.c UpdateFieldSystemFromDTO).
 import { boot, BIT } from "./nds.mjs";
 
-const mode = ["lose", "link", "flip", "rng", "cross", "fast"].includes(process.argv[2]) ? process.argv[2] : "win";
-const wired = mode === "link" || mode === "flip" || mode === "rng" || mode === "cross" || mode === "fast";
+const mode = ["lose", "link", "flip", "rng", "cross", "fast", "swap", "abort"].includes(process.argv[2]) ? process.argv[2] : "win";
+const wired = mode === "link" || mode === "flip" || mode === "rng" || mode === "cross" || mode === "fast" || mode === "swap" || mode === "abort";
 const K = (name) => 1 << BIT[name];
 const BASE_POINTER = 0x02101d2c;
 const SCRATCH = 0x023c8000, SIZE = 0x4000;
@@ -63,7 +67,7 @@ const withHp = (mon, hp) => {
 /** Where the battle's server and clients are (US rev 1; the game's `BattleSystem` and `BattlerData`, laid out as include/struct_defs/battle_system.h and battler_data.h declare them, and
  *  checked against a running battle: the seed we wrote is at +0x244C, the battle type at +0x2C). Only the game's own memory is read and written, between frames. */
 const LINK_CLIENTS = [0x02260ae5, 0x02260e79, 0x022610ed, 0x02261da9, 0x0226230d, 0x0226264d]; // Task_LinkSetCommandSelection, ...ShowMoveSelectMenu, ...ShowTargetSelectMenu, ...ShowBagMenu, ...ShowPartyMenu, ...ShowYesNoMenu
-function newWire(g, { flip, delay, move, seed }) {
+function newWire(g, { flip, delay, move, seed, slot = 2 }) {
   const them = flip ? 0 : 1; // the battler whose answers come from data
   const wire = { base: 0, swapped: false, cpos: 0, injected: 0, rngs: [], trace: [], hp: [1e9, 1e9], order: "", seen: null, pending: [] };
   const hits = () => { const ctx = g.u32(wire.base + 0x30); return ctx > 0x02000000 && ctx < 0x02400000 ? [g.u32(ctx + 0x2d8c), g.u32(ctx + 0x2e4c), g.u32(ctx + 0x2d90), g.u32(ctx + 0x2e50)] : null; }; // the battle's own copy of both Pokemon: hit points, then their maximum
@@ -93,6 +97,7 @@ function newWire(g, { flip, delay, move, seed }) {
   const inject = (word) => {
     const base = wire.base;
     let write = rd16(base + 0x23ea); // the server's message ring: where the game's own clients write their answers
+    if (rd16(base + 0x23e8) === write && rd16(base + 0x23ec) === 0) { g.poke(base + 0x23e8, new Uint8Array(6)); write = 0; } // all read: start again at the front (read, write and end indices)
     if (write + 9 > 0x1000) { g.poke(base + 0x23ec, Uint8Array.of(write & 255, write >> 8)); write = 0; }
     g.poke(base + 0x228 + write, Uint8Array.of(0, them, 4, 0, word & 255, (word >> 8) & 255, 0, 0)); // to the server, from that battler, 4 bytes
     write += 8;
@@ -107,19 +112,27 @@ function newWire(g, { flip, delay, move, seed }) {
       const head = g.peek(base + 0x1228 + wire.cpos, 4), size = head[2] | (head[3] << 8);
       if (size > 600 || head[0] > 2) { wire.cpos = write; break; }
       if (head[1] === them && size >= 4) {
-        const command = g.peek(base + 0x1228 + wire.cpos + 4, 2), asked = command[0] | (command[1] << 8);
+        const command = g.peek(base + 0x1228 + wire.cpos + 4, 2), asked = command[0]; // the first byte of every message is its command (a u8)
         // 0x0E: "choose what to do", 0x0F: "choose a move" (the game's battle commands for the menus)
+        if (asked === 0x12) wire.pending.push([frame + delay, slot]);
         if (asked === 0x0e) { wire.rngs.push(g.u32(base + 0x2448)); wire.trace.push([g.u32(base + 0x2448), ...(hits() ?? []).slice(0, 2)]); wire.pending.push([frame + delay, 1]); }
         else if (asked === 0x0f) wire.pending.push([frame + delay, move]);
       }
+      if (head[1] !== them && size >= 4) {
+        const command = g.peek(base + 0x1228 + wire.cpos + 4, 2), asked = command[0]; // the first byte of every message is its command (a u8)
+        if (asked === 0x12) { wire.humanParty = true; wire.partyAt = frame; } // our own player must choose the next Pokemon: the keys go to the party menu
+        if (asked === 0x0e) wire.humanParty = false;
+      }
       wire.cpos += 4 + size;
     }
+    // Everything that was written has been read, by us and by the game: the ring starts again at the front, so it never wraps (a wrap's end mark is cleared by the game as soon as it has read that far, and a reader that was a frame late would lose its place).
+    if (wire.cpos === write && write !== 0 && rd16(base + 0x23ee) === write && rd16(base + 0x23f2) === 0) { g.poke(base + 0x23ee, new Uint8Array(6)); wire.cpos = 0; }
     while (wire.pending.length && wire.pending[0][0] <= frame) inject(wire.pending.shift()[1]);
   };
   wire.step = (frame) => {
     if (!wire.base && frame % 20 === 0) find();
     if (wire.base && !wire.swapped) swap();
-    if (wire.base && frame % 3 === 0) {
+    if (wire.base) {
       poll(frame);
       const now = hits(); // the lowest hit points seen (nothing heals in these battles); only while both maximums are what the battle was started with
       if (now && now[2] === 28 && now[3] === 28) {
@@ -132,6 +145,13 @@ function newWire(g, { flip, delay, move, seed }) {
   };
   return wire;
 }
+
+/** In the party menu (up some frames after the game asked) the cursor is on the Pokemon that fainted: Right once (the second Pokemon is beside it), then A (to choose the next one) and A (to send it out). */
+const partyKeys = (since) => (since >= 80 && since < 84 ? K("right") : (since >= 100 && since < 104) || (since >= 130 && since < 134) ? K("a") : 0);
+
+/** The game's whole state, as the core saves it (the same call the page's save states and the trade's undo use), and putting it back. */
+const grab = (g) => { const size = g.core._stateSave(0); const at = g.core._stateGetPointer(0); return g.core.HEAPU8.slice(at, at + size); };
+const restore = (g, raw) => { const at = g.core._stateGetPointer(raw.length); g.core.HEAPU8.set(raw, at); return g.core._stateLoad(raw.length) === 1; };
 
 async function battle(cfg = {}) {
   const g = await boot();
@@ -169,6 +189,10 @@ async function battle(cfg = {}) {
   putBytes(PARTY + PARTY_STRIDE + 8, mode === "win" || mode === "link" || mode === "flip" ? withHp(mon, 1) : mon);
   for (const i of [2, 3]) put(PARTY + PARTY_STRIDE * i, 6);
   if (mode === "lose") putBytes(PARTY + 8, withHp(mon, 1));
+  if (mode === "swap") {
+    // the host's lead has 10 hit points, the guest's 3; each has a second Pokemon with 5
+    for (const [base, lead] of [[PARTY, 10], [PARTY + PARTY_STRIDE, 3]]) { put(base + 4, 2); putBytes(base + 8, withHp(mon, lead)); putBytes(base + 8 + 236, withHp(mon, 5)); }
+  }
   if (mode === "cross" || mode === "fast") { putBytes(PARTY + 8, withHp(mon, CROSS_HP)); putBytes(PARTY + PARTY_STRIDE + 8, withHp(mon, CROSS_HP)); } // both sides alike, low enough for the battle to end in a few turns
 
   // The FieldBattleDTO, laid out as include/field_battle_data_transfer.h declares it (4-byte pointers and enums).
@@ -207,14 +231,21 @@ async function battle(cfg = {}) {
   put(TASK + 0x04, ENCOUNTER_TASK | 1); put(TASK + 0x0c, SCRATCH + ENC); put(TASK + 0x18, field); put(TASK + 0x1c, SCRATCH + ZERO);
 
   if (g.u32(field + 0x10) !== 0 || g.u32(field + 0x68) !== 1) throw new Error("the player is not on the field with nothing open");
+  const before = mode === "abort" ? grab(g) : null; // for abort: the game as it is just before the battle begins
   g.poke(SCRATCH, block);
   g.poke(field + 0x10, w32(SCRATCH + TASK));
   const point = (task, data) => { g.poke(SCRATCH + TASK + 4, w32(task | 1)); g.poke(SCRATCH + TASK + 0xc, w32(data)); };
   let phase = "encounter", result = 0, frame = 0;
-  const wire = wired ? newWire(g, { flip: cfg.flip ?? mode === "flip", delay: mode === "link" ? 150 : 0, move: mode === "cross" || mode === "fast" ? 1 : 2, seed: cfg.seed ?? 0x12345678 }) : null; // the word 1 is what the menus answer for the first move
+  const wire = wired ? newWire(g, { flip: cfg.flip ?? mode === "flip", delay: mode === "link" ? 150 : 0, move: mode === "cross" || mode === "fast" || mode === "swap" || mode === "abort" ? 1 : 2, seed: cfg.seed ?? 0x12345678 }) : null; // the word 1 is what the menus answer for the first move
   for (; frame < (cfg.limit ?? 8000) && phase !== "done"; frame++) {
     if (mode === "rng" && wire.rngs.length >= 4) return { rngs: wire.rngs };
     if (wire && phase === "battle") wire.step(frame);
+    if (mode === "abort" && phase === "battle" && wire.trace.length >= 2) {
+      // Something went wrong in the middle of the battle (the second turn): the game goes back to just before it began.
+      if (!restore(g, before)) throw new Error("the game could not be put back");
+      phase = "aborted";
+      break;
+    }
     if (phase === "encounter" && g.u32(SCRATCH + TASK + 8) === 3) {
       g.poke(SCRATCH + WIRELESS, w32(8)); point(WIRELESS_TASK, SCRATCH + WIRELESS); phase = "battle";
     } else if (phase === "battle" && g.u32(SCRATCH + DTO + 0x14) !== 0) {
@@ -229,10 +260,10 @@ async function battle(cfg = {}) {
     } else if (phase === "fading" && g.u32(field + 0x10) === SCRATCH + TASK) {
       g.poke(field + 0x10, w32(0)); phase = "done";
     }
-    g.frames(1, phase === "battle" && (frame + (cfg.keyPhase ?? 0)) % (cfg.every ?? 60) < 4 ? K("a") : 0, 0);
+    g.frames(1, phase !== "battle" ? 0 : wire?.humanParty ? partyKeys(frame - wire.partyAt) : (frame + (cfg.keyPhase ?? 0)) % (cfg.every ?? 60) < 4 ? K("a") : 0, 0);
   }
   if (mode === "rng") return { rngs: wire.rngs };
-  if (mode === "cross" || mode === "fast") return { phase, result, trace: wire.trace, hp: wire.hp, order: wire.order, frames: frame };
+  if (mode === "cross" || mode === "fast" || mode === "swap") return { phase, result, trace: wire.trace, hp: wire.hp, order: wire.order, frames: frame };
   g.frames(60);
   const changed = [];
   for (const [i, before] of pages) {
@@ -289,6 +320,17 @@ if (mode === "fast") {
   console.log(`fast: with the player's own options ${own.frames} frames (${own.trace.length} turns); with fast text and the battle scene off ${quick.frames} frames (${quick.trace.length} turns); same outcome: ${key(own) === key(quick)}`);
   process.exit(own.phase === "done" && quick.phase === "done" && key(own) === key(quick) && quick.frames < own.frames ? 0 : 1);
 }
+if (mode === "swap") {
+  const host = await battle({ flip: false, every: 20, limit: 14000 });
+  const guest = await battle({ flip: true, every: 20, limit: 14000 });
+  const show = (r) => `${r.trace.map((t) => t.map((v, i) => (i ? v : v.toString(16))).join("/")).join(" ")} -> result ${r.result}, who was hit, in order: ${r.order}, ${r.frames} frames`;
+  console.log(`swap, as the host sees it: ${show(host)}`);
+  console.log(`swap, as the guest sees it: ${show(guest)}`);
+  const same = JSON.stringify(host.trace) === JSON.stringify(guest.trace) && host.order === guest.order;
+  const opposite = host.result === 3 ? guest.result === 3 : (host.result ^ guest.result) === 3;
+  console.log(`swap: ${host.trace.length} and ${guest.trace.length} turns; the two games agree: ${same}; the results are each side's own: ${opposite}`);
+  process.exit(host.phase === "done" && guest.phase === "done" && same && opposite && host.trace.length >= 4 ? 0 : 1);
+}
 if (mode === "cross") {
   // Gate 4: the same battle seen from both machines.
   // Several seeds: the speed tie of each turn and the last blow come out differently from seed to seed.
@@ -319,11 +361,12 @@ if (mode === "rng") {
   console.log(`rng: the battle's random state at the start of turns 1 to 4 in four different games: ${lists.map((l) => l.slice(0, 4).map((v) => v.toString(16)).join(" ")).join(" | ")} -> ${same ? "identical" : "DIFFERENT"}`);
   process.exit(same ? 0 : 1);
 }
-const run = await battle();
+const run = await battle(mode === "abort" ? { every: 20 } : {});
 const still = await control(run.frames);
 const clock = new Set(still.changed);
 const stray = run.changed.filter((c) => !clock.has(c));
-const expected = mode === "win" || mode === "link" ? 1 : 2;
+const expected = mode === "abort" ? 0 : mode === "win" || mode === "link" ? 1 : 2;
+const endPhase = mode === "abort" ? "aborted" : "done";
 const alive = run.motion >= 0.4 * still.motion;
 console.log(`${mode}: phase ${run.phase}, result ${run.result} (expected ${expected}), back on the field: ${run.onField}, frames ${run.frames}, bytes of the save changed: ${run.changed.length} (${stray.length} that the game's clock did not change); the people move (${run.motion} changed pixels against ${still.motion} with no battle): ${alive}; the player walks: ${run.walked}; the menu opens: ${run.menu}${wired ? `; answers written for the other player: ${run.injected}` : ""}`);
-process.exit(run.phase === "done" && run.result === expected && run.onField && stray.length === 0 && alive && run.walked && run.menu && (!wired || run.injected >= 2) ? 0 : 1);
+process.exit(run.phase === endPhase && run.result === expected && run.onField && stray.length === 0 && alive && run.walked && run.menu && (!wired || run.injected >= 2) ? 0 : 1);
