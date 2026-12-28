@@ -1,82 +1,69 @@
-"""Makes every icon file from the logo's own pixels (tools/logo/pair_pro.py), so none of them is ever a blurry copy of another.
+"""Makes every icon file from the logo (tools/logo/pin_logo.py: a blue map pin holding a capture ball, on a transparent background), so none of them is a blurry copy of another.
 
-The logo is two interlocked rings on a dark tile, solid colours, drawn on a 48 by 48 grid (the owner's choice; see the logo entry in
-.claude/skills/add-game/reference/11-ui-conventions.md). To change the look, change pair_pro.py and run this again:
+The owner chose the pin on 2026-12-28 (see the logo entry in .claude/skills/add-game/reference/11-ui-conventions.md). To change the look, change pin_logo.py and run this again:
 
     .venv/Scripts/python -X utf8 tools/make_icons.py
 
-Writes web/public: favicon.svg, logo.svg, favicon.ico (16, 32, 48), favicon-32.png, apple-touch-icon.png (180, a plain square: iOS rounds it
-itself), icon-192.png, icon-512.png; and tools/helper/assets: soullink.ico (16 to 256) and soullink-256.png for the helper's tray and program.
-At 16 pixels the rings carry the icon and the shadow does not survive; a hand-drawn 16 by 16 is on the TODO list.
+Needs Node and Chrome (tools/render_svg.mjs draws the SVG at each size, in a headless Chrome, with a transparent background).
+Writes web/public: favicon.svg, logo.svg, favicon.ico (16, 32, 48), favicon-32.png, icon-192.png, icon-512.png (all transparent), and apple-touch-icon.png (180, on a navy square:
+iOS fills a transparent icon with black); and tools/helper/assets: soullink.ico (16 to 256) and soullink-256.png for the helper's tray and program (transparent).
 """
 
 from __future__ import annotations
 
-import importlib.util
+import struct
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw
-
 ROOT = Path(__file__).resolve().parent.parent
-LOGO_SCRIPT = ROOT / "tools" / "logo" / "pair_pro.py"
+sys.path.insert(0, str(ROOT / "tools" / "logo"))
+import pin_logo  # noqa: E402
+
 PUBLIC = ROOT / "web" / "public"
 ASSETS = ROOT / "tools" / "helper" / "assets"
-MASTER = 960  # 20 pixels for every logo pixel: sharp, and a whole number
-CORNER = 14 / 64  # the rounded tile's corner radius as a fraction of its side, as in the SVG
+SIZES = (16, 24, 32, 48, 64, 128, 192, 256, 512)
 
 
-def load_logo():
-    spec = importlib.util.spec_from_file_location("pair_pro", LOGO_SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["pair_pro"] = module
-    spec.loader.exec_module(module)
-    return module
+def render(svg_text: str, sizes: tuple[int, ...], folder: Path) -> dict[int, bytes]:
+    """The SVG as PNG bytes at each size (transparent where the SVG is)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    source = folder / "source.svg"
+    source.write_text(svg_text, encoding="utf-8", newline="\n")
+    subprocess.run(["node", str(ROOT / "tools" / "render_svg.mjs"), str(source), str(folder), *map(str, sizes)], check=True)
+    return {size: (folder / f"{size}.png").read_bytes() for size in sizes}
 
 
-def hex_colour(text: str) -> tuple[int, int, int]:
-    return int(text[1:3], 16), int(text[3:5], 16), int(text[5:7], 16)
-
-
-def master_image(logo, rounded: bool) -> Image.Image:
-    """The logo at MASTER pixels, with a transparent outside if `rounded`."""
-    cells = logo.build((None, None))  # solid rings
-    painted = logo.pixels(cells, "dark")
-    small = Image.new("RGB", (logo.N, logo.N), hex_colour(logo.TILES["dark"]["bg"]))
-    for (x, y), colour in painted.items():
-        small.putpixel((x, y), hex_colour(colour))
-    image = small.resize((MASTER, MASTER), Image.NEAREST).convert("RGBA")
-    if rounded:
-        scale = 4  # the corner is drawn four times larger and shrunk, so its edge is smooth
-        mask = Image.new("L", (MASTER * scale, MASTER * scale), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, MASTER * scale - 1, MASTER * scale - 1), radius=MASTER * scale * CORNER, fill=255)
-        image.putalpha(mask.resize((MASTER, MASTER), Image.LANCZOS))
-    return image
-
-
-def at(image: Image.Image, size: int) -> Image.Image:
-    return image.resize((size, size), Image.LANCZOS)
+def ico(pictures: list[bytes], sizes: list[int]) -> bytes:
+    """A Windows icon file holding PNG pictures (256 is written as 0, as the format says)."""
+    head = struct.pack("<HHH", 0, 1, len(pictures))
+    offset = 6 + 16 * len(pictures)
+    entries, data = b"", b""
+    for size, png in zip(sizes, pictures):
+        entries += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(png), offset + len(data))
+        data += png
+    return head + entries + data
 
 
 def main() -> None:
-    logo = load_logo()
     ASSETS.mkdir(parents=True, exist_ok=True)
-    cells = logo.build((None, None))
-    svg = logo.svg(cells, "dark", "The Nuzlocke Tracker: two interlocked capture balls, blue and orange")
-    # A page may show it at any size, so the fixed size is dropped (the viewBox stays).
-    sized = svg.replace(' width="256" height="256"', "", 1)
-    (PUBLIC / "favicon.svg").write_text(sized + "\n", encoding="utf-8", newline="\n")
-    (PUBLIC / "logo.svg").write_text(sized + "\n", encoding="utf-8", newline="\n")
-
-    rounded = master_image(logo, True)
-    square = master_image(logo, False)
-    at(rounded, 32).save(PUBLIC / "favicon-32.png")
-    at(rounded, 192).save(PUBLIC / "icon-192.png")
-    at(rounded, 512).save(PUBLIC / "icon-512.png")
-    at(square, 180).convert("RGB").save(PUBLIC / "apple-touch-icon.png")
-    rounded.save(PUBLIC / "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])
-    at(rounded, 256).save(ASSETS / "soullink-256.png")
-    rounded.save(ASSETS / "soullink.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    # A page may show it at any size, so there is no fixed size in the SVG (the viewBox stays).
+    clear = pin_logo.svg()
+    (PUBLIC / "favicon.svg").write_text(clear + "\n", encoding="utf-8", newline="\n")
+    (PUBLIC / "logo.svg").write_text(clear + "\n", encoding="utf-8", newline="\n")
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work)
+        clear_png = render(clear, SIZES, folder / "clear")
+        tile_png = render(pin_logo.svg(tile=True), (180,), folder / "tile")
+    (PUBLIC / "favicon-32.png").write_bytes(clear_png[32])
+    (PUBLIC / "icon-192.png").write_bytes(clear_png[192])
+    (PUBLIC / "icon-512.png").write_bytes(clear_png[512])
+    (PUBLIC / "apple-touch-icon.png").write_bytes(tile_png[180])
+    (PUBLIC / "favicon.ico").write_bytes(ico([clear_png[16], clear_png[32], clear_png[48]], [16, 32, 48]))
+    (ASSETS / "soullink-256.png").write_bytes(clear_png[256])
+    helper = [16, 24, 32, 48, 64, 128, 256]
+    (ASSETS / "soullink.ico").write_bytes(ico([clear_png[size] for size in helper], helper))
     for folder in (PUBLIC, ASSETS):
         for path in sorted(folder.iterdir()):
             if path.suffix in (".png", ".ico", ".svg"):
