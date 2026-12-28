@@ -112,7 +112,7 @@ class HostCheck(TrustedHostMiddleware):
             target = self.origin + quote(scope["path"], safe="/:@!$&'()*+,;=~-._")
             if scope.get("query_string"):
                 target += "?" + scope["query_string"].decode("latin-1")
-            # 308 keeps the method of a request that is not a page (a helper's post); a day, so that a change of mind is not stuck in browsers for ever.
+            # 308 and not 301, so that a client that follows it keeps its method (browsers, curl, requests do; Python's urllib, which the helper uses, refuses to follow one on a POST, so a helper is paired again at the new address); kept for a day, so that a change of mind is not stuck in browsers for ever.
             await RedirectResponse(target, 308, headers={"Cache-Control": "public, max-age=86400"})(scope, receive, send)
         else:
             await super().__call__(scope, receive, send)
