@@ -45,9 +45,9 @@ export const AREAS: Area[] = [
     { species: "Geodude", id: 74, levels: "4–8" }, { species: "Onix", id: 95, levels: "6–8" }, { species: "Zubat", id: 41, levels: "5–7" }] },
   { name: "Lake Verity", status: "caught", caught: find("Mochi"), wild: [
     { species: "Bidoof", id: 399, levels: "4" }, { species: "Starly", id: 396, levels: "4" }] },
-  { name: "Route 204", status: "missed", wild: [
-    { species: "Bidoof", id: 399, levels: "4–6" }, { species: "Budew", id: 406, levels: "4–5" }, { species: "Kricketot", id: 401, levels: "3" },
-    { species: "Shinx", id: 403, levels: "4–5" }, { species: "Starly", id: 396, levels: "4–6" }, { species: "Wurmple", id: 265, levels: "4" }] },
+  { name: "Route 205", status: "missed", wild: [
+    { species: "Bidoof", id: 399, levels: "10" }, { species: "Buizel", id: 418, levels: "10–11" },
+    { species: "Pachirisu", id: 417, levels: "9–11" }, { species: "Shellos", id: 422, levels: "9–12" }] },
 ];
 
 export interface Leader { name: string; place: string; beaten: boolean; team: { species: string; id: number; level: number }[] }
@@ -71,7 +71,7 @@ export const RULES: [string, boolean][] = [
 
 /** Newest first. `icon` is a bag item picture, as on the app's other screens. */
 export const JOURNAL: { icon: string; text: string; when: string }[] = [
-  { icon: "Escape Rope", text: "The wild Budew on Route 204 ran away. The area is marked missed.", when: "Today" },
+  { icon: "Escape Rope", text: "The wild Pachirisu on Route 205 ran away. The area is marked missed.", when: "Today" },
   { icon: "Vs Recorder", text: `The level cap is now ${LEVEL_CAP}, for ${NEXT.name}.`, when: "Today" },
   { icon: "Vs Recorder", text: "Beat Roark in the Oreburgh Gym.", when: "Today" },
   { icon: "Poke Ball", text: "Caught a Geodude in Oreburgh Mine and named it Pebble.", when: "Yesterday" },
