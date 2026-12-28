@@ -46,7 +46,7 @@ const BAR_SHORT = 920;
 /** The screens that draw in a few milliseconds (measured: under 40), so they are drawn in the same go as the press; the long lists are not (see setTab). */
 const LIGHT_SCREENS = new Set<string>(["play", "party", "boxes", "team", "trainers", "journal", "map"]);
 
-const TABS = [
+export const TABS = [
   ["party", "Poke Ball", "#e2483f", "Party", "Party"],
   ["boxes", "pc", "#3f86d8", "PC", "PC"],
   ["pokemon", "pokedex", "#2f9e8a", "Pokémon", "Pokémon"],
@@ -60,7 +60,7 @@ const TABS = [
 
 /** With a game player, Home (the game and the cards around it) is the first tile of the bar: the way back from any screen, with a game up or not (the owner, 2026-12-14: with no game
  *  loaded, Party and the others left no way back but the logo, which no one tried). Without a player there is no Home page, and the old Play tile (DeSmuME mode) is at the right. */
-const HOME_TILE = ["play", "ds", "#5a6fa8", "Home", "Home"] as const;
+export const HOME_TILE = ["play", "ds", "#5a6fa8", "Home", "Home"] as const;
 
 /** Home is not one of TABS: it is its own tile, only where there is a game player. */
 type Tab = (typeof TABS)[number][0] | "play";

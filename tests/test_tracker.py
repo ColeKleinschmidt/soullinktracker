@@ -2079,7 +2079,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual([one for one in self.store.documents.values() if one["owner"].startswith(run_id)], [])
 
     def test_the_pages_about_the_site_are_there_for_anyone_and_say_who_to_write_to(self):
-        for path in ("/privacy", "/terms", "/credits"):
+        for path in ("/about", "/privacy", "/terms", "/credits"):
             status, body, headers = self.request(path)
             self.assertEqual(status, 200, path)
             self.assertIn("text/html", headers["Content-Type"])

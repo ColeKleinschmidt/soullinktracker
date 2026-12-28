@@ -6,7 +6,7 @@ This describes what the site already is (read from `web/src/preview/preview.css`
 
 ## What kind of surface this is
 
-Using the vocabulary of the Impeccable design skill, nearly all of the site is **Operate** (a person finishing a task: reading a party, linking a catch, checking a trainer): scanability, consistency and what the player already knows from the game outrank expression, and the personality lives in precise details. Only the landing and sign-in screens are **Persuade**, and even they use the same world, not a marketing look.
+Using the vocabulary of the Impeccable design skill, nearly all of the site is **Operate** (a person finishing a task: reading a party, linking a catch, checking a trainer): scanability, consistency and what the player already knows from the game outrank expression, and the personality lives in precise details. Only the landing and sign-in screens are **Persuade**. The sign-in screens use the same world; the landing page (since 2026-12-28) is plain paper with the app's real screens in a window, so it shows what the site is instead of describing it (see `11-ui-conventions.md`, "The landing page").
 
 ## The look
 

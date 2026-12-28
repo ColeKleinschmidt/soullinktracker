@@ -1,0 +1,147 @@
+/* The start page: a plain light page (the owner's pick of "plain paper", 2026-12-28), with the app's own look only inside the example window.
+   Everything is under .lp so nothing here reaches the app. The two text fonts are open-licence (OFL) and served from this site (the server's
+   policy allows fonts from itself only), see the credits page. The pixel font is kept for the name and for what is inside the example window. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("./fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("./fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.lp { text-shadow: none; font-family: "Hanken Grotesk", system-ui, sans-serif; font-size: 17px; line-height: 1.55; color: #1c2947; background: #fff; min-height: 100vh; }
+.lp *, .lp *::before, .lp *::after { box-sizing: border-box; }
+:where(.lp) :is(h1, h2, h3, p, ul, ol, dl, dd, figure) { margin: 0; padding: 0; }
+:where(.lp) :is(ul, ol) { list-style: none; }
+:where(.lp) a { color: inherit; }
+.lp h1, .lp h2, .lp h3 { font-family: "Bricolage Grotesque", "Hanken Grotesk", system-ui, sans-serif; font-weight: 700; letter-spacing: -0.02em; line-height: 1.08; text-shadow: none; }
+.lp .lp-wrap { max-width: 1160px; margin: 0 auto; padding-left: 32px; padding-right: 32px; }
+.lp .lp-muted { color: #52607f; }
+.lp :focus-visible { outline: 3px solid #e8832a; outline-offset: 3px; border-radius: 4px; }
+.lp-skip { position: absolute; left: -9999px; top: 8px; z-index: 50; background: #fff; padding: 8px 14px; border: 2px solid #1c2947; border-radius: 8px; }
+.lp-skip:focus { left: 8px; }
+
+.lp-top { border-bottom: 1px solid #dbe4ee; }
+.lp-top .lp-wrap { display: flex; align-items: center; gap: 36px; height: 76px; }
+.lp-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: "SoulLink Pixel", monospace; font-size: 20px; line-height: 1; white-space: nowrap; }
+.lp-brand img { width: 34px; height: 34px; display: block; }
+.lp-nav { display: flex; gap: 28px; font-weight: 500; font-size: 16px; }
+.lp-nav a { text-decoration: none; padding: 8px 0; white-space: nowrap; border-bottom: 2px solid transparent; }
+.lp-nav a:hover { border-bottom-color: #1f5f93; }
+.lp-sp { flex: 1; }
+.lp-link { font: inherit; font-weight: 500; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #9db3c9; white-space: nowrap; color: inherit; }
+.lp-link:hover { text-decoration-color: #1f5f93; }
+.lp-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 10px; font: inherit; font-weight: 600; font-size: 16px; text-decoration: none; white-space: nowrap; cursor: pointer; border: 2px solid #1f5f93; background: #1f5f93; color: #fff; }
+.lp-btn:hover { background: #184d78; border-color: #184d78; }
+.lp-btn.alt { background: #fff; color: #1f5f93; }
+.lp-btn.alt:hover { background: #eef4fa; }
+.lp-btn.sm { min-height: 42px; padding: 0 18px; }
+
+.lp-invited { margin: 24px auto 0; max-width: 1096px; padding: 12px 18px; border-radius: 10px; background: #ffeeb3; border: 1px solid #e0c96a; }
+.lp-hero { padding-top: 80px; padding-bottom: 48px; }
+.lp-hero h1 { font-size: 60px; max-width: 18em; }
+.lp-hero .lede { font-size: 22px; line-height: 1.45; margin-top: 20px; max-width: 28em; }
+.lp-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.lp-fine { margin-top: 18px; font-size: 15px; max-width: 46em; }
+.lp-fine a { text-underline-offset: 3px; }
+.lp-show { padding-bottom: 96px; }
+
+/* The example window: the app's own tab bar and screens inside a plain page. */
+.lp-window .lp-frame { text-shadow: 2px 2px 0 rgb(90 104 132 / 0.2); border: 3px solid #1c2947; border-radius: 16px; overflow: hidden; background: linear-gradient(#5aa6d8, #2f6c9c); box-shadow: 0 5px 0 #1c294733; }
+.lp-window .lp-tabs { display: flex; gap: 4px; overflow-x: auto; border-radius: 0; border-width: 0 0 3px; background: #1c2947; box-shadow: none; padding: 6px; scrollbar-width: thin; }
+.lp-window .lp-tabs .menu-tile { flex: 1 0 84px; }
+.lp-window .lp-screen { padding: 14px; min-height: 400px; }
+.lp-window .lp-screen:focus-visible { outline-offset: -6px; }
+.lp-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; margin-top: 14px; font-size: 15px; color: #52607f; }
+.lp-caption button { font: inherit; font-weight: 600; color: #1f5f93; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+
+.lp-band { padding: 88px 0; }
+.lp-band.alt { background: #f1f6fa; }
+.lp h2 { font-size: 40px; }
+.lp-head { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; }
+.lp-head .intro { margin-top: 16px; max-width: 22em; }
+.lp-feat li { padding: 26px 0; border-top: 1px solid #cdd9e6; }
+.lp-feat li:first-child { border-top: 0; padding-top: 4px; }
+.lp-feat h3 { font-size: 24px; margin-bottom: 8px; }
+.lp-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: center; }
+.lp-strip { border: 1px solid #cdd9e6; border-radius: 16px; background: #fff; padding: 22px 24px 24px; }
+.lp-strip .names { display: flex; justify-content: space-between; font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 19px; padding-bottom: 12px; margin-bottom: 6px; border-bottom: 1px solid #e3eaf2; }
+.lp-pair { display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); align-items: center; padding: 4px 0; }
+.lp-pair + .lp-pair { border-top: 1px solid #eef2f7; }
+.lp-mon { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; line-height: 1.15; }
+.lp-mon small { display: block; font-weight: 400; font-size: 13px; color: #52607f; }
+.lp-mon img { width: 56px; height: 56px; image-rendering: pixelated; flex: none; }
+.lp-mon.r { flex-direction: row-reverse; text-align: right; }
+.lp-cable { position: relative; height: 14px; }
+.lp-cable::before, .lp-cable::after { content: ""; position: absolute; top: 6px; height: 3px; width: 50%; }
+.lp-cable::before { left: 0; background: #2f6c9c; }
+.lp-cable::after { right: 0; background: #e8832a; }
+.lp-cable i { position: absolute; left: 50%; top: 0; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #fff; border: 3px solid #1c2947; }
+.lp-fallen .lp-mon { opacity: 0.5; filter: grayscale(1); }
+.lp-fallen .lp-cable::before, .lp-fallen .lp-cable::after { background: #9aa7bd; width: 30%; }
+.lp-strip .cap { margin-top: 14px; font-size: 14px; }
+.lp-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 56px; }
+.lp-trio > div { padding: 0 36px; }
+.lp-trio > div:first-child { padding-left: 0; }
+.lp-trio > div + div { border-left: 1px solid #c4d3e2; }
+.lp-trio h3 { font-size: 28px; margin-bottom: 10px; }
+.lp-after { margin-top: 32px; max-width: 46em; }
+.lp-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; margin-top: 48px; }
+.lp-steps li { border-top: 2px solid #1c2947; padding-top: 20px; }
+.lp-steps .n { font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 44px; line-height: 1; color: #1f5f93; }
+.lp-steps h3 { font-size: 22px; margin: 14px 0 8px; }
+.lp-ticks li { position: relative; padding: 0 0 18px 34px; }
+.lp-ticks li:last-child { padding-bottom: 0; }
+.lp-ticks li::before { content: ""; position: absolute; left: 0; top: 5px; width: 18px; height: 10px; border-left: 3px solid #2d8a4e; border-bottom: 3px solid #2d8a4e; transform: rotate(-45deg) scale(0.8); }
+.lp details { border-top: 1px solid #cdd9e6; }
+.lp details:last-child { border-bottom: 1px solid #cdd9e6; }
+.lp summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 20px; align-items: center; padding: 18px 0; font-weight: 600; font-size: 18px; min-height: 56px; }
+.lp summary::-webkit-details-marker { display: none; }
+.lp summary::after { content: "+"; flex: none; font-size: 26px; font-weight: 400; line-height: 1; color: #1f5f93; }
+.lp details[open] summary::after { content: "\2212"; }
+.lp details p { padding: 0 0 20px; max-width: 36em; }
+.lp-go { background: #1c2947; color: #fff; padding: 56px 0; }
+.lp-go .lp-wrap { display: flex; align-items: center; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
+.lp-go h2 { font-size: 34px; }
+.lp-go .lp-btn { background: #fff; color: #1c2947; border-color: #fff; }
+.lp-go .lp-btn:hover { background: #dbe7f3; }
+.lp-foot { padding: 64px 0 40px; border-top: 1px solid #dbe4ee; }
+.lp-foot .cols { display: grid; grid-template-columns: minmax(0, 4fr) repeat(3, minmax(0, 2fr)); gap: 40px; }
+.lp-foot h3 { font-family: "Hanken Grotesk", sans-serif; font-size: 15px; font-weight: 600; letter-spacing: 0; margin-bottom: 14px; }
+.lp-foot li { margin-bottom: 9px; font-size: 15px; }
+.lp-foot a { text-decoration: none; color: #34436a; }
+.lp-foot a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lp-foot .legal { margin-top: 44px; padding-top: 26px; border-top: 1px solid #dbe4ee; font-size: 14px; line-height: 1.6; }
+.lp-foot .legal p { max-width: 56em; }
+.lp-foot .legal p + p { margin-top: 10px; }
+
+@media (max-width: 1000px) {
+  .lp-nav { display: none; }
+  .lp-hero { padding-top: 56px; }
+  .lp-hero h1 { font-size: 48px; }
+  .lp-head, .lp-split { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .lp-foot .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .lp .lp-wrap { padding-left: 20px; padding-right: 20px; }
+  .lp-hero h1 { font-size: 38px; }
+  .lp-hero .lede { font-size: 19px; }
+  .lp h2 { font-size: 32px; }
+  .lp-steps, .lp-trio { grid-template-columns: minmax(0, 1fr); }
+  .lp-trio > div { padding: 24px 0; }
+  .lp-trio > div + div { border-left: 0; border-top: 1px solid #c4d3e2; }
+  .lp-top .lp-wrap { gap: 12px; }
+  .lp-top .lp-link, .lp .lp-lg { display: none; }
+  .lp-band { padding: 56px 0; }
+  .lp-show { padding-bottom: 56px; }
+  .lp-window .lp-screen { padding: 10px; min-height: 0; }
+  .lp-window .lp-tabs .menu-tile { flex-basis: 72px; }
+  .lp-foot .cols > div:first-child { grid-column: 1 / -1; }
+  .lp-mon img { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .lp * { transition: none !important; } }

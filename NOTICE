@@ -42,6 +42,8 @@ Other people's work that is used here
   tools/fetch_ability_text.py.
 - pokeplatinum (https://github.com/pret/pokeplatinum), PKHeX (https://github.com/kwsch/PKHeX) and community notes on the DS save format were read to check where the game
   keeps its data (the offsets in tools/data/reader_*.json). Nothing of their code is copied.
+- Bricolage Grotesque (by Mathieu Triay) and Hanken Grotesk (by Hanken Design Co.), SIL Open Font License 1.1: the two typefaces of the home page, kept in
+  web/src/site/fonts/ as the unchanged "latin" files of the Fontsource packages @fontsource-variable/bricolage-grotesque and @fontsource-variable/hanken-grotesk, and served from this site.
 - React, Vite, Tailwind CSS, FastAPI and the other packages listed in web/package.json and tracker/requirements.txt keep their own (permissive) licences.
 
 3. Following Pokemon pictures.

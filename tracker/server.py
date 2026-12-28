@@ -39,8 +39,8 @@ LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 CALLBACK_PATH = "/auth/discord/callback"
 HELPER_PATH = "/download/SoulLinkHelperSetup.exe"
 HEALTH_PATH = "/healthz"
-# The pages about the site: what it keeps, the terms, the credits (web/src/site/LegalPages.tsx).
-LEGAL_PATHS = ("/privacy", "/terms", "/credits")
+# The pages about the site: what it is, what it keeps, the terms, the credits (web/src/site/LegalPages.tsx).
+LEGAL_PATHS = ("/about", "/privacy", "/terms", "/credits")
 # The run anyone can look at before signing in (see tools/publish_example.py).
 EXAMPLE_RUN = "examplerun000000000000001"
 EXAMPLE_SECONDS = 30

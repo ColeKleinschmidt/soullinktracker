@@ -1,4 +1,4 @@
-// The pages about the site: what it keeps (privacy), the terms of using it, and whose work it is built on (credits). Each is at an address of its own and loads without signing in.
+// The pages about the site: what it is and how to reach it (about), what it keeps (privacy), the terms of using it, and whose work it is built on (credits). Each is at an address of its own and loads without signing in.
 // Written in the site's plain voice, and only to say what the site really does: when the site changes, these change with it (the date is in legal.ts).
 import { useEffect, useState, type ReactNode } from "react";
 import { LEGAL_PAGES, LEGAL_TITLES, LEGAL_UPDATED, type LegalPage } from "./legal";
@@ -16,9 +16,9 @@ function A({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted underline-offset-2 hover:text-accent">{children}</a>;
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
+function Part({ title, id, children }: { title: string; /** Where a link to this part lands. */ id?: string; children: ReactNode }) {
   return (
-    <section className="space-y-2">
+    <section id={id} className="scroll-mt-4 space-y-2">
       <h2 className="section-bar">{title}</h2>
       {children}
     </section>
@@ -55,6 +55,37 @@ function Shell({ page, children }: { page: LegalPage; children: ReactNode }) {
       </article>
       <p className="on-color text-center">An unofficial fan project. Not affiliated with Nintendo, Game Freak, Creatures or The Pokémon Company.</p>
     </div>
+  );
+}
+
+// About ----------------------------------------------------------------------------------------
+
+function About({ site }: { site: Site | null }) {
+  return (
+    <>
+      <Part title="What this is">
+        <p>
+          Soul Link Tracker is a free tracker for Nintendo DS Pokémon games played as a Nuzlocke. You play your own copy of the game in your browser, and the site follows it:
+          the encounters you have used or missed, the level cap, your rules, your party and your boxes. Add a partner and the run becomes a soul link: each of your Pokémon is
+          paired with one of theirs, and you can meet, trade and battle inside the game.
+        </p>
+        <p>Pokémon Platinum works today. More DS games and ROM hacks are planned, and each one is checked before it is added.</p>
+      </Part>
+
+      <Part title="Who is behind it">
+        <p>It is an unofficial fan project, run by volunteers for fun and not for profit. There is no company behind it, nothing is sold, and there are no adverts.</p>
+        <p>It is not made, endorsed or sponsored by Nintendo, Game Freak, Creatures or The Pokémon Company. The <a href="/terms" className="underline decoration-dotted underline-offset-2">terms</a> say what you can expect from it, and the <a href="/credits" className="underline decoration-dotted underline-offset-2">credits</a> say whose work it is built on.</p>
+      </Part>
+
+      <Part title="What it keeps about you">
+        <p>Your Discord name and picture, and what your game reports during a run. Your game file never leaves your browser. The <a href="/privacy" className="underline decoration-dotted underline-offset-2">privacy page</a> lists everything, and you can download or delete it all.</p>
+      </Part>
+
+      <Part id="contact" title="Contact, and reporting a problem">
+        <p>To report a bug, ask a question or send a request about your data: <Contact site={site} />.</p>
+        <p>If you hold rights in something shown on the site and want it removed, say what it is and where it is on the site, and that you are the rights holder or act for them (see the end of the <a href="/credits" className="underline decoration-dotted underline-offset-2">credits page</a>).</p>
+      </Part>
+    </>
   );
 }
 
@@ -123,7 +154,7 @@ function Privacy({ site }: { site: Site | null }) {
         <p>That is all. Your data is not sold, rented or used for advertising. The host and the database run in data centres that may be in another country from yours.</p>
       </Part>
 
-      <Part title="Your choices">
+      <Part id="your-data" title="Your choices">
         <List>
           <li><b>Download your data:</b> Settings, Your data, Download my data. It is everything above that is about you, and nothing that is your partner's.</li>
           <li><b>Delete everything:</b> Settings, Your data, Delete my account. It removes your account, your sign-ins, your game saves, your helpers, what your game reported in every run, the soul links that name your Pokémon, and your part of what a run keeps. A run with a partner carries on for them (with a new invite code); a run only you were in is deleted. It cannot be undone.</li>
@@ -157,7 +188,7 @@ function Terms({ site }: { site: Site | null }) {
       <p>By signing in or using Soul Link Tracker you agree to these terms and to the <a href="/privacy" className="underline decoration-dotted underline-offset-2">privacy page</a>. If you do not, please do not use the site.</p>
 
       <Part title="What this is">
-        <p>Soul Link Tracker is a free, unofficial fan tool for people playing Nintendo DS Pokémon games together as a soul link run. It runs the game in your browser, follows it, and shows you and your partner each other's progress. It is run by volunteers, for fun, and not for profit.</p>
+        <p>Soul Link Tracker is a free, unofficial fan tool for people playing Nintendo DS Pokémon games as a Nuzlocke, on their own or together with a partner as a soul link run. It runs the game in your browser, follows it, and keeps the record of the run (and, with a partner, shows you each other's progress). It is run by volunteers, for fun, and not for profit.</p>
       </Part>
 
       <Part title="Your game">
@@ -282,6 +313,10 @@ function Credits({ site }: { site: Site | null }) {
           </li>
           <li><A href="https://github.com/pret/pokeplatinum">pokeplatinum</A> (the Pokémon Platinum decompilation), <A href="https://github.com/kwsch/PKHeX">PKHeX</A> and community notes on the DS save format were read to find where the game keeps its data. None of their code is copied.</li>
           <li>The pixel lettering was drawn for this project.</li>
+          <li>
+            The start page is set in <A href="https://fonts.google.com/specimen/Bricolage+Grotesque">Bricolage Grotesque</A> (Mathieu Triay) and <A href="https://fonts.google.com/specimen/Hanken+Grotesk">Hanken Grotesk</A> (Hanken Design Co.), both under the
+            {" "}<A href="https://openfontlicense.org">SIL Open Font License 1.1</A>. They are served from this site, not from Google.
+          </li>
         </List>
       </Part>
 
@@ -292,7 +327,7 @@ function Credits({ site }: { site: Site | null }) {
         <p className="text-muted">Read from the packages' own information. The full notices are in the project's <A href={`${source}/blob/main/NOTICE`}>NOTICE</A> and LICENSE files.</p>
       </Part>
 
-      <Part title="This project">
+      <Part id="source" title="This project">
         <p>
           The project's own code is free software under the GNU General Public License, version 2 or later: <A href={source}>{source.replace(/^https?:\/\//, "")}</A>.
           {site?.version ? <> This is version <code>{site.version.slice(0, 8)}</code>.</> : null}
@@ -314,10 +349,13 @@ export default function LegalPages({ page }: { page: LegalPage }) {
   const [site, setSite] = useState<Site | null>(null);
   useEffect(() => {
     document.title = `${LEGAL_TITLES[page]} · Soul Link Tracker`;
+    // A link to a part of a page (the privacy page's "Your choices") lands there once the page has been drawn.
+    if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 0);
     fetch("/api/site").then((response) => (response.ok ? response.json() : null)).then(setSite, () => undefined);
   }, [page]);
   return (
     <Shell page={page}>
+      {page === "about" && <About site={site} />}
       {page === "privacy" && <Privacy site={site} />}
       {page === "terms" && <Terms site={site} />}
       {page === "credits" && <Credits site={site} />}
