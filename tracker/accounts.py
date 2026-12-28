@@ -319,7 +319,7 @@ class Accounts:
             saves.append({**{key: value for key, value in one.items() if key not in ("_id", "user_id", "data")},
                           "gzippedSaveBase64": base64.b64encode(bytes(kept.get("data", b""))).decode("ascii")})
         return {
-            "about": "What Soul Link Tracker keeps about you. Your game files are not here: they were never sent to the site.",
+            "about": "What the Nuzlocke Tracker keeps about you. Your game files are not here: they were never sent to the site.",
             "exported": self._time(),
             "account": {"id": user_id, "name": user.get("name"), "avatar": user.get("avatar")},
             "runs": runs,

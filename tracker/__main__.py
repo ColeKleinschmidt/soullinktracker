@@ -21,7 +21,7 @@ from .service import Trackers
 from .storage import MemoryStore, MongoStore, StorageError
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Soul link tracker")
+    parser = argparse.ArgumentParser(description="The Nuzlocke Tracker")
     parser.add_argument("--hosted", action="store_true",
                         help="serve the public site using PUBLIC_URL and PORT")
     parser.add_argument("--port", type=int, default=LOCAL_PORT,

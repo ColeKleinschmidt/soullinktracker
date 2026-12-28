@@ -1,4 +1,4 @@
-// The tab's name in the browser, while the page is in the background: a partner's challenge or offer is in the page's title ("Jeff wants to battle! · The Soul Link Tracker"), so that it
+// The tab's name in the browser, while the page is in the background: a partner's challenge or offer is in the page's title ("Jeff wants to battle! · The Nuzlocke Tracker"), so that it
 // shows on the tab strip of a player who is in another window. Put back as it was when the notice is gone or the page is seen again; a title that something else changed in the
 // meantime is left alone.
 export interface TitleDocument {

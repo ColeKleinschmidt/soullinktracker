@@ -153,29 +153,29 @@ describe("NoticeTab", () => {
 });
 
 describe("TitleAlert", () => {
-  const page = (hidden: boolean) => ({ title: "The Soul Link Tracker", hidden });
+  const page = (hidden: boolean) => ({ title: "The Nuzlocke Tracker", hidden });
 
   it("puts the notice in the title only while the page is in the background, and puts it back", () => {
     const doc = page(true);
     const alert = new TitleAlert(doc);
     alert.set("Jeff wants to battle!");
-    expect(doc.title).toBe("Jeff wants to battle! · The Soul Link Tracker");
+    expect(doc.title).toBe("Jeff wants to battle! · The Nuzlocke Tracker");
     alert.set("Jeff offers a trade!");
-    expect(doc.title).toBe("Jeff offers a trade! · The Soul Link Tracker");
+    expect(doc.title).toBe("Jeff offers a trade! · The Nuzlocke Tracker");
     doc.hidden = false;
     alert.seen();
-    expect(doc.title).toBe("The Soul Link Tracker");
+    expect(doc.title).toBe("The Nuzlocke Tracker");
     doc.hidden = true;
     alert.seen();
-    expect(doc.title).toBe("Jeff offers a trade! · The Soul Link Tracker");
+    expect(doc.title).toBe("Jeff offers a trade! · The Nuzlocke Tracker");
     alert.set(null);
-    expect(doc.title).toBe("The Soul Link Tracker");
+    expect(doc.title).toBe("The Nuzlocke Tracker");
   });
 
   it("leaves the title alone on a page that is in front", () => {
     const doc = page(false);
     new TitleAlert(doc).set("Jeff wants to battle!");
-    expect(doc.title).toBe("The Soul Link Tracker");
+    expect(doc.title).toBe("The Nuzlocke Tracker");
   });
 
   it("does not overwrite a title that something else set meanwhile", () => {

@@ -1,5 +1,5 @@
 // The first page: what this is, what it keeps, and a way in. A plain light page (the owner's pick, 2026-12-28) with the app's own look inside the example window.
-// The name is in one place (NAME): the site is sold as a Nuzlocke app with a Soul Link mode, and the name may change with that.
+// The name is in one place (NAME). The owner (2026-12-28: "the whole thing should be called the nuzlocke tracker now") chose it: the site is a Nuzlocke app, and Soul Link is its two-player mode.
 import { useEffect } from "react";
 import { DEFAULTS, paintBackdrop } from "../preview/settings";
 import { ExampleWindow } from "./ExampleWindow";
@@ -9,7 +9,7 @@ import "./landing.css";
 const RETURNING = "soul-link-returning";
 const TRIED = "soul-link-tried";
 
-export const NAME = "Soul Link Tracker";
+export const NAME = "The Nuzlocke Tracker";
 
 const NOTICE = `${NAME} is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo. No game files are provided or hosted here: you play your own copy, and it stays in your browser.`;
 
@@ -164,7 +164,7 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
         <div className="cols">
           <div>
             <a className="lp-brand" href="/"><img src="/logo.svg" alt="" />{NAME}</a>
-            <p className="lp-muted" style={{ marginTop: 14, maxWidth: "20em", fontSize: 15 }}>A Nuzlocke tracker for Pokémon DS games, with Soul Link support.</p>
+            <p className="lp-muted" style={{ marginTop: 14, maxWidth: "20em", fontSize: 15 }}>Pokémon DS Nuzlockes in your browser, with a Soul Link mode for two.</p>
           </div>
           <div><h3>The site</h3><ul>
             <li><a href="/about">About</a></li><li><a href="#how">How it works</a></li>

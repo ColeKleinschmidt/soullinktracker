@@ -62,7 +62,7 @@ def main() -> None:
     logo = load_logo()
     ASSETS.mkdir(parents=True, exist_ok=True)
     cells = logo.build((None, None))
-    svg = logo.svg(cells, "dark", "Soul Link Tracker: two interlocked capture balls, blue and orange")
+    svg = logo.svg(cells, "dark", "The Nuzlocke Tracker: two interlocked capture balls, blue and orange")
     # A page may show it at any size, so the fixed size is dropped (the viewBox stays).
     sized = svg.replace(' width="256" height="256"', "", 1)
     (PUBLIC / "favicon.svg").write_text(sized + "\n", encoding="utf-8", newline="\n")

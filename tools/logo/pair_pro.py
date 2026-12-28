@@ -1,4 +1,4 @@
-"""Soul Link Tracker logo: two interlocked capture balls (blue and orange), drawn on a 48 x 48 pixel grid and written as SVG.
+"""The Nuzlocke Tracker logo: two interlocked capture balls (blue and orange), drawn on a 48 x 48 pixel grid and written as SVG.
 
 Each ring is a ball seen as a ring: coloured top half, white bottom half. Rings are lit from the upper left like a tube (so each looks round), the left ring
 passes over the right one at the top crossing and under it at the bottom, with a cast shadow where one passes over the other, and a soft drop shadow.
@@ -177,5 +177,5 @@ if __name__ == "__main__":
         cells = build(bottoms)
         for tile in ("light", "dark"):
             with open(os.path.join(out, f"06b-balls-{name}-{tile}.svg"), "w", encoding="utf-8", newline=chr(10)) as f:
-                f.write(svg(cells, tile, "Soul Link Tracker: two interlocked capture balls, blue and orange") + chr(10))
+                f.write(svg(cells, tile, "The Nuzlocke Tracker: two interlocked capture balls, blue and orange") + chr(10))
             print("wrote", name, tile)

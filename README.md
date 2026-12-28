@@ -1,6 +1,6 @@
-# Soul Link Tracker
+# The Nuzlocke Tracker
 
-A soul link tracker for Nintendo DS Pokémon games running in DeSmuME. Pokémon Platinum (US English) is supported today; more games and ROM hacks are planned.
+A Nuzlocke tracker, with a Soul Link mode for two players, for Nintendo DS Pokémon games running in DeSmuME or in the browser. Pokémon Platinum (US English) is supported today; more games and ROM hacks are planned.
 
 It is a website that can be [hosted](#hosting) or run on your own computer.
 You sign in with Discord and create or join a two-player run. Each player sees
@@ -219,6 +219,6 @@ and community Lua scripts.
 
 ## Licence
 
-Soul Link Tracker is free software under the GNU General Public License, version 2 or (at your option) any later version: see [LICENSE](LICENSE). [NOTICE](NOTICE)
+The Nuzlocke Tracker is free software under the GNU General Public License, version 2 or (at your option) any later version: see [LICENSE](LICENSE). [NOTICE](NOTICE)
 lists what the licence does not cover (Pokémon and the games' artwork, and text taken from Bulbapedia) and the work of others that is used here (DeSmuME, the
 WebAssembly port, Link Cable's JIT patch, PokeAPI).

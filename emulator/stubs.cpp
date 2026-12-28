@@ -68,7 +68,7 @@ int stateLoad(int size)
 	return savestate_load(in) ? 1 : 0;
 }
 
-// Keeps channels of the sound chip out of what is heard, so that the page can leave the game's sound effects out while the music goes on (the Soul Link Tracker drives the game's
+// Keeps channels of the sound chip out of what is heard, so that the page can leave the game's sound effects out while the music goes on (the Nuzlocke Tracker drives the game's
 // menus unseen; see web/src/emulator/effectMute.ts). Bit n of `mask` is channel n. A muted channel still runs, as DeSmuME's own channel mute does (its notes keep time and use up
 // their envelopes): only what it adds to the output is left out, so nothing the game does is changed. It is not part of a save state.
 void setSpuMute(int mask)

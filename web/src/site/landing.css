@@ -144,4 +144,9 @@
   .lp-foot .cols > div:first-child { grid-column: 1 / -1; }
   .lp-mon img { width: 44px; height: 44px; }
 }
+@media (max-width: 480px) {
+  .lp-brand { font-size: 14px; gap: 8px; }
+  .lp-brand img { width: 30px; height: 30px; }
+  .lp-top .lp-btn { padding: 0 14px; }
+}
 @media (prefers-reduced-motion: reduce) { .lp * { transition: none !important; } }

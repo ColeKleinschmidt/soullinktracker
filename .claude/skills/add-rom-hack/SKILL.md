@@ -1,6 +1,6 @@
 ---
 name: add-rom-hack
-description: Add a Pokémon ROM hack (Renegade Platinum, Sacred Gold / Storm Silver, Blaze Black 2 / Volt White 2, randomizer seeds and others) to the soul link tracker on top of its already-supported base game, by extracting what the hack changed and proving it against the hack's own documentation. Use when the owner names a hack, sends a hack's ROM, or asks how a hack would be supported.
+description: Add a Pokémon ROM hack (Renegade Platinum, Sacred Gold / Storm Silver, Blaze Black 2 / Volt White 2, randomizer seeds and others) to the Nuzlocke Tracker on top of its already-supported base game, by extracting what the hack changed and proving it against the hack's own documentation. Use when the owner names a hack, sends a hack's ROM, or asks how a hack would be supported.
 ---
 
 # Add a ROM hack

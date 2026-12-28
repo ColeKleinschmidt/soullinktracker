@@ -20,7 +20,7 @@ from .reader import Reader
 from .uplink import PositionSender, Sync, Unpaired, Uplink, UplinkError, pair
 from .windows import already_running, autostart_enabled, frozen, resource, set_autostart
 
-TITLE = "Soul Link Tracker"
+TITLE = "The Nuzlocke Tracker"
 
 
 class Controller:
@@ -118,7 +118,7 @@ def start_tray() -> int:
     from PIL import Image
 
     if already_running():
-        _notice("The Soul Link Tracker helper is already running. Look for its icon beside the clock.")
+        _notice("The Nuzlocke Tracker helper is already running. Look for its icon beside the clock.")
         return 0
     lower_own_priority()
     server = os.environ.get("SOULLINK_SERVER") or config.DEFAULT_SERVER
@@ -160,7 +160,7 @@ def start_tray() -> int:
     menu = pystray.Menu(
         pystray.MenuItem(lambda _item: controller.status, None, enabled=False),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Open Soul Link Tracker", open_site, default=True),
+        pystray.MenuItem("Open the Nuzlocke Tracker", open_site, default=True),
         pystray.MenuItem("Pause reading", pause, checked=lambda _item: controller.paused),
         pystray.MenuItem("Start with Windows", autostart, checked=lambda _item: autostart_enabled(), enabled=frozen()),
         pystray.MenuItem("Pair again", pair_again),

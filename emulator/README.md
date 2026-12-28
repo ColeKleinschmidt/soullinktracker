@@ -1,6 +1,6 @@
 # The browser emulator core
 
-The Soul Link Tracker's Play page runs the game in the browser, so nothing has to be installed and the page can read the game's memory directly. This folder builds
+The Nuzlocke Tracker's Play page runs the game in the browser, so nothing has to be installed and the page can read the game's memory directly. This folder builds
 the emulator it runs: **DeSmuME compiled to WebAssembly**.
 
 ## What it is based on, and what is ours

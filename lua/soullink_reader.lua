@@ -1,4 +1,4 @@
--- Soul link tracker reader for Pokemon games in DeSmuME.
+-- The Nuzlocke Tracker's reader for Pokemon games in DeSmuME.
 --
 -- This script only reads memory. It copies the raw party and PC bytes to
 -- snapshot.json in its own folder; the tracker website does all decoding.

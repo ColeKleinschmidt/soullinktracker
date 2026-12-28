@@ -38,7 +38,7 @@ function Shell({ page, children }: { page: LegalPage; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-3 pb-16 pt-6 max-sm:px-2">
       <header className="panel flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
-        <a href="/" className="hover:text-accent">← Soul Link Tracker</a>
+        <a href="/" className="hover:text-accent">← The Nuzlocke Tracker</a>
         <nav aria-label="About the site" className="flex gap-4">
           {LEGAL_PAGES.map((one) => (
             <a key={one} href={`/${one}`} aria-current={one === page ? "page" : undefined}
@@ -65,7 +65,7 @@ function About({ site }: { site: Site | null }) {
     <>
       <Part title="What this is">
         <p>
-          Soul Link Tracker is a free tracker for Nintendo DS Pokémon games played as a Nuzlocke. You play your own copy of the game in your browser, and the site follows it:
+          The Nuzlocke Tracker is a free site for playing Nintendo DS Pokémon games as a Nuzlocke. You play your own copy of the game in your browser, and the site follows it:
           the encounters you have used or missed, the level cap, your rules, your party and your boxes. Add a partner and the run becomes a soul link: each of your Pokémon is
           paired with one of theirs, and you can meet, trade and battle inside the game.
         </p>
@@ -165,7 +165,7 @@ function Privacy({ site }: { site: Site | null }) {
       </Part>
 
       <Part title="Children">
-        <p>Soul Link Tracker is for people old enough to use Discord where they live, and never under 13. If you think a child has an account, write to us and it will be deleted.</p>
+        <p>The Nuzlocke Tracker is for people old enough to use Discord where they live, and never under 13. If you think a child has an account, write to us and it will be deleted.</p>
       </Part>
 
       <Part title="Keeping it safe">
@@ -185,10 +185,10 @@ function Terms({ site }: { site: Site | null }) {
   const source = site?.source || SOURCE_FALLBACK;
   return (
     <>
-      <p>By signing in or using Soul Link Tracker you agree to these terms and to the <a href="/privacy" className="underline decoration-dotted underline-offset-2">privacy page</a>. If you do not, please do not use the site.</p>
+      <p>By signing in or using the Nuzlocke Tracker you agree to these terms and to the <a href="/privacy" className="underline decoration-dotted underline-offset-2">privacy page</a>. If you do not, please do not use the site.</p>
 
       <Part title="What this is">
-        <p>Soul Link Tracker is a free, unofficial fan tool for people playing Nintendo DS Pokémon games as a Nuzlocke, on their own or together with a partner as a soul link run. It runs the game in your browser, follows it, and keeps the record of the run (and, with a partner, shows you each other's progress). It is run by volunteers, for fun, and not for profit.</p>
+        <p>The Nuzlocke Tracker is a free, unofficial fan tool for people playing Nintendo DS Pokémon games as a Nuzlocke, on their own or together with a partner as a soul link run. It runs the game in your browser, follows it, and keeps the record of the run (and, with a partner, shows you each other's progress). It is run by volunteers, for fun, and not for profit.</p>
       </Part>
 
       <Part title="Your game">
@@ -271,7 +271,7 @@ function Credits({ site }: { site: Site | null }) {
     <>
       <Part title="Not affiliated">
         <p>
-          Soul Link Tracker is an unofficial fan project. It is not made, endorsed or sponsored by Nintendo, Game Freak, Creatures or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo.
+          The Nuzlocke Tracker is an unofficial fan project. It is not made, endorsed or sponsored by Nintendo, Game Freak, Creatures or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo.
           The games, their names, characters, logos and artwork belong to their owners. This project has no right to license them and does not claim any.
         </p>
       </Part>
@@ -296,7 +296,7 @@ function Credits({ site }: { site: Site | null }) {
         </List>
         <p>
           The complete source of what you are served is <A href={emulator}>in this project's repository</A> (the <code>emulator</code> folder: the build, the patches and how to rebuild it), plus the two upstream sources named there. No game, ROM or BIOS is provided: you bring your own.
-          Soul Link Tracker's multiplayer and tracking are its own design, written from the public Platinum decompilation and our own code, not from Link Cable's or anyone else's.
+          The Nuzlocke Tracker's multiplayer and tracking are its own design, written from the public Platinum decompilation and our own code, not from Link Cable's or anyone else's.
         </p>
       </Part>
 
@@ -309,7 +309,7 @@ function Credits({ site }: { site: Site | null }) {
           </li>
           <li>
             <A href="https://bulbapedia.bulbagarden.net">Bulbapedia</A> and its contributors: the notes on where an item comes from and the notes on gift and egg Pokémon (on the map, items and Pokémon screens) are taken from its pages, under the{" "}
-            <A href="https://creativecommons.org/licenses/by-nc-sa/2.5/">Creative Commons Attribution-NonCommercial-ShareAlike 2.5</A> licence. That is why Soul Link Tracker stays non-commercial, and why those notes stay under that licence.
+            <A href="https://creativecommons.org/licenses/by-nc-sa/2.5/">Creative Commons Attribution-NonCommercial-ShareAlike 2.5</A> licence. That is why the Nuzlocke Tracker stays non-commercial, and why those notes stay under that licence.
           </li>
           <li><A href="https://github.com/pret/pokeplatinum">pokeplatinum</A> (the Pokémon Platinum decompilation), <A href="https://github.com/kwsch/PKHeX">PKHeX</A> and community notes on the DS save format were read to find where the game keeps its data. None of their code is copied.</li>
           <li>The pixel lettering was drawn for this project.</li>
@@ -348,7 +348,7 @@ function Credits({ site }: { site: Site | null }) {
 export default function LegalPages({ page }: { page: LegalPage }) {
   const [site, setSite] = useState<Site | null>(null);
   useEffect(() => {
-    document.title = `${LEGAL_TITLES[page]} · Soul Link Tracker`;
+    document.title = `${LEGAL_TITLES[page]} · The Nuzlocke Tracker`;
     // A link to a part of a page (the privacy page's "Your choices") lands there once the page has been drawn.
     if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 0);
     fetch("/api/site").then((response) => (response.ok ? response.json() : null)).then(setSite, () => undefined);

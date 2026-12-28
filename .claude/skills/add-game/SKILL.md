@@ -1,9 +1,9 @@
 ---
 name: add-game
-description: Bring a new Pokémon DS game (Diamond/Pearl, HeartGold/SoulSilver, Black/White, Black 2/White 2) or a ROM hack into the soul link tracker end to end - live RAM reader, Pokémon decoding, game data, wild and special encounters, the drawn map pack, items, trainers and level caps, the web profile - with a check for every piece. Use when starting any new game or hack, when resuming one that is half done, or when asked what adding a game involves.
+description: Bring a new Pokémon DS game (Diamond/Pearl, HeartGold/SoulSilver, Black/White, Black 2/White 2) or a ROM hack into the Nuzlocke Tracker end to end - live RAM reader, Pokémon decoding, game data, wild and special encounters, the drawn map pack, items, trainers and level caps, the web profile - with a check for every piece. Use when starting any new game or hack, when resuming one that is half done, or when asked what adding a game involves.
 ---
 
-# Add a game or ROM hack to the soul link tracker
+# Add a game or ROM hack to the Nuzlocke Tracker
 
 This is the playbook. It is written from doing Platinum, the first and so far only game, so every phase says where Platinum does it today and what the next game will likely change. Follow the phases in order: each one's output is the next one's input, and each has a gate that must pass before moving on.
 

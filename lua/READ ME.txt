@@ -1,4 +1,4 @@
-SOUL LINK TRACKER - Nintendo DS Pokemon games in DeSmuME
+THE NUZLOCKE TRACKER - Nintendo DS Pokemon games in DeSmuME
 ========================================================
 
 You need: a Windows PC, desktop Chrome or Edge, DeSmuME and your Pokemon
