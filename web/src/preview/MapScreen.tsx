@@ -163,7 +163,8 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   const [findPartner, setFindPartner] = useState(0);
   // When there is no marker, say why (the owner could not tell): no partner yet, their game not connected, a reader that sends no position, a spot the map cannot place.
   const alone = state.runs.find((run) => run.id === state.runId)?.partner === "No partner yet";
-  const partnerNote = apiKind() === "preview" || partnerArea ? null
+  // (None in the preview or in the example run: there the partner is made up and has no game to be reading.)
+  const partnerNote = apiKind() === "preview" || apiKind() === "example" || partnerArea ? null
     : alone ? "No partner has joined this run yet."
       : partner.status === "waiting" ? `${partner.name}'s game isn't connected yet.`
         : partner.status === "stale" ? `Lost contact with ${partner.name}'s game.`

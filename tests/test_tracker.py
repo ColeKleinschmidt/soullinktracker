@@ -1624,8 +1624,8 @@ class ServerTests(unittest.TestCase):
             self.assertIn("script-src 'self' 'wasm-unsafe-eval'", headers["Content-Security-Policy"])
             self.assertNotIn("'unsafe-eval'", headers["Content-Security-Policy"].replace("'wasm-unsafe-eval'", ""))
             self.assertIn("object-src 'none'", headers["Content-Security-Policy"])
-            # Only the site itself may frame it (the start page shows the example run in a frame of the site), never another website.
-            self.assertIn("frame-ancestors 'self'", headers["Content-Security-Policy"])
+            # No website may put the site in a frame, its own pages included (a copy of the app in a frame was tried and taken out again: the start page shows pictures of the app).
+            self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
             self.assertIn("microphone=()", headers["Permissions-Policy"])
         self.assertEqual(self.request("/%2e%2e/%2e%2e/.env")[0], 404)
 

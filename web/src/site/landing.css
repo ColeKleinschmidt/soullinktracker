@@ -51,10 +51,17 @@
 .lp-fine a { text-underline-offset: 3px; }
 .lp-show { padding-bottom: 96px; }
 
-/* The example window: the app itself, in a frame of this same site (ExampleWindow.tsx), so it is drawn by the app's own code. The colour behind it is the app's own backdrop, so nothing flashes while it loads. */
-.lp-window .lp-app { display: block; width: 100%; height: 860px; border: 3px solid #1c2947; border-radius: 16px; background: linear-gradient(#5aa6d8, #2f6c9c); box-shadow: 0 5px 0 #1c294733; }
-.lp-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; margin-top: 14px; font-size: 15px; color: #52607f; }
-.lp-caption button { font: inherit; font-weight: 600; color: #1f5f93; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+/* The example window (ExampleWindow.tsx): pictures of the app itself (shots/, from tools/landing_shots.mjs), its own tab buttons, and a click on the picture opens the real example run. */
+.lp-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.lp-tabs button { font: inherit; font-weight: 600; font-size: 15px; min-height: 40px; padding: 0 18px; border-radius: 999px; border: 1.5px solid #b9cadb; background: #fff; color: #34436a; cursor: pointer; }
+.lp-tabs button:hover { background: #eef4fa; }
+.lp-tabs button[aria-pressed="true"] { background: #1c2947; border-color: #1c2947; color: #fff; }
+.lp-shot { position: relative; overflow: hidden; border: 3px solid #1c2947; border-radius: 16px; background: linear-gradient(#5aa6d8, #2f6c9c); box-shadow: 0 5px 0 #1c294733; }
+.lp-shot img { display: block; width: 100%; height: auto; }
+.lp-shot-open { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.lp-shot-open:hover { background: #ffffff14; }
+.lp-caption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 16px; font-size: 15px; color: #52607f; }
+.lp-caption span { max-width: 44em; }
 
 .lp-band { padding: 88px 0; }
 .lp-band.alt { background: #f1f6fa; }
@@ -118,11 +125,8 @@
   .lp-top .lp-link, .lp .lp-lg { display: none; }
   .lp-band { padding: 56px 0; }
   .lp-show { padding-bottom: 56px; }
-  /* The frame goes edge to edge, so the app gets the phone's whole width, as it does on its own page. */
-  .lp .lp-show { padding-left: 0; padding-right: 0; }
-  /* Not taller than most of the screen: a swipe on the frame scrolls the app, so some of the page has to stay in view to take hold of. */
-  .lp-window .lp-app { height: 560px; height: min(560px, 68svh); border-left-width: 0; border-right-width: 0; border-radius: 0; }
-  .lp-caption { padding: 0 20px; }
+  .lp-tabs { gap: 6px; }
+  .lp-tabs button { min-height: 44px; padding: 0 14px; }
   .lp-foot .cols > div:first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 480px) {
