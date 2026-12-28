@@ -1,6 +1,6 @@
 // Gate 1 of Phase 4 in docs/MULTIPLAYER_PLAN.md (battling): a battle against a party we wrote starts, is played and ends by pointing one of the game's own field tasks at data, with no
 // game code called at a moment of our choosing; the field comes back and the player's save is the same.
-//   SOULLINK_ROM=... SOULLINK_STATE=... node tools/lab/battle_proof.mjs [win|lose|link|flip|rng|cross]
+//   SOULLINK_ROM=... SOULLINK_STATE=... node tools/lab/battle_proof.mjs [win|lose|link|flip|rng|cross|fast]
 // The rest of Phase 4's gates, with the same start (what the opponent is, in the game's own terms, is below the list of modes):
 //   link: gate 3, the opponent's answers from data. The opponent battler gets the game's "the other machine answers" clients (the link battle's `Task_Link*`, which only acknowledge)
 //         and the answers (fight, move slot 2) are written into the battle server's inbox as the game's own clients write them (the server's message ring), when the server has asked.
@@ -9,6 +9,9 @@
 //   cross: gate 4 measured. One whole battle (both Pokemon at 7 hit points, both sides always the first move, so every turn is a speed tie) is played twice: as the host sees it (the
 //         human is battler 0) and as the guest sees it (flipped: the human is battler 1). The two games must agree on the random state and both sides' hit points at the start of every turn,
 //         on the hit points at the end, and on who won (the result word is each game's own: the side whose battler type is 0 is "us", so one is a win where the other is a loss).
+//   fast: the owner's choice for partner battles: text speed fast and the battle scene (the moves' animations) off, written in the Options copy of the battle's data (the game's Options, a u16: text
+//         speed in bits 0-3 (2 is fast), the battle scene in bit 7 (1 is off)). The same battle as `cross` is played with the player's own options and with these; the outcome must be the same
+//         (the options do not touch the random numbers) and it should take fewer frames.
 //   rng:  gate 2, the same data, seed and answers from games that differ (idle frames before, key timing, options) give the same random state at the start of every turn.
 // "win": the opponent's Pokemon has 1 HP. "lose": ours has. The keys are A pressed over and over (the first move every turn). Exits 0 when the result is the expected one, the game
 // is on the field again with no task, and every page of the save is the same as before apart from the bytes the game's own clock changes (found by a control run of as many frames).
@@ -22,8 +25,8 @@
 //     entry" (frontier) and "nothing copied back into the save" (debug, encounter.c UpdateFieldSystemFromDTO).
 import { boot, BIT } from "./nds.mjs";
 
-const mode = ["lose", "link", "flip", "rng", "cross"].includes(process.argv[2]) ? process.argv[2] : "win";
-const wired = mode === "link" || mode === "flip" || mode === "rng" || mode === "cross";
+const mode = ["lose", "link", "flip", "rng", "cross", "fast"].includes(process.argv[2]) ? process.argv[2] : "win";
+const wired = mode === "link" || mode === "flip" || mode === "rng" || mode === "cross" || mode === "fast";
 const K = (name) => 1 << BIT[name];
 const BASE_POINTER = 0x02101d2c;
 const SCRATCH = 0x023c8000, SIZE = 0x4000;
@@ -149,7 +152,9 @@ async function battle(cfg = {}) {
   copyPage(PAGE.pokedex, DEX, 0x400);
   copyPage(PAGE.records, RECORDS, 0x200); // the battle adds to this copy, so it must be one
   const player = g.peek(pageAt(PAGE.player), 0x34);
-  putBytes(OPTIONS, cfg.options ?? player.subarray(0, 4));
+  const options = (cfg.options ?? player.subarray(0, 4)).slice();
+  if (cfg.fastOptions) options[0] = (options[0] & ~0x8f) | 2 | 0x80; // text speed fast, battle scene off; the rest as the player has it
+  putBytes(OPTIONS, options);
   const info0 = player.slice(4, 36); // TrainerInfo: 32 bytes after the options
   const info1 = info0.slice();
   const name = [0x134, 0x149, 0x14a, 0x14a, 0xffff, 0xffff, 0xffff, 0xffff]; // "Jeff" in the game's characters
@@ -164,7 +169,7 @@ async function battle(cfg = {}) {
   putBytes(PARTY + PARTY_STRIDE + 8, mode === "win" || mode === "link" || mode === "flip" ? withHp(mon, 1) : mon);
   for (const i of [2, 3]) put(PARTY + PARTY_STRIDE * i, 6);
   if (mode === "lose") putBytes(PARTY + 8, withHp(mon, 1));
-  if (mode === "cross") { putBytes(PARTY + 8, withHp(mon, CROSS_HP)); putBytes(PARTY + PARTY_STRIDE + 8, withHp(mon, CROSS_HP)); } // both sides alike, low enough for the battle to end in a few turns
+  if (mode === "cross" || mode === "fast") { putBytes(PARTY + 8, withHp(mon, CROSS_HP)); putBytes(PARTY + PARTY_STRIDE + 8, withHp(mon, CROSS_HP)); } // both sides alike, low enough for the battle to end in a few turns
 
   // The FieldBattleDTO, laid out as include/field_battle_data_transfer.h declares it (4-byte pointers and enums).
   put(DTO + 0x00, 0x80000081);
@@ -206,7 +211,7 @@ async function battle(cfg = {}) {
   g.poke(field + 0x10, w32(SCRATCH + TASK));
   const point = (task, data) => { g.poke(SCRATCH + TASK + 4, w32(task | 1)); g.poke(SCRATCH + TASK + 0xc, w32(data)); };
   let phase = "encounter", result = 0, frame = 0;
-  const wire = wired ? newWire(g, { flip: cfg.flip ?? mode === "flip", delay: mode === "link" ? 150 : 0, move: mode === "cross" ? 1 : 2, seed: cfg.seed ?? 0x12345678 }) : null; // the word 1 is what the menus answer for the first move
+  const wire = wired ? newWire(g, { flip: cfg.flip ?? mode === "flip", delay: mode === "link" ? 150 : 0, move: mode === "cross" || mode === "fast" ? 1 : 2, seed: cfg.seed ?? 0x12345678 }) : null; // the word 1 is what the menus answer for the first move
   for (; frame < (cfg.limit ?? 8000) && phase !== "done"; frame++) {
     if (mode === "rng" && wire.rngs.length >= 4) return { rngs: wire.rngs };
     if (wire && phase === "battle") wire.step(frame);
@@ -227,7 +232,7 @@ async function battle(cfg = {}) {
     g.frames(1, phase === "battle" && (frame + (cfg.keyPhase ?? 0)) % (cfg.every ?? 60) < 4 ? K("a") : 0, 0);
   }
   if (mode === "rng") return { rngs: wire.rngs };
-  if (mode === "cross") return { phase, result, trace: wire.trace, hp: wire.hp, order: wire.order, frames: frame };
+  if (mode === "cross" || mode === "fast") return { phase, result, trace: wire.trace, hp: wire.hp, order: wire.order, frames: frame };
   g.frames(60);
   const changed = [];
   for (const [i, before] of pages) {
@@ -277,6 +282,13 @@ async function control(frames) {
   return { changed, motion: movement(g) };
 }
 
+if (mode === "fast") {
+  const own = await battle({ every: 20, limit: 12000 });
+  const quick = await battle({ every: 20, limit: 12000, fastOptions: true });
+  const key = (r) => JSON.stringify([r.trace, r.hp, r.order, r.result]);
+  console.log(`fast: with the player's own options ${own.frames} frames (${own.trace.length} turns); with fast text and the battle scene off ${quick.frames} frames (${quick.trace.length} turns); same outcome: ${key(own) === key(quick)}`);
+  process.exit(own.phase === "done" && quick.phase === "done" && key(own) === key(quick) && quick.frames < own.frames ? 0 : 1);
+}
 if (mode === "cross") {
   // Gate 4: the same battle seen from both machines.
   // Several seeds: the speed tie of each turn and the last blow come out differently from seed to seed.
