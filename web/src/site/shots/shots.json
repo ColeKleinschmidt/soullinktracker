@@ -5,7 +5,7 @@
     "label": "Party",
     "file": "wide-party.webp",
     "width": 1200,
-    "height": 860
+    "height": 970
   },
   {
     "layout": "wide",
@@ -13,7 +13,7 @@
     "label": "PC",
     "file": "wide-pc.webp",
     "width": 1200,
-    "height": 860
+    "height": 970
   },
   {
     "layout": "wide",
@@ -21,7 +21,7 @@
     "label": "Pokémon",
     "file": "wide-pokemon.webp",
     "width": 1200,
-    "height": 860
+    "height": 970
   },
   {
     "layout": "wide",
@@ -29,7 +29,7 @@
     "label": "Map",
     "file": "wide-map.webp",
     "width": 1200,
-    "height": 860
+    "height": 970
   },
   {
     "layout": "wide",
@@ -37,7 +37,7 @@
     "label": "Trainers",
     "file": "wide-trainers.webp",
     "width": 1200,
-    "height": 860
+    "height": 970
   },
   {
     "layout": "wide",
@@ -45,7 +45,7 @@
     "label": "Team builder",
     "file": "wide-team.webp",
     "width": 1200,
-    "height": 860
+    "height": 970
   },
   {
     "layout": "narrow",

@@ -280,7 +280,8 @@ html { scrollbar-gutter: stable; }
     display: flex;
     flex-direction: column;
     height: calc(100dvh - var(--header-height, 7rem) - 2.25rem);
-    min-height: 38rem;
+    /* Never less than the six rows' text needs (a row is 56 px of text; at 38rem a row was exactly that and the names touched the card's edges, seen in a 860 px tall window): a window shorter than this scrolls a little. */
+    min-height: 45rem;
   }
   .one-screen > * { margin-block: 0 !important; }
   .one-screen > * + * { margin-top: 0.6rem !important; }

@@ -28,7 +28,7 @@ const STAND_IN = 5182;
 const TABS = [["Party", "Party", "party"], ["PC", "PC", "pc"], ["Pokémon", "Pokémon", "pokemon"], ["Map", "Map", "map"], ["Trainers", "Trainers", "trainers"], ["Team", "Team builder", "team"]];
 /** The layouts: the app's own window size when the picture is taken, and how sharp the file is (the device pixel ratio). The page shows a picture at most 1096 px wide (wide) or 700 (narrow). */
 const LAYOUTS = [
-  { name: "wide", width: 1200, height: 860, scale: 1.5 },
+  { name: "wide", width: 1200, height: 970, scale: 1.5 },
   // Not a real phone width: the app's own layout under about 640 px has no card text and overlaps its tab labels (TODO.md), which a picture on the start page must not show.
   { name: "narrow", width: 720, height: 900, scale: 1.5 },
 ];
