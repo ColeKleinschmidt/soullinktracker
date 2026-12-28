@@ -1,0 +1,180 @@
+// A battle between two real pages, played by scripts (docs/MULTIPLAYER_PLAN.md, Phase 4): Ash (a headless browser as player 1, his own game) challenges Jeff (the rig's browser, player 2)
+// through the partner's menu in the game, Jeff accepts in his, and both press A through the game's own battle (the first menu choices are FIGHT and the first move). Then it checks that
+// both games are back on the field (the partner's menu opens on each), and, with `abort`, that a battle called off by Jeff's page closing puts Ash's game back.
+//   node tools/two_player/rig.mjs up     (then stop the roaming and trading scripts: Jeff must stand still; this script does it)
+//   SOULLINK_ROM=<game file> SOULLINK_OWNER_STATE=<owner.slstate> node tools/two_player/battle_check.mjs [full | abort | both] [<folder for the pictures>]
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { DIR, JEFF_PORT, config, connect, launchChrome, need, sleep, startPlaying, wipe } from "./lib.mjs";
+
+const mode = process.argv[2] ?? "both";
+const out = resolve(process.argv[3] ?? `${DIR}/battle_check`).replaceAll("\\", "/");
+mkdirSync(out, { recursive: true });
+const cfg = config();
+const rom = need("SOULLINK_ROM", "the game file");
+const state = need("SOULLINK_OWNER_STATE", "Ash's saved game, a packed .slstate (tools/two_player/make_states.mjs makes one)");
+const say = (...parts) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0).padStart(4)}s]`, ...parts);
+const T0 = Date.now();
+
+// Jeff must stand still: the scripts that roam and trade for him stop.
+for (const name of ["wander", "trader"]) writeFileSync(`${DIR}/${name}.stop`, "");
+await sleep(3000);
+
+const port = 9700 + Math.floor(Math.random() * 90);
+wipe(`${out}/profile`);
+const chrome = launchChrome(port, `${out}/profile`);
+const ash = await connect(port);
+const jeff = await connect(JEFF_PORT);
+await jeff.send("Runtime.enable");
+
+/** What came down each player's line, on sockets of their own (a socket is a page to the server: they are closed before a page is, so that the server sees the player leave). */
+const heard = { ash: [], jeff: [] };
+const sockets = [];
+function listen(name, index) {
+  const key = encodeURIComponent(cfg.players[index]).replaceAll("%2F", "/").replaceAll("%3A", ":");
+  const line = new WebSocket(`${cfg.url.replace("http", "ws")}/api/ws?key=${key}`, { headers: { Origin: cfg.url, Cookie: `soul_link_session=${cfg.tokens[index]}` } });
+  line.onmessage = (event) => { try { const said = JSON.parse(String(event.data)); if (said.t === "battle") { heard[name].push({ ...said, at: Date.now() }); if (said.what !== "answer") say(name, "heard", said.what, said.why ?? ""); } } catch { /* not ours */ } };
+  // The server closes a line that says nothing for a while: a ping now and then keeps it (as the page's own does).
+  const alive = setInterval(() => { if (line.readyState === 1) line.send('{"t":"ping"}'); }, 20000);
+  line.onclose = () => clearInterval(alive);
+  sockets.push(line);
+}
+const closeListeners = () => { for (const line of sockets.splice(0)) { line.onmessage = null; line.close(); } };
+
+/** A picture of both screens of the game. */
+const shotGame = async (page, name) => {
+  const clip = await page.run("(() => { document.querySelector('.emu-canvas').scrollIntoView({ block: 'center' }); const r = document.querySelector('.emu-canvas').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height, scale: 1 }; })()");
+  const r = await page.send("Page.captureScreenshot", { format: "png", clip });
+  writeFileSync(`${out}/${name}.png`, Buffer.from(r.result.data, "base64"));
+};
+/** The Start menu's green frame at the top right: a menu of ours (or a message box of the game's) is up. */
+const menuUp = (page) => page.run("(() => { const s = document.createElement('canvas'); s.width = 256; s.height = 192; const d = s.getContext('2d'); d.imageSmoothingEnabled = false; const c = document.querySelector('.emu-canvas'); d.drawImage(c, 0, 0, c.width, c.height / 2, 0, 0, 256, 192); const p = d.getImageData(157, 6, 1, 1).data; return Math.abs(p[0] - 165) < 12 && Math.abs(p[1] - 231) < 12; })()");
+const press = async (page, code, hold = 120, after = 350) => { await page.focusGame(); await page.tap(code, hold, after); };
+const openMenu = (page) => page.clickText(".emu-panel button", "their party and trading");
+const waitFor = async (what, check, ms) => { for (const start = Date.now(); Date.now() - start < ms; await sleep(250)) if (await check()) return true; say("gave up waiting for", what); return false; };
+const results = [];
+const check = (name, ok, more = "") => { results.push({ name, ok }); say(ok ? "PASS" : "FAIL", name, more); };
+
+try {
+  await startPlaying(ash, { url: cfg.url, token: cfg.tokens[0], rom, state });
+  await sleep(3000);
+  say("Ash is playing; Jeff's page:", await jeff.run("document.querySelector('.emu-panel')?.dataset.playing"));
+  listen("ash", 0);
+  listen("jeff", 1);
+
+  /** Ash opens the partner's menu, goes to BATTLE and presses A; Jeff's menu opens by itself on the challenge and he accepts. Resolves when the battle is on (a `start` came to both). */
+  async function challenge(tag) {
+    heard.ash.length = 0; heard.jeff.length = 0;
+    await openMenu(ash);
+    check(`${tag}: the partner's menu opens`, await waitFor("Ash's menu", () => menuUp(ash), 6000));
+    await shotGame(ash, `${tag}-1-ash-menu`);
+    await press(ash, "ArrowDown"); await press(ash, "ArrowDown");
+    await shotGame(ash, `${tag}-2-ash-battle-entry`);
+    await press(ash, "KeyX", 120, 1500);
+    await shotGame(ash, `${tag}-3-ash-asking`);
+    check(`${tag}: Jeff's menu opens on the challenge by itself`, await waitFor("Jeff's menu", () => menuUp(jeff), 8000));
+    await shotGame(jeff, `${tag}-4-jeff-asked`);
+    await press(jeff, "KeyX", 120, 800); // ACCEPT
+    check(`${tag}: the battle starts for both`, await waitFor("start", () => heard.ash.some((s) => s.what === "start") && heard.jeff.some((s) => s.what === "start"), 12000));
+  }
+
+  /** Both press A through the battle (and, now and then, Right then A, which sends out the next Pokémon of a party menu). Ends when nothing has been answered for `quiet` seconds. */
+  async function play(tag, { seconds, quiet = 30, between } = {}) {
+    const began = Date.now();
+    let last = Date.now();
+    let seen = 0;
+    for (let n = 0; Date.now() - began < seconds * 1000; n++) {
+      for (const [page, name] of [[ash, "ash"], [jeff, "jeff"]]) {
+        if (n % 14 === 13) { await press(page, "ArrowRight", 110, 150); }
+        // B backs out of a menu that A and Right wandered into (the party menu opened on purpose: nothing there is a faint's replacement, which cannot be left).
+        if (n % 14 === 5 || n % 14 === 9) await press(page, "KeyZ", 110, 120);
+        await press(page, "KeyX", 110, 120);
+        void name;
+      }
+      const answered = heard.ash.filter((s) => s.what === "answer").length + heard.jeff.filter((s) => s.what === "answer").length;
+      if (answered !== seen) { seen = answered; last = Date.now(); }
+      if (heard.ash.some((s) => s.what === "abort") || heard.jeff.some((s) => s.what === "abort")) { say("an abort came"); break; }
+      if (n % 30 === 0) {
+        await shotGame(ash, `${tag}-ash-${String(n).padStart(4, "0")}`); await shotGame(jeff, `${tag}-jeff-${String(n).padStart(4, "0")}`);
+        // How the game is running (two browsers, a server and these scripts share one computer, so this is the worst case): frames a second against 60, and the cost of a frame.
+        const stats = (page) => page.run("JSON.stringify((() => { const s = window.__emuStats; return s && { fps: Math.round(s.fps), ratio: Math.round(s.ratio * 100) / 100, lagging: s.lagging, frameMs: s.cost && Math.round(s.cost.frame * 100) / 100 }; })())");
+        say(tag, "speed: Ash", await stats(ash), "Jeff", await stats(jeff));
+      }
+      if (between) await between(n, Date.now() - began);
+      if (seen >= 4 && Date.now() - last > quiet * 1000) { say("quiet for", quiet, "s after", seen, "answers"); break; }
+    }
+    say(tag, "answers: ash", heard.ash.filter((s) => s.what === "answer").length, "heard by Ash;", heard.jeff.filter((s) => s.what === "answer").length, "heard by Jeff");
+    return seen;
+  }
+
+  /** The field is alive on a page: the partner's menu opens again (the game is idle on the field), and closes. */
+  async function fieldAlive(page, tag) {
+    for (let i = 0; i < 4; i++) { await press(page, "KeyX", 110, 500); }
+    await sleep(500);
+    await openMenu(page);
+    const up = await waitFor(`${tag}'s menu after the battle`, () => menuUp(page), 6000);
+    await shotGame(page, `${tag}-field`);
+    if (up) await press(page, "KeyZ", 110, 600);
+    return up;
+  }
+
+  if (mode === "full" || mode === "both") {
+    await challenge("full");
+    await sleep(2000);
+    await shotGame(ash, "full-5-ash-begun"); await shotGame(jeff, "full-5-jeff-begun");
+    let tried = false;
+    const answered = await play("full", {
+      seconds: 480,
+      between: async (n, ms) => {
+        // A save state loaded in the middle of a battle is refused (the game goes on).
+        if (!tried && ms > 25000) {
+          tried = true;
+          await ash.clickText(".emu-panel button", "Saves");
+          await sleep(800);
+          await shotGame(ash, "full-6-ash-saves");
+          const loaded = await ash.clickText("dialog button", "Load");
+          await sleep(1500);
+          say("tried to load a state in the battle: clicked", loaded, "| dialogs:", await ash.run("JSON.stringify([...document.querySelectorAll('dialog')].filter((d) => d.open).map((d) => d.innerText.split(String.fromCharCode(10)).join(' | ').slice(0, 200)))"));
+          // Closed as a person closes it (Escape): the page holds the game while a dialog is open and lets it go when it closes.
+          await ash.tap("Escape", 100, 800);
+          say("dialogs after Escape:", await ash.run("[...document.querySelectorAll('dialog')].filter((d) => d.open).length"), "| the page says:", await ash.run("document.querySelector('.emu-panel')?.innerText.split(String.fromCharCode(10)).join(' | ').slice(-200)"));
+          await shotGame(ash, "full-7-ash-after-load");
+        }
+      },
+    });
+    check("full: answers went both ways", heard.ash.some((s) => s.what === "answer") && heard.jeff.some((s) => s.what === "answer"), `(${answered})`);
+    check("full: no abort", !heard.ash.some((s) => s.what === "abort") && !heard.jeff.some((s) => s.what === "abort"));
+    await sleep(6000);
+    check("full: Ash's game is on the field again", await fieldAlive(ash, "full-ash"));
+    check("full: Jeff's game is on the field again", await fieldAlive(jeff, "full-jeff"));
+  }
+
+  if (mode === "abort" || mode === "both") {
+    await challenge("abort");
+    await sleep(2000);
+    await play("abort", { seconds: 14, quiet: 999 });
+    // Jeff's page goes away in the middle of it: the sockets of this script first (a socket is a page to the server), then the page.
+    closeListeners();
+    await jeff.send("Page.navigate", { url: "about:blank" });
+    say("Jeff's page closed");
+    await sleep(6000);
+    await shotGame(ash, "abort-7-ash-after");
+    // Ash's game is put back to the moment before the battle began: a message says why, and the field is alive.
+    check("abort: Ash is told in the game's message box", await waitFor("Ash's message", () => menuUp(ash), 8000));
+    await press(ash, "KeyX", 110, 800);
+    await sleep(500);
+    check("abort: Ash's game is on the field again", await fieldAlive(ash, "abort-ash"));
+  }
+} catch (problem) {
+  say("FAILED", problem);
+  results.push({ name: "the script ran", ok: false });
+} finally {
+  say("errors Ash:", JSON.stringify(ash.logs.slice(0, 6)));
+  say("errors Jeff:", JSON.stringify(jeff.logs.slice(0, 6)));
+  closeListeners();
+  ash.close();
+  jeff.close();
+  chrome.kill();
+  say(results.every((r) => r.ok) && results.length ? "ALL PASS" : "NOT ALL PASS", `${results.filter((r) => r.ok).length}/${results.length}`);
+}
+process.exit(0);

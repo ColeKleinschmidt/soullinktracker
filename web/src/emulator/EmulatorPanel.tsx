@@ -834,11 +834,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
           if (message.what === "challenged") menuApi.current.challenged();
         },
         battleBegan: (id) => { battle.current?.began(id); menuApi.current.battleBegan(); },
-        battleEnded: (id, ok, why) => {
-          battle.current?.ended(id);
-          // A battle called off tells the player why, in the game's message box (one played out needs no word: the game has said it all).
-          if (!ok && why) menuApi.current.notice(why);
-        },
+        // A battle called off tells the player why (one played out needs no word: the game has said it all).
+        battleEnded: (id, ok, why) => { battle.current?.ended(id, ok, why); menuApi.current.battleEnded(ok, why); },
         hotkey,
         fastForward: setFastHeld,
         pads: setPads,

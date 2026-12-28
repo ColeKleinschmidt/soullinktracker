@@ -1021,6 +1021,9 @@ function afterRestore() {
 }
 
 async function putStateBack(ticket: number, bytes: Uint8Array) {
+  // Not in a battle with the partner (from its start to the game being back on the field): it would be left half-played, the other page waiting, and Undo would bring back a game
+  // that nothing steers.
+  if (battleRun) { post({ type: "stateLoaded", ticket, ok: false, canUndo: !!undo }); return; }
   const raw = await unpackState(bytes);
   const before = raw && core ? snapshot() : null;
   if (!raw || !before || !restore(raw)) {
@@ -1035,6 +1038,7 @@ async function putStateBack(ticket: number, bytes: Uint8Array) {
 }
 
 function undoLoad(ticket: number) {
+  if (battleRun) { post({ type: "stateLoaded", ticket, ok: false, canUndo: !!undo }); return; }
   const back = undo;
   const now = back ? snapshot() : null;
   if (!back || !restore(back)) {

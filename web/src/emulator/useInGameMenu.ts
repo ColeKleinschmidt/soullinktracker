@@ -204,6 +204,14 @@ export function useInGameMenu({ session, trade, battle, partner, online, playing
     session.current?.meetMenu();
   }, [playing, session]);
 
+  /** A battle was called off before or while it was played (`why`): the battle screen, if it is up, shows the reason from the controller; otherwise the game's message box says it. */
+  const battleEnded = useCallback((ok: boolean, why: string) => {
+    if (ok || !why || !playing) return;
+    if (menuNow.current.stage === "battle") return;
+    battle?.acknowledge();
+    if (menuNow.current.stage === "closed") go({ stage: "look", cursor: 0, note: why });
+  }, [playing, battle, go]);
+
   /** The game's battle began: our menus go (the game has taken the screen). */
   const battleBegan = useCallback(() => {
     if (menuNow.current.stage === "closed") return;
@@ -211,5 +219,5 @@ export function useInGameMenu({ session, trade, battle, partner, online, playing
     setMenu(CLOSED);
   }, []);
 
-  return { open, talk, pressed, notice, lookOver, picked, chosen, challenged, battleBegan, isOpen: menu.stage !== "closed" };
+  return { open, talk, pressed, notice, lookOver, picked, chosen, challenged, battleBegan, battleEnded, isOpen: menu.stage !== "closed" };
 }

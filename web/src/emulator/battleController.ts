@@ -24,12 +24,16 @@ export interface BattleView {
 
 export const NO_BATTLE: BattleView = { stage: "idle", battle: 0, note: null, busy: false };
 
+/** How long the player's acceptance waits for the site's start before the player is told the other game did not answer (the site says nothing to an acceptance that came too late). */
+export const ACCEPT_WAIT_MS = 15_000;
+
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const whole = (value: unknown) => (typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0);
 
 export class BattleController {
   private view: BattleView = NO_BATTLE;
   private readonly listeners = new Set<() => void>();
+  private wait: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly session: BattleSession) {}
 
@@ -60,8 +64,12 @@ export class BattleController {
     if (this.view.stage !== "asked" || this.view.busy) return;
     this.set({ busy: true, note: null });
     const result = await this.session.battleOffer("accept", this.view.battle || undefined);
-    // The site's start (or a refusal of the party) ends the waiting.
-    if (!result.ok) this.set({ busy: false, note: result.why || "The challenge could not be taken." });
+    // The site's start (or a refusal of the party) ends the waiting; if neither comes (the challenge ran out as the party went up) the player is told.
+    if (!result.ok) return this.set({ busy: false, note: result.why || "The challenge could not be taken." });
+    clearTimeout(this.wait);
+    this.wait = setTimeout(() => {
+      if (this.view.busy && this.view.stage === "asked") this.set({ busy: false, note: "Your partner's game did not answer." });
+    }, ACCEPT_WAIT_MS);
   }
 
   decline() {
@@ -84,6 +92,7 @@ export class BattleController {
 
   /** What the site said of the challenge (the worker passes on what is the page's to show). */
   handle(message: Record<string, unknown>) {
+    clearTimeout(this.wait);
     const battle = whole(message.battle);
     switch (message.what) {
       case "challenging": this.set({ stage: "asking", battle, busy: false, note: null }); break;
@@ -98,11 +107,13 @@ export class BattleController {
 
   /** The game's battle began. */
   began(battle: number) {
+    clearTimeout(this.wait);
     this.set({ stage: "playing", battle, busy: false, note: null });
   }
 
-  /** The battle is over, played out or called off (the worker has the game back on the field either way). */
-  ended(_battle: number) {
-    this.set({ ...NO_BATTLE });
+  /** The battle is over, played out (`ok`) or called off (`why` says why: kept as the note, for the screen that is up to show). The worker has the game back on the field either way. */
+  ended(_battle: number, ok: boolean, why: string) {
+    clearTimeout(this.wait);
+    this.set({ ...NO_BATTLE, note: ok ? null : why || null });
   }
 }

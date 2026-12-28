@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { BattleController, type BattleSession } from "./battleController";
+import { describe, expect, it, vi } from "vitest";
+import { ACCEPT_WAIT_MS, BattleController, type BattleSession } from "./battleController";
 
 function make(answer: { ok: boolean; why: string } = { ok: true, why: "" }) {
   const log: unknown[] = [];
@@ -59,8 +59,8 @@ describe("the partner's challenge", () => {
     expect(controller.snapshot()).toMatchObject({ stage: "starting", battle: 5, busy: false });
     controller.began(5);
     expect(controller.snapshot().stage).toBe("playing");
-    controller.ended(5);
-    expect(controller.snapshot()).toMatchObject({ stage: "idle", battle: 0 });
+    controller.ended(5, true, "");
+    expect(controller.snapshot()).toMatchObject({ stage: "idle", battle: 0, note: null });
   });
 
   it("is refused with decline, and stays to be answered when the site would not take the party", async () => {
@@ -79,6 +79,23 @@ describe("the partner's challenge", () => {
     controller.handle({ what: "challenged", battle: 5 });
     await controller.accept();
     expect(controller.snapshot()).toMatchObject({ stage: "asked", busy: false, note: "Stand in the game with nothing open to battle." });
+  });
+
+  it("tells the player when nothing comes of an acceptance, and why a battle was called off", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller } = make();
+      controller.handle({ what: "challenged", battle: 5 });
+      await controller.accept();
+      expect(controller.snapshot().busy).toBe(true);
+      vi.advanceTimersByTime(ACCEPT_WAIT_MS + 1);
+      expect(controller.snapshot()).toMatchObject({ stage: "asked", busy: false, note: "Your partner's game did not answer." });
+      controller.began(5);
+      controller.ended(5, false, "The two games did not stay the same battle.");
+      expect(controller.snapshot()).toMatchObject({ stage: "idle", note: "The two games did not stay the same battle." });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("is over when the partner takes it back or leaves", () => {
