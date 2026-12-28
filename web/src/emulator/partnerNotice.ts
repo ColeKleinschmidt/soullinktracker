@@ -13,9 +13,8 @@ export interface Notice {
   icon: NoticeIcon;
   /** The first line: who wants what. */
   text: string;
-  /** The second line when the player's game is free to answer at once, and when it is not (a battle, a menu, a message). */
-  ready: string;
-  busy: string;
+  /** The second line: which key answers (the tab is drawn only while the game is free to be answered at once). */
+  hint: string;
 }
 
 export interface NoticeInput {
@@ -35,22 +34,31 @@ export function noticeFor(input: NoticeInput): Notice | null {
   if (!playing || !partner) return null;
   const press = hotkey ? `Press ${hotkey}` : "Open the partner menu";
   if (input.battlesOn && battle.stage === "asked") {
-    return { key: `battle:${battle.battle}`, icon: "BATTLE", text: `${partner} wants to battle!`, ready: `${press} to answer`, busy: "Answer when you are free" };
+    return { key: `battle:${battle.battle}`, icon: "BATTLE", text: `${partner} wants to battle!`, hint: `${press} to answer` };
   }
   if (input.tradesOn && trade.theirs && !trade.mine && (trade.stage === "choosing" || trade.stage === "working")) {
-    return { key: `trade:${trade.theirs.id}`, icon: "TRADE", text: `${partner} offers a trade!`, ready: `${press} to look`, busy: "Look when you are free" };
+    return { key: `trade:${trade.theirs.id}`, icon: "TRADE", text: `${partner} offers a trade!`, hint: `${press} to look` };
   }
   return null;
 }
+
+/** The notices the player has seen (opened the menu while they waited), most recent last, so that one is not shown again after another has come and gone. */
+export const SEEN_KEPT = 20;
+export const markSeen = (seen: readonly string[], key: string): readonly string[] => (seen.includes(key) ? seen : [...seen.slice(1 - SEEN_KEPT), key]);
+/** The notice, unless the player has seen it. */
+export const unseen = (notice: Notice | null, seen: readonly string[]): Notice | null => (notice && !seen.includes(notice.key) ? notice : null);
 
 /** How long the tab takes to come in and to go out. */
 export const SLIDE_MS = 150;
 /** Two notices closer than this ring once (a partner who changes their offer again and again is not a bell). */
 export const RING_GAP_MS = 2500;
 
-/** The tab's own time: when it came, whether it rang, and how far in it is at a moment. Times are the page's clock in milliseconds (the worker's `performance.now()`). */
+/** The tab's own time: when it came, whether it rang, and how far in it is at a moment. Times are the page's clock in milliseconds (the worker's `performance.now()`). It is on show only
+ *  while the player's game is free (nothing open, no battle: the game never puts a pop-up over its own windows); a notice that comes while it is not rings at once and slides in when the game
+ *  is free. */
 export class NoticeTab {
   private current: Notice | null = null;
+  private free = false;
   private since = 0;
   private leaving: { notice: Notice; at: number; from: number; since: number } | null = null;
   private rang = -Infinity;
@@ -59,7 +67,7 @@ export class NoticeTab {
   set(next: Notice | null, now: number): boolean {
     const was = this.current;
     if (!next) {
-      if (was) this.leaving = { notice: was, at: now, from: this.fraction(now), since: this.since };
+      if (was && this.free) this.leaving = { notice: was, at: now, from: this.fraction(now), since: this.since };
       this.current = null;
       return false;
     }
@@ -72,6 +80,20 @@ export class NoticeTab {
     return true;
   }
 
+  /** Whether the notice is waiting (on show or not). */
+  waiting(): boolean {
+    return this.current !== null;
+  }
+
+  /** The game is free (true) or not (false) at `now`; true when what is on show changed with it (a tab comes in when the game becomes free, and goes at once when it does not). */
+  allow(free: boolean, now: number): boolean {
+    if (free === this.free) return false;
+    this.free = free;
+    if (free) this.since = now;
+    else this.leaving = null;
+    return this.current !== null;
+  }
+
   /** How far in the tab is while it stays (0 at the edge of the screen, 1 in its place), slowing as it arrives. */
   private fraction(now: number): number {
     const t = Math.min(1, Math.max(0, (now - this.since) / SLIDE_MS));
@@ -80,6 +102,7 @@ export class NoticeTab {
 
   /** What to draw at `now`: the notice, how far in it is, and how long (ms) it has been up (the icon's animation runs from that); null when nothing is on show. */
   view(now: number): { notice: Notice; shown: number; age: number } | null {
+    if (!this.free) return null;
     if (this.current) return { notice: this.current, shown: this.fraction(now), age: now - this.since };
     const out = this.leaving;
     if (!out) return null;
@@ -93,6 +116,7 @@ export class NoticeTab {
 
   /** Whether anything is still moving (the worker draws on at its own pace when the game runs; when it is paused it draws once more after this long). */
   settling(now: number): boolean {
+    if (!this.free) return false;
     return this.current ? now - this.since < SLIDE_MS : !!this.leaving;
   }
 }

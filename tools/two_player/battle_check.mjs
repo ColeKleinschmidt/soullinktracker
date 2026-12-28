@@ -49,6 +49,8 @@ const shotGame = async (page, name) => {
 };
 /** The Start menu's green frame at the top right: a menu of ours (or a message box of the game's) is up. */
 const menuUp = (page) => page.run("(() => { const s = document.createElement('canvas'); s.width = 256; s.height = 192; const d = s.getContext('2d'); d.imageSmoothingEnabled = false; const c = document.querySelector('.emu-canvas'); d.drawImage(c, 0, 0, c.width, c.height / 2, 0, 0, 256, 192); const p = d.getImageData(157, 6, 1, 1).data; return Math.abs(p[0] - 165) < 12 && Math.abs(p[1] - 231) < 12; })()");
+/** The notice's tab is up on the top screen's top right: its white window covers the left part of the screen at the top, where the game's own Start menu (from x 154) is not (a share of near-white pixels in a patch of it). */
+const tabUp = (page) => page.run("(() => { const s = document.createElement('canvas'); s.width = 256; s.height = 192; const d = s.getContext('2d', { willReadFrequently: true }); d.imageSmoothingEnabled = false; const c = document.querySelector('.emu-canvas'); d.drawImage(c, 0, 0, c.width, c.height / 2, 0, 0, 256, 192); const p = d.getImageData(100, 6, 48, 34).data; let white = 0; for (let i = 0; i < p.length; i += 4) if (Math.min(p[i], p[i + 1], p[i + 2]) > 225) white++; return white / (p.length / 4) > 0.45; })()");
 const press = async (page, code, hold = 120, after = 350) => { await page.focusGame(); await page.tap(code, hold, after); };
 /** The bottom screen is the green party panel (the party menu is up). */
 const green = (page) => page.run("(() => { const s = document.createElement('canvas'); s.width = 256; s.height = 192; const d = s.getContext('2d'); d.imageSmoothingEnabled = false; const c = document.querySelector('.emu-canvas'); d.drawImage(c, 0, c.height / 2, c.width, c.height / 2, 0, 0, 256, 192); const p = d.getImageData(128, 96, 1, 1).data; return p[1] > p[0] * 1.4 && p[1] > p[2] * 1.2 && p[1] > 80; })()");
@@ -192,21 +194,28 @@ try {
     await press(ash, "KeyX", 120, 1500);
     await sleep(500);
     await shotGame(jeff, "notice-1-jeff-busy-0.5s");
+    const early = await tabUp(jeff);
     await sleep(1500);
     await shotGame(jeff, "notice-2-jeff-busy-2s");
     check("notice: the challenge came to Jeff's page", heard.jeff.some((s) => s.what === "challenged"));
-    // The game is free again (B closes the Start menu): the second line changes to the key.
-    await press(jeff, "KeyZ", 120, 1500);
+    check("notice: no tab over the game's own Start menu while it is open", !early && !(await tabUp(jeff)));
+    // The game is free again (B closes the Start menu): the tab slides in, with the key that answers.
+    await press(jeff, "KeyZ", 120, 300);
+    check("notice: the tab comes in when the game is free", await waitFor("the tab", () => tabUp(jeff), 3000));
+    await sleep(500);
     await shotGame(jeff, "notice-3-jeff-free");
     // The key opens the partner menu on the challenge, and the tab goes under it.
     await press(jeff, "KeyT", 120, 1200);
     await shotGame(jeff, "notice-4-jeff-menu");
-    check("notice: the key opens the menu on the challenge", await waitFor("Jeff's menu", () => menuUp(jeff), 4000));
+    check("notice: the key opens the menu on the challenge", await waitFor("Jeff's menu", () => menuUp(jeff), 4000) && !(await tabUp(jeff)));
     // DECLINE: Ash is told, the tab does not come back.
     await press(jeff, "ArrowDown"); await press(jeff, "KeyX", 120, 1500);
     await shotGame(jeff, "notice-5-jeff-declined");
     await shotGame(ash, "notice-6-ash-told");
     check("notice: Ash was told it was declined", heard.ash.some((s) => s.what === "declined"));
+    // The player has answered it: closing the menu leaves no tab.
+    await press(jeff, "KeyZ", 120, 1500);
+    check("notice: no tab after the challenge was answered", !(await tabUp(jeff)));
   }
 
   if (mode === "noticetrade") {
@@ -225,10 +234,14 @@ try {
     await shotGame(ash, "nt-3-ash-offered");
     await sleep(1000);
     await shotGame(jeff, "nt-4-jeff-busy");
-    await press(jeff, "KeyZ", 120, 1500);
+    check("noticetrade: no tab over the game's own Start menu while it is open, and the offer did not open our menu", !(await tabUp(jeff)));
+    await press(jeff, "KeyZ", 120, 300);
+    check("noticetrade: the tab comes in when the game is free", await waitFor("the tab", () => tabUp(jeff), 3000));
+    await sleep(500);
     await shotGame(jeff, "nt-5-jeff-free");
     await press(jeff, "KeyT", 120, 1500);
     await shotGame(jeff, "nt-6-jeff-menu");
+    check("noticetrade: the key opens the menu on the offer and the tab goes", (await menuUp(jeff)) && !(await tabUp(jeff)));
   }
 
   if (mode === "party") {

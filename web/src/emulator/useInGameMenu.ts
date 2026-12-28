@@ -9,7 +9,7 @@ import { BOX_SIZE, readBoxMon } from "./pokemonBytes";
 import type { EmulatorSession } from "./session";
 import type { TradeController, TradeView } from "./tradeController";
 import { NO_BATTLE, type BattleController } from "./battleController";
-import { noticeFor } from "./partnerNotice";
+import { markSeen, noticeFor, unseen } from "./partnerNotice";
 import { TitleAlert } from "./titleAlert";
 import type { UiButton } from "./ui";
 import type { TradeOffer } from "./protocol";
@@ -79,14 +79,14 @@ export function useInGameMenu({ session, trade, battle, partner, online, playing
 
   // The partner is waiting on the player (a challenge, an offer): the game draws a tab and rings, and a page in the background says it in its title. Once the player has opened the
   // menu while it waits they have seen it, and it is not drawn again.
-  const [seen, setSeen] = useState<string | null>(null);
+  const [seen, setSeen] = useState<readonly string[]>([]);
   const waiting = useMemo(() => noticeFor({
     playing, partner, battle: battleView, battlesOn: !!battle && state.rules.partnerBattles !== false, trade: view, tradesOn: !!trade && state.rules.partnerTrades !== false, hotkey,
   }), [playing, partner, battleView, battle, state.rules.partnerBattles, view, trade, state.rules.partnerTrades, hotkey]);
   useEffect(() => {
-    if (menu.stage !== "closed" && waiting) setSeen(waiting.key);
+    if (menu.stage !== "closed" && waiting) setSeen((was) => markSeen(was, waiting.key));
   }, [menu.stage, waiting]);
-  const tab = waiting && waiting.key !== seen ? waiting : null;
+  const tab = unseen(waiting, seen);
   const sentNotice = useRef("null");
   useEffect(() => {
     const key = JSON.stringify(tab);

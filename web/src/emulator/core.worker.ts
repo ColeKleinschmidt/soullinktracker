@@ -297,7 +297,7 @@ function present(seen?: ReturnType<typeof readView>, layers?: Layers | null) {
     context.save();
     context.scale(factor, factor);
     const { notice } = tab;
-    drawNotice(context, { icon: notice.icon, text: notice.text, hint: fieldFree ? notice.ready : notice.busy, shown: tab.shown, ticks: Math.floor(tab.age / DS_FRAME_MS) }, menuLook ? { pictures: menuLook, ticks: 0, arrived: true } : null, lettering, uiStyle);
+    drawNotice(context, { icon: notice.icon, text: notice.text, hint: notice.hint, shown: tab.shown, ticks: Math.floor(tab.age / DS_FRAME_MS) }, menuLook ? { pictures: menuLook, ticks: 0, arrived: true } : null, lettering, uiStyle);
     context.restore();
   }
   const turn = uiStyle ? battleClockNow() : null;
@@ -312,9 +312,8 @@ function present(seen?: ReturnType<typeof readView>, layers?: Layers | null) {
 
 /** What the page wants drawn on the game's own screens (screenPlates.ts), the screen that is up (read on a timer), and the settling of that reading. */
 let plates: PlateData = NO_PLATES;
-/** The notice's tab (partnerNotice.ts) and whether the game was free for the player to answer it when last asked (on the screen watch's timer, only while a notice is up). */
+/** The notice's tab (partnerNotice.ts): shown only while the game is free for the player to answer it, which is read on the screen watch's timer, and only while a notice is waiting. */
 const noticeTab = new NoticeTab();
-let fieldFree = false;
 let gameScreen: GameScreen | null = null;
 const screenWatch = new ScreenWatch();
 
@@ -333,11 +332,9 @@ function watchScreen() {
   if (!core || !ownReader) return;
   const before = gameScreen;
   gameScreen = screenWatch.read(ownReader.screen());
-  // Whether the player's game is free to answer at once decides what the notice's second line says.
-  const free = noticeTab.view(performance.now()) ? ownReader.fieldIdle() : false;
-  const freed = free !== fieldFree;
-  fieldFree = free;
-  if (paused && (JSON.stringify(before) !== JSON.stringify(gameScreen) || freed)) present();
+  // The notice's tab is on show while the game is free for the player to answer it (nothing of the game's own is open, no battle).
+  const changed = noticeTab.waiting() ? noticeTab.allow(ownReader.fieldIdle(), performance.now()) : false;
+  if (paused && (JSON.stringify(before) !== JSON.stringify(gameScreen) || changed)) present();
 }
 
 /** The party icon of a Pokémon as an image to draw (the first of its two frames), made the first time it is wanted. */
@@ -1978,7 +1975,7 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         const now = performance.now();
         if (noticeTab.set(data.notice, now)) sfx.play("notice");
         // The game stops drawing while it is paused: draw the slide as it goes, and once more when it is over.
-        if (data.notice) fieldFree = ownReader?.fieldIdle() ?? false;
+        if (data.notice) noticeTab.allow(ownReader?.fieldIdle() ?? false, now);
         if (paused && shown) {
           present();
           if (noticeTab.settling(now)) setTimeout(() => { if (paused && shown) present(); }, SLIDE_MS + 30);
