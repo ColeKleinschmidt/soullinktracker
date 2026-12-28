@@ -51,6 +51,8 @@ export interface UiStyle {
   /** The plates over the bottom screen of the party and summary screens: how far down they are, and the sizes of the level cap's and the link's. */
   plates: {
     top: number; capPad: number; capHeight: number; capTextX: number; capTextY: number;
+    /** The battle's turn clock, on the top screen's top right: how far from the top and from the right edge it is (its size and lettering are the level cap's). */
+    clockTop: number; clockInset: number;
     linkInset: number; linkHeight: number; linkIconX: number; linkIconY: number; linkTextX: number; linkBareX: number; linkRoom: number; linkSubY: number;
   };
 }
@@ -108,7 +110,7 @@ export function parseUiStyle(data: unknown): UiStyle | null {
       startMenu: { x: num(sm, "x", "ui.start_menu"), y: num(sm, "y", "ui.start_menu"), w: num(sm, "w", "ui.start_menu"), iconX: num(sm, "icon_x", "ui.start_menu"), iconY: num(sm, "icon_y", "ui.start_menu"), textX: num(sm, "text_x", "ui.start_menu"), textRight: num(sm, "text_right", "ui.start_menu") },
       screen: { margin: num(sc, "margin", "ui.screen"), listGap: num(sc, "list_gap", "ui.screen") },
       plates: {
-        top: num(p, "top", x), capPad: num(p, "cap_pad", x), capHeight: num(p, "cap_height", x), capTextX: num(p, "cap_text_x", x), capTextY: num(p, "cap_text_y", x), linkInset: num(p, "link_inset", x),
+        top: num(p, "top", x), capPad: num(p, "cap_pad", x), capHeight: num(p, "cap_height", x), capTextX: num(p, "cap_text_x", x), capTextY: num(p, "cap_text_y", x), clockTop: num(p, "clock_top", x), clockInset: num(p, "clock_inset", x), linkInset: num(p, "link_inset", x),
         linkHeight: num(p, "link_height", x), linkIconX: num(p, "link_icon_x", x), linkIconY: num(p, "link_icon_y", x), linkTextX: num(p, "link_text_x", x), linkBareX: num(p, "link_bare_x", x),
         linkRoom: num(p, "link_room", x), linkSubY: num(p, "link_sub_y", x),
       },

@@ -32,7 +32,8 @@ import { Sdat, loadSounds } from "./sdat";
 import { findRomFile } from "./ndsFiles";
 import { effectChannels } from "./effectMute";
 import { SfxMixer } from "./sfx";
-import { drawPlate, drawUi, lettersOf, UI_BUTTONS, type Plate, type UiScreen } from "./ui";
+import { drawClock, drawPlate, drawUi, lettersOf, UI_BUTTONS, type ClockPlate, type Plate, type UiScreen } from "./ui";
+import { TURN_CODE, TurnClock, clockText, turnWhy } from "./battleClock";
 import { NO_PLATES, ScreenWatch, type PlateData } from "./screenPlates";
 import { LookController, readOwnParty, type LookHost } from "./partyView";
 import { loadMenuArt, menuPictures, type MenuPictures } from "./menuArt";
@@ -287,6 +288,13 @@ function present(seen?: ReturnType<typeof readView>, layers?: Layers | null) {
     context.save();
     context.scale(factor, factor);
     drawPlate(context, plate, iconImage, lettering, uiStyle);
+    context.restore();
+  }
+  const turn = uiStyle ? battleClockNow() : null;
+  if (turn && uiStyle) {
+    context.save();
+    context.scale(factor, factor);
+    drawClock(context, turn, lettering, uiStyle);
     context.restore();
   }
   cost.present += performance.now() - began;
@@ -1504,7 +1512,40 @@ function tradeShowOffer(ticket: number, party: string) {
 let battle: BattleScene | null = null;
 /** The battle the site started, from its `start` until the game is on the field again: its number, the game as it was just before it began (to put back when it cannot go on), the
  *  partner's answers that came before the scene began, and whether the game has its result (from then on a call-off no longer puts the game back: it carries on to the map). */
-let battleRun: { id: number; undo: Uint8Array | null; pending: { ask: number; word: number }[]; ended: boolean } | null = null;
+let battleRun: { id: number; mine: number; undo: Uint8Array | null; pending: { ask: number; word: number }[]; ended: boolean } | null = null;
+/** The turn clock of the battle that is being played (battleClock.ts), and the timer that looks at it once a second (not in the frame loop: a paused game must run out too). */
+let battleClock: TurnClock | null = null;
+let battleTimer: ReturnType<typeof setInterval> | null = null;
+
+function battleClockStop() {
+  battleClock?.stop();
+  battleClock = null;
+  if (battleTimer) clearInterval(battleTimer);
+  battleTimer = null;
+}
+
+/** What the turn clock shows over the game now: the player's own time while they are choosing, else the partner's while they are waited for; null when nobody is. */
+function battleClockNow(): ClockPlate | null {
+  const shown = battleRun && !battleRun.ended ? battleClock?.shown(performance.now()) : null;
+  if (!shown) return null;
+  return { label: shown.side === "own" ? "Your move" : `${partnerName || "Partner"}'s move`, time: clockText(shown.seconds) };
+}
+
+/** The words for a call-off that came from a turn running out (null for any other reason). */
+const turnText = (code: string, mine: number) => turnWhy(code, mine)?.replace("{partner}", partnerName || "Your partner") ?? null;
+
+/** Once a second: a side whose time is out calls the battle off for both (the player's own page at 0, the partner's page a few seconds later for a side that has not), and the game is put back. */
+function battleTick(id: number) {
+  const run = battleRun;
+  if (!run || run.id !== id || run.ended || !battleClock) return;
+  const side = battleClock.expired(performance.now());
+  if (!side) {
+    if (paused && battleClock.shown(performance.now())) present();
+    return;
+  }
+  const code = TURN_CODE + (side === "own" ? run.mine : 1 - run.mine);
+  battleUndo(turnText(code, run.mine) ?? "The battle took too long, so it was called off.", true, code);
+}
 
 /** Whether a scene of ours has the game (the trade's animation, or a battle from its start until its end): nothing else is begun, no state is kept. */
 const sceneUp = () => !!scene?.active || !!battleRun;
@@ -1546,20 +1587,22 @@ function battleOffer(ticket: number, what: "challenge" | "accept", number?: numb
 }
 
 /** The battle is over for this page without the game being touched: the scene is let go (it steers nothing any more), the partner's page is told unless it said so, and the player hears. */
-function battleDrop(why: string, tell: boolean) {
+function battleDrop(why: string, tell: boolean, wire = why) {
   const run = battleRun;
   if (!run) return;
   battleRun = null;
+  battleClockStop();
   battle?.forget();
   battle = null;
-  if (tell && !run.ended) room?.sendBattle({ what: "abort", battle: run.id, why });
+  // `wire` is what goes up the line (a code the other page words for itself), `why` what this player is told.
+  if (tell && !run.ended) room?.sendBattle({ what: "abort", battle: run.id, why: wire });
   post({ type: "battleEnded", battle: run.id, ok: false, why });
 }
 
 /** The battle cannot go on: as `battleDrop`, and the game is put back to the moment before it began (the field is alive again and the save the same). */
-function battleUndo(why: string, tell: boolean) {
+function battleUndo(why: string, tell: boolean, wire = why) {
   const back = battleRun?.undo ?? null;
-  battleDrop(why, tell);
+  battleDrop(why, tell, wire);
   if (back && restore(back)) afterRestore();
 }
 
@@ -1575,8 +1618,11 @@ function onBattleEvent(id: number, event: BattleEvent) {
   };
   if (event.kind === "answer") said({ what: "answer", ask: event.ask, word: event.word });
   else if (event.kind === "check") said({ what: "check", battler: event.battler, ask: event.ask, hash: event.hash });
-  else if (event.kind === "ended") { run.ended = true; said({ what: "over" }); }
+  else if (event.kind === "asked") battleClock?.asked(event.mine ? "own" : "their", performance.now());
+  else if (event.kind === "decided") battleClock?.decided(event.mine ? "own" : "their", event.final, performance.now());
+  else if (event.kind === "ended") { run.ended = true; battleClockStop(); said({ what: "over" }); }
   else if (event.kind === "done") {
+    battleClockStop();
     battleRun = null;
     battle = null;
     post({ type: "battleEnded", battle: id, ok: true, why: "" });
@@ -1598,6 +1644,9 @@ function battleBegin(id: number, setup: BattleSetup) {
   battle = new BattleScene(memory, game.battle, { ...game.scene, fieldTask: game.trade.field_task }, app, fieldSystemOf);
   const started = battle.begin(setup, (event) => onBattleEvent(id, event));
   if (!started.ok) return battleDrop(started.why, true);
+  // The guest is timed first and the host after (battleClock.ts says why): on the guest's page the player's own side comes first, on the host's the partner's.
+  battleClock = new TurnClock(undefined, undefined, run.mine === 1 ? ["own", "their"] : ["their", "own"]);
+  battleTimer = setInterval(() => battleTick(id), 1000);
   post({ type: "battleBegan", battle: id });
   for (const word of run.pending.splice(0)) battle.partnerAnswered(word.ask, word.word);
 }
@@ -1621,7 +1670,7 @@ function battleStart(message: Record<string, unknown>) {
   if (!guest.ok) return refuse(guest.why);
   if (!info[0] || !info[1]) return refuse("A trainer is not whole.");
   const setup: BattleSetup = { role, seed, parties: [host.mons, guest.mons], trainers: [info[0], info[1]] };
-  battleRun = { id, undo: null, pending: [], ended: false };
+  battleRun = { id, mine: role === "host" ? 0 : 1, undo: null, pending: [], ended: false };
   post({ type: "battleLine", message: { t: "battle", what: "start", battle: id, role } });
   whenOnField(() => battleBegin(id, setup), () => { if (battleRun?.id === id) battleDrop("The game was not free for the battle.", true); });
 }
@@ -1645,7 +1694,8 @@ function onBattleLine(message: Record<string, unknown>) {
     else if (run.pending.length < 1200) run.pending.push({ ask, word });
   } else if (!run.ended) {
     // The site called it off (the other game did not stay the same battle, the other player left, it took too long...): the game goes back to before it began.
-    battleUndo(typeof message.why === "string" && message.why ? message.why : "The battle was called off.", false);
+    const said = typeof message.why === "string" ? message.why : "";
+    battleUndo(turnText(said, run.mine) ?? (said || "The battle was called off."), false);
   }
 }
 

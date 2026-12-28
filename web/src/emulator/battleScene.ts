@@ -29,6 +29,10 @@ export type BattleEvent =
   /** The nth menu the game showed to a player (battler 0 is the host, 1 the guest, on both machines): a fingerprint of the state, the same on both machines or the battle is not the same battle.
    *  (Numbered for each player: the game asks the two in an order that depends on whose screen it is.) */
   | { kind: "check"; battler: number; ask: number; hash: number }
+  /** The game asked a side a menu (`mine`: the player's own side, else the partner's). The turn clock (battleClock.ts) runs from these. */
+  | { kind: "asked"; mine: boolean }
+  /** A side answered a menu. `final` when the answer ends that side's choice for the turn (a move, or a Pokémon to send out), not a step into another menu or a cancel back out of one. */
+  | { kind: "decided"; mine: boolean; final: boolean }
   /** The game has a result (its own: 1 a win for this player, 2 a loss; the map is still coming back). */
   | { kind: "ended"; result: number }
   /** The map is back and the scene is over. */
@@ -180,6 +184,8 @@ export class BattleScene {
   private server: Ring | null = null;
   /** How many menus the game has shown to each player, in the order it showed them: the same on both machines. */
   private ownAsks: number[] = [];
+  /** The command (the kind of menu) of each of the player's own menus, in the same order. */
+  private ownCommands: number[] = [];
   private ownAnswered = 0;
   private ownCount = 0;
   private theirAsks: { n: number; command: number }[] = [];
@@ -332,6 +338,7 @@ export class BattleScene {
     this.client = null;
     this.server = null;
     this.ownAsks = [];
+    this.ownCommands = [];
     this.ownAnswered = 0;
     this.ownCount = 0;
     this.theirAsks = [];
@@ -501,10 +508,13 @@ export class BattleScene {
       if (state && (own || message.battler === 1 - this.mine)) this.emit?.({ kind: "check", battler: message.battler, ask: own ? this.ownCount : this.theirCount, hash: fingerprint([command, ...state]) });
       if (own) {
         this.ownAsks.push(this.ownCount++);
+        this.ownCommands.push(command);
         this.ownAsk = { command, since: 0 };
         this.ownAskAt = this.frames;
+        this.emit?.({ kind: "asked", mine: true });
       } else if (message.battler === 1 - this.mine) {
         this.theirAsks.push({ n: this.theirCount++, command });
+        this.emit?.({ kind: "asked", mine: false });
       }
     }
     client.settle();
@@ -524,10 +534,20 @@ export class BattleScene {
       // This player's own client answering the server: four bytes, one word.
       if (message.recipient !== 0 || message.battler !== this.mine || message.payload.length < 4 || this.ownAnswered >= this.ownAsks.length) continue;
       const value = (message.payload[0] | (message.payload[1] << 8) | (message.payload[2] << 16) | (message.payload[3] << 24)) >>> 0;
-      this.emit?.({ kind: "answer", ask: this.ownAsks[this.ownAnswered++], word: value });
+      const index = this.ownAnswered++;
+      this.emit?.({ kind: "answer", ask: this.ownAsks[index], word: value });
+      this.emit?.({ kind: "decided", mine: true, final: this.decisive(this.ownCommands[index], value) });
       if (this.ownAnswered === this.ownAsks.length) this.ownAsk = null;
     }
     return true;
+  }
+
+  /** Whether an answer ends a side's choice for the turn: a move picked, or a Pokémon to send out (a faint's replacement, or a switch). The command menu, a cancel out of the move or party menu, and the
+   *  forfeit question each lead on to another menu, so a player who goes round them is still choosing. */
+  private decisive(command: number | undefined, value: number): boolean {
+    const asks = this.spec.asks;
+    if (command === undefined || value === asks.cancel) return false;
+    return command === asks.selectMove || command === asks.party || command === asks.selectTarget;
   }
 
   /** Whether `value` is a word the game's own client could send in answer to a menu of this kind (a partner's page is not trusted). */
@@ -556,6 +576,7 @@ export class BattleScene {
       server.pos = this.serverWrite();
       this.theirAsks.shift();
       this.inbox.delete(ask.n);
+      this.emit?.({ kind: "decided", mine: false, final: this.decisive(ask.command, value) });
     }
   }
 

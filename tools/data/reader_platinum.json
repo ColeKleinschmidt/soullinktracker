@@ -176,7 +176,7 @@
     "choices": {"min_width": 66, "text_x": 12, "width_pad": 24, "margin": 2, "gap": 2, "wide_gap": 6},
     "start_menu": {"x": 154, "y": 2, "w": 100, "icon_x": 20, "icon_y": 18, "text_x": 34, "text_right": 14},
     "screen": {"margin": 2, "list_gap": 4},
-    "plates": {"top": 3, "cap_pad": 20, "cap_height": 18, "cap_text_x": 10, "cap_text_y": 1, "link_inset": 4, "link_height": 34, "link_icon_x": 3, "link_icon_y": 1, "link_text_x": 40, "link_bare_x": 10, "link_room": 8, "link_sub_y": 17}
+    "plates": {"top": 3, "cap_pad": 20, "cap_height": 18, "cap_text_x": 10, "cap_text_y": 1, "clock_top": 3, "clock_inset": 3, "link_inset": 4, "link_height": 34, "link_icon_x": 3, "link_icon_y": 1, "link_text_x": 40, "link_bare_x": 10, "link_room": 8, "link_sub_y": 17}
   },
   "scene": {
     "_about": "The game's own trade animation and trade evolution (web/src/emulator/tradeScene.ts): the in-game trade's and the wireless trade's field tasks and the first bytes of each (nothing is run unless they are exactly there: US rev 1), a stretch of memory the game never uses for the copies of the two Pokemon, where the save data's page table is and which page holds the options, and the Pokedex inside the save. Addresses from pret/pokeplatinum, checked on the real game.",

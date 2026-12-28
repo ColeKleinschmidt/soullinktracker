@@ -3,6 +3,7 @@
 // games must play the same battle (the same fingerprint at every menu, whoever is slower), end with a win for one and a loss for the other, and leave the field and the memory as they were.
 // Skipped unless SOULLINK_ROM and SOULLINK_STATE are set (tools/lab/README.md); tools/lab/battle_proof.mjs is the same proof without this code.
 import { describe, expect, it } from "vitest";
+import { TurnClock } from "./battleClock";
 import { BattleScene, appTableOf, type BattleEvent, type BattleSetup, BATTLE_SCRATCH_BYTES } from "./battleScene";
 import { GameReader } from "./gameReader";
 import { READER_GAMES } from "./games";
@@ -173,6 +174,18 @@ describe.skipIf(!ready)("a battle between two players (the real game, both sides
       for (const word of one.said ?? []) expect(guest.answers.includes(word)).toBe(true);
       // Each machine's result is its own: a win for one is a loss for the other.
       if (!one.forfeit) expect([host.result, guest.result].sort()).toEqual([1, 2]);
+      for (const side of sides) {
+        // The turn clock (battleClock.ts), fed what the scene said as the page's worker feeds it: every answer of the player's is told as decided, and a battle played to its end leaves no
+        // side on the clock (every turn, the move menu's cancel and the party menu's replacement included, ended with a final answer).
+        expect(side.events.filter((event) => event.kind === "decided" && event.mine).length).toBe(side.answers.length);
+        const clock = new TurnClock(undefined, undefined, side.name === "guest" ? ["own", "their"] : ["their", "own"]);
+        for (const event of side.events) {
+          if (event.kind === "asked") clock.asked(event.mine ? "own" : "their", 0);
+          if (event.kind === "decided") clock.decided(event.mine ? "own" : "their", event.final, 0);
+          if (event.kind === "ended") break;
+        }
+        if (!one.forfeit) expect(clock.shown(0)).toBeNull();
+      }
       for (const side of sides) {
         // The field is the player's again and nothing of the battle's memory is left.
         const game = new GameReader((address, length) => side.g.peek(address, length), READER_GAMES).saveBase()!.game;

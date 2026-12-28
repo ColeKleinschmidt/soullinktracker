@@ -279,6 +279,27 @@ export type Plate =
   /** The Pokémon the one on the summary is linked with: its party icon, who it is, how it is. */
   | { kind: "link"; icon: number | null; title: string; sub: string };
 
+/** The battle's turn clock (battleClock.ts): who is choosing, and the time they have left, as `0:45`. */
+export interface ClockPlate { label: string; time: string }
+
+/** Draws the turn clock on the top screen's top right, in the look of the level cap's plate: over the sky of the battle, clear of the Pokémon and their boxes. */
+export function drawClock(draw: Context, clock: ClockPlate, letters: Lettering, s: UiStyle) {
+  draw.save();
+  draw.beginPath();
+  draw.rect(0, 0, SCREEN_W, SCREEN_H);
+  draw.clip();
+  draw.imageSmoothingEnabled = false;
+  const p = s.plates;
+  const frame = s.panel.frame;
+  // The name gives way before the time does.
+  const room = SCREEN_W - 2 * p.clockInset - 2 * frame - p.capPad - letters.width(` ${clock.time}`);
+  const text = `${fit(clock.label, room, letters)} ${clock.time}`;
+  const w = letters.width(text) + 2 * frame + p.capPad;
+  const inner = panel(draw, s, SCREEN_W - p.clockInset - w, p.clockTop, w, 2 * frame + p.capHeight);
+  ink(draw, s, letters, text, inner.x + p.capTextX, inner.y + p.capTextY);
+  draw.restore();
+}
+
 /** Draws a plate on the bottom screen (which lies under the top one in the picture), in the look of the game's list windows, along the top of the screen's free ground: above its
  *  rings and buttons (measured on the real party screen and summary). */
 export function drawPlate(draw: Context, plate: Plate, icon: (species: number) => CanvasImageSource | null, letters: Lettering, s: UiStyle) {

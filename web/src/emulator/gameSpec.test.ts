@@ -57,7 +57,7 @@ describe("Platinum's windows, as measured", () => {
     expect(STYLE.choices).toEqual({ minWidth: 66, textX: 12, widthPad: 24, margin: 2, gap: 2, wideGap: 6 });
     expect(STYLE.startMenu).toEqual({ x: 154, y: 2, w: 100, iconX: 20, iconY: 18, textX: 34, textRight: 14 });
     expect(STYLE.screen).toEqual({ margin: 2, listGap: 4 });
-    expect(STYLE.plates).toEqual({ top: 3, capPad: 20, capHeight: 18, capTextX: 10, capTextY: 1, linkInset: 4, linkHeight: 34, linkIconX: 3, linkIconY: 1, linkTextX: 40, linkBareX: 10, linkRoom: 8, linkSubY: 17 });
+    expect(STYLE.plates).toEqual({ top: 3, capPad: 20, capHeight: 18, capTextX: 10, capTextY: 1, clockTop: 3, clockInset: 3, linkInset: 4, linkHeight: 34, linkIconX: 3, linkIconY: 1, linkTextX: 40, linkBareX: 10, linkRoom: 8, linkSubY: 17 });
   });
 });
 

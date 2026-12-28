@@ -2,7 +2,7 @@
 // through the partner's menu in the game, Jeff accepts in his, and both press A through the game's own battle (the first menu choices are FIGHT and the first move). Then it checks that
 // both games are back on the field (the partner's menu opens on each), and, with `abort`, that a battle called off by Jeff's page closing puts Ash's game back.
 //   node tools/two_player/rig.mjs up     (then stop the roaming and trading scripts: Jeff must stand still; this script does it)
-//   SOULLINK_ROM=<game file> SOULLINK_OWNER_STATE=<owner.slstate> node tools/two_player/battle_check.mjs [full | abort | both | idle | party] [<folder for the pictures>]   (idle: nobody presses anything, the server calls the battle off; party: Ash alone opens the party menu in the battle and leaves it with B)
+//   SOULLINK_ROM=<game file> SOULLINK_OWNER_STATE=<owner.slstate> node tools/two_player/battle_check.mjs [full | abort | both | idle | turn | turnhost | party] [<folder for the pictures>]   (turn: one player goes round the menus and never chooses, so the turn clock calls it off after 60 s; idle: nobody presses anything, the server calls the battle off; party: Ash alone opens the party menu in the battle and leaves it with B)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DIR, JEFF_PORT, config, connect, launchChrome, need, sleep, startPlaying, wipe } from "./lib.mjs";
@@ -129,6 +129,36 @@ try {
     await shotGame(page, `${tag}-field`);
     if (up) await press(page, "KeyZ", 110, 600);
     return up;
+  }
+
+  if (mode === "turn" || mode === "turnhost") {
+    // `turnhost`: the other way round (Ash, the host, goes round the menus and Jeff chooses): the host's time begins when the guest has chosen, on both pages.
+    const hostStalls = mode === "turnhost";
+    const bouncer = hostStalls ? ash : jeff;
+    const chooser = hostStalls ? jeff : ash;
+    // The turn clock: Ash chooses (A, A: FIGHT and the first move) and waits; Jeff goes round the menus (A to FIGHT, B back out, a second apart) and never chooses. Each page shows the clock
+    // (Ash's: Jeff's move, Jeff's: Your move), and when Jeff's 60 seconds are out his page calls the battle off for both, each in their own words, and both games are put back.
+    if (!(await challenge("turn"))) throw new Error("the battle did not start");
+    const began = Date.now();
+    let shot = false;
+    for (let n = 0; Date.now() - began < 130000; n++) {
+      if (heard.ash.some((s) => s.what === "abort") && heard.jeff.some((s) => s.what === "abort")) break;
+      await press(chooser, "KeyX", 110, 150);
+      await press(bouncer, n % 2 === 0 ? "KeyX" : "KeyZ", 110, 750);
+      if (!shot && Date.now() - began > 30000) { shot = true; await shotGame(ash, "turn-ash-30s"); await shotGame(jeff, "turn-jeff-30s"); }
+      if (n % 20 === 19) { await shotGame(ash, `turn-ash-n${n}`); }
+    }
+    const took = Math.round((Date.now() - began) / 1000);
+    const why = heard.ash.find((s) => s.what === "abort")?.why;
+    say("called off after", took, "s:", why);
+    check(`${mode}: the battle is called off for both once a turn ran out`, heard.ash.some((s) => s.what === "abort") && heard.jeff.some((s) => s.what === "abort"));
+    check(`${mode}: the code names the side that did not choose (${hostStalls ? "Ash, battler 0" : "Jeff, battler 1"})`, why === (hostStalls ? "turn:0" : "turn:1"));
+    check(`${mode}: it took about the turn's 60 seconds`, took >= 55 && took <= 110, `(${took} s)`);
+    await sleep(2500);
+    await shotGame(ash, "turn-ash-after"); await shotGame(jeff, "turn-jeff-after");
+    await press(ash, "KeyX", 110, 800); await press(jeff, "KeyX", 110, 800);
+    check("turn: Ash's game is on the field again", await fieldAlive(ash, "turn-ash", 0));
+    check("turn: Jeff's game is on the field again", await fieldAlive(jeff, "turn-jeff", 0));
   }
 
   if (mode === "idle") {
