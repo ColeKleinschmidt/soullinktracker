@@ -32,8 +32,9 @@ import { Sdat, loadSounds } from "./sdat";
 import { findRomFile } from "./ndsFiles";
 import { effectChannels } from "./effectMute";
 import { SfxMixer } from "./sfx";
-import { drawClock, drawPlate, drawUi, lettersOf, UI_BUTTONS, type ClockPlate, type Plate, type UiScreen } from "./ui";
+import { drawClock, drawNotice, drawPlate, drawUi, lettersOf, UI_BUTTONS, type ClockPlate, type Plate, type UiScreen } from "./ui";
 import { TURN_CODE, TurnClock, clockText, turnWhy } from "./battleClock";
+import { NoticeTab, SLIDE_MS } from "./partnerNotice";
 import { NO_PLATES, ScreenWatch, type PlateData } from "./screenPlates";
 import { LookController, readOwnParty, type LookHost } from "./partyView";
 import { loadMenuArt, menuPictures, type MenuPictures } from "./menuArt";
@@ -290,6 +291,15 @@ function present(seen?: ReturnType<typeof readView>, layers?: Layers | null) {
     drawPlate(context, plate, iconImage, lettering, uiStyle);
     context.restore();
   }
+  // The partner is waiting: a tab over the field (not over the game's own menu of ours, a scene of the game's, or the turn clock's place).
+  const tab = uiStyle && menusOn() && !uiScreen && !sceneUp() ? noticeTab.view(performance.now()) : null;
+  if (tab && uiStyle) {
+    context.save();
+    context.scale(factor, factor);
+    const { notice } = tab;
+    drawNotice(context, { icon: notice.icon, text: notice.text, hint: fieldFree ? notice.ready : notice.busy, shown: tab.shown, ticks: Math.floor(tab.age / DS_FRAME_MS) }, menuLook ? { pictures: menuLook, ticks: 0, arrived: true } : null, lettering, uiStyle);
+    context.restore();
+  }
   const turn = uiStyle ? battleClockNow() : null;
   if (turn && uiStyle) {
     context.save();
@@ -302,6 +312,9 @@ function present(seen?: ReturnType<typeof readView>, layers?: Layers | null) {
 
 /** What the page wants drawn on the game's own screens (screenPlates.ts), the screen that is up (read on a timer), and the settling of that reading. */
 let plates: PlateData = NO_PLATES;
+/** The notice's tab (partnerNotice.ts) and whether the game was free for the player to answer it when last asked (on the screen watch's timer, only while a notice is up). */
+const noticeTab = new NoticeTab();
+let fieldFree = false;
 let gameScreen: GameScreen | null = null;
 const screenWatch = new ScreenWatch();
 
@@ -320,7 +333,11 @@ function watchScreen() {
   if (!core || !ownReader) return;
   const before = gameScreen;
   gameScreen = screenWatch.read(ownReader.screen());
-  if (paused && JSON.stringify(before) !== JSON.stringify(gameScreen)) present();
+  // Whether the player's game is free to answer at once decides what the notice's second line says.
+  const free = noticeTab.view(performance.now()) ? ownReader.fieldIdle() : false;
+  const freed = free !== fieldFree;
+  fieldFree = free;
+  if (paused && (JSON.stringify(before) !== JSON.stringify(gameScreen) || freed)) present();
 }
 
 /** The party icon of a Pokémon as an image to draw (the first of its two frames), made the first time it is wanted. */
@@ -1956,6 +1973,18 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         if (running) restartPacing();
         break;
       case "shown": shown = data.shown; break;
+      case "notice": {
+        if (!menusOn()) break;
+        const now = performance.now();
+        if (noticeTab.set(data.notice, now)) sfx.play("notice");
+        // The game stops drawing while it is paused: draw the slide as it goes, and once more when it is over.
+        if (data.notice) fieldFree = ownReader?.fieldIdle() ?? false;
+        if (paused && shown) {
+          present();
+          if (noticeTab.settling(now)) setTimeout(() => { if (paused && shown) present(); }, SLIDE_MS + 30);
+        }
+        break;
+      }
       case "followerArt": {
         // The lowest row with anything in it, to stand the Pokémon's feet on the tile.
         const scratch = new OffscreenCanvas(data.bitmap.width, data.bitmap.height);

@@ -8,6 +8,7 @@ import { loadProblem } from "./rom";
 import { squeeze } from "./squeeze";
 import type { FromWorker, OwnedMon, Stats, ToWorker, TradeTerms, TradeOffer } from "./protocol";
 import type { PlateData } from "./screenPlates";
+import type { Notice } from "./partnerNotice";
 import type { UiButton, UiScreen } from "./ui";
 
 export interface SessionHandlers {
@@ -338,6 +339,11 @@ export class EmulatorSession {
   /** Shows a menu inside the game (null: takes it away). */
   setUi(screen: UiScreen | null) {
     this.send({ type: "ui", screen });
+  }
+
+  /** Tells the game that the partner is waiting on the player (null: nothing is). */
+  setNotice(notice: Notice | null) {
+    this.send({ type: "notice", notice });
   }
 
   /** The picture of a Pokémon that follows (it is handed over, so it cannot be used again here). */

@@ -300,6 +300,35 @@ export function drawClock(draw: Context, clock: ClockPlate, letters: Lettering, 
   draw.restore();
 }
 
+/** The tab that says the partner is waiting (partnerNotice.ts): its icon's word, the two lines, how far in it is (0 at the screen's edge, 1 in place) and how many of the game's frames
+ *  the icon's animation has run. */
+export interface NoticePlate { icon: string; text: string; hint: string; shown: number; ticks: number }
+
+/** Draws the notice's tab on the top screen's top right: a plate in the look of the link plate (the game's list window, a picture at the left and two lines), with the menu's own icon
+ *  for the thing the partner wants, swelling and wiggling as the Start menu's chosen icon does, sliding down from the edge of the screen as it comes. The hint is the dim second line. */
+export function drawNotice(draw: Context, plate: NoticePlate, look: MenuLook | null, letters: Lettering, s: UiStyle) {
+  const p = s.plates;
+  const frame = s.panel.frame;
+  const picture = look ? look.pictures.icon(plate.icon, true, plate.ticks, true) : null;
+  const textX = picture ? p.linkTextX : p.linkBareX;
+  const room = SCREEN_W - 2 * p.noticeInset - 2 * frame - textX - p.linkRoom;
+  const title = fit(plate.text, room, letters);
+  const sub = fit(plate.hint, room, letters);
+  const w = Math.max(letters.width(title), letters.width(sub)) + textX + p.linkRoom + 2 * frame;
+  const h = 2 * frame + p.linkHeight;
+  const y = Math.round(p.noticeTop - (1 - plate.shown) * (h + p.noticeTop));
+  draw.save();
+  draw.beginPath();
+  draw.rect(0, 0, SCREEN_W, SCREEN_H);
+  draw.clip();
+  draw.imageSmoothingEnabled = false;
+  const inner = panel(draw, s, SCREEN_W - p.noticeInset - w, y, w, h);
+  if (picture) draw.drawImage(picture, inner.x + p.linkIconX, inner.y + p.linkIconY);
+  ink(draw, s, letters, title, inner.x + textX, inner.y + s.rows.labelY);
+  ink(draw, s, letters, sub, inner.x + textX, inner.y + p.linkSubY, true);
+  draw.restore();
+}
+
 /** Draws a plate on the bottom screen (which lies under the top one in the picture), in the look of the game's list windows, along the top of the screen's free ground: above its
  *  rings and buttons (measured on the real party screen and summary). */
 export function drawPlate(draw: Context, plate: Plate, icon: (species: number) => CanvasImageSource | null, letters: Lettering, s: UiStyle) {

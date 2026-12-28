@@ -9,6 +9,8 @@ import { BOX_SIZE, readBoxMon } from "./pokemonBytes";
 import type { EmulatorSession } from "./session";
 import type { TradeController, TradeView } from "./tradeController";
 import { NO_BATTLE, type BattleController } from "./battleController";
+import { noticeFor } from "./partnerNotice";
+import { TitleAlert } from "./titleAlert";
 import type { UiButton } from "./ui";
 import type { TradeOffer } from "./protocol";
 
@@ -16,13 +18,15 @@ const NO_TRADE: TradeView = { stage: "choosing", mine: null, theirs: null, iConf
 const never = () => () => undefined;
 const bytesOf = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
 
-export function useInGameMenu({ session, trade, battle, partner, online, playing }: {
+export function useInGameMenu({ session, trade, battle, partner, online, playing, hotkey }: {
   session: { current: EmulatorSession | null };
   trade: TradeController | null;
   battle: BattleController | null;
   partner: string;
   online: boolean;
   playing: boolean;
+  /** The name of the key that opens the partner menu (the notice says to press it), or null when none is set. */
+  hotkey: string | null;
 }) {
   const { state } = usePreview();
   const view = useSyncExternalStore(trade?.subscribe ?? never, trade?.snapshot ?? (() => NO_TRADE));
@@ -72,6 +76,35 @@ export function useInGameMenu({ session, trade, battle, partner, online, playing
     sent.current = key;
     session.current?.setUi(screen);
   }, [menu, context, session]);
+
+  // The partner is waiting on the player (a challenge, an offer): the game draws a tab and rings, and a page in the background says it in its title. Once the player has opened the
+  // menu while it waits they have seen it, and it is not drawn again.
+  const [seen, setSeen] = useState<string | null>(null);
+  const waiting = useMemo(() => noticeFor({
+    playing, partner, battle: battleView, battlesOn: !!battle && state.rules.partnerBattles !== false, trade: view, tradesOn: !!trade && state.rules.partnerTrades !== false, hotkey,
+  }), [playing, partner, battleView, battle, state.rules.partnerBattles, view, trade, state.rules.partnerTrades, hotkey]);
+  useEffect(() => {
+    if (menu.stage !== "closed" && waiting) setSeen(waiting.key);
+  }, [menu.stage, waiting]);
+  const tab = waiting && waiting.key !== seen ? waiting : null;
+  const sentNotice = useRef("null");
+  useEffect(() => {
+    const key = JSON.stringify(tab);
+    if (key === sentNotice.current) return;
+    sentNotice.current = key;
+    session.current?.setNotice(tab);
+  }, [tab, session]);
+  const title = useRef<TitleAlert | null>(null);
+  useEffect(() => {
+    const alert = (title.current ??= new TitleAlert(document));
+    const visibility = () => alert.seen();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      alert.set(null);
+    };
+  }, []);
+  useEffect(() => title.current?.set(tab ? tab.text : null), [tab]);
 
   // A challenge that is over (refused and read, taken back) leaves the battle screen with nothing on it: back to the choices. The battle's start takes the menu away (`battleBegan`).
   useEffect(() => {

@@ -1,6 +1,7 @@
 // What the page and the emulator's worker say to each other.
 import type { SyncStatus } from "../lib/sync";
 import type { Spot } from "./tradeStorage";
+import type { Notice } from "./partnerNotice";
 import type { UiButton, UiScreen } from "./ui";
 
 /** A Pokémon the player may offer: where it is in their game and its 136 bytes as hex (what goes over the line). */
@@ -59,6 +60,8 @@ export type ToWorker =
   | { type: "followers"; shown: boolean; self: number | null; partner: number | null }
   /** A menu inside the game (ui.ts), drawn over the top screen; null takes it away. While one is up the game gets none of the player's buttons, and each button pressed comes back as "uiPress". */
   | { type: "ui"; screen: UiScreen | null }
+  /** The partner is waiting on the player (a challenge, an offer to trade; partnerNotice.ts): a tab is drawn on the top screen and a sound plays when a new one comes; null takes it away. */
+  | { type: "notice"; notice: Notice | null }
   /** The picture of a Pokémon that follows (followerArt.ts: six frames of 32 by 32, facing down, up and left), loaded by the page. */
   | { type: "followerArt"; species: number; bitmap: ImageBitmap }
   /** The picture is drawn this many times the game's own size in each direction (1 to 4), for a page that shows it at a size that is not a whole multiple: the pixels stay even. */

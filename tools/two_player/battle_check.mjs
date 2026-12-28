@@ -2,7 +2,7 @@
 // through the partner's menu in the game, Jeff accepts in his, and both press A through the game's own battle (the first menu choices are FIGHT and the first move). Then it checks that
 // both games are back on the field (the partner's menu opens on each), and, with `abort`, that a battle called off by Jeff's page closing puts Ash's game back.
 //   node tools/two_player/rig.mjs up     (then stop the roaming and trading scripts: Jeff must stand still; this script does it)
-//   SOULLINK_ROM=<game file> SOULLINK_OWNER_STATE=<owner.slstate> node tools/two_player/battle_check.mjs [full | abort | both | idle | turn | turnhost | party] [<folder for the pictures>]   (turn: one player goes round the menus and never chooses, so the turn clock calls it off after 60 s; idle: nobody presses anything, the server calls the battle off; party: Ash alone opens the party menu in the battle and leaves it with B)
+//   SOULLINK_ROM=<game file> SOULLINK_OWNER_STATE=<owner.slstate> node tools/two_player/battle_check.mjs [full | abort | both | idle | turn | turnhost | party | notice | noticetrade] [<folder for the pictures>]   (notice: Jeff's game is busy (the game's own Start menu is open) when Ash challenges him, so his game draws the notice's tab instead of opening the menu; turn: one player goes round the menus and never chooses, so the turn clock calls it off after 60 s; idle: nobody presses anything, the server calls the battle off; party: Ash alone opens the party menu in the battle and leaves it with B)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DIR, JEFF_PORT, config, connect, launchChrome, need, sleep, startPlaying, wipe } from "./lib.mjs";
@@ -178,6 +178,57 @@ try {
     await press(ash, "KeyX", 110, 800); await press(jeff, "KeyX", 110, 800);
     check("idle: Ash's game is on the field again", await fieldAlive(ash, "idle-ash", 0));
     check("idle: Jeff's game is on the field again", await fieldAlive(jeff, "idle-jeff", 0));
+  }
+
+  if (mode === "notice") {
+    // The notice's tab (partnerNotice.ts, ui.ts drawNotice): Jeff's game is busy (the game's own Start menu is open: the field is not free), Ash challenges him, and Jeff's game must not open the
+    // partner menu by itself but draw a tab saying so; when his game is free again the tab's second line says which key answers; the key opens the menu on the challenge and the tab goes.
+    await press(jeff, "KeyS", 120, 1200);
+    await shotGame(jeff, "notice-0-jeff-start-menu");
+    heard.ash.length = 0; heard.jeff.length = 0;
+    await openMenu(ash);
+    check("notice: Ash's partner menu opens", await waitFor("Ash's menu", () => menuUp(ash), 6000));
+    await press(ash, "ArrowDown"); await press(ash, "ArrowDown");
+    await press(ash, "KeyX", 120, 1500);
+    await sleep(500);
+    await shotGame(jeff, "notice-1-jeff-busy-0.5s");
+    await sleep(1500);
+    await shotGame(jeff, "notice-2-jeff-busy-2s");
+    check("notice: the challenge came to Jeff's page", heard.jeff.some((s) => s.what === "challenged"));
+    // The game is free again (B closes the Start menu): the second line changes to the key.
+    await press(jeff, "KeyZ", 120, 1500);
+    await shotGame(jeff, "notice-3-jeff-free");
+    // The key opens the partner menu on the challenge, and the tab goes under it.
+    await press(jeff, "KeyT", 120, 1200);
+    await shotGame(jeff, "notice-4-jeff-menu");
+    check("notice: the key opens the menu on the challenge", await waitFor("Jeff's menu", () => menuUp(jeff), 4000));
+    // DECLINE: Ash is told, the tab does not come back.
+    await press(jeff, "ArrowDown"); await press(jeff, "KeyX", 120, 1500);
+    await shotGame(jeff, "notice-5-jeff-declined");
+    await shotGame(ash, "notice-6-ash-told");
+    check("notice: Ash was told it was declined", heard.ash.some((s) => s.what === "declined"));
+  }
+
+  if (mode === "noticetrade") {
+    // The same for an offer to trade: Ash offers his second Pokémon while Jeff's game is busy (his Start menu is open); Jeff's game draws the tab (the trade's icon) and does not open the menu.
+    await press(jeff, "KeyS", 120, 1200);
+    await openMenu(ash);
+    check("noticetrade: Ash's partner menu opens", await waitFor("Ash's menu", () => menuUp(ash), 6000));
+    await press(ash, "KeyX", 120, 1200); // TRADE: where is the Pokémon (PARTY, BOXES)
+    await press(ash, "KeyX", 120, 3500); // PARTY: the game's own party screen
+    await shotGame(ash, "nt-1-ash-party");
+    await press(ash, "ArrowRight", 120, 800); // the second Pokémon (the first, with its flags, is one the game keeps)
+    await press(ash, "KeyX", 120, 2500);
+    await shotGame(ash, "nt-2-ash-chosen");
+    await press(ash, "ArrowDown", 120, 500); // SUMMARY, TRADE, CANCEL: TRADE
+    await press(ash, "KeyX", 120, 2500); // offer it
+    await shotGame(ash, "nt-3-ash-offered");
+    await sleep(1000);
+    await shotGame(jeff, "nt-4-jeff-busy");
+    await press(jeff, "KeyZ", 120, 1500);
+    await shotGame(jeff, "nt-5-jeff-free");
+    await press(jeff, "KeyT", 120, 1500);
+    await shotGame(jeff, "nt-6-jeff-menu");
   }
 
   if (mode === "party") {

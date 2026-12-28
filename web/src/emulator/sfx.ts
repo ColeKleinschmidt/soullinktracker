@@ -1,7 +1,7 @@
 // The small sounds of the in-game menus (opening one, moving the cursor, choosing, going back), mixed into the game's own sound as it goes to the speakers. They are the game's own
 // sounds, drawn from its sound archive by sdat.ts (the game's sound program plays them itself and a page cannot ask it to); a game whose archive is not known gets short tones made here.
 
-export type Sound = "open" | "move" | "select" | "back";
+export type Sound = "open" | "move" | "select" | "back" | "notice";
 
 interface Tone {
   /** Start and end pitch in hertz, how long in seconds, how loud (0 to 1), and the wave: 0 a sine, 1 a soft square. */
@@ -17,6 +17,8 @@ const TONES: Record<Sound, Tone[]> = {
   move: [{ from: 1320, to: 1250, seconds: 0.035, volume: 0.2, wave: 0 }],
   select: [{ from: 1040, to: 1560, seconds: 0.08, volume: 0.3, wave: 1 }],
   back: [{ from: 880, to: 620, seconds: 0.07, volume: 0.28, wave: 0 }],
+  // The partner is waiting (a challenge, an offer): two notes, the second higher, a little louder than the menu's own.
+  notice: [{ from: 1175, to: 1175, seconds: 0.11, volume: 0.34, wave: 0 }, { from: 1568, to: 1568, seconds: 0.2, volume: 0.34, wave: 0 }],
 };
 
 /** The samples of a sound at a sample rate, one channel, -1 to 1. */
@@ -57,7 +59,7 @@ export class SfxMixer {
   /** The game's own sounds, drawn at this mixer's rate (sdat.ts `loadSounds`); a sound not in it is made as a tone. */
   useGameSounds(sounds: Record<string, Float32Array> | null) {
     this.game = {};
-    for (const sound of ["open", "move", "select", "back"] as const) if (sounds?.[sound]) this.game[sound] = sounds[sound];
+    for (const sound of ["open", "move", "select", "back", "notice"] as const) if (sounds?.[sound]) this.game[sound] = sounds[sound];
   }
 
   play(sound: Sound) {
