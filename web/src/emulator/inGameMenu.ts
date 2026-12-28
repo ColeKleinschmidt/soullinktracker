@@ -1,6 +1,7 @@
 // What the menu inside the game says and does when its buttons are pressed (meeting the partner, trading). Pure: given where the menu is and what the page knows, `screenFor` is
 // what the game's worker draws (ui.ts), and `press` is where a button takes it and what to ask the trade to do. The worker draws and reports buttons; this decides.
 import type { TradeView } from "./tradeController";
+import type { BattleView } from "./battleController";
 import { talkTo, type Lead, type Talk } from "./followerTalk";
 import type { UiButton, UiRow, UiScreen } from "./ui";
 
@@ -9,7 +10,7 @@ export type { Lead } from "./followerTalk";
 /** "choosing" and "showing": one of the game's own screens is up (the player's party to choose from, the other's offered Pokémon) and the menu shows nothing; "ask": what to do with the
  *  Pokémon the player pressed A on in their party. "from": where the Pokémon to offer is (the party or a PC box); "boxes", "boxmons" and "askbox": choosing it from a box (the list of boxes,
  *  the Pokémon in one, what to do with the one chosen); "boxlook": the game's own summary screen is up for it. */
-export type Stage = "closed" | "interact" | "look" | "choosing" | "ask" | "showing" | "trade" | "talk" | "from" | "boxes" | "boxmons" | "askbox" | "boxlook";
+export type Stage = "closed" | "interact" | "look" | "choosing" | "ask" | "showing" | "trade" | "talk" | "from" | "boxes" | "boxmons" | "askbox" | "boxlook" | "battle";
 
 export interface MenuState {
   stage: Stage;
@@ -64,6 +65,9 @@ export interface MenuContext {
   hour: number;
   /** What is in the player's PC boxes (a game with none: nothing). */
   boxed?: readonly BoxedMon[];
+  /** Battling the partner: how the challenge stands, and whether the run's rules let the two battle (and there is a game to battle from). Absent: no battles. */
+  battle?: BattleView;
+  battlesOn?: boolean;
 }
 
 export type Action =
@@ -78,7 +82,13 @@ export type Action =
   | { kind: "withdraw" }
   | { kind: "close" }
   | { kind: "look" }
-  | { kind: "lookStop" };
+  | { kind: "lookStop" }
+  /** Challenge the partner to a battle; take their challenge; refuse it; take one's own back; the player has read a note about it. */
+  | { kind: "challenge" }
+  | { kind: "accept" }
+  | { kind: "decline" }
+  | { kind: "cancelBattle" }
+  | { kind: "battleOk" };
 
 export const CLOSED: MenuState = { stage: "closed", cursor: 0 };
 
@@ -112,6 +122,23 @@ export function tradeLines(trade: TradeView, partner: string): string[] {
   return [trade.mine ? `Waiting for ${partner} to choose.` : `${partner} has offered. Choose yours.`];
 }
 
+/** The choices of the battle screen now, which depend on how the challenge stands. */
+export function battleChoices(battle: BattleView): string[] {
+  if (battle.busy) return [];
+  if (battle.stage === "asked") return ["ACCEPT", "DECLINE"];
+  if (battle.stage === "asking") return ["CANCEL"];
+  return battle.note ? ["OK"] : [];
+}
+
+/** What the dialog box says on the battle screen. */
+export function battleLines(battle: BattleView, partner: string): string[] {
+  const note = battle.note?.replace("{partner}", partner);
+  if (battle.busy) return [battle.stage === "asked" ? "Getting ready..." : `Asking ${partner} to battle...`];
+  if (battle.stage === "asked") return note ? [note] : [`${partner} wants to battle!`];
+  if (battle.stage === "asking") return [`Waiting for ${partner} to answer...`];
+  return [note ?? "..."];
+}
+
 /** The icon of an offered Pokémon: none for an Egg (what is inside is not shown). */
 const speciesOf = (mon: Record<string, unknown>) => (typeof mon.species_id === "number" && !mon.is_egg ? mon.species_id : null);
 
@@ -143,6 +170,7 @@ export function interactItems(ctx: MenuContext): { label: string; enabled: boole
     { label: ctx.trade.theirs && !ctx.trade.mine ? "TRADE !" : "TRADE", enabled: tradeOn },
     // Their party is shown by the game's own Pokémon screens, which needs their game (it answers when asked) and the line to it.
     { label: "PARTY", enabled: ctx.online },
+    { label: ctx.battle?.stage === "asked" ? "BATTLE !" : "BATTLE", enabled: !!ctx.battlesOn && ctx.online },
     { label: "CANCEL", enabled: true },
   ];
 }
@@ -173,6 +201,12 @@ export function screenFor(state: MenuState, ctx: MenuContext): UiScreen | null {
     case "askbox": return { kind: "menu", items: ASK.map((label) => ({ label, enabled: true })), cursor: state.cursor, prompt: [`What will you do with ${state.name ?? "this POKéMON"}?`] };
     // The game's own summary screen is up for a Pokémon of a box.
     case "boxlook": return null;
+    // The challenge is out or has come; once the battle is set up or played the screen is the game's.
+    case "battle": {
+      const battle = ctx.battle;
+      if (!battle || battle.stage === "starting" || battle.stage === "playing") return null;
+      return { kind: "message", lines: battleLines(battle, ctx.partner), choices: battleChoices(battle), cursor: state.cursor };
+    }
     // While the game plays the trade (and saves) the screen is the game's.
     case "trade": return ctx.trade.stage === "scene" ? null : { kind: "message", rows: ctx.trade.stage === "done" ? undefined : tradeRows(ctx.trade, ctx.partner), lines: tradeLines(ctx.trade, ctx.partner), choices: tradeChoices(ctx.trade), cursor: state.cursor };
     case "talk": {
@@ -215,6 +249,8 @@ export function press(state: MenuState, button: UiButton, ctx: MenuContext): { s
         return ctx.trade.mine || ctx.trade.theirs ? go("trade", 0, [{ kind: "refresh" }]) : go("from", 0, [{ kind: "refresh" }]);
       }
       if (state.cursor === 1) return go("look", 0, [{ kind: "look" }]);
+      // Their challenge waits for an answer (the entry says so): the answer. Otherwise the player's own challenge goes up.
+      if (state.cursor === 2) return go("battle", 0, ctx.battle?.stage === "asked" ? [] : [{ kind: "challenge" }]);
       return go("closed", 0, [{ kind: "close" }]);
     }
     case "look": {
@@ -223,6 +259,25 @@ export function press(state: MenuState, button: UiButton, ctx: MenuContext): { s
       return button === "b" ? go("interact", 1, [{ kind: "lookStop" }]) : stay;
     }
     case "choosing": case "showing": case "boxlook": return stay;
+    case "battle": {
+      const battle = ctx.battle;
+      if (!battle || battle.stage === "starting" || battle.stage === "playing") return stay;
+      const choices = battleChoices(battle);
+      const moved = move(choices.length);
+      if (moved) return moved;
+      if (button === "b") {
+        // Back to the choices: a challenge of the player's own is taken back by it, one that came is left to be answered later (the entry says it is waiting).
+        if (battle.busy) return stay;
+        return go("interact", 2, battle.stage === "asking" ? [{ kind: "cancelBattle" }] : battle.note ? [{ kind: "battleOk" }] : []);
+      }
+      if (button !== "a") return stay;
+      const choice = choices[state.cursor];
+      if (choice === "ACCEPT") return { state: { ...state, cursor: 0 }, actions: [{ kind: "accept" }] };
+      if (choice === "DECLINE") return go("interact", 2, [{ kind: "decline" }]);
+      if (choice === "CANCEL") return go("interact", 2, [{ kind: "cancelBattle" }]);
+      if (choice === "OK") return go("interact", 2, [{ kind: "battleOk" }]);
+      return stay;
+    }
     case "from": {
       const items = fromItems(ctx);
       const moved = move(items.length);

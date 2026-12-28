@@ -41,6 +41,8 @@ import type { FigureSpec } from "./figureSpec";
 import type { LookSpec } from "./lookSpec";
 import type { UiStyle } from "./uiStyle";
 import { BOX_SIZE, PARTY_SIZE, asReceived, readBoxMon } from "./pokemonBytes";
+import { BattleScene, appTableOf, type BattleEvent, type BattleSetup } from "./battleScene";
+import { TRAINER_BYTES, ownTeam, readTeam, readTrainer } from "./battleParty";
 import { registerCaught } from "./pokedex";
 import { TradeScene } from "./tradeScene";
 import { applyTrade, checkTrade, keepShown, keepShownInBox, layoutFor, ownedPokemon, partyLook, readSpot, type Layout, type Ram, type Spot } from "./tradeStorage";
@@ -299,7 +301,7 @@ const screenWatch = new ScreenWatch();
  *  the Pokémon it shows (the player's or, while looking at the partner's party or an offer, the partner's: either way, the one it is linked with). */
 function plateNow(): Plate | null {
   const now = gameScreen;
-  if (!now || scene?.active) return null;
+  if (!now || sceneUp()) return null;
   if (now.kind === "party") return plates.cap !== null && !looking?.active && !looking?.swapped ? { kind: "cap", level: plates.cap } : null;
   const link = now.key ? plates.links[now.key] : null;
   return link ? { kind: "link", ...link } : null;
@@ -731,8 +733,9 @@ function step(wantDraw: boolean) {
 
 function runFrame(wantDraw: boolean) {
   if (!core) return;
-  // The trade's scene moves the game's task on between frames (tradeScene.ts).
+  // The trade's scene moves the game's task on between frames (tradeScene.ts), and so does a battle's (battleScene.ts): before every frame, fast forward too, for it reads the game's menus.
   scene?.next();
+  battle?.next();
   // Looking at the partner's party, choosing, saving: the controller has the keys while it drives the menus, and reads the picture (which must then be drawn, shown or not).
   const lookFrame = looking && looking.active ? looking.next(uiScreen ? 0 : keys) : null;
   const draw = (wantDraw && shown) || !!lookFrame?.picture;
@@ -966,6 +969,8 @@ function restore(raw: Uint8Array): boolean {
     scene.forget();
     post({ type: "tradeSceneDone", ticket: sceneTicket, ok: false, why: "A save state was loaded.", species: null, changed: false });
   }
+  // (The partner's page is told, and neither game goes on with it: this is not put back to where the battle began, the game is replaced.)
+  battleDrop("A save state was loaded.", true);
   const at = core._stateGetPointer(raw.length);
   core.HEAPU8.set(raw, at);
   return core._stateLoad(raw.length) === 1;
@@ -986,8 +991,8 @@ function pictureOfScreens(): Promise<Blob | null> {
 
 async function takeState(ticket: number, picture: boolean) {
   // Never a state of a game that holds the other player's party: it would bring it back as the player's.
-  if (looking?.swapped || scene?.active) {
-    // (Nor in the middle of a trade's scene: a state of it could not be carried on from.)
+  if (looking?.swapped || sceneUp()) {
+    // (Nor in the middle of a trade's scene or a battle: a state of it could not be carried on from.)
     post({ type: "state", ticket, bytes: null, picture: null, at: Date.now(), saveHash: null });
     return;
   }
@@ -1366,7 +1371,7 @@ function tradeRollback(ticket: number) {
 
 /** Runs `then` once the player stands in the field with nothing open (a menu opened at the wrong moment must not lose the trade its scene), or `gaveUp` after a minute. */
 function whenOnField(then: () => void, gaveUp: () => void, since = performance.now()) {
-  if (core && !scene?.active && !looking?.active && ownReader?.fieldIdle()) return then();
+  if (core && !scene?.active && !battle?.active && !looking?.active && ownReader?.fieldIdle()) return then();
   if (!core || performance.now() - since > 60_000) return gaveUp();
   setTimeout(() => whenOnField(then, gaveUp, since), 200);
 }
@@ -1389,7 +1394,7 @@ function playScene(ticket: number) {
   const spec = base?.game.position;
   const played = lastTrade;
   if (!base || !host || !table || !trade || !spec || !played) return answer(false, "This game cannot show the trade.");
-  if (scene?.active || looking?.active) return answer(false, "The game is busy.");
+  if (sceneUp() || looking?.active) return answer(false, "The game is busy.");
   scene = new TradeScene(memory, { ...table, fieldTask: trade.field_task }, () => {
     const pointer = wordAt(base.game.basePointer);
     return pointer ? wordAt(pointer + spec.field_system) : null;
@@ -1466,7 +1471,7 @@ function tradeChoose(ticket: number) {
   const answer = (ok: boolean, why: string) => post({ type: "tradeChoosing", ticket, ok, why });
   const host = lookHost();
   if (!host) return answer(false, "This game cannot trade.");
-  if (looking?.active || scene?.active) return answer(false, "The game is busy.");
+  if (looking?.active || sceneUp()) return answer(false, "The game is busy.");
   looking = new LookController(host);
   const started = looking.choose(
     (place) => post({ type: "tradePick", place, offer: offerOf(place) }),
@@ -1479,7 +1484,7 @@ function tradeChoose(ticket: number) {
 function tradeShowOffer(ticket: number, party: string) {
   const answer = (ok: boolean, why: string) => post({ type: "lookAsked", ticket, ok, why });
   const host = lookHost();
-  if (!host || looking?.active || scene?.active) return answer(false, "The game is busy.");
+  if (!host || looking?.active || sceneUp()) return answer(false, "The game is busy.");
   const mon = fromHex(party);
   const one = new Uint8Array(1 + mon.length);
   one[0] = 1;
@@ -1487,6 +1492,157 @@ function tradeShowOffer(ticket: number, party: string) {
   looking = new LookController(host);
   const started = looking.begin(one, (done) => post({ type: "lookEnded", ok: done.ok, why: done.why }), { summary: true });
   answer(started.ok, started.why);
+}
+
+// Battling the partner (docs/MULTIPLAYER_PLAN.md, Phase 4; battleScene.ts, battleParty.ts, tracker/battles.py) ------------------------------------------
+
+/** The game's own battle, while it is played (it points the game's trainer-battle task at data and carries the partner's answers into the battle's message ring). */
+let battle: BattleScene | null = null;
+/** The battle the site started, from its `start` until the game is on the field again: its number, the game as it was just before it began (to put back when it cannot go on), the
+ *  partner's answers that came before the scene began, and whether the game has its result (from then on a call-off no longer puts the game back: it carries on to the map). */
+let battleRun: { id: number; undo: Uint8Array | null; pending: { ask: number; word: number }[]; ended: boolean } | null = null;
+
+/** Whether a scene of ours has the game (the trade's animation, or a battle from its start until its end): nothing else is begun, no state is kept. */
+const sceneUp = () => !!scene?.active || !!battleRun;
+
+const fieldSystemOf = (): number | null => {
+  const base = ownReader?.saveBase();
+  const pointer = base ? wordAt(base.game.basePointer) : null;
+  return pointer && base?.game.position ? wordAt(pointer + base.game.position.field_system) : null;
+};
+
+/** Why this game cannot battle the partner right now (words for the player), or "" when it can. */
+function battleWhyNot(): string {
+  const base = ownReader?.saveBase();
+  const game = base?.game;
+  if (!core || !base || !game?.battle || !game.scene || !game.trade || !game.position || !appTableOf(game.screens)) return "This game cannot battle.";
+  if (!personal) return "This game's own data on its Pokémon could not be read.";
+  if (!BattleScene.supported(memory, game.battle, { ...game.scene, fieldTask: game.trade.field_task })) return "This game file cannot battle.";
+  if (battleRun) return "A battle is already being set up or played.";
+  if (sceneUp() || looking?.active || performance.now() < tradeHoldUntil) return "The game is busy.";
+  if (!ownReader?.fieldIdle()) return "Stand in the game with nothing open to battle.";
+  return "";
+}
+
+/** The player's challenge, or their taking of the partner's: their party and trainer block go up the line (the site checks them, and starts the battle for both when it is taken). */
+function battleOffer(ticket: number, what: "challenge" | "accept", number?: number) {
+  const answer = (ok: boolean, why: string) => post({ type: "battleOffered", ticket, ok, why });
+  const why = battleWhyNot();
+  if (why) return answer(false, why);
+  const ground = tradeGround();
+  const base = ownReader?.saveBase();
+  const trainerAt = base?.game.fields.trainer;
+  if (!ground || !base || !trainerAt || !personal || !room?.connected) return answer(false, "The line to your partner is not up.");
+  const team = ownTeam(partyMons(ground.layout), personal);
+  if (!team.ok) return answer(false, team.why);
+  const trainer = memory.read(base.save + trainerAt[0], TRAINER_BYTES);
+  if (!trainer) return answer(false, "Your game could not be read.");
+  const sent = room.sendBattle({ what, party: toHex(team.team), trainer: toHex(trainer), ...(what === "accept" && number !== undefined ? { battle: number } : {}) });
+  answer(sent, sent ? "" : "The line to your partner is not up.");
+}
+
+/** The battle is over for this page without the game being touched: the scene is let go (it steers nothing any more), the partner's page is told unless it said so, and the player hears. */
+function battleDrop(why: string, tell: boolean) {
+  const run = battleRun;
+  if (!run) return;
+  battleRun = null;
+  battle?.forget();
+  battle = null;
+  if (tell && !run.ended) room?.sendBattle({ what: "abort", battle: run.id, why });
+  post({ type: "battleEnded", battle: run.id, ok: false, why });
+}
+
+/** The battle cannot go on: as `battleDrop`, and the game is put back to the moment before it began (the field is alive again and the save the same). */
+function battleUndo(why: string, tell: boolean) {
+  const back = battleRun?.undo ?? null;
+  battleDrop(why, tell);
+  if (back && restore(back)) afterRestore();
+}
+
+/** Put off to after the frame being run (the scene's events come from inside it, and the game must not be replaced in the middle of a frame). */
+const afterFrame = (run: () => void) => { setTimeout(run, 0); };
+
+function onBattleEvent(id: number, event: BattleEvent) {
+  const run = battleRun;
+  if (!run || run.id !== id) return;
+  // A step that did not go leaves the partner's game waiting for it for ever: the battle cannot go on.
+  const said = (step: Record<string, unknown>) => {
+    if (!room?.sendBattle({ ...step, battle: id })) afterFrame(() => { if (battleRun?.id === id && !battleRun.ended) battleUndo("The line to your partner broke.", false); });
+  };
+  if (event.kind === "answer") said({ what: "answer", ask: event.ask, word: event.word });
+  else if (event.kind === "check") said({ what: "check", battler: event.battler, ask: event.ask, hash: event.hash });
+  else if (event.kind === "ended") { run.ended = true; said({ what: "over" }); }
+  else if (event.kind === "done") {
+    battleRun = null;
+    battle = null;
+    post({ type: "battleEnded", battle: id, ok: true, why: "" });
+  } else if (event.kind === "failed") afterFrame(() => { if (battleRun?.id === id) battleUndo(event.why, true); });
+}
+
+/** Starts the game's battle (the player is on the field with nothing open, or `whenOnField` waited for it). */
+function battleBegin(id: number, setup: BattleSetup) {
+  const run = battleRun;
+  if (!run || run.id !== id) return;
+  const base = ownReader?.saveBase();
+  const game = base?.game;
+  const app = appTableOf(game?.screens);
+  if (!base || !game?.battle || !game.scene || !game.trade || !game.position || !app) return battleDrop("This game cannot battle.", true);
+  // Our menus are gone from the screen, and the keys and touches are the game's.
+  if (uiScreen) { uiScreen = null; talking = null; talkLock.closed(); suppressKeys = keys; }
+  run.undo = snapshot();
+  if (!run.undo) return battleDrop("The game could not be kept to go back to.", true);
+  battle = new BattleScene(memory, game.battle, { ...game.scene, fieldTask: game.trade.field_task }, app, fieldSystemOf);
+  const started = battle.begin(setup, (event) => onBattleEvent(id, event));
+  if (!started.ok) return battleDrop(started.why, true);
+  post({ type: "battleBegan", battle: id });
+  for (const word of run.pending.splice(0)) battle.partnerAnswered(word.ask, word.word);
+}
+
+/** The site's one start for the battle, the same for both pages: everything the other page sent is checked whole before the game is given any of it. */
+function battleStart(message: Record<string, unknown>) {
+  const id = message.battle;
+  if (typeof id !== "number" || !Number.isInteger(id) || id < 1) return;
+  const refuse = (why: string) => { room?.sendBattle({ what: "abort", battle: id, why }); post({ type: "battleEnded", battle: id, ok: false, why }); };
+  if (battleRun) return refuse("A battle is already being set up or played.");
+  const { role, seed } = message;
+  const parties = Array.isArray(message.parties) ? message.parties : [];
+  const trainers = Array.isArray(message.trainers) ? message.trainers : [];
+  if ((role !== "host" && role !== "guest") || typeof seed !== "number" || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || parties.length !== 2 || trainers.length !== 2) {
+    return refuse("The site's word on the battle was not understood.");
+  }
+  const seen = [readTeam(parties[0]), readTeam(parties[1])];
+  const info = [readTrainer(trainers[0]), readTrainer(trainers[1])];
+  const [host, guest] = seen;
+  if (!host.ok) return refuse(host.why);
+  if (!guest.ok) return refuse(guest.why);
+  if (!info[0] || !info[1]) return refuse("A trainer is not whole.");
+  const setup: BattleSetup = { role, seed, parties: [host.mons, guest.mons], trainers: [info[0], info[1]] };
+  battleRun = { id, undo: null, pending: [], ended: false };
+  post({ type: "battleLine", message: { t: "battle", what: "start", battle: id, role } });
+  whenOnField(() => battleBegin(id, setup), () => { if (battleRun?.id === id) battleDrop("The game was not free for the battle.", true); });
+}
+
+/** A battle word came down the line from the site. */
+function onBattleLine(message: Record<string, unknown>) {
+  const what = message.what;
+  if (what === "start") return battleStart(message);
+  if (what !== "answer" && what !== "abort") {
+    // What the player is shown: a challenge, an answer to it, a refusal.
+    post({ type: "battleLine", message });
+    return;
+  }
+  const run = battleRun;
+  if (!run || message.battle !== run.id) return;
+  if (what === "answer") {
+    const { ask, word } = message;
+    if (typeof ask !== "number" || typeof word !== "number") return;
+    // Before the scene began (the player's game was not free yet) the answers wait: they are given to the game in the order they came.
+    if (battle?.active) battle.partnerAnswered(ask, word);
+    else if (run.pending.length < 1200) run.pending.push({ ask, word });
+  } else if (!run.ended) {
+    // The site called it off (the other game did not stay the same battle, the other player left, it took too long...): the game goes back to before it began.
+    battleUndo(typeof message.why === "string" && message.why ? message.why : "The battle was called off.", false);
+  }
 }
 
 // Looking at the partner's party in the game's own screens (partyView.ts; docs/MULTIPLAYER_PLAN.md, "The game's own screens") ---------------------
@@ -1590,11 +1746,16 @@ function startRoom() {
   if (!roomUrl) return;
   const reader = new GameReader(peek, READER_GAMES);
   room = new RoomClient(roomUrl, {
-    line: reportRoom,
+    line: (up) => {
+      reportRoom();
+      // The battle is played in step with the other page: with the line down, a word of it may be lost.
+      if (!up && battleRun && !battleRun.ended) battleUndo("The line to your partner broke.", false);
+    },
     presence: (online) => {
       partnerOnline = online;
       if (!online) partnerMotion.clear();
       reportRoom();
+      if (!online && battleRun && !battleRun.ended) battleUndo("Your partner left the game.", false);
     },
     partner: (position) => {
       // The game reports tile 0, 0 for the moment a door or a stair changes the map (an older page says it too): not a place, and the figure must not flash there.
@@ -1605,6 +1766,7 @@ function startRoom() {
     },
     trade: (message) => post({ type: "tradeLine", message }),
     look: (message) => onLook(message),
+    battle: (message) => onBattleLine(message),
   });
   room.start();
   intervals.push(setInterval(() => {
@@ -1655,6 +1817,7 @@ function reportStats() {
 
 function stop() {
   lookStop();
+  battleDrop("Stopped.", true);
   running = false;
   clearTimeout(timer);
   intervals.forEach(clearInterval);
@@ -1807,9 +1970,11 @@ onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       case "tradeSave": tradeSave(data.ticket); break;
       case "tradeChoose": tradeChoose(data.ticket); break;
       // The menu about the partner from anywhere on the field (a key or the button under the game): as when A is pressed beside them, only when the game is free for it.
-      case "meetMenu": if (menusOn() && partnerName && !uiScreen && ownReader && !looking?.active && !scene?.active && performance.now() >= tradeHoldUntil && ownReader.fieldIdle()) post({ type: "meet" }); break;
+      case "meetMenu": if (menusOn() && partnerName && !uiScreen && ownReader && !looking?.active && !sceneUp() && performance.now() >= tradeHoldUntil && ownReader.fieldIdle()) post({ type: "meet" }); break;
       case "tradeBoxOffer": { const made = offerOfBox(data.box, data.slot); post({ type: "tradeBoxOffered", ticket: data.ticket, offer: made.offer, why: made.why }); break; }
       case "tradeAnswer": looking?.answer(data.choice, data.place); break;
+      case "battleOffer": battleOffer(data.ticket, data.what, data.battle); break;
+      case "battleSay": room?.sendBattle({ what: data.what }); break;
       case "tradeShow": tradeShowOffer(data.ticket, data.party); break;
       case "lookAsk": lookAsk(data.ticket); break;
       case "lookStop": lookStop(); break;

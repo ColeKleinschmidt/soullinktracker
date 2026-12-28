@@ -8,6 +8,7 @@ import { CLOSED, press, screenFor, type BoxedMon, type Lead, type MenuContext, t
 import { BOX_SIZE, readBoxMon } from "./pokemonBytes";
 import type { EmulatorSession } from "./session";
 import type { TradeController, TradeView } from "./tradeController";
+import { NO_BATTLE, type BattleController } from "./battleController";
 import type { UiButton } from "./ui";
 import type { TradeOffer } from "./protocol";
 
@@ -15,15 +16,19 @@ const NO_TRADE: TradeView = { stage: "choosing", mine: null, theirs: null, iConf
 const never = () => () => undefined;
 const bytesOf = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
 
-export function useInGameMenu({ session, trade, partner, online, playing }: {
+export function useInGameMenu({ session, trade, battle, partner, online, playing }: {
   session: { current: EmulatorSession | null };
   trade: TradeController | null;
+  battle: BattleController | null;
   partner: string;
   online: boolean;
   playing: boolean;
 }) {
   const { state } = usePreview();
   const view = useSyncExternalStore(trade?.subscribe ?? never, trade?.snapshot ?? (() => NO_TRADE));
+  const battleView = useSyncExternalStore(battle?.subscribe ?? never, battle?.snapshot ?? (() => NO_BATTLE));
+  const battleNow = useRef(battleView);
+  battleNow.current = battleView;
   const [menu, setMenu] = useState<MenuState>(CLOSED);
   const menuNow = useRef(menu);
   const sent = useRef("null");
@@ -51,8 +56,11 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
       const known = state.mons[keyFor("mine", one.key)];
       boxed.push({ box: one.spot.box, slot: one.spot.slot, species: read.mon.species, name: known?.nickname ?? known?.species ?? `#${read.mon.species}`, level: known?.level ?? null, egg: read.mon.isEgg });
     }
-    return { partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, trade: view, leads: { self: lead("mine"), partner: lead("theirs") }, hour: new Date().getHours(), boxed };
-  }, [state.mons, state.rules.partnerTrades, view, trade, partner, online]);
+    return {
+      partner, online, allowed: state.rules.partnerTrades !== false, canTrade: !!trade, trade: view, leads: { self: lead("mine"), partner: lead("theirs") }, hour: new Date().getHours(), boxed,
+      battle: battleView, battlesOn: !!battle && state.rules.partnerBattles !== false,
+    };
+  }, [state.mons, state.rules.partnerTrades, state.rules.partnerBattles, view, trade, battle, battleView, partner, online]);
   const contextNow = useRef(context);
   contextNow.current = context;
 
@@ -65,6 +73,11 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
     session.current?.setUi(screen);
   }, [menu, context, session]);
 
+  // A challenge that is over (refused and read, taken back) leaves the battle screen with nothing on it: back to the choices. The battle's start takes the menu away (`battleBegan`).
+  useEffect(() => {
+    if (menu.stage === "battle" && battleView.stage === "idle" && !battleView.busy && !battleView.note) go({ stage: "interact", cursor: 2 });
+  }, [menu.stage, battleView, go]);
+
   // The game going away takes the menu with it.
   useEffect(() => {
     if (!playing && menuNow.current.stage !== "closed") {
@@ -75,7 +88,8 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
 
   const open = useCallback(() => {
     if (!playing || !partner || menuNow.current.stage !== "closed") return;
-    const next: MenuState = { stage: "interact", cursor: 0 };
+    // A challenge from the partner waiting for an answer is what the menu opens on.
+    const next: MenuState = battleNow.current.stage === "asked" ? { stage: "battle", cursor: 0 } : { stage: "interact", cursor: 0 };
     menuNow.current = next;
     setMenu(next);
     void trade?.refresh();
@@ -142,8 +156,13 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
           setMenu(next);
         });
       } else if (action.kind === "lookStop") session.current?.lookStop();
+      else if (action.kind === "challenge") void battle?.challenge();
+      else if (action.kind === "accept") void battle?.accept();
+      else if (action.kind === "decline") battle?.decline();
+      else if (action.kind === "cancelBattle") battle?.cancel();
+      else if (action.kind === "battleOk") battle?.acknowledge();
     }
-  }, [trade, session, go]);
+  }, [trade, battle, session, go]);
 
   /** Something to tell the player in the game's message box (a look at the partner's party that went wrong after it had begun). */
   const notice = useCallback((text: string) => {
@@ -179,5 +198,18 @@ export function useInGameMenu({ session, trade, partner, online, playing }: {
     go(view?.mine || view?.theirs ? { stage: "trade", cursor: 0 } : { stage: "interact", cursor: 0 });
   }, [go, trade]);
 
-  return { open, talk, pressed, notice, lookOver, picked, chosen, isOpen: menu.stage !== "closed" };
+  /** The partner's challenge came: the menu opens on it if the game is free for one (the worker says so by asking to open it); otherwise the entry says it is waiting. */
+  const challenged = useCallback(() => {
+    if (!playing || menuNow.current.stage !== "closed") return;
+    session.current?.meetMenu();
+  }, [playing, session]);
+
+  /** The game's battle began: our menus go (the game has taken the screen). */
+  const battleBegan = useCallback(() => {
+    if (menuNow.current.stage === "closed") return;
+    menuNow.current = CLOSED;
+    setMenu(CLOSED);
+  }, []);
+
+  return { open, talk, pressed, notice, lookOver, picked, chosen, challenged, battleBegan, isOpen: menu.stage !== "closed" };
 }

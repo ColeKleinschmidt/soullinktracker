@@ -197,3 +197,34 @@ describe("RoomClient keeps trade steps said while the line is down", () => {
     client.stop();
   });
 });
+
+describe("RoomClient and battles", () => {
+  const make = () => {
+    const sockets: { sent: string[]; onopen: (() => void) | null; onmessage: ((event: { data: unknown }) => void) | null; onclose: (() => void) | null; onerror: (() => void) | null; send(text: string): void; close(): void }[] = [];
+    const heard: unknown[] = [];
+    const client = new RoomClient("ws://x", { line() {}, presence() {}, partner() {}, battle: (message) => heard.push(message) }, {
+      open: () => { const socket = { sent: [] as string[], onopen: null, onmessage: null, onclose: null, onerror: null, send(text: string) { this.sent.push(text); }, close() {} }; sockets.push(socket); return socket; },
+    });
+    return { client, sockets, heard };
+  };
+
+  it("says a step of a battle as a battle message, and hands on what the other page says", () => {
+    const { client, sockets, heard } = make();
+    client.start();
+    sockets[0].onopen!();
+    expect(client.sendBattle({ what: "answer", battle: 3, ask: 2, word: 1 })).toBe(true);
+    expect(JSON.parse(sockets[0].sent[0])).toEqual({ t: "battle", what: "answer", battle: 3, ask: 2, word: 1 });
+    sockets[0].onmessage!({ data: '{"t":"battle","what":"answer","battle":3,"ask":1,"word":4}' });
+    expect(heard).toEqual([{ t: "battle", what: "answer", battle: 3, ask: 1, word: 4 }]);
+    client.stop();
+  });
+
+  it("never keeps a step while the line is down (a battle that missed one cannot go on): it says it did not go", () => {
+    const { client, sockets } = make();
+    client.start();
+    expect(client.sendBattle({ what: "over", battle: 1 })).toBe(false);
+    sockets[0].onopen!();
+    expect(sockets[0].sent).toEqual([]);
+    client.stop();
+  });
+});

@@ -12,6 +12,7 @@ import { ControlsDialog } from "./ControlsDialog";
 import { useInGameMenu } from "./useInGameMenu";
 import { useScreenPlates } from "./useScreenPlates";
 import { TradeController } from "./tradeController";
+import { BattleController } from "./battleController";
 import { followerBitmap, prefetchFollower } from "./followerArt";
 import { SavesDialog, type GameAction } from "./SavesDialog";
 import { isBlank, looksLikeSave, toDsv, toRaw } from "./dsv";
@@ -176,6 +177,9 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   /** The page's half of a trade with the partner (tradeController.ts), made with each session. */
   const trade = useRef<TradeController | null>(null);
   const [tradeNow, setTradeNow] = useState<TradeController | null>(null);
+  /** The page's half of a challenge to a battle with the partner (battleController.ts), made with each session. */
+  const battle = useRef<BattleController | null>(null);
+  const [battleNow, setBattleNow] = useState<BattleController | null>(null);
   const current = useRef<Playing | null>(null);
   const settingsNow = useRef(settings);
   settingsNow.current = settings;
@@ -394,7 +398,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
   const partnerName = partner?.name ?? "";
   const partnerFemale = partner?.female ?? false;
   // Meeting the partner is a menu inside the game (inGameMenu.ts): the worker draws it, these decide what it says.
-  const menu = useInGameMenu({ session, trade: tradeNow, partner: partnerName, online: partnerOnline, playing });
+  const menu = useInGameMenu({ session, trade: tradeNow, battle: battleNow, partner: partnerName, online: partnerOnline, playing });
   // The level cap on the game's own party screen and the link on its summary are drawn by the worker over the game's bottom screen (screenPlates.ts).
   useScreenPlates({ session, partner: partnerName, playing });
   const menuApi = useRef(menu);
@@ -450,6 +454,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     session.current?.destroy();
     session.current = null;
     trade.current = null;
+    battle.current = null;
     host.current?.replaceChildren();
     current.current = null;
     statesNow.current = [];
@@ -457,7 +462,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
     startNewAuto.current = false;
     autoPlace.current = null;
     clearTimeout(toastTimer.current);
-    setGame(null); setLiveParty(null); setUplink(null); setPartnerOnline(false); setTradeNow(null); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
+    setGame(null); setLiveParty(null); setUplink(null); setPartnerOnline(false); setTradeNow(null); setBattleNow(null); setSavedAt(null); setPaused(false); setFastHeld(false); setFastLatched(false); setPopup(null);
     setStates([]); setCanUndo(false); setToast(null); setSavesOpen(false);
     problemNow.current = null; clearTimeout(problemTimer.current); setSaveProblem(null); setProblemOver(false);
   }, []);
@@ -823,6 +828,17 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
         tradeChosen: (offer, why) => menuApi.current.chosen(offer, why),
         party: (species, lead) => setLiveParty({ species, lead }),
         tradeLine: (message) => trade.current?.handle(message),
+        battleLine: (message) => {
+          battle.current?.handle(message);
+          // A challenge came: the menu opens on it if the game is free for one.
+          if (message.what === "challenged") menuApi.current.challenged();
+        },
+        battleBegan: (id) => { battle.current?.began(id); menuApi.current.battleBegan(); },
+        battleEnded: (id, ok, why) => {
+          battle.current?.ended(id);
+          // A battle called off tells the player why, in the game's message box (one played out needs no word: the game has said it all).
+          if (!ok && why) menuApi.current.notice(why);
+        },
         hotkey,
         fastForward: setFastHeld,
         pads: setPads,
@@ -830,6 +846,8 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
       session.current = next;
       trade.current = new TradeController(next);
       setTradeNow(trade.current);
+      battle.current = new BattleController(next);
+      setBattleNow(battle.current);
       await next.start(buffer, saved?.bytes ?? null, player, resume?.bytes ?? null, roomAddress(player));
     } catch (failure) {
       stop();

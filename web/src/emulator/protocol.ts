@@ -109,6 +109,11 @@ export type ToWorker =
   | { type: "lookAsk"; ticket: number }
   /** Stop looking (or waiting to): everything is put back. */
   | { type: "lookStop" }
+  /** Battling the partner (docs/MULTIPLAYER_PLAN.md, Phase 4): challenge them, or take their challenge (`battle` is its number). The worker makes the player's party and trainer block and says
+   *  it up the live line (answered by "battleOffered"); the battle itself starts when the site's one "start" comes down the line. */
+  | { type: "battleOffer"; ticket: number; what: "challenge" | "accept"; battle?: number }
+  /** Say a step that has no game in it: decline, or cancel (a challenge taken back, or a battle called off). */
+  | { type: "battleSay"; what: "decline" | "cancel" }
   | { type: "stop" };
 
 export interface Stats {
@@ -170,4 +175,13 @@ export type FromWorker =
   /** The partner's party came and the game's own screens are being opened for it (`ok`), or it could not be shown (`why`, for the player). */
   | { type: "lookAsked"; ticket: number; ok: boolean; why: string }
   /** The look is over: the player left the screens (`ok`), or it went wrong while it ran (`why`). The game has its own party and bag back either way. */
-  | { type: "lookEnded"; ok: boolean; why: string };
+  | { type: "lookEnded"; ok: boolean; why: string }
+  /** What the player's challenge or acceptance came to: said up the line (`ok`), or why it could not be (the game is busy, a Pokémon is not whole...). */
+  | { type: "battleOffered"; ticket: number; ok: boolean; why: string }
+  /** What the site said of the battle that is the page's to show: `challenging`, `challenged`, `declined`, `cancelled`, `failed` and `start` (without the parties). The steps of the battle itself
+   *  (answers, abort) are the worker's and do not come up. */
+  | { type: "battleLine"; message: Record<string, unknown> }
+  /** The game's battle began (the menus of ours are gone from the screen). */
+  | { type: "battleBegan"; battle: number }
+  /** The battle is over: the game is on the field again (`ok`), or it was called off and the game put back as it was before it began (`why` says why, for the player). */
+  | { type: "battleEnded"; battle: number; ok: boolean; why: string };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CLOSED, press, screenFor, type BoxedMon, type MenuContext, type MenuState } from "./inGameMenu";
 import type { TradeView } from "./tradeController";
+import { NO_BATTLE, type BattleView } from "./battleController";
 
 const view = (more: Partial<TradeView> = {}): TradeView => ({ stage: "choosing", mine: null, theirs: null, iConfirmed: false, theyConfirmed: false, note: null, owned: [], idle: true, ...more });
 const context = (more: Partial<MenuContext> = {}): MenuContext => ({
@@ -47,7 +48,7 @@ describe("the menu inside the game", () => {
     expect(screenFor(CLOSED, context())).toBeNull();
     const screen = screenFor(at("interact"), context());
     expect(screen).toMatchObject({ kind: "menu", cursor: 0, prompt: ["What would you like to do with Jeff?"] });
-    expect(screen && screen.kind === "menu" && screen.items.map((item) => item.label)).toEqual(["TRADE", "PARTY", "CANCEL"]);
+    expect(screen && screen.kind === "menu" && screen.items.map((item) => item.label)).toEqual(["TRADE", "PARTY", "BATTLE", "CANCEL"]);
   });
 
   it("will not start a trade when the partner is away, trading is off, or there is no game to trade from", () => {
@@ -60,7 +61,9 @@ describe("the menu inside the game", () => {
 
   it("moves with up and down, stays on the list, and B goes back or away", () => {
     expect(press(at("interact", 0), "down", context()).state.cursor).toBe(1);
-    expect(press(at("interact", 2), "down", context()).state.cursor).toBe(2);
+    expect(press(at("interact", 2), "down", context()).state.cursor).toBe(3);
+    expect(press(at("interact", 3), "down", context()).state.cursor).toBe(3);
+    expect(press(at("interact", 3), "a", context())).toMatchObject({ state: { stage: "closed" }, actions: [{ kind: "close" }] });
     expect(press(at("interact", 0), "up", context()).state.cursor).toBe(0);
     expect(press(at("interact"), "b", context())).toMatchObject({ state: { stage: "closed" }, actions: [{ kind: "close" }] });
     expect(press(at("look", 0), "b", context())).toMatchObject({ state: { stage: "interact", cursor: 1 }, actions: [{ kind: "lookStop" }] });
@@ -224,5 +227,60 @@ describe("looking at the partner's party", () => {
     // While it waits, only B does anything (and takes the question back).
     expect(press(at("look"), "a", context()).actions).toEqual([]);
     expect(press(at("look"), "down", context()).state.stage).toBe("look");
+  });
+});
+
+describe("battling the partner from the menu", () => {
+  const battle = (more: Partial<BattleView> = {}): BattleView => ({ ...NO_BATTLE, ...more });
+  const on = (more: Partial<MenuContext> = {}) => context({ battlesOn: true, battle: battle(), ...more });
+
+  it("is an entry of the partner's menu, off when the run's rules, the partner's absence or the game say no", () => {
+    const entry = (ctx: MenuContext) => { const screen = screenFor(at("interact"), ctx); return screen && screen.kind === "menu" ? screen.items[2] : null; };
+    expect(entry(on())).toMatchObject({ label: "BATTLE", enabled: true });
+    expect(entry(context())).toMatchObject({ label: "BATTLE", enabled: false });
+    expect(entry(on({ battlesOn: false }))).toMatchObject({ enabled: false });
+    expect(entry(on({ online: false }))).toMatchObject({ enabled: false });
+    expect(entry(on({ battle: battle({ stage: "asked", battle: 4 }) }))).toMatchObject({ label: "BATTLE !", enabled: true });
+    expect(press(at("interact", 2), "a", context())).toMatchObject({ state: { stage: "interact" }, actions: [] });
+  });
+
+  it("challenges from the entry, and shows the waiting with a way to take the challenge back", () => {
+    expect(press(at("interact", 2), "a", on())).toMatchObject({ state: { stage: "battle" }, actions: [{ kind: "challenge" }] });
+    expect(screenFor(at("battle"), on({ battle: battle({ busy: true }) }))).toMatchObject({ lines: ["Asking Jeff to battle..."], choices: [] });
+    const asking = on({ battle: battle({ stage: "asking", battle: 3 }) });
+    expect(screenFor(at("battle"), asking)).toMatchObject({ lines: ["Waiting for Jeff to answer..."], choices: ["CANCEL"] });
+    expect(press(at("battle"), "a", asking)).toMatchObject({ state: { stage: "interact", cursor: 2 }, actions: [{ kind: "cancelBattle" }] });
+    expect(press(at("battle"), "b", asking)).toMatchObject({ state: { stage: "interact", cursor: 2 }, actions: [{ kind: "cancelBattle" }] });
+  });
+
+  it("answers a challenge that came: accept, decline, or leave it for later", () => {
+    const asked = on({ battle: battle({ stage: "asked", battle: 3 }) });
+    // The entry says it is waiting, and opens on the answer without asking again.
+    expect(press(at("interact", 2), "a", asked)).toMatchObject({ state: { stage: "battle" }, actions: [] });
+    expect(screenFor(at("battle"), asked)).toMatchObject({ lines: ["Jeff wants to battle!"], choices: ["ACCEPT", "DECLINE"] });
+    expect(press(at("battle", 0), "a", asked)).toMatchObject({ state: { stage: "battle" }, actions: [{ kind: "accept" }] });
+    expect(press(at("battle", 1), "a", asked)).toMatchObject({ state: { stage: "interact", cursor: 2 }, actions: [{ kind: "decline" }] });
+    expect(press(at("battle", 0), "down", asked).state.cursor).toBe(1);
+    expect(press(at("battle", 0), "b", asked)).toMatchObject({ state: { stage: "interact" }, actions: [] });
+    // Taking it: nothing is pressed twice while the party goes up.
+    const getting = on({ battle: battle({ stage: "asked", battle: 3, busy: true }) });
+    expect(screenFor(at("battle"), getting)).toMatchObject({ lines: ["Getting ready..."], choices: [] });
+    expect(press(at("battle"), "b", getting).actions).toEqual([]);
+  });
+
+  it("tells a refusal in the partner's name, and goes back to the choices when it is read", () => {
+    const noted = on({ battle: battle({ note: "{partner} declined the battle." }) });
+    expect(screenFor(at("battle"), noted)).toMatchObject({ lines: ["Jeff declined the battle."], choices: ["OK"] });
+    expect(press(at("battle"), "a", noted)).toMatchObject({ state: { stage: "interact", cursor: 2 }, actions: [{ kind: "battleOk" }] });
+    // A party the site refused leaves the challenge there to answer, with the reason.
+    const refused = on({ battle: battle({ stage: "asked", battle: 3, note: "An Egg cannot battle." }) });
+    expect(screenFor(at("battle"), refused)).toMatchObject({ lines: ["An Egg cannot battle."], choices: ["ACCEPT", "DECLINE"] });
+  });
+
+  it("leaves the screen to the game once the battle is being set up or played", () => {
+    for (const stage of ["starting", "playing"] as const) {
+      expect(screenFor(at("battle"), on({ battle: battle({ stage }) }))).toBeNull();
+      expect(press(at("battle"), "a", on({ battle: battle({ stage }) })).actions).toEqual([]);
+    }
   });
 });

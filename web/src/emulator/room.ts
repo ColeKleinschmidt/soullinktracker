@@ -31,6 +31,8 @@ export interface RoomEvents {
   trade?(message: Record<string, unknown>): void;
   /** The partner asked to see this player's party, or showed theirs (rooms.py `look`; partyView.ts). */
   look?(message: Record<string, unknown>): void;
+  /** A step of a battle came down the line (tracker/battles.py): challenging, challenged, declined, cancelled, failed, start, answer, abort. */
+  battle?(message: Record<string, unknown>): void;
 }
 
 /** What of a WebSocket this uses, so a test can stand one in. */
@@ -187,6 +189,8 @@ export class RoomClient {
       this.events.trade?.(message);
     } else if (message.t === "look") {
       this.events.look?.(message);
+    } else if (message.t === "battle") {
+      this.events.battle?.(message);
     } else if (message.t === "pos" && isPosition(message)) {
       const extra: Partial<RoomPosition> = {};
       for (const name of ["state", "hid", "hy", "fx", "fz", "ms", "f"] as const) if (typeof message[name] === "number") extra[name] = message[name];
@@ -211,6 +215,18 @@ export class RoomClient {
     if (!this.up || !this.socket) return false;
     try {
       this.socket.send(JSON.stringify({ t: "look", ...step }));
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  /** Says a step of a battle (challenge, accept, decline, cancel, answer, check, over, abort). Never kept: a battle is played in step with the other page, so a step that did not go means
+   *  the battle cannot go on, and the caller calls it off. Returns whether the line took it. */
+  sendBattle(step: Record<string, unknown>): boolean {
+    if (!this.up || !this.socket) return false;
+    try {
+      this.socket.send(JSON.stringify({ t: "battle", ...step }));
     } catch {
       return false;
     }

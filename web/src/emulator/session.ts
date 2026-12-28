@@ -23,6 +23,11 @@ export interface SessionHandlers {
   meet(): void;
   /** A step of a trade came down the live line from the other player. */
   tradeLine(message: Record<string, unknown>): void;
+  /** What the site said of a challenge to battle (it came, was refused, was taken back, could not be made, was started). */
+  battleLine(message: Record<string, unknown>): void;
+  /** The game's own battle began (our menus are gone), or is over: played out (`ok`) or called off, with the game put back and why. */
+  battleBegan(battle: number): void;
+  battleEnded(battle: number, ok: boolean, why: string): void;
   /** A button was pressed while a menu inside the game was up. */
   uiPress(button: UiButton): void;
   /** A was pressed facing a Pokémon that follows. */
@@ -108,6 +113,17 @@ export class EmulatorSession {
 
   tradeSay(step: Record<string, unknown>) {
     this.send({ type: "tradeSay", step });
+  }
+
+  // Battling the partner (see battleController.ts) ---------------------------------------
+
+  /** Challenge the partner, or take their challenge: the worker makes this player's party and says it up the line. */
+  battleOffer(what: "challenge" | "accept", battle?: number): Promise<{ ok: boolean; why: string }> {
+    return this.ask((ticket) => ({ type: "battleOffer", ticket, what, battle }), { ok: false, why: "The game did not answer." });
+  }
+
+  battleSay(what: "decline" | "cancel") {
+    this.send({ type: "battleSay", what });
   }
 
   tradeCheck(terms: TradeTerms): Promise<{ ok: boolean; why: string }> {
@@ -205,6 +221,10 @@ export class EmulatorSession {
       case "room": this.handlers.room(message.line, message.partnerOnline); break;
       case "meet": this.handlers.meet(); break;
       case "tradeLine": this.handlers.tradeLine(message.message); break;
+      case "battleLine": this.handlers.battleLine(message.message); break;
+      case "battleOffered": this.answered(message.ticket, { ok: message.ok, why: message.why }); break;
+      case "battleBegan": this.handlers.battleBegan(message.battle); break;
+      case "battleEnded": this.handlers.battleEnded(message.battle, message.ok, message.why); break;
       case "uiPress": this.handlers.uiPress(message.button); break;
       case "followerTalk": this.handlers.followerTalk(message.who); break;
       case "party": this.handlers.party(message.species, message.lead); break;
