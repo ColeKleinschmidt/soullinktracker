@@ -1,9 +1,8 @@
-// The first page: what this is, what it keeps, and a way in. A plain light page (the owner's pick, 2026-12-28) with the app's own look inside the example window.
+// The first page: what this is, what it keeps, and a way in. A plain light page (the owner's pick, 2026-12-28) with the app itself, framed, as its example window.
 // The name is in one place (NAME). The owner (2026-12-28: "the whole thing should be called the nuzlocke tracker now") chose it: the site is a Nuzlocke app, and Soul Link is its two-player mode.
 import { useEffect } from "react";
 import { DEFAULTS, paintBackdrop } from "../preview/settings";
 import { ExampleWindow } from "./ExampleWindow";
-import { picture } from "./exampleRun";
 import "./landing.css";
 
 const RETURNING = "soul-link-returning";
@@ -54,18 +53,6 @@ const FAQ: [string, string][] = [
   ["Is this official?", "No. It is an unofficial fan project and is not connected to Nintendo or The Pokémon Company."],
 ];
 
-// A made-up Soul Link, drawn with the same pictures the app uses: one side, the other side, and whether the pair has fallen.
-const PAIRS: { a: [string, number, number]; b: [string, number, number]; fallen?: boolean }[] = [
-  { a: ["Turtwig", 387, 17], b: ["Piplup", 393, 17] },
-  { a: ["Staravia", 397, 15], b: ["Kricketune", 402, 15] },
-  { a: ["Shinx", 403, 15], b: ["Bidoof", 399, 12] },
-  { a: ["Geodude", 74, 12], b: ["Zubat", 41, 11], fallen: true },
-];
-
-function Mon({ mon, right = false }: { mon: [string, number, number]; right?: boolean }) {
-  return <div className={`lp-mon${right ? " r" : ""}`}><img src={picture(mon[1])} alt="" decoding="async" /><span>{mon[0]}<small>Level {mon[2]}</small></span></div>;
-}
-
 const Rows = ({ items }: { items: [string, string][] }) => <>{items.map(([title, text]) => <li key={title}><h3>{title}</h3><p className="lp-muted">{text}</p></li>)}</>;
 const Cells = ({ items }: { items: [string, string][] }) => <>{items.map(([title, text]) => <div key={title}><h3>{title}</h3><p className="lp-muted">{text}</p></div>)}</>;
 
@@ -101,7 +88,7 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
       <main id="main">
         {invited && <p role="status" className="lp-invited">You've been invited to a run. Sign in with Discord and you'll be asked to join it.</p>}
         <section className="lp-wrap lp-hero" aria-label="Introduction">
-          <h1>Play your Nuzlocke in the browser.</h1>
+          <h1>The ultimate Nuzlocke companion.</h1>
           <p className="lede lp-muted">Your encounters, level cap and rules are tracked while you play. Add a partner for a Soul Link.</p>
           <div className="lp-cta">
             <a className="lp-btn" href="/auth/discord/login">Sign in with Discord</a>
@@ -120,23 +107,14 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
         </div></section>
 
         <section className="lp-band" id="link"><div className="lp-wrap">
-          <div className="lp-split">
+          <div className="lp-head">
             <div>
               <h2>Play it as a Soul Link</h2>
-              <p className="lp-muted" style={{ marginTop: 16, maxWidth: "30em" }}>
+              <p className="lp-muted intro" style={{ maxWidth: "26em" }}>
                 Two players run a Nuzlocke side by side. Each Pokémon you catch is paired with one your partner catches, and when one of a pair faints, the other is out of the run too.
               </p>
-              <ul className="lp-feat" style={{ marginTop: 30 }}><Rows items={LINKED} /></ul>
             </div>
-            <div className="lp-strip" role="img" aria-label="Two linked parties side by side, one pair fallen">
-              <div className="names"><span>You</span><span>Your partner</span></div>
-              {PAIRS.map((pair) => (
-                <div key={pair.a[0]} className={`lp-pair${pair.fallen ? " lp-fallen" : ""}`}>
-                  <Mon mon={pair.a} /><div className="lp-cable"><i /></div><Mon mon={pair.b} right />
-                </div>
-              ))}
-              <p className="cap lp-muted">A made-up Soul Link: three living pairs and one that has fallen.</p>
-            </div>
+            <ul className="lp-feat"><Rows items={LINKED} /></ul>
           </div>
           <div className="lp-trio"><Cells items={TOGETHER} /></div>
           <p className="lp-after lp-muted">A tab in the game tells you when your partner wants to trade or battle. Trading and battling work with Pokémon Platinum today.</p>

@@ -68,13 +68,14 @@ GAME_CODE = re.compile(r"^[A-Z0-9]{4}$")
 # errors are about the partner's own setup, so they are left out.
 PARTNER_FIELDS = ("status", "revision", "trainer", "pokemon")
 
+# `frame-ancestors 'self'`: no other website may put the site in a frame, but the start page shows the example run in a frame of the site itself (web/src/site/ExampleWindow.tsx).
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; "
         # The browser emulator is WebAssembly, and its JIT makes more of it as the game runs: both need this, and nothing else may evaluate code.
         "script-src 'self' 'wasm-unsafe-eval'; "
         "img-src 'self' data: https://raw.githubusercontent.com https://cdn.discordapp.com; "
-        "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        "object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
     ),
     # The page asks for none of these; a script that got in could not ask either (the sound goes out through the page's own audio, which no permission covers).
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()",

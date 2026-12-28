@@ -31,6 +31,7 @@ import menuPokedex from "./assets/menu-pokedex.png";
 import { LAST_GAME, useMapPack } from "./mapPack";
 import { showTrainer } from "./trainerLinks";
 import { HeaderSky } from "./themes";
+import { EMBEDDED } from "../lib/embedded";
 
 // Each screen has an icon, mostly an item from the bag, and its own color.
 /** How wide the top bar must be for: everything on one row (wide), the menu's full words (full), its short words (short); narrower, pictures only. */
@@ -46,7 +47,7 @@ const BAR_SHORT = 920;
 /** The screens that draw in a few milliseconds (measured: under 40), so they are drawn in the same go as the press; the long lists are not (see setTab). */
 const LIGHT_SCREENS = new Set<string>(["play", "party", "boxes", "team", "trainers", "journal", "map"]);
 
-export const TABS = [
+const TABS = [
   ["party", "Poke Ball", "#e2483f", "Party", "Party"],
   ["boxes", "pc", "#3f86d8", "PC", "PC"],
   ["pokemon", "pokedex", "#2f9e8a", "Pokémon", "Pokémon"],
@@ -60,7 +61,7 @@ export const TABS = [
 
 /** With a game player, Home (the game and the cards around it) is the first tile of the bar: the way back from any screen, with a game up or not (the owner, 2026-12-14: with no game
  *  loaded, Party and the others left no way back but the logo, which no one tried). Without a player there is no Home page, and the old Play tile (DeSmuME mode) is at the right. */
-export const HOME_TILE = ["play", "ds", "#5a6fa8", "Home", "Home"] as const;
+const HOME_TILE = ["play", "ds", "#5a6fa8", "Home", "Home"] as const;
 
 /** Home is not one of TABS: it is its own tile, only where there is a game player. */
 type Tab = (typeof TABS)[number][0] | "play";
@@ -356,7 +357,7 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
             <span className="whitespace-nowrap text-sm">Back</span>
           </button>
         )}
-        <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
+        <a href="/auth/discord/login" target={EMBEDDED ? "_top" : undefined} className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
           <span className="grid size-8 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
           <span className="whitespace-nowrap text-sm">Sign in</span>
         </a>
@@ -842,7 +843,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {tab !== "boxes" && tab !== "map" && tab !== "play" && (
         <p className={`on-color px-4 pb-24 text-center max-sm:pb-28 ${tab === "party" ? "party-note" : ""}`}>
           {mode === "example"
-            ? <>This is an example run, the same for everyone. <a href="/auth/discord/login" className="underline">Sign in with Discord</a> to start your own.</>
+            ? <>This is an example run, the same for everyone. <a href="/auth/discord/login" target={EMBEDDED ? "_top" : undefined} className="underline">Sign in with Discord</a> to start your own.</>
             : mode === "preview" ? "Design preview of a mock run. The live site is unchanged." : null}
         </p>
       )}

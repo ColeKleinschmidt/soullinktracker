@@ -8,6 +8,7 @@ import { useFolderSync } from "../hooks/useFolderSync";
 import { EmulatorPanel } from "../emulator/EmulatorPanel";
 import { setupSteps } from "../lib/setup";
 import { configureApi } from "../preview/api";
+import { EMBEDDED } from "../lib/embedded";
 import { PreviewApp } from "../preview/PreviewApp";
 import type { Me, Run, User } from "../types";
 import { JoinInvite } from "./JoinInvite";
@@ -28,7 +29,17 @@ export const RETURNING = "soul-link-returning";
 // The code of an invite link the player opened, kept until they have signed in and answered it (they may be sent through Discord first).
 const JOINING = "soul-link-join";
 
+/** The site; in the start page's example window (a frame of this same site) it is only the example run, which is the app itself. */
 export function SiteApp() {
+  return EMBEDDED ? <EmbeddedExample /> : <Site />;
+}
+
+function EmbeddedExample() {
+  configureApi({ base: "/api", kind: "example" });
+  return <PreviewApp mode="example" />;
+}
+
+function Site() {
   const { me, error, refresh } = useAccount();
   const [messages, setMessages] = useState<string[]>(() => {
     // Read once from the address Discord sent the player back to.

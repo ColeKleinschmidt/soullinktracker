@@ -51,12 +51,8 @@
 .lp-fine a { text-underline-offset: 3px; }
 .lp-show { padding-bottom: 96px; }
 
-/* The example window: the app's own tab bar and screens inside a plain page. */
-.lp-window .lp-frame { text-shadow: 2px 2px 0 rgb(90 104 132 / 0.2); border: 3px solid #1c2947; border-radius: 16px; overflow: hidden; background: linear-gradient(#5aa6d8, #2f6c9c); box-shadow: 0 5px 0 #1c294733; }
-.lp-window .lp-tabs { display: flex; gap: 4px; overflow-x: auto; border-radius: 0; border-width: 0 0 3px; background: #1c2947; box-shadow: none; padding: 6px; scrollbar-width: thin; }
-.lp-window .lp-tabs .menu-tile { flex: 1 0 84px; }
-.lp-window .lp-screen { padding: 14px; min-height: 400px; }
-.lp-window .lp-screen:focus-visible { outline-offset: -6px; }
+/* The example window: the app itself, in a frame of this same site (ExampleWindow.tsx), so it is drawn by the app's own code. The colour behind it is the app's own backdrop, so nothing flashes while it loads. */
+.lp-window .lp-app { display: block; width: 100%; height: 860px; border: 3px solid #1c2947; border-radius: 16px; background: linear-gradient(#5aa6d8, #2f6c9c); box-shadow: 0 5px 0 #1c294733; }
 .lp-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; margin-top: 14px; font-size: 15px; color: #52607f; }
 .lp-caption button { font: inherit; font-weight: 600; color: #1f5f93; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
 
@@ -68,23 +64,6 @@
 .lp-feat li { padding: 26px 0; border-top: 1px solid #cdd9e6; }
 .lp-feat li:first-child { border-top: 0; padding-top: 4px; }
 .lp-feat h3 { font-size: 24px; margin-bottom: 8px; }
-.lp-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: center; }
-.lp-strip { border: 1px solid #cdd9e6; border-radius: 16px; background: #fff; padding: 22px 24px 24px; }
-.lp-strip .names { display: flex; justify-content: space-between; font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 19px; padding-bottom: 12px; margin-bottom: 6px; border-bottom: 1px solid #e3eaf2; }
-.lp-pair { display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); align-items: center; padding: 4px 0; }
-.lp-pair + .lp-pair { border-top: 1px solid #eef2f7; }
-.lp-mon { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; line-height: 1.15; }
-.lp-mon small { display: block; font-weight: 400; font-size: 13px; color: #52607f; }
-.lp-mon img { width: 56px; height: 56px; image-rendering: pixelated; flex: none; }
-.lp-mon.r { flex-direction: row-reverse; text-align: right; }
-.lp-cable { position: relative; height: 14px; }
-.lp-cable::before, .lp-cable::after { content: ""; position: absolute; top: 6px; height: 3px; width: 50%; }
-.lp-cable::before { left: 0; background: #2f6c9c; }
-.lp-cable::after { right: 0; background: #e8832a; }
-.lp-cable i { position: absolute; left: 50%; top: 0; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #fff; border: 3px solid #1c2947; }
-.lp-fallen .lp-mon { opacity: 0.5; filter: grayscale(1); }
-.lp-fallen .lp-cable::before, .lp-fallen .lp-cable::after { background: #9aa7bd; width: 30%; }
-.lp-strip .cap { margin-top: 14px; font-size: 14px; }
 .lp-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 56px; }
 .lp-trio > div { padding: 0 36px; }
 .lp-trio > div:first-child { padding-left: 0; }
@@ -124,7 +103,7 @@
   .lp-nav { display: none; }
   .lp-hero { padding-top: 56px; }
   .lp-hero h1 { font-size: 48px; }
-  .lp-head, .lp-split { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .lp-head { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .lp-foot .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
@@ -139,10 +118,11 @@
   .lp-top .lp-link, .lp .lp-lg { display: none; }
   .lp-band { padding: 56px 0; }
   .lp-show { padding-bottom: 56px; }
-  .lp-window .lp-screen { padding: 10px; min-height: 0; }
-  .lp-window .lp-tabs .menu-tile { flex-basis: 72px; }
+  /* The frame goes edge to edge, so the app gets the phone's whole width, as it does on its own page. */
+  .lp .lp-show { padding-left: 0; padding-right: 0; }
+  .lp-window .lp-app { height: 700px; border-left-width: 0; border-right-width: 0; border-radius: 0; }
+  .lp-caption { padding: 0 20px; }
   .lp-foot .cols > div:first-child { grid-column: 1 / -1; }
-  .lp-mon img { width: 44px; height: 44px; }
 }
 @media (max-width: 480px) {
   .lp-brand { font-size: 14px; gap: 8px; }
