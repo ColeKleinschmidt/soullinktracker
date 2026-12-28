@@ -50,6 +50,10 @@ const shotGame = async (page, name) => {
 /** The Start menu's green frame at the top right: a menu of ours (or a message box of the game's) is up. */
 const menuUp = (page) => page.run("(() => { const s = document.createElement('canvas'); s.width = 256; s.height = 192; const d = s.getContext('2d'); d.imageSmoothingEnabled = false; const c = document.querySelector('.emu-canvas'); d.drawImage(c, 0, 0, c.width, c.height / 2, 0, 0, 256, 192); const p = d.getImageData(157, 6, 1, 1).data; return Math.abs(p[0] - 165) < 12 && Math.abs(p[1] - 231) < 12; })()");
 const press = async (page, code, hold = 120, after = 350) => { await page.focusGame(); await page.tap(code, hold, after); };
+/** The bottom screen is the green party panel (the party menu is up). */
+const green = (page) => page.run("(() => { const s = document.createElement('canvas'); s.width = 256; s.height = 192; const d = s.getContext('2d'); d.imageSmoothingEnabled = false; const c = document.querySelector('.emu-canvas'); d.drawImage(c, 0, c.height / 2, c.width, c.height / 2, 0, 0, 256, 192); const p = d.getImageData(128, 96, 1, 1).data; return p[1] > p[0] * 1.4 && p[1] > p[2] * 1.2 && p[1] > 80; })()");
+/** The party list is up on the bottom screen (its message box, "Choose a Pokémon.", is white at this point; the command menu has a blue button there and the waiting screen is black). */
+const partyList = (page) => page.run("(() => { const s = document.createElement('canvas'); s.width = 256; s.height = 192; const d = s.getContext('2d'); d.imageSmoothingEnabled = false; const c = document.querySelector('.emu-canvas'); d.drawImage(c, 0, c.height / 2, c.width, c.height / 2, 0, 0, 256, 192); const p = d.getImageData(150, 178, 1, 1).data; return p[0] > 215 && p[1] > 215 && p[2] > 215; })()");
 const openMenu = (page) => page.clickText(".emu-panel button", "their party and trading");
 const waitFor = async (what, check, ms) => { for (const start = Date.now(); Date.now() - start < ms; await sleep(250)) if (await check()) return true; say("gave up waiting for", what); return false; };
 const results = [];
@@ -89,7 +93,8 @@ try {
     let seen = 0;
     for (let n = 0; Date.now() - began < seconds * 1000; n++) {
       for (const [page, name] of [[ash, "ash"], [jeff, "jeff"]]) {
-        if (n % 14 === 13) { await press(page, "ArrowRight", 110, 150); }
+        // Right only in a party menu that cannot be left (a faint's replacement): in the command menu it would move the cursor to POKéMON, and the A after it would go round the party menu for ever.
+        if (n % 14 === 13 && await partyList(page)) { await press(page, "ArrowRight", 110, 150); }
         // B backs out of a menu that A and Right wandered into (the party menu opened on purpose: nothing there is a faint's replacement, which cannot be left).
         if (n % 14 === 5 || n % 14 === 9) await press(page, "KeyZ", 110, 120);
         await press(page, "KeyX", 110, 120);
@@ -177,7 +182,6 @@ try {
 
   if (mode === "party") {
     // Diagnosis: Ash alone goes into the party menu (Right, then A, until the bottom screen is the green party panel) and presses B there, a picture after each press.
-    const green = (page) => page.run("(() => { const s = document.createElement('canvas'); s.width = 256; s.height = 192; const d = s.getContext('2d'); d.imageSmoothingEnabled = false; const c = document.querySelector('.emu-canvas'); d.drawImage(c, 0, c.height / 2, c.width, c.height / 2, 0, 0, 256, 192); const p = d.getImageData(128, 96, 1, 1).data; return p[1] > p[0] * 1.4 && p[1] > p[2] * 1.2 && p[1] > 80; })()");
     await challenge("party");
     let inParty = false;
     for (let i = 0; i < 60 && !inParty; i++) {
