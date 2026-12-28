@@ -120,7 +120,8 @@
   .lp-show { padding-bottom: 56px; }
   /* The frame goes edge to edge, so the app gets the phone's whole width, as it does on its own page. */
   .lp .lp-show { padding-left: 0; padding-right: 0; }
-  .lp-window .lp-app { height: 700px; border-left-width: 0; border-right-width: 0; border-radius: 0; }
+  /* Not taller than most of the screen: a swipe on the frame scrolls the app, so some of the page has to stay in view to take hold of. */
+  .lp-window .lp-app { height: 560px; height: min(560px, 68svh); border-left-width: 0; border-right-width: 0; border-radius: 0; }
   .lp-caption { padding: 0 20px; }
   .lp-foot .cols > div:first-child { grid-column: 1 / -1; }
 }
