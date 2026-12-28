@@ -1659,6 +1659,24 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(
                 self.request(path, headers={"Host": "10.0.0.5"})[0], 400, path)
 
+    def test_a_renamed_site_sends_its_old_name_on_to_the_new_one(self):
+        self.url = self.serve(aliases=("old.example.com",))
+        old = {"Host": "old.example.com"}
+        # A page, with its query; a post keeps its method (308); and the path is only ever put after the public address.
+        status, _, headers = self.request("/runs?x=1&y=2", headers=old)
+        self.assertEqual((status, headers["Location"]), (308, self.url + "/runs?x=1&y=2"))
+        status, _, headers = self.request("/api/helper/pair", body=b"{}", headers=old)
+        self.assertEqual((status, headers["Location"]), (308, self.url + "/api/helper/pair"))
+        status, _, headers = self.request("//evil.example/x", headers=old)
+        self.assertEqual((status, headers["Location"]), (308, self.url + "//evil.example/x"))
+        # The port does not matter, nor the case; the new name and the health check are served as before; any other name is still refused.
+        self.assertEqual(self.request("/", headers={"Host": "OLD.example.com:443"})[0], 308)
+        self.assertEqual(self.request("/")[0], 200)
+        self.assertEqual(self.request("/healthz", headers=old)[0], 200)
+        self.assertEqual(self.request("/", headers={"Host": "other.example.com"})[0], 400)
+        # Nothing is sent to a name that is not listed.
+        self.assertEqual(self.request("/", headers={"Host": "old.example.com.evil.test"})[0], 400)
+
     def test_tracker_download(self):
         status, body, headers = self.request("/download/SoulLinkTracker.zip")
         self.assertEqual(status, 200)
@@ -2165,6 +2183,17 @@ class ServingTests(unittest.TestCase):
         for values in ({}, {"PUBLIC_URL": "https://example.test", "PORT": "x"}):
             with self.assertRaises(ConfigError, msg=values):
                 serving(True, read=self.settings(**values))
+
+    def test_other_names_of_the_site_are_read_from_alias_hosts(self):
+        read = self.settings(PUBLIC_URL="https://new.example.test", PORT="4321", ALIAS_HOSTS=" Old.Example.test, www.old.example.test,new.example.test,old.example.test,")
+        self.assertEqual(serving(True, read=read).aliases, ("old.example.test", "www.old.example.test"))
+        self.assertEqual(serving(True, read=self.settings(PUBLIC_URL="https://new.example.test")).aliases, ())
+        # Only host names: no address, no port, no path.
+        for bad in ("https://old.example.test", "old.example.test:443", "old.example.test/x", "localhost", "old example.test", "-old.example.test"):
+            with self.assertRaises(ConfigError, msg=bad):
+                serving(True, read=self.settings(PUBLIC_URL="https://new.example.test", ALIAS_HOSTS=bad))
+        # A local run never sends anyone anywhere.
+        self.assertEqual(serving(False, 8777, self.settings(ALIAS_HOSTS="old.example.test")).aliases, ())
 
     def test_the_public_address_must_be_a_plain_https_site(self):
         for text in ("", "example.test", "http://example.test",

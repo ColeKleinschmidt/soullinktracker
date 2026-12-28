@@ -114,7 +114,8 @@ Run locally, the server only listens on your own computer. The
    | `MONGODB_URI` | Connection string for a user with only `readWrite` on `soullink` |
    | `DISCORD_CLIENT_ID` | From the Discord application |
    | `DISCORD_CLIENT_SECRET` | From the Discord application |
-   | `PUBLIC_URL` | The address players use, such as `https://thesoullinktracker.com` |
+   | `PUBLIC_URL` | The address players use, such as `https://thenuzlocketracker.com` |
+   | `ALIAS_HOSTS` | Optional: the site's other or older host names, separated by commas (`thesoullinktracker.com`). A request to one of them is sent on (308) to the same path at `PUBLIC_URL`, and nothing else is served there |
 
    Anyone with a Discord account can sign in. `MONGODB_DB` is optional. Render
    sets `PORT` itself.

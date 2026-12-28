@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-DEFAULT_SERVER = "https://thesoullinktracker.com"
+DEFAULT_SERVER = "https://thenuzlocketracker.com"
 
 
 def config_path() -> Path:

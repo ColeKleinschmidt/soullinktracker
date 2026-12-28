@@ -69,6 +69,8 @@ def main() -> None:
 
     if args.hosted:
         print(f"Serving {where.public_url} on port {where.port}.")
+        if where.aliases:
+            print(f"Sending {', '.join(where.aliases)} on to it.")
     else:
         print(f"Dashboard: {where.public_url}/\nPress Ctrl+C to stop.")
         if not args.no_browser:
@@ -78,7 +80,7 @@ def main() -> None:
     app = create_app(Accounts(store), trackers,
                      DiscordSignIn(client_id, client_secret), where.public_url,
                      admin_ids=tuple(one.strip() for one in setting("ADMIN_DISCORD_IDS").split(",") if one.strip()),
-                     helper_download=download,
+                     helper_download=download, aliases=where.aliases,
                      site={"contact": setting("CONTACT_EMAIL"), "source": setting("SOURCE_URL", "https://github.com/ColeKleinschmidt/soullinktracker"),
                            "version": setting("RENDER_GIT_COMMIT")})
     # No access log: sign-in codes appear in callback addresses.

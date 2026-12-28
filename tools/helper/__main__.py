@@ -1,7 +1,7 @@
 """The helper's command line.
 
     python -m tools.helper                                                                the tray program (what double-clicking SoulLinkHelper.exe does)
-    python -m tools.helper pair --server https://thesoullinktracker.com --code ABC234    pair once, with the code the site shows
+    python -m tools.helper pair --server https://thenuzlocketracker.com --code ABC234    pair once, with the code the site shows
     python -m tools.helper run                                                            read the game and send it (leave it running)
     python -m tools.helper check                                                          read the game once and show what it sees (sends nothing)
     python -m tools.helper compare --lua lua/snapshot.json                                compare with what the Lua script wrote, key by key

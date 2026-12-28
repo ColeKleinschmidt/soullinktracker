@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -48,6 +49,8 @@ class Serving:
     host: str
     port: int
     public_url: str
+    #: Other names of this site, which send people to `public_url` (a renamed site: ALIAS_HOSTS).
+    aliases: tuple[str, ...] = ()
 
 
 def public_address(text: str) -> str:
@@ -64,6 +67,23 @@ def public_address(text: str) -> str:
             or parts.path not in ("", "/") or parts.query or parts.fragment):
         raise problem
     return f"https://{parts.hostname}"
+
+
+_HOST_NAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+
+
+def alias_hosts(text: str, public_url: str) -> tuple[str, ...]:
+    """From ALIAS_HOSTS, host names separated by commas (no address, no port): the site's old or other names, which only send people on to the public address."""
+    names: list[str] = []
+    for part in text.split(","):
+        name = part.strip().lower()
+        if not name:
+            continue
+        if not _HOST_NAME.fullmatch(name):
+            raise ConfigError("ALIAS_HOSTS must be host names separated by commas, such as old.example.com.")
+        if name != urlsplit(public_url).hostname and name not in names:
+            names.append(name)
+    return tuple(names)
 
 
 @dataclass(frozen=True)
@@ -98,4 +118,5 @@ def serving(hosted: bool, local_port: int = LOCAL_PORT,
     port = read("PORT") or str(HOSTED_PORT)
     if not (port.isascii() and port.isdigit() and 0 < int(port) < 65536):
         raise ConfigError("PORT must be a port number.")
-    return Serving("0.0.0.0", int(port), public_address(read("PUBLIC_URL")))
+    public_url = public_address(read("PUBLIC_URL"))
+    return Serving("0.0.0.0", int(port), public_url, alias_hosts(read("ALIAS_HOSTS"), public_url))

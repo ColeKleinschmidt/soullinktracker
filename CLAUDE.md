@@ -1,6 +1,6 @@
 # Soul Link Tracker
 
-A Nintendo DS Pokémon soul-link tracker: a Lua reader in DeSmuME, a FastAPI server (`tracker/`), and a React + Vite + Tailwind 4 site (`web/`). Hosted at thesoullinktracker.com (Render + MongoDB Atlas). Only Platinum (game code `CPUE`) works so far, but the app is one hub for all DS games and hacks: never write "Platinum only" into the interface, see `docs/ADDING_A_GAME.md`.
+A Nintendo DS Pokémon soul-link tracker: a Lua reader in DeSmuME, a FastAPI server (`tracker/`), and a React + Vite + Tailwind 4 site (`web/`). Hosted at thenuzlocketracker.com (Render + MongoDB Atlas). Only Platinum (game code `CPUE`) works so far, but the app is one hub for all DS games and hacks: never write "Platinum only" into the interface, see `docs/ADDING_A_GAME.md`.
 
 ## Before working on...
 

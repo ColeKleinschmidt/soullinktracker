@@ -10,7 +10,7 @@ import time
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
@@ -89,17 +89,41 @@ WORKER_CSP = "default-src 'self'; connect-src 'self' https://raw.githubuserconte
 
 
 class HostCheck(TrustedHostMiddleware):
-    """Refuses other host names, except for the health check.
+    """Refuses other host names, except for the health check and the site's other names.
 
     A host's health checker may not use the site's public name. That address only
     says the server is running, so any name may ask.
+
+    The site's other names (`aliases`: it was renamed, say) are not served: they send the
+    person on to the same path at the public address (`origin`), and nothing else. The
+    address is the one in the settings and the path is only ever put after it, so a
+    request cannot choose where it is sent.
     """
+
+    def __init__(self, app, allowed_hosts, aliases: tuple[str, ...] = (), origin: str = "") -> None:
+        super().__init__(app, allowed_hosts=allowed_hosts)
+        self.aliases = frozenset(aliases)
+        self.origin = origin
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] == "http" and scope["path"] == HEALTH_PATH:
             await self.app(scope, receive, send)
+        elif scope["type"] == "http" and self.aliases and self.named(scope) in self.aliases:
+            target = self.origin + quote(scope["path"], safe="/:@!$&'()*+,;=~-._")
+            if scope.get("query_string"):
+                target += "?" + scope["query_string"].decode("latin-1")
+            # 308 keeps the method of a request that is not a page (a helper's post); a day, so that a change of mind is not stuck in browsers for ever.
+            await RedirectResponse(target, 308, headers={"Cache-Control": "public, max-age=86400"})(scope, receive, send)
         else:
             await super().__call__(scope, receive, send)
+
+    @staticmethod
+    def named(scope) -> str:
+        """The host name a request was sent to, without its port."""
+        for name, value in scope.get("headers", []):
+            if name == b"host":
+                return value.decode("latin-1").split(":")[0].strip().lower()
+        return ""
 
 
 async def read_body(request: Request, limit: int = MAX_SENT_BYTES) -> bytes:
@@ -160,11 +184,12 @@ def report_fields(headers) -> tuple[str, float]:
 
 def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
                public_url: str, web_dir: Path = WEB_DIR, admin_ids: tuple[str, ...] = (),
-               helper_download: HelperDownload | None = None, helper_fetch=fetch_text, site: dict | None = None) -> FastAPI:
+               helper_download: HelperDownload | None = None, helper_fetch=fetch_text, site: dict | None = None,
+               aliases: tuple[str, ...] = ()) -> FastAPI:
     """`public_url` is the address players use, such as https://example.com. `admin_ids` are the
     Discord user numbers allowed to edit the map. `helper_download` says where the helper program is;
     `helper_fetch` reads the small file with its hash beside it (the tests' stand-in). `site` is what the policy pages say about the site, from the host's settings:
-    `contact` (where to write about data or a takedown), `source` (where the code is) and `version` (which commit is running)."""
+    `contact` (where to write about data or a takedown), `source` (where the code is) and `version` (which commit is running). `aliases` are the site's other host names, which only send people on to `public_url`."""
     address = urlsplit(public_url)
     origin = f"{address.scheme}://{address.netloc}"
     secure = address.scheme == "https"
@@ -176,7 +201,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     links = Links(accounts.store, trackers)
     # Rejecting other host names stops DNS rebinding attacks.
     hosts = LOCAL_HOSTS if address.hostname in LOCAL_HOSTS else [address.hostname]
-    app.add_middleware(HostCheck, allowed_hosts=hosts)
+    app.add_middleware(HostCheck, allowed_hosts=hosts, aliases=aliases, origin=origin)
     app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     @app.middleware("http")
