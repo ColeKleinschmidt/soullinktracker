@@ -2,7 +2,7 @@
 // through the partner's menu in the game, Jeff accepts in his, and both press A through the game's own battle (the first menu choices are FIGHT and the first move). Then it checks that
 // both games are back on the field (the partner's menu opens on each), and, with `abort`, that a battle called off by Jeff's page closing puts Ash's game back.
 //   node tools/two_player/rig.mjs up     (then stop the roaming and trading scripts: Jeff must stand still; this script does it)
-//   SOULLINK_ROM=<game file> SOULLINK_OWNER_STATE=<owner.slstate> node tools/two_player/battle_check.mjs [full | abort | both] [<folder for the pictures>]
+//   SOULLINK_ROM=<game file> SOULLINK_OWNER_STATE=<owner.slstate> node tools/two_player/battle_check.mjs [full | abort | both | party] [<folder for the pictures>]   (party: Ash alone opens the party menu in the battle and leaves it with B)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DIR, JEFF_PORT, config, connect, launchChrome, need, sleep, startPlaying, wipe } from "./lib.mjs";
@@ -75,13 +75,17 @@ try {
     check(`${tag}: Jeff's menu opens on the challenge by itself`, await waitFor("Jeff's menu", () => menuUp(jeff), 8000));
     await shotGame(jeff, `${tag}-4-jeff-asked`);
     await press(jeff, "KeyX", 120, 800); // ACCEPT
-    check(`${tag}: the battle starts for both`, await waitFor("start", () => heard.ash.some((s) => s.what === "start") && heard.jeff.some((s) => s.what === "start"), 12000));
+    const began = await waitFor("start", () => heard.ash.some((s) => s.what === "start") && heard.jeff.some((s) => s.what === "start"), 12000);
+    check(`${tag}: the battle starts for both`, began);
+    return began;
   }
 
   /** Both press A through the battle (and, now and then, Right then A, which sends out the next Pokémon of a party menu). Ends when nothing has been answered for `quiet` seconds. */
   async function play(tag, { seconds, quiet = 30, between } = {}) {
     const began = Date.now();
     let last = Date.now();
+    let lastUnstick = 0;
+    let unsticks = 0;
     let seen = 0;
     for (let n = 0; Date.now() - began < seconds * 1000; n++) {
       for (const [page, name] of [[ash, "ash"], [jeff, "jeff"]]) {
@@ -93,6 +97,14 @@ try {
       }
       const answered = heard.ash.filter((s) => s.what === "answer").length + heard.jeff.filter((s) => s.what === "answer").length;
       if (answered !== seen) { seen = answered; last = Date.now(); }
+      // A mash of A cannot leave a party menu (B backs out one level, then the next A goes in again), and the battle waits for that player as a real one would: three B presses a second apart leave it (a faint's replacement cannot be left, and nothing happens there).
+      if (seen >= 2 && Date.now() - last > 8000 && Date.now() - lastUnstick > 8000) {
+        lastUnstick = Date.now();
+        unsticks++;
+        // A second apart: the party menu takes about half a second to change screens and a press in between is lost (a person waits for the screen too).
+        for (const page of [ash, jeff]) { for (let i = 0; i < 3; i++) { await press(page, "KeyZ", 110, 1000); if (unsticks <= 2) await shotGame(page, `${tag}-unstick${unsticks}-${page === ash ? "ash" : "jeff"}-B${i + 1}`); } }
+        say(tag, "no answer for 8 s: B pressed three times, a second apart, on both pages");
+      }
       if (heard.ash.some((s) => s.what === "abort") || heard.jeff.some((s) => s.what === "abort")) { say("an abort came"); break; }
       if (n % 30 === 0) {
         await shotGame(ash, `${tag}-ash-${String(n).padStart(4, "0")}`); await shotGame(jeff, `${tag}-jeff-${String(n).padStart(4, "0")}`);
@@ -118,13 +130,35 @@ try {
     return up;
   }
 
+  if (mode === "party") {
+    // Diagnosis: Ash alone goes into the party menu (Right, then A, until the bottom screen is the green party panel) and presses B there, a picture after each press.
+    const green = (page) => page.run("(() => { const s = document.createElement('canvas'); s.width = 256; s.height = 192; const d = s.getContext('2d'); d.imageSmoothingEnabled = false; const c = document.querySelector('.emu-canvas'); d.drawImage(c, 0, c.height / 2, c.width, c.height / 2, 0, 0, 256, 192); const p = d.getImageData(128, 96, 1, 1).data; return p[1] > p[0] * 1.4 && p[1] > p[2] * 1.2 && p[1] > 80; })()");
+    await challenge("party");
+    let inParty = false;
+    for (let i = 0; i < 60 && !inParty; i++) {
+      await press(jeff, "KeyX", 110, 200); // Jeff goes through his own intro and his first menus, which Ash's game seems to wait for
+      await press(ash, "KeyX", 110, 500);
+      if (i % 3 === 2) await press(ash, "ArrowRight", 110, 300);
+      inParty = await green(ash);
+      if (i % 4 === 0) await shotGame(ash, `party-find-${String(i).padStart(2, "0")}`);
+    }
+    say("the party menu is up on Ash:", inParty);
+    await shotGame(ash, "party-A-menu");
+    for (let i = 1; i <= 6; i++) {
+      await press(ash, "KeyZ", i <= 3 ? 110 : 300, 900);
+      await shotGame(ash, `party-B${i}`);
+      say("after B", i, "party panel still up:", await green(ash));
+    }
+    check("party: B leaves the party menu", !(await green(ash)));
+  }
+
   if (mode === "full" || mode === "both") {
     await challenge("full");
     await sleep(2000);
     await shotGame(ash, "full-5-ash-begun"); await shotGame(jeff, "full-5-jeff-begun");
     let tried = false;
     const answered = await play("full", {
-      seconds: 480,
+      seconds: Number(process.env.BATTLE_SECONDS) || 480,
       between: async (n, ms) => {
         // A save state loaded in the middle of a battle is refused (the game goes on).
         if (!tried && ms > 25000) {
@@ -150,9 +184,11 @@ try {
   }
 
   if (mode === "abort" || mode === "both") {
-    await challenge("abort");
+    // Judged only when a battle really began (a box that says "Waiting for Jeff" lights the same pixel as a message does, and the server's word that a player left reads the same).
+    if (!(await challenge("abort"))) throw new Error("the second battle did not start, so nothing was called off");
     await sleep(2000);
-    await play("abort", { seconds: 14, quiet: 999 });
+    const answered = await play("abort", { seconds: 14, quiet: 999 });
+    check("abort: the battle was being played when it was called off", answered >= 2, `(${answered} answers)`);
     // Jeff's page goes away in the middle of it: the sockets of this script first (a socket is a page to the server), then the page.
     closeListeners();
     await jeff.send("Page.navigate", { url: "about:blank" });
