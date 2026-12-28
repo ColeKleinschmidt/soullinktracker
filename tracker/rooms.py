@@ -15,11 +15,12 @@ from collections import deque
 from collections.abc import Callable
 from typing import Protocol
 
+from .battles import MAX_ASKS, PARTY_MAX, TRAINER_HEX_CHARS
 from .service import parse_position
 
 #: A position is about 50 bytes; anything bigger than this is not one of ours.
 MAX_MESSAGE_BYTES = 512
-#: A party shown to the partner (`look`) is up to six Pokémon of 236 bytes, as hex: about 2.9 kB. Nothing else is more than MAX_MESSAGE_BYTES.
+#: A party shown to the partner (`look`) is up to six Pokémon of 236 bytes, as hex: about 2.9 kB. A battle's challenge and acceptance carry one too, with a trainer block (about 3 kB). Nothing else is more than MAX_MESSAGE_BYTES.
 MAX_LOOK_BYTES = 3200
 #: What a party on the line is at most (a count, then up to six Pokémon of 236 bytes), as characters of hex.
 LOOK_HEX_MAX = 2 * (1 + 6 * 236)
@@ -64,8 +65,8 @@ def parse_message(text: str) -> dict | None:
     kind = data.get("t")
     if kind == "look":
         return parse_look(data)
-    # Everything else but a trade's offer (which carries a party Pokémon) is small.
-    if len(text) > MAX_MESSAGE_BYTES and not (kind == "trade" and data.get("what") == "offer"):
+    # Everything else but a trade's offer (which carries a party Pokémon) and a battle's challenge or acceptance (a party) is small.
+    if len(text) > MAX_MESSAGE_BYTES and not (kind == "trade" and data.get("what") == "offer") and not (kind == "battle" and data.get("what") in ("challenge", "accept")):
         return None
     if kind == "ping":
         return {"t": "ping"}
@@ -98,6 +99,8 @@ def parse_message(text: str) -> dict | None:
         return message
     if kind == "trade":
         return parse_trade(data)
+    if kind == "battle":
+        return parse_battle(data)
     return None
 
 
@@ -121,6 +124,52 @@ def parse_trade(data: dict) -> dict | None:
         if not isinstance(why, str) or len(why) > 120:
             return None
         return {"t": "trade", "what": what, "trade": data["trade"], "ok": data["ok"], "why": why}
+    return None
+
+
+def _hex(value: object, most: int, exactly: int | None = None) -> str | None:
+    """`value` as lower-case hex if it is hex text of the right length, else None."""
+    if not isinstance(value, str) or not value or len(value) > most or len(value) % 2 or (exactly is not None and len(value) != exactly) or any(character not in "0123456789abcdefABCDEF" for character in value):
+        return None
+    return value.lower()
+
+
+def parse_battle(data: dict) -> dict | None:
+    """A battle step a page may take (tracker/battles.py): `challenge` and `accept` (a party and a trainer block as hex, checked by the desk; an acceptance names the battle),
+    `decline` and `cancel`, and in a battle: `answer` (the number of the player's menu and the word they answered it with), `check` (which player, the menu's number and a hash of the
+    battle at it), `over` (the game has its result) and `abort` (this game cannot go on, with a short reason). Anything else, or the wrong kind of value, is not accepted."""
+    what = data.get("what")
+    if what in ("challenge", "accept"):
+        party = _hex(data.get("party"), 2 * (1 + PARTY_MAX * 236))
+        trainer = _hex(data.get("trainer"), TRAINER_HEX_CHARS, TRAINER_HEX_CHARS)
+        if party is None or trainer is None:
+            return None
+        message = {"t": "battle", "what": what, "party": party, "trainer": trainer}
+        if what == "accept" and _whole(data.get("battle")):
+            message["battle"] = data["battle"]
+        return message
+    if what in ("decline", "cancel"):
+        return {"t": "battle", "what": what}
+    battle = data.get("battle")
+    if not _whole(battle):
+        return None
+    if what == "answer":
+        ask, word = data.get("ask"), data.get("word")
+        if type(ask) is int and 0 <= ask < MAX_ASKS and type(word) is int and 0 <= word <= 255:
+            return {"t": "battle", "what": "answer", "battle": battle, "ask": ask, "word": word}
+        return None
+    if what == "check":
+        battler, ask, digest = data.get("battler"), data.get("ask"), data.get("hash")
+        if battler in (0, 1) and type(battler) is int and type(ask) is int and 0 <= ask < MAX_ASKS and type(digest) is int and 0 <= digest < 2**32:
+            return {"t": "battle", "what": "check", "battle": battle, "battler": battler, "ask": ask, "hash": digest}
+        return None
+    if what == "over":
+        return {"t": "battle", "what": "over", "battle": battle}
+    if what == "abort":
+        why = data.get("why", "")
+        if not isinstance(why, str) or len(why) > 120:
+            return None
+        return {"t": "battle", "what": "abort", "battle": battle, "why": why}
     return None
 
 

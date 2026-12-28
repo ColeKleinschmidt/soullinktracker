@@ -96,6 +96,43 @@ class LookTests(unittest.TestCase):
             self.assertIsNone(parse_message(text), text[:50])
 
 
+class BattleMessageTests(unittest.TestCase):
+    PARTY = "06" + "ab" * (6 * 236)
+    TRAINER = "cd" * 32
+
+    def test_a_challenge_and_an_acceptance_carry_a_party_and_a_trainer_block(self):
+        text = json.dumps({"t": "battle", "what": "challenge", "party": self.PARTY.upper(), "trainer": self.TRAINER})
+        self.assertGreater(len(text), MAX_MESSAGE_BYTES)  # the one kind of battle message that is big
+        self.assertEqual(parse_message(text), {"t": "battle", "what": "challenge", "party": self.PARTY, "trainer": self.TRAINER})
+        accepted = parse_message(json.dumps({"t": "battle", "what": "accept", "party": self.PARTY, "trainer": self.TRAINER, "battle": 4}))
+        self.assertEqual(accepted["battle"], 4)
+        self.assertNotIn("battle", parse_message(json.dumps({"t": "battle", "what": "accept", "party": self.PARTY, "trainer": self.TRAINER, "battle": -1})))
+
+    def test_a_party_that_is_too_big_or_not_hex_and_a_trainer_that_is_not_32_bytes_are_refused(self):
+        for party, trainer in [(self.PARTY + "aa", self.TRAINER), ("zz", self.TRAINER), ("abc", self.TRAINER), ("", self.TRAINER), (self.PARTY, "cd" * 31), (self.PARTY, "zz" * 32), (5, self.TRAINER), (self.PARTY, None)]:
+            self.assertIsNone(parse_message(json.dumps({"t": "battle", "what": "challenge", "party": party, "trainer": trainer})), (str(party)[:10], str(trainer)[:10]))
+
+    def test_the_small_steps(self):
+        self.assertEqual(parse_message('{"t":"battle","what":"decline"}'), {"t": "battle", "what": "decline"})
+        self.assertEqual(parse_message('{"t":"battle","what":"cancel"}'), {"t": "battle", "what": "cancel"})
+        self.assertEqual(parse_message('{"t":"battle","what":"answer","battle":2,"ask":5,"word":255}'), {"t": "battle", "what": "answer", "battle": 2, "ask": 5, "word": 255})
+        self.assertEqual(parse_message('{"t":"battle","what":"check","battle":2,"battler":1,"ask":0,"hash":4294967295}')["hash"], 4294967295)
+        self.assertEqual(parse_message('{"t":"battle","what":"over","battle":2,"result":1}'), {"t": "battle", "what": "over", "battle": 2})
+        self.assertEqual(parse_message('{"t":"battle","what":"abort","battle":2,"why":"No."}'), {"t": "battle", "what": "abort", "battle": 2, "why": "No."})
+
+    def test_a_number_out_of_its_range_or_of_the_wrong_kind_is_refused(self):
+        for text in ('{"t":"battle","what":"answer","battle":2,"ask":5,"word":256}', '{"t":"battle","what":"answer","battle":2,"ask":-1,"word":1}', '{"t":"battle","what":"answer","battle":2,"ask":600,"word":1}',
+                     '{"t":"battle","what":"answer","battle":2,"ask":1.5,"word":1}', '{"t":"battle","what":"answer","battle":"2","ask":1,"word":1}', '{"t":"battle","what":"answer","ask":1,"word":1}',
+                     '{"t":"battle","what":"check","battle":2,"battler":2,"ask":0,"hash":1}', '{"t":"battle","what":"check","battle":2,"battler":true,"ask":0,"hash":1}',
+                     '{"t":"battle","what":"check","battle":2,"battler":0,"ask":0,"hash":4294967296}', '{"t":"battle","what":"abort","battle":2,"why":"' + "x" * 200 + '"}',
+                     '{"t":"battle","what":"steal","battle":2}', '{"t":"battle"}'):
+            self.assertIsNone(parse_message(text), text)
+
+    def test_the_other_kinds_of_message_stay_small(self):
+        big = json.dumps({"t": "battle", "what": "answer", "battle": 1, "ask": 1, "word": 1, "pad": "x" * 600})
+        self.assertIsNone(parse_message(big))
+
+
 class RateTests(unittest.TestCase):
     def test_a_page_that_talks_too_much_is_held_to_a_limit_that_renews(self):
         now = [0.0]

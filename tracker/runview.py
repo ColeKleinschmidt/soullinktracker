@@ -28,7 +28,7 @@ from .storage import MongoStore
 DEFAULT_RULES = {
     "autoLink": True, "autoFall": True, "ignoreEarlyDeaths": True, "typeClause": True, "shinyExemption": False, "dupesWarning": True,
     "nicknameWarning": True, "levelCap": 0, "levelCapAuto": True, "showKeyTrainers": True,
-    "firstEncounter": True, "staticsCount": True, "giftsCount": False, "tradesAllowed": False, "partnerTrades": True,
+    "firstEncounter": True, "staticsCount": True, "giftsCount": False, "tradesAllowed": False, "partnerTrades": True, "partnerBattles": True,
     "setMode": False, "noBattleItems": False, "wipeEndsRun": True,
 }
 

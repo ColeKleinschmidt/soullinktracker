@@ -63,6 +63,8 @@ export interface Rules {
   tradesAllowed: boolean;
   /** Whether the two players may trade Pokémon with each other in the game (on until they turn it off). */
   partnerTrades: boolean;
+  /** Whether the two players may battle each other in the game (on until they turn it off). */
+  partnerBattles: boolean;
   setMode: boolean;
   noBattleItems: boolean;
   wipeEndsRun: boolean;

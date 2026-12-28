@@ -28,6 +28,7 @@ from .kit import FILENAME as KIT_FILENAME, build_kit
 from .links import Links
 from .rooms import IDLE_SECONDS, PONG, Rate, RoomHub, parse_message, position_message, welcome_message
 from .runview import RunViews, add_run_routes
+from .battles import BattleDesk
 from .trades import TradeDesk
 from .service import TrackerService, Trackers, parse_position
 from .storage import StorageError
@@ -471,6 +472,8 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     hub = RoomHub()
     # Trading between the two players of a run goes over the same line (tracker/trades.py). Whether a run allows it is one of its rules, on until the players turn it off.
     desk = TradeDesk(hub.tell, lambda run: bool(views.rule(run, "partnerTrades")) if views else True, hub.online)
+    # So does battling (tracker/battles.py), on until the players turn it off, as trading is.
+    battle_desk = BattleDesk(hub.tell, lambda run: bool(views.rule(run, "partnerBattles")) if views else True, hub.online)
 
     @app.websocket("/api/ws")
     async def room_socket(socket: WebSocket):
@@ -500,6 +503,9 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
                     continue
                 if message["t"] == "ping":
                     await socket.send_text(PONG)
+                    if partner:
+                        # A challenge nobody answered, or a battle that went quiet, is called off (the pings of the pages that are left are the clock).
+                        await battle_desk.expire(player.run["_id"])
                     continue
                 if message["t"] == "look":
                     # A look at the partner's party goes straight on to them; the server keeps nothing of it.
@@ -509,6 +515,10 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
                 if message["t"] == "trade":
                     if partner:
                         await desk.handle(player.run["_id"], player.tracking_key, partner, {player.tracking_key: mine, partner: trackers.get(partner)}, message)
+                    continue
+                if message["t"] == "battle":
+                    if partner:
+                        await battle_desk.handle(player.run["_id"], player.tracking_key, partner, {player.tracking_key: mine, partner: trackers.get(partner)}, message)
                     continue
                 here = {name: message[name] for name in ("map", "x", "z", "facing")}
                 # The same position the page used to post: the map and the status read it too.
@@ -520,6 +530,7 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
             await hub.leave(player.tracking_key, partner, socket)
             if partner and not hub.online(player.tracking_key):
                 await desk.left(player.run["_id"], player.tracking_key, partner)
+                await battle_desk.left(player.run["_id"], player.tracking_key, partner)
 
     # Links, which either partner may change ------------------------------
 
