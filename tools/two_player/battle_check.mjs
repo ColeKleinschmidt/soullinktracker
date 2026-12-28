@@ -2,7 +2,7 @@
 // through the partner's menu in the game, Jeff accepts in his, and both press A through the game's own battle (the first menu choices are FIGHT and the first move). Then it checks that
 // both games are back on the field (the partner's menu opens on each), and, with `abort`, that a battle called off by Jeff's page closing puts Ash's game back.
 //   node tools/two_player/rig.mjs up     (then stop the roaming and trading scripts: Jeff must stand still; this script does it)
-//   SOULLINK_ROM=<game file> SOULLINK_OWNER_STATE=<owner.slstate> node tools/two_player/battle_check.mjs [full | abort | both | party] [<folder for the pictures>]   (party: Ash alone opens the party menu in the battle and leaves it with B)
+//   SOULLINK_ROM=<game file> SOULLINK_OWNER_STATE=<owner.slstate> node tools/two_player/battle_check.mjs [full | abort | both | idle | party] [<folder for the pictures>]   (idle: nobody presses anything, the server calls the battle off; party: Ash alone opens the party menu in the battle and leaves it with B)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DIR, JEFF_PORT, config, connect, launchChrome, need, sleep, startPlaying, wipe } from "./lib.mjs";
@@ -120,14 +120,29 @@ try {
   }
 
   /** The field is alive on a page: the partner's menu opens again (the game is idle on the field), and closes. */
-  async function fieldAlive(page, tag) {
-    for (let i = 0; i < 4; i++) { await press(page, "KeyX", 110, 500); }
+  async function fieldAlive(page, tag, settle = 4) {
+    // (`settle` presses of A first clear a message box; beside the partner an extra A opens the partner's menu, so a page already past its box passes 0.)
+    for (let i = 0; i < settle; i++) { await press(page, "KeyX", 110, 500); }
     await sleep(500);
     await openMenu(page);
     const up = await waitFor(`${tag}'s menu after the battle`, () => menuUp(page), 6000);
     await shotGame(page, `${tag}-field`);
     if (up) await press(page, "KeyZ", 110, 600);
     return up;
+  }
+
+  if (mode === "idle") {
+    // A partner who walks away: the battle begins and nobody presses anything. The server calls it off for both once nothing has come for IDLE_SECONDS (150), on the next ping.
+    if (!(await challenge("idle"))) throw new Error("the battle did not start");
+    const began = Date.now();
+    const called = await waitFor("the server to call the battle off", () => heard.ash.some((s) => s.what === "abort") && heard.jeff.some((s) => s.what === "abort"), 240000);
+    say("called off after", Math.round((Date.now() - began) / 1000), "s:", heard.ash.find((s) => s.what === "abort")?.why);
+    check("idle: a battle nobody plays is called off for both", called);
+    await sleep(3000);
+    await shotGame(ash, "idle-ash-after"); await shotGame(jeff, "idle-jeff-after");
+    await press(ash, "KeyX", 110, 800); await press(jeff, "KeyX", 110, 800);
+    check("idle: Ash's game is on the field again", await fieldAlive(ash, "idle-ash", 0));
+    check("idle: Jeff's game is on the field again", await fieldAlive(jeff, "idle-jeff", 0));
   }
 
   if (mode === "party") {
