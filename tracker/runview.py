@@ -1,7 +1,7 @@
 """What the run screens show, and what a player can change there.
 
 Besides the Pokémon read from each game, a run keeps a few things no game holds:
-the soul link rules, pairs confirmed as fallen and areas marked as missed. They are
+the rules, Pokémon (a Soul Link's pairs) confirmed as fallen and areas marked as missed. They are
 saved next to the run in the `run_extras` collection. The same code serves the
 website and the local design preview.
 """
@@ -19,6 +19,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
 
 from .accounts import MAX_RUNS, AccountError, Accounts, Player
+from .catalogue import mode_of
 from .links import Links, is_down, same_place_pairs, who_fell_first
 from .roster import ABSENT_SINCE
 from .service import Trackers
@@ -116,7 +117,7 @@ class RunViews:
         return {
             "runs": self.summaries(player),
             "maxRuns": MAX_RUNS,
-            "run": {"id": run_id, "name": described["run"]["name"], "game": player.run["game"]},
+            "run": {"id": run_id, "name": described["run"]["name"], "game": player.run["game"], "mode": mode_of(player.run)},
             "rules": {**DEFAULT_RULES, **{name: value for name, value in app_data.get("rules", {}).items() if name in DEFAULT_RULES}},
             "rulesSet": app_data.get("rulesSet", False),
             # Areas each player has marked as a lost encounter, by the game's area number.
@@ -129,14 +130,23 @@ class RunViews:
                 "created_at": created[link["id"]].isoformat(),
                 "fallen": fall(link["id"]),
             } for link in self.links.list(player)],
+            # A Nuzlocke has no pairs: each Pokémon that fell is remembered on its own, as it was.
+            "fallen": self._graves(fallen) if mode_of(player.run) == "nuzlocke" else [],
         }
+
+    @staticmethod
+    def _graves(fallen: dict) -> list[dict]:
+        """A solo run's fallen Pokémon, the oldest first."""
+        return sorted(({"id": key, "at": record["at"].isoformat(), "mon": record["mine"]} for key, record in fallen.items()), key=lambda one: one["at"])
 
     def summaries(self, player: Player) -> list[dict]:
         """The runs the player can switch between (the newest first), each with its partner's name."""
         def partner_of(run: dict) -> str:
+            if mode_of(run) == "nuzlocke":
+                return ""
             partner = next((m for m in run["members"] if m != player.user["_id"]), None)
             return (self.store.user(partner) or {}).get("name", "No partner yet") if partner else "No partner yet"
-        return [{"id": one["_id"], "name": one["name"], "game": one["game"], "partner": partner_of(one)}
+        return [{"id": one["_id"], "name": one["name"], "game": one["game"], "mode": mode_of(one), "partner": partner_of(one)}
                 for one in (player.runs or (player.run,))]
 
     def _sides(self, player: Player) -> tuple[dict, dict]:
@@ -199,6 +209,9 @@ class RunViews:
         """Marks pairs as fallen once either half faints, unless the run's rules turn that off."""
         run_id = player.run["_id"]
         app_data = self.extras.find_one({"_id": run_id}) or {}
+        if mode_of(player.run) == "nuzlocke":
+            self._record_solo_falls(player, app_data)
+            return
         if not app_data.get("rulesSet", False) or not player.partner_key:
             return
         rules = {**DEFAULT_RULES, **app_data.get("rules", {})}
@@ -222,6 +235,36 @@ class RunViews:
             elif down and automatic:
                 self._save_fall(run_id, link_id, pair)
 
+    def _save_solo_fall(self, run_id: str, key: str, entry: dict) -> None:
+        # As _save_fall, for one Pokémon on its own: the record is kept as it was, and an earlier one is kept if two requests arrive together.
+        self.extras.update_one({"_id": run_id, f"fallen.{key}": {"$exists": False}}, {"$set": {
+            f"fallen.{key}": {"at": datetime.now(timezone.utc), "first": None,
+                              "mine": {k: v for k, v in entry.items() if k != ABSENT_SINCE}}}})
+
+    def _record_solo_falls(self, player: Player, app_data: dict) -> None:
+        """A Nuzlocke: a Pokémon is marked fallen once it faints in the party, unless the run's rules turn that off. One a player said did not count stays unmarked until it is on its feet
+        again, as for a pair."""
+        if not app_data.get("rulesSet", False):
+            return
+        rules = {**DEFAULT_RULES, **app_data.get("rules", {})}
+        if not rules["autoFall"]:
+            return
+        run_id = player.run["_id"]
+        mine = (self.store.latest(player.tracking_key) or {"pokemon": {}})["pokemon"]
+        # Before anything has been caught, the only Pokémon is the starter: a faint then doesn't count.
+        if rules["ignoreEarlyDeaths"] and sum(1 for entry in mine.values() if not entry.get("is_egg")) <= 1:
+            return
+        fallen, dismissed = app_data.get("fallen", {}), app_data.get("dismissed", [])
+        for key, entry in mine.items():
+            if key in fallen:
+                continue
+            down = is_down(entry)
+            if key in dismissed:
+                if not down:
+                    self.extras.update_one({"_id": run_id}, {"$pull": {"dismissed": key}})
+            elif down:
+                self._save_solo_fall(run_id, key, entry)
+
     # Changing -----------------------------------------------------------
 
     def _update(self, player: Player, change: dict) -> dict:
@@ -234,11 +277,25 @@ class RunViews:
             raise HTTPException(404, "That link no longer exists.")
         return found
 
+    def _solo(self, player: Player) -> bool:
+        return mode_of(player.run) == "nuzlocke"
+
+    def _own_mon(self, player: Player, key: str) -> dict:
+        """One of the player's own Pokémon in a Nuzlocke, by its identity."""
+        found = (self.store.latest(player.tracking_key) or {"pokemon": {}})["pokemon"].get(key) if POKEMON_KEY.match(key) else None
+        if not found:
+            raise HTTPException(404, "That Pokémon isn't in your save.")
+        return found
+
     def link(self, player: Player, mine: str, theirs: str) -> dict:
+        if self._solo(player):
+            raise HTTPException(409, "A Nuzlocke has no partner to link with.")
         self.links.create(player, mine, theirs)
         return self._update(player, {"$pull": {"declined": f"{mine}|{theirs}"}})
 
     def unlink(self, player: Player, link_id: str) -> dict:
+        if self._solo(player):
+            raise HTTPException(409, "A Nuzlocke has no links.")
         pair = self._known_link(player, link_id)
         self.links.remove(player, link_id)
         # Remembered, so this pair isn't linked again on its own.
@@ -246,6 +303,11 @@ class RunViews:
                                      "$addToSet": {"declined": f"{pair['mine']}|{pair['theirs']}"}})
 
     def fall(self, player: Player, link_id: str) -> dict:
+        if self._solo(player):
+            # In a Nuzlocke the id is the Pokémon's own identity.
+            self._update(player, {"$pull": {"dismissed": link_id}})
+            self._save_solo_fall(player.run["_id"], link_id, self._own_mon(player, link_id))
+            return {}
         pair = self._known_link(player, link_id)
         mine, theirs = self._sides(player)
         self._update(player, {"$pull": {"dismissed": link_id}})
@@ -254,10 +316,15 @@ class RunViews:
         return {}
 
     def revive(self, player: Player, link_id: str) -> dict:
-        self._known_link(player, link_id)
+        if not self._solo(player):
+            self._known_link(player, link_id)
+        elif not POKEMON_KEY.match(link_id):
+            raise HTTPException(404, "That Pokémon isn't in your save.")
         return self._update(player, {"$unset": {f"fallen.{link_id}": ""}, "$addToSet": {"dismissed": link_id}})
 
     def blame(self, player: Player, link_id: str, first: str) -> dict:
+        if self._solo(player):
+            raise HTTPException(409, "A Nuzlocke has no pair to blame.")
         self._known_link(player, link_id)
         if first not in ("mine", "theirs"):
             raise HTTPException(400, "Choose whose Pokémon fainted first.")
@@ -284,6 +351,8 @@ class RunViews:
         return self._update(player, {"$set": change}) if change else {}
 
 
+# A Pokémon's identity as the reader makes it (pk4.Pokemon.key): used as a name inside the run's record, so nothing else is let in.
+POKEMON_KEY = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{8}$")
 PICTURE_NAME = re.compile(r"^(\d{1,3}_\d{1,3}|overview)\.png$")
 PACK_PART = re.compile(r"^[a-z0-9-]{1,40}$")
 FINGERPRINT = re.compile(r"^[0-9a-f]{20}$")

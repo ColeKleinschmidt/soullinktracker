@@ -674,7 +674,7 @@ class AccountTests(unittest.TestCase):
                      f"  http://localhost:8000/?x=1&join={code}&y=2 "):
             self.assertEqual(clean_invite(text), code)
         seen = self.accounts.peek_invite(joiner, f"https://example.com/?join={code}")
-        self.assertEqual(seen, {"name": "Sinnoh", "players": ["Ash"], "joined": False, "full": False, "limit": False})
+        self.assertEqual(seen, {"name": "Sinnoh", "players": ["Ash"], "joined": False, "full": False, "mode": "soullink", "game": "platinum", "limit": False})
         self.accounts.join_run(joiner, f"https://example.com/?join={code}")
         self.assertEqual(self.accounts.player(second).run["name"], "Sinnoh")
         with self.assertRaisesRegex(AccountError, "doesn't work"):

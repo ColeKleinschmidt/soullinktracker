@@ -12,13 +12,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
+from .catalogue import DEFAULT_GAME, DEFAULT_MODE, MODES, max_players, mode_of, playable_games
 from .discord import Identity
 from .storage import AlreadyInRun, Store
 
 # How long a sign-in lasts without the player coming back. It starts over whenever it has less than half left and the player is
 # on the site, so someone who plays now and then never has to sign in again.
 SESSION_SECONDS = 90 * 24 * 60 * 60
-MAX_PLAYERS = 2
 # The most runs one player may be in at once. Enforced here, never only in the page.
 MAX_RUNS = 3
 MAX_RUN_NAME = 40
@@ -181,18 +181,25 @@ class Accounts:
 
     # Runs ---------------------------------------------------------------
 
-    def create_run(self, player: Player, name: str) -> str:
-        """Starts a run with the player in it, and says its number."""
+    def create_run(self, player: Player, name: str, mode: str | None = None, game: str | None = None) -> str:
+        """Starts a run with the player in it, and says its number. `mode` and `game` are checked here (a page that was open before modes existed sends neither: that
+        is a Soul Link on Platinum, which is all it could make). A Nuzlocke still gets an invite code, which is never shown or accepted: the code is unique in the database, so every run has one."""
         name = " ".join(name.split())
         if not 1 <= len(name) <= MAX_RUN_NAME:
             raise AccountError(f"Give the run a name of up to {MAX_RUN_NAME} characters.")
+        mode, game = mode or DEFAULT_MODE, game or DEFAULT_GAME
+        if mode not in MODES:
+            raise AccountError("Choose how to play: a Nuzlocke or a Soul Link.")
+        if game not in playable_games():
+            raise AccountError("That game can't be played here yet.")
         user_id = player.user["_id"]
         if len(self._store.runs_for(user_id)) >= MAX_RUNS:
             raise AccountError(_limit_message(), 409)
         run = {
             "_id": secrets.token_hex(12),
             "name": name,
-            "game": "platinum",
+            "game": game,
+            "mode": mode,
             "members": [user_id],
             "invite": new_invite(),
             "created_at": self._time(),
@@ -220,7 +227,8 @@ class Accounts:
         self._count_join_attempt(player.user["_id"])
         code = clean_invite(code)
         run = self._store.run_by_invite(code) if len(code) == INVITE_LENGTH else None
-        if not run:
+        # A run for one player has no partner to invite: its code answers as one that does not exist.
+        if not run or max_players(run) < 2:
             raise AccountError("That link or code doesn't work. Check it, or the run may be full.", 404)
         return code, run
 
@@ -232,7 +240,9 @@ class Accounts:
             "name": run["name"],
             "players": [(self._store.user(member) or {}).get("name", "Player") for member in run["members"] if member != user_id],
             "joined": user_id in run["members"],
-            "full": len(run["members"]) >= MAX_PLAYERS and user_id not in run["members"],
+            "full": len(run["members"]) >= max_players(run) and user_id not in run["members"],
+            "mode": mode_of(run),
+            "game": run.get("game", DEFAULT_GAME),
             "limit": len(self._store.runs_for(user_id)) >= MAX_RUNS and user_id not in run["members"],
         }
 
@@ -245,7 +255,7 @@ class Accounts:
         if len(self._store.runs_for(user_id)) >= MAX_RUNS:
             raise AccountError(_limit_message(), 409)
         try:
-            joined = self._store.join_run(code, user_id, MAX_PLAYERS)
+            joined = self._store.join_run(code, user_id, max_players(run))
             if not joined:
                 raise AccountError("That link or code doesn't work. Check it, or the run may be full.", 404)
             # As when creating: a second request at the same moment could have taken the last place under the limit.
@@ -310,7 +320,7 @@ class Accounts:
             snapshot = self._store.latest(owner)
             mine = [{"id": link["_id"], "linked": link.get("created_at"), "yourPokemon": ref.split("|", 1)[1]}
                     for link in self._store.links(run["_id"]) for ref in link["refs"] if ref.startswith(f"{owner}|")]
-            runs.append({"id": run["_id"], "name": run["name"], "game": run.get("game"), "created": run.get("created_at"), "players": len(run["members"]),
+            runs.append({"id": run["_id"], "name": run["name"], "game": run.get("game"), "mode": mode_of(run), "created": run.get("created_at"), "players": len(run["members"]),
                          "yourGameAsLastReported": {key: value for key, value in (snapshot or {}).items() if key not in ("_id", "owner")},
                          "yourLinks": mine})
         saves = []
@@ -419,10 +429,12 @@ class Accounts:
             for member in player.run["members"]:
                 user = self._store.user(member) or {"_id": member, "name": "Player"}
                 players.append({**_public(user), "you": member == player.user["_id"]})
-            full = len(players) >= MAX_PLAYERS
+            full = len(players) >= max_players(player.run)
             run = {
                 "id": player.run["_id"],
                 "name": player.run["name"],
+                "mode": mode_of(player.run),
+                "game": player.run.get("game", DEFAULT_GAME),
                 "players": players,
                 "invite": None if full else player.run["invite"],
             }

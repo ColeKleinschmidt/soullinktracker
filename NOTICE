@@ -20,6 +20,8 @@ What the licence does NOT cover
    from Platinum's own art. All of it belongs to its owners, is not offered under any licence, and will be removed on request (see above).
    The logo (a map pin holding a red and white capture ball) is an original drawing, but its ball resembles the Poke Ball, which belongs to Nintendo, Game Freak and Creatures; the logo
    will be changed on request (see above).
+   The Discord mark on the sign-in buttons (web/src/site/DiscordMark.tsx) belongs to Discord Inc. It is shown only to say that signing in is done with Discord, as Discord allows
+   for a site that offers it, and is unchanged (the path is Simple Icons', released to the public domain).
    No game, ROM or save belonging to anyone is in this repository: a player brings their own copy, which stays in their browser.
 
 2. Text and lists taken from Bulbapedia.

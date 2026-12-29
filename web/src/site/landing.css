@@ -41,6 +41,9 @@
 .lp-btn.alt { background: #fff; color: #1f5f93; }
 .lp-btn.alt:hover { background: #eef4fa; }
 .lp-btn.sm { min-height: 42px; padding: 0 18px; }
+/* Discord's mark, before the words of a button that signs in with Discord. */
+.lp-mark { width: 22px; height: 22px; margin-right: 10px; flex: none; }
+.lp-btn.sm .lp-mark { width: 20px; height: 20px; margin-right: 8px; }
 
 .lp-invited { margin: 24px auto 0; max-width: 1096px; padding: 12px 18px; border-radius: 10px; background: #ffeeb3; border: 1px solid #e0c96a; }
 .lp-hero { padding-top: 80px; padding-bottom: 48px; }

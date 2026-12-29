@@ -43,6 +43,8 @@ HEALTH_PATH = "/healthz"
 LEGAL_PATHS = ("/about", "/privacy", "/terms", "/credits")
 # The run anyone can look at before signing in (see tools/publish_example.py).
 EXAMPLE_RUN = "examplerun000000000000001"
+# The same for a Nuzlocke on one's own. The two are told apart by the mode asked for.
+EXAMPLE_SOLO_RUN = "examplerun000000000000002"
 EXAMPLE_SECONDS = 30
 # Tells browsers to keep using https for a year.
 HSTS = "max-age=31536000"
@@ -135,15 +137,19 @@ async def read_body(request: Request, limit: int = MAX_SENT_BYTES) -> bytes:
     return bytes(body)
 
 
-async def read_fields(request: Request, *names: str) -> list[str]:
+async def read_fields(request: Request, *names: str, optional: tuple[str, ...] = ()) -> list[str | None]:
+    """The text fields a request must have, then the ones it may have (None when left out). A field of another kind is an error either way."""
     body = await read_body(request, MAX_FORM_BYTES)
     try:
         data = json.loads(body)
     except (ValueError, RecursionError):
         data = None
-    values = []
-    for name in names:
+    values: list[str | None] = []
+    for name in (*names, *optional):
         value = data.get(name) if isinstance(data, dict) else None
+        if value is None and name in optional:
+            values.append(None)
+            continue
         if not isinstance(value, str):
             raise HTTPException(400, f"Missing '{name}'.")
         values.append(value)
@@ -421,10 +427,10 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
 
     @app.post("/api/runs")
     async def create_run(request: Request):
-        [name] = await read_fields(request, "name")
+        name, mode, game = await read_fields(request, "name", optional=("mode", "game"))
         require_own_page(request)
         player = await run_in_threadpool(current_player, request)
-        return {"id": await run_in_threadpool(accounts.create_run, player, name)}
+        return {"id": await run_in_threadpool(accounts.create_run, player, name, mode, game)}
 
     @app.post("/api/runs/peek")
     async def peek_invite(request: Request):
@@ -590,18 +596,23 @@ def create_app(accounts: Accounts, trackers: Trackers, sign_in: DiscordSignIn,
     views = RunViews(accounts.store, accounts, trackers) if hasattr(accounts.store, "extras") else None
     if views:
         add_run_routes(app, views, "/api", run_member, require_own_page, require_admin)
-        shown: dict = {}
+        shown: dict[str, dict] = {}
 
         @app.get("/api/example")
-        def example():
-            """A made-up run for visitors who haven't signed in. It is only ever read."""
-            if not shown or time.monotonic() - shown["at"] > EXAMPLE_SECONDS:
-                run = accounts.store.run_by_id(EXAMPLE_RUN)
+        def example(mode: str = "soullink"):
+            """A made-up run for visitors who haven't signed in: a Soul Link, or (`?mode=nuzlocke`) a Nuzlocke on one's own. It is only ever read. A page that asks for none gets the
+            Soul Link one, as before modes. If the one asked for has not been published (the example is copied in by hand, tools/publish_example.py), the other is shown rather than nothing."""
+            order = [EXAMPLE_SOLO_RUN, EXAMPLE_RUN] if mode == "nuzlocke" else [EXAMPLE_RUN, EXAMPLE_SOLO_RUN]
+            for run_id in order:
+                kept = shown.get(run_id)
+                if kept and time.monotonic() - kept["at"] <= EXAMPLE_SECONDS:
+                    return kept["data"]
+                run = accounts.store.run_by_id(run_id)
                 user = accounts.store.user(run["members"][0]) if run else None
-                if not run or not user:
-                    raise HTTPException(404, "The example run isn't set up yet.")
-                shown.update(at=time.monotonic(), data=views.read(Player(user, run), write=False))
-            return shown["data"]
+                if run and user:
+                    shown[run_id] = {"at": time.monotonic(), "data": views.read(Player(user, run), write=False)}
+                    return shown[run_id]["data"]
+            raise HTTPException(404, "The example run isn't set up yet.")
 
     # The helper: a program on the player's computer that reads the game from outside DeSmuME (tools/helper) --------
     # The player asks for a code on the site; the helper trades it for a token of its own and uploads with that instead of a cookie.

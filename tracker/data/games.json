@@ -1,0 +1,19 @@
+{
+  "_about": "Which DS games the site knows. One list for the server (which game a run may be made on) and the pages (the start page's list and the game picker). 'playable' means the whole game is built and checked (docs/ADDING_A_GAME.md); 'planned' is listed and cannot be picked. To add a game, build it, then change its status here.",
+  "games": [
+    {"id": "platinum", "title": "Platinum", "full": "Pokémon Platinum Version", "generation": 4, "region": "Sinnoh", "status": "playable"},
+    {"id": "heartgold", "title": "HeartGold", "full": "Pokémon HeartGold Version", "generation": 4, "region": "Johto and Kanto", "status": "planned"},
+    {"id": "soulsilver", "title": "SoulSilver", "full": "Pokémon SoulSilver Version", "generation": 4, "region": "Johto and Kanto", "status": "planned"},
+    {"id": "diamond", "title": "Diamond", "full": "Pokémon Diamond Version", "generation": 4, "region": "Sinnoh", "status": "planned"},
+    {"id": "pearl", "title": "Pearl", "full": "Pokémon Pearl Version", "generation": 4, "region": "Sinnoh", "status": "planned"},
+    {"id": "black", "title": "Black", "full": "Pokémon Black Version", "generation": 5, "region": "Unova", "status": "planned"},
+    {"id": "white", "title": "White", "full": "Pokémon White Version", "generation": 5, "region": "Unova", "status": "planned"},
+    {"id": "black2", "title": "Black 2", "full": "Pokémon Black Version 2", "generation": 5, "region": "Unova", "status": "planned"},
+    {"id": "white2", "title": "White 2", "full": "Pokémon White Version 2", "generation": 5, "region": "Unova", "status": "planned"}
+  ],
+  "hacks": [
+    {"id": "renegade-platinum", "title": "Renegade Platinum", "base": "platinum", "status": "planned"},
+    {"id": "sacred-gold", "title": "Sacred Gold and Storm Silver", "base": "heartgold", "status": "planned"},
+    {"id": "blaze-black-2", "title": "Blaze Black 2 and Volt White 2", "base": "black2", "status": "planned"}
+  ]
+}

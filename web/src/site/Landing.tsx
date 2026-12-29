@@ -2,6 +2,7 @@
 // The name is in one place (NAME). The owner (2026-12-28: "the whole thing should be called the nuzlocke tracker now") chose it: the site is a Nuzlocke app, and Soul Link is its two-player mode.
 import { useEffect, type MouseEvent } from "react";
 import { DEFAULTS, paintBackdrop } from "../preview/settings";
+import { DiscordMark } from "./DiscordMark";
 import { ExampleWindow } from "./ExampleWindow";
 import "./landing.css";
 
@@ -22,7 +23,7 @@ function Brand() {
   return <a className="lp-brand" href="/" onClick={toTop}><img src="/logo.svg" alt="" />{NAME}</a>;
 }
 
-const NOTICE = `${NAME} is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo. No game files are provided or hosted here: you play your own copy, and it stays in your browser.`;
+const NOTICE = `${NAME} is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo. No game files are provided or hosted here: you play your own copy, and it stays in your browser. The Discord logo is a trademark of Discord Inc., shown only to say that you sign in with Discord.`;
 
 const KEPT: [string, string][] = [
   ["Encounters", "The game's own map with every area's wild Pokémon, and a record of the encounters you have used or missed."],
@@ -93,7 +94,7 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
           </nav>
           <span className="lp-sp" />
           <button type="button" className="lp-link" onClick={onExample}>Example run</button>
-          <a className="lp-btn sm" href="/auth/discord/login">Sign in<span className="lp-lg">&nbsp;with Discord</span></a>
+          <a className="lp-btn sm" href="/auth/discord/login"><DiscordMark className="lp-mark" />Sign in<span className="lp-lg">&nbsp;with Discord</span></a>
         </div>
       </header>
 
@@ -103,7 +104,7 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
           <h1>The ultimate Nuzlocke companion.</h1>
           <p className="lede lp-muted">Your encounters, level cap and rules are tracked while you play. Add a partner for a Soul Link.</p>
           <div className="lp-cta">
-            <a className="lp-btn" href="/auth/discord/login">Sign in with Discord</a>
+            <a className="lp-btn" href="/auth/discord/login"><DiscordMark className="lp-mark" />Sign in with Discord</a>
             <button type="button" className="lp-btn alt" onClick={onExample}>View an example run</button>
           </div>
           <p className="lp-fine lp-muted">
@@ -147,7 +148,7 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
           </div>
         </div></section>
 
-        <section className="lp-go"><div className="lp-wrap"><h2>Start a run.</h2><a className="lp-btn" href="/auth/discord/login">Sign in with Discord</a></div></section>
+        <section className="lp-go"><div className="lp-wrap"><h2>Start a run.</h2><a className="lp-btn" href="/auth/discord/login"><DiscordMark className="lp-mark" />Sign in with Discord</a></div></section>
       </main>
 
       <footer className="lp-foot"><div className="lp-wrap">

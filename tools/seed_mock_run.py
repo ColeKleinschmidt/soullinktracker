@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Put a made-up two-player run in MongoDB, for the design preview.
+"""Put made-up runs in MongoDB (Soul Links of two players, and a Nuzlocke of one), for the design preview.
 
     .venv/Scripts/python tools/seed_mock_run.py
 
@@ -113,12 +113,33 @@ FRESH_MONS = {
     PARTNER: [("Puddle", "Piplup", 5, party(1, 21, 21), "Route 201", None, "Calm", "Torrent", ["Pound", "Growl"], {"met": 5})],
 }
 
+# A Nuzlocke on one's own (the example the start page shows): the same early point in the story, before Commander Mars. The two that fell are kept in Box 2, where a player puts them.
+SOLO_RUN_ID = "mockrun00000000000000004"
+SOLO_PLAYERS = {ME: ("MockPlayer", "Dawn", 33411, 9187)}
+SOLO_MONS = {
+    ME: [
+        ("Cinder", "Monferno", 17, party(1, 52, 55), "Route 201", "Oran Berry", "Adamant", "Blaze", ["Scratch", "Ember", "Taunt", "Fury Swipes"], {"friendship": 175, "met": 5}),
+        ("Wren", "Staravia", 16, party(2, 47, 49), "Route 202", None, "Adamant", "Intimidate", ["Growl", "Quick Attack", "Wing Attack", "Double Team"], {"gender": 1, "met": 4}),
+        ("Spark", "Shinx", 15, party(3, 41, 42), "Route 203", "Cheri Berry", "Hasty", "Rivalry", ["Tackle", "Leer", "Charge", "Spark"], {"gender": 1, "met": 5}),
+        ("Petal", "Budew", 14, party(4, 36, 36), "Route 204", None, "Modest", "Natural Cure", ["Growth", "Water Sport", "Stun Spore", "Mega Drain"], {"gender": 1, "friendship": 120, "met": 4}),
+        ("Rumble", "Geodude", 15, party(5, 44, 44), "Oreburgh Mine", "Pecha Berry", "Impish", "Sturdy", ["Tackle", "Defense Curl", "Mud Sport", "Rock Polish"], {"met": 5}),
+        ("Dusk", "Zubat", 15, party(6, 28, 46), "Oreburgh Gate", None, "Hasty", "Inner Focus", ["Leech Life", "Supersonic", "Astonish", "Bite"], {"met": 6}),
+        ("Bucky", "Bidoof", 14, box(1, 1), "Lake Verity", "Rawst Berry", "Naive", "Unaware", ["Growl", "Defense Curl", "Rollout", "Headbutt"], {"gender": 1, "met": 4}),
+        ("Gale", "Buizel", 15, box(1, 2), "Valley Windworks", None, "Timid", "Swift Swim", ["Growl", "Water Sport", "Quick Attack", "Water Gun"], {"gender": 1, "met": 10}),
+        ("Tiny", "Kricketot", 9, box(2, 1), "Route 202", None, "Docile", "Shed Skin", ["Growl", "Bide"], {"met": 3}),
+        ("Quackers", "Psyduck", 15, box(2, 2), "Oreburgh Gate", None, "Naughty", "Damp", ["Scratch", "Tail Whip", "Water Gun", "Water Sport"], {"met": 6}),
+    ],
+}
+# Who fell, by nickname, and how many hours ago (each is recorded as it was when it fainted: in the party, with no HP).
+SOLO_FALLEN = {"Tiny": 100, "Quackers": 30}
+
 # name, id, players, their Pokémon, linked nicknames, who fainted first in fallen pairs, age in days
 RUNS = [
     ("Sinnoh Run", RUN_ID, PLAYERS, MONS, LINKS, {}, 9),
     ("Hardcore Rematch", SECOND_RUN_ID, SECOND_PLAYERS, SECOND_MONS,
      [("Tango", "Rex"), ("Pudding", "Zap"), ("Wisp", "Hopper")], {"Wisp": "mine"}, 30),
     ("Fresh Start", FRESH_RUN_ID, FRESH_PLAYERS, FRESH_MONS, [], {}, 40),
+    ("Sinnoh Nuzlocke", SOLO_RUN_ID, SOLO_PLAYERS, SOLO_MONS, [], {}, 12),
 ]
 
 
@@ -198,7 +219,8 @@ def main() -> None:
     for run_name, run_id, players, mons, links, fallen_pairs, age_days in RUNS:
         for user, (account, *_) in players.items():
             store.save_user({"_id": user, "name": account, "avatar": None})
-        store.create_run({"_id": run_id, "name": run_name, "game": "platinum",
+        solo = len(players) == 1
+        store.create_run({"_id": run_id, "name": run_name, "game": "platinum", "mode": "nuzlocke" if solo else "soullink",
                           "members": list(players), "invite": f"MOCK{run_id[-6:]}",
                           "created_at": now - timedelta(days=age_days)})
         keys: dict[str, str] = {}
@@ -214,7 +236,12 @@ def main() -> None:
             entries.update({entry["key"]: entry for entry in state["pokemon"]})
 
         fallen = {}
-        me, partner = players
+        me, partner = next(iter(players)), (None if solo else list(players)[1])
+        if solo:
+            for nickname, hours in SOLO_FALLEN.items():
+                entry = entries[keys[nickname]]
+                fallen[keys[nickname]] = {"at": now - timedelta(hours=hours), "first": None,
+                                          "mine": {**entry, "location": "party", "box": None, "slot": 6, "hp": 0, "max_hp": entry.get("full_hp")}}
         for index, (mine, theirs) in enumerate(links):
             link_id = f"mocklink{run_id[-2:]}{index:014}"
             linked_at = now - timedelta(days=age_days - 1) + timedelta(hours=17 * index)

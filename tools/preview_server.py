@@ -120,8 +120,9 @@ def create_app(store: MongoStore) -> FastAPI:
             return data
 
         def summaries(self, player: Player) -> list[dict]:
-            return [{"id": one["_id"], "name": one["name"], "game": one["game"],
-                     "partner": (store.user(next((m for m in one["members"] if m != ME), "")) or {}).get("name", "No partner yet")}
+            return [{"id": one["_id"], "name": one["name"], "game": one["game"], "mode": mode_of(one),
+                     "partner": "" if mode_of(one) == "nuzlocke"
+                     else (store.user(next((m for m in one["members"] if m != ME), "")) or {}).get("name", "No partner yet")}
                     for one in database["runs"].find({"members": ME}).sort("created_at", -1)]
 
     # This server only runs on your own computer, so the one viewer may edit the map.
