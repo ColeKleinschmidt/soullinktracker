@@ -29,7 +29,7 @@ Each item is a separate piece of work with its own check. Do them in this order,
 | 6 | **Special encounters**: gifts, statics, trades, daily and event spawns | [special_platinum.json](../tools/data/special_platinum.json), [fetch_special_encounters.py](../tools/fetch_special_encounters.py) | Every one-off Pokémon a player can get is listed against the place they get it |
 | 7 | **Map pack**: names, areas, pictures | [build_map_pack.py](../tools/build_map_pack.py) | Areas are named and placed, nothing blank or wrong at the edges, encounters attach to the right area |
 | 7b | **Items on the map**: ground, hidden, berry patches, gifts | `read_items()` in [build_map_pack.py](../tools/build_map_pack.py) | Every item a player can pick up is listed with its area (and its spot, outdoors), and counts match the decompilation |
-| 8 | **Profile** in the web app | `platinum` in [games.ts](../web/src/preview/games.ts) | Type chart, PC size, logo, sprites, level caps and rules come from the profile |
+| 8 | **Profile** in the web app | `platinum` in [games.ts](../web/src/preview/games.ts) | Type chart, PC size, sprites, level caps and rules come from the profile (the game's name and colour in the top bar come from its entry in `tracker/data/games.json`) |
 | 9 | **Example and tests** | [seed_mock_run.py](../tools/seed_mock_run.py) | A mock run for the game opens in the preview and the Python and web tests pass |
 
 ## Process for each piece

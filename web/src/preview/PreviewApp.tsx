@@ -37,12 +37,14 @@ import { HeaderSky } from "./themes";
 /** How wide the top bar must be for: everything on one row (wide), the menu's full words (full), its short words (short); narrower, pictures only. */
 const leadOf = (state: State, owner: "mine" | "theirs") => leadMon(state, owner)?.species_id ?? null;
 
-/** The bar is ONE row (the logo and the run, the screens (Home first), then the account, Settings and the partner) from BAR_SINGLE wide, with the screens' short names until BAR_WIDE; below that
- *  it is two rows. */
+/** The bar is ONE row (the mark and the run, the screens (Home first), then the account, Settings and the partner) from BAR_SINGLE wide; below that it is two rows. The screens are rounded
+ *  buttons that carry their words only on two rows, where there is room for them (the owner, 2026-12-28, option B): the full names from BAR_FULL, the short names from BAR_SHORT, and
+ *  otherwise (and always on one row) only their pictures and the name of the open screen (`data-tabs`). Measured in headless Chrome: the words need about 1100 px for the buttons
+ *  alone, and the bar's inside is never wider than 112 rem, so on one row the mark, the run switcher (at least 150 px) and the account box leave about 380 px for the buttons. */
 const BAR_WIDE = 1640;
 const BAR_SINGLE = 1400;
-const BAR_FULL = 1260;
-const BAR_SHORT = 920;
+const BAR_FULL = 1120;
+const BAR_SHORT = 1020;
 
 /** The screens that draw in a few milliseconds (measured: under 40), so they are drawn in the same go as the press; the long lists are not (see setTab). */
 const LIGHT_SCREENS = new Set<string>(["play", "party", "boxes", "team", "trainers", "journal", "map"]);
@@ -654,8 +656,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       document.documentElement.style.setProperty("--header-height", `${bar.offsetHeight}px`);
       setBarHeight(bar.offsetHeight);
       const phone = window.innerWidth < 640;
-      bar.dataset.row = !phone && bar.clientWidth >= BAR_SINGLE ? "single" : "double";
-      bar.dataset.bar = phone ? "phone" : bar.clientWidth >= BAR_WIDE ? "wide" : bar.clientWidth >= BAR_SINGLE ? "short" : bar.clientWidth >= BAR_FULL ? "full" : bar.clientWidth >= BAR_SHORT ? "short" : "icons";
+      const width = bar.clientWidth;
+      const single = !phone && width >= BAR_SINGLE;
+      bar.dataset.row = single ? "single" : "double";
+      bar.dataset.bar = phone ? "phone" : single ? (width >= BAR_WIDE ? "wide" : "short") : width >= BAR_FULL ? "full" : width >= BAR_SHORT ? "short" : "icons";
+      bar.dataset.tabs = !phone && !single && width >= BAR_SHORT ? "labels" : "icons";
     });
     watcher.observe(header.current!);
     return () => watcher.disconnect();
@@ -743,18 +748,18 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
       <header ref={header} data-bar="wide" className="top-bar group/bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
-        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 group-data-[row=single]/bar:grid group-data-[row=single]/bar:grid-cols-[1fr_auto_1fr]">
+        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 group-data-[row=single]/bar:grid group-data-[row=single]/bar:grid-cols-[auto_1fr_auto]">
           {/* The two sides are equally wide, so the menu stays in the middle. The
               run's name sits halfway between the logo and the menu. */}
-          {/* The logo and the run switcher never get narrower than this: when the bar is too narrow for the account menu beside them, it drops to the next line instead. */}
-          <div className="flex min-w-[17.5rem] flex-1 items-center gap-3 group-data-[row=single]/bar:min-w-0 max-sm:min-w-0 max-sm:flex-none">
+          {/* The mark and the run switcher never get narrower than this (the mark is about 19 rem wide, the switcher keeps about 8): when the bar is too narrow for the account menu beside them, it drops to the next line instead. */}
+          <div className="flex min-w-[27.5rem] flex-1 items-center gap-3 group-data-[row=single]/bar:min-w-0 max-sm:min-w-0 max-sm:flex-none">
             <GameLogo game={state.game} home={emulator ? { current: onPlayPage, onClick: () => goTo("play") } : undefined} />
             <div className="flex min-w-0 flex-1 items-stretch gap-2">
               <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} maxRuns={maxRuns} />
             </div>
           </div>
 
-          <nav aria-label="Screens" className={`menu-bar order-last grid w-full ${emulator ? "grid-cols-10" : "grid-cols-9"} gap-1max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! group-data-[row=single]/bar:order-none group-data-[row=single]/bar:flex group-data-[row=single]/bar:w-auto`}>
+          <nav aria-label="Screens" className={`menu-bar order-last grid w-full ${emulator ? "grid-cols-10" : "grid-cols-9"} gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! group-data-[row=single]/bar:order-none group-data-[row=single]/bar:flex group-data-[row=single]/bar:w-auto group-data-[row=single]/bar:justify-self-center`}>
             {(emulator ? [HOME_TILE, ...TABS] : TABS).map(([id, item, color, label, short]) => (
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={wantedTab === id ? "page" : undefined}
                 onPointerEnter={() => prefetchTab(id)} onFocus={() => prefetchTab(id)} onTouchStart={() => prefetchTab(id)}
@@ -825,7 +830,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
       {problem && <p role="alert" className="panel mx-auto mt-4 max-w-xl bg-bad-soft! p-3 text-center">{problem}</p>}
 
-      <main aria-busy={opening || undefined} className={tab === "play" ? "play-main px-3 pb-3 pt-4 max-sm:px-2" : tab === "boxes" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
+      <main aria-busy={opening || undefined} className={tab === "play" ? "play-main px-3 pb-3 pt-4 max-sm:px-2 max-sm:pb-24" : tab === "boxes" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
         : tab === "map" ? "px-3 pt-[18px] max-sm:px-2 max-sm:pb-24"
         : tab === "party" ? "party-main mx-auto max-w-6xl px-4 pb-4 pt-5 max-sm:px-2" : "mx-auto max-w-6xl px-4 pb-4 pt-8 max-sm:px-2"}>
         <div key={state.runId} className={`run-view ${switching ? "run-leaving" : ""}`}>

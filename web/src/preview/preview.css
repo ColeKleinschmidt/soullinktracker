@@ -8,6 +8,20 @@
   src: url("./font/soullink-pixel.ttf") format("truetype");
   font-display: block;
 }
+/* The website's two text fonts (open licence, served from this site): used in the app only where a screen is a tool, not a copy of the game (the owner,
+   2026-12-28, option B: "Two zones"; docs/ART_DIRECTION.md). Everything that copies the game keeps the pixel font. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("../site/fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("../site/fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 
 /* Styled after the menus in the DS games: a bright blue backdrop and white
    windows with dark outlines. The shared token names let existing pieces
@@ -20,6 +34,9 @@
   --color-muted: #5a6884;
   --color-ink: #1c2947;
   --color-accent: #d23b34;
+  /* The website's blue: the filled button (the red accent stays for the game-like screens' own marks). */
+  --color-action: #1f5f93;
+  --color-action-strong: #184d78;
   --color-soul: #0a7d70;
   --color-soul-soft: #d3f4ec;
   --color-good: #2fae5b;
@@ -66,7 +83,7 @@
 
   button:not(:disabled) { cursor: pointer; }
 
-  :focus-visible { @apply outline-3 outline-offset-2; outline-color: #ffb238; }
+  :focus-visible { @apply outline-3 outline-offset-2; outline-color: #e8832a; }
 
   select, textarea {
     @apply rounded-lg border-2 border-line bg-white px-3 py-2 placeholder:text-muted;
@@ -869,7 +886,7 @@ button.map-person:active { scale: 0.95; }
   box-shadow: inset 0 0 0 2px #ffffff30, 0 3px 0 #10182c55;
 }
 .picker-field { border: 3px solid #10182c; box-shadow: 0 0 0 2px #7f93c8; }
-.picker-field:focus-visible { box-shadow: 0 0 0 3px #ffb238; }
+.picker-field:focus-visible { box-shadow: 0 0 0 3px #e8832a; }
 .picker-cursor { position: absolute; pointer-events: none; outline: 3px solid #fff; box-shadow: 0 0 0 5px #10182c; }
 .picker-input {
   border: 2px solid #10182c;
@@ -1060,20 +1077,20 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
   animation: handle-in 320ms cubic-bezier(0.22, 0.8, 0.2, 1) 140ms backwards; transition: background-color 120ms, padding 120ms; }
 .emu-handle:hover { background: #2a3d6b; padding-left: 0.2rem; }
 .emu-handle:active { background: #10182c; }
-.emu-handle:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+.emu-handle:focus-visible { outline: 3px solid #e8832a; outline-offset: 2px; }
 /* The grip on the docked game's left edge: a slim bar with dots, bright when it is held or about to be (DockGrip.tsx). */
 .emu-grip { position: fixed; z-index: 31; display: grid; place-items: center; cursor: ew-resize; touch-action: none; border-radius: 6px; }
 .emu-grip::before { content: ""; width: 6px; height: 56px; border-radius: 3px; border: 2px solid #10182c; box-sizing: content-box;
   background: #f3f6ff radial-gradient(circle at center, #1c2947 1.4px, transparent 1.9px) center / 6px 9px repeat-y; transition: height 120ms, background-color 120ms, transform 120ms; }
 .emu-grip:hover::before, .emu-grip[data-dragging]::before { height: 76px; background-color: #ffd23f; }
-.emu-grip:focus-visible { outline: 3px solid #ffd23f; outline-offset: -2px; }
+.emu-grip:focus-visible { outline: 3px solid #e8832a; outline-offset: -2px; }
 @keyframes handle-in { from { transform: translateX(100%); } }
 /* The logo is the way Home. */
 .menu-home { cursor: pointer; transition: filter 120ms, transform 120ms; }
 .menu-home:hover { filter: brightness(1.15); }
 .menu-home:active { transform: translateY(2px); }
 .menu-home[aria-current] { background: #ffffff24; border-color: #10182c; }
-.menu-home:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+.menu-home:focus-visible { outline: 3px solid #e8832a; outline-offset: 2px; }
 /* A tab's screen settles in as it arrives; on Home the two rails slide in from their sides while the game is flying in or out. */
 .run-view > * { animation: tab-in 220ms ease-out; }
 @keyframes tab-in { from { opacity: 0; } }
@@ -1118,3 +1135,90 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 .emu-canvas { display: block; width: 100%; height: auto; aspect-ratio: auto 256 / 384; border: 3px solid #1c2947; border-radius: 0.5rem; background: #000; image-rendering: pixelated; touch-action: none; outline: none; }
 .emu-focused .emu-canvas { box-shadow: 0 0 0 3px #d23b34; }
 .emu-paused .emu-canvas { filter: brightness(0.5); }
+
+/* ===== The website's look in the app (the owner, 2026-12-28, option B "Two zones", docs/ART_DIRECTION.md) =====
+   Screens that copy the game keep the pixel font and the DS menu. The mark in the top bar, the screens' tabs and the windows that are tools (Settings, the rules,
+   rename and delete) take the website's look: Bricolage Grotesque and Hanken Grotesk, white, the website's blue and orange. The backdrop colour is still the
+   player's to change (Settings, Display). */
+
+/* The app's own mark, in place of the game's logo: the pin, the name and the game the run is on. */
+.brand-plate { display: flex; align-items: center; gap: 0.75rem; padding: 0.3rem 1rem 0.3rem 0.6rem; text-align: left; }
+.brand-pin { display: block; flex: none; width: 3rem; height: 3rem; }
+.brand-words { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.brand-name { color: #fff; font-size: 20px; line-height: 22px; white-space: nowrap; text-shadow: 2px 2px 0 #0b1226; }
+.brand-game { display: inline-flex; align-items: center; gap: 7px; padding: 1px 9px; border: 2px solid #10182c; border-radius: 7px; background: #fbf9f1; color: var(--color-ink); font-size: 20px; line-height: 22px; white-space: nowrap; text-shadow: none; }
+.brand-game i { flex: none; box-sizing: content-box; width: 11px; height: 11px; border: 2px solid var(--color-ink); border-radius: 50%; }
+@media (max-width: 639.98px) {
+  /* The bottom bar of a phone has no room for ten words: only the open screen is named. */
+  .top-bar nav[aria-label="Screens"] .menu-tile:not([aria-current]) span.text-sm { display: none; }
+  .brand-words { display: none; }
+  .brand-pin { width: 2.5rem; height: 2.5rem; }
+  .brand-plate { padding: 0.3rem 0.5rem; }
+}
+
+/* The screens' tabs: the website's rounded buttons (a phone keeps the bottom bar of tiles). */
+@media (min-width: 640px) {
+  nav[aria-label="Screens"] { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .top-bar[data-row="single"] nav[aria-label="Screens"] { flex-wrap: nowrap; }
+  nav[aria-label="Screens"] .menu-tile { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 0.375rem; min-height: 42px; padding: 0 14px 0 8px; border: 1.5px solid #b9cadb; border-radius: 999px; background: #fff; color: #34436a; font-family: "Hanken Grotesk", system-ui, sans-serif; font-weight: 600; text-shadow: none; }
+  .top-bar[data-tabs="icons"] nav[aria-label="Screens"] .menu-tile:not([aria-current]) { padding: 0 8px; }
+  .top-bar[data-tabs="icons"] nav[aria-label="Screens"] .menu-tile:not([aria-current]) span.text-sm { display: none; }
+  .top-bar[data-bar="icons"] nav[aria-label="Screens"] .menu-tile[aria-current] span.text-sm:nth-of-type(2) { display: inline; }
+  nav[aria-label="Screens"] .menu-tile::before { display: none; }
+  nav[aria-label="Screens"] .menu-tile:hover { background: #eef4fa; }
+  nav[aria-label="Screens"] .menu-tile:active { background: #dfeaf5; }
+  nav[aria-label="Screens"] .menu-tile span.text-sm { font-size: 15px; line-height: 20px; }
+  nav[aria-label="Screens"] .menu-tile .size-8 { width: 26px; height: 26px; }
+  nav[aria-label="Screens"] .menu-tile[aria-current] { border-color: #1c2947; background: #1c2947; box-shadow: none; color: #fff; text-shadow: none; }
+}
+
+/* A window that is a tool, not a screen of the game: white, the website's fonts, no pixel type and no drop shadows. Re-colouring the tokens re-colours
+   every utility inside it (bg-surface, bg-raised, border-line, text-muted), and the type sizes (all 20 px in the pixel font) are set again for a text font. */
+.tool-window {
+  --color-surface: #fff; --color-raised: #f1f6fa; --color-line: #cdd9e6; --color-muted: #52607f;
+  --text-xs: 13px; --text-xs--line-height: 18px;
+  --text-sm: 15px; --text-sm--line-height: 22px;
+  --text-base: 16px; --text-base--line-height: 24px;
+  --text-lg: 18px; --text-lg--line-height: 26px;
+  --text-xl: 20px; --text-xl--line-height: 28px;
+  --text-2xl: 24px; --text-2xl--line-height: 30px;
+  --text-3xl: 28px; --text-3xl--line-height: 34px;
+  --font-sans: "Hanken Grotesk", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Hanken Grotesk", system-ui, sans-serif;
+  font-family: "Hanken Grotesk", system-ui, sans-serif; font-size: 16px; line-height: 24px;
+  -webkit-font-smoothing: auto;
+  border: 2px solid #1c2947; border-radius: 16px; background: #fff; color: #1c2947;
+  box-shadow: 0 5px 0 #1c294744;
+}
+.tool-window, .tool-window * { text-shadow: none; }
+.tool-window :is(h1, h2, h3, th, b, strong) { font-weight: 700; }
+.tool-window :is(h2, h3) { font-family: var(--font-display); letter-spacing: -0.01em; }
+.tool-window .nav-title { border-bottom: 1px solid #cdd9e6; background: #f1f6fa; box-shadow: none; color: #1c2947; font-weight: 700; }
+.tool-window .tool-title { background: #fff; padding-block: 14px 12px; }
+.tool-window .tool-title h2 { font-size: 28px; line-height: 34px; letter-spacing: -0.02em; }
+.tool-window .tool-title button { border: 1.5px solid #b9cadb; border-radius: 10px; }
+.tool-window nav[aria-label="Settings pages"] { border-right: 1px solid #cdd9e6; background: #f1f6fa; }
+.tool-window nav[aria-label="Settings pages"] button { border: 0; border-radius: 10px; color: #34436a; font-weight: 600; }
+.tool-window nav[aria-label="Settings pages"] button:hover { background: #e4eef7; }
+.tool-window nav[aria-label="Settings pages"] button[aria-current] { background: #fff; color: #1c2947; box-shadow: 0 0 0 1.5px #b9cadb; }
+.tool-window .menu-bar { border: 1px solid #cdd9e6; border-radius: 14px; background: #f1f6fa; box-shadow: none; }
+.tool-window .menu-tile { border: 1.5px solid transparent; border-radius: 999px; color: #34436a; font-weight: 600; text-shadow: none; }
+.tool-window .menu-tile::before { display: none; }
+.tool-window .menu-tile:hover { background: #e4eef7; }
+.tool-window .menu-tile[aria-selected="true"], .tool-window .menu-tile[aria-current] { border-color: #1c2947; background: #1c2947; box-shadow: none; color: #fff; }
+.tool-window .menu-tile img, .tool-window .menu-tile svg { filter: none; }
+.tool-window .options-window { border: 1.5px solid #b9cadb; border-radius: 14px; background: #fff; box-shadow: none; }
+.tool-window .options-title { border-bottom: 1px solid #cdd9e6; background: #f1f6fa; box-shadow: none; color: #1c2947; font-family: var(--font-display); font-weight: 700; font-size: 20px; }
+.tool-window .option-row { border: 0; border-bottom: 1px solid #e4ecf4; border-radius: 0; background: #fff; box-shadow: none; color: #1c2947; font-size: 17px; }
+.tool-window .option-row:hover, .tool-window .option-row:focus-within { border-color: #e4ecf4; background: #f6fafd; box-shadow: none; color: #1c2947; }
+.tool-window .answer { border: 1.5px solid #b9cadb; border-radius: 999px; background: #fff; color: #52607f; font-size: 15px; font-weight: 600; }
+.tool-window .answer-button:hover .answer:not(.answer-on) { background: #eef4fa; color: #1c2947; }
+.tool-window .answer-on, .tool-window .answer-on:hover { border-color: #1c2947; background: #1c2947; box-shadow: none; color: #fff; }
+.tool-window .message-box { border: 1.5px solid #cdd9e6; border-radius: 12px; background: #f1f6fa; box-shadow: none; color: #34436a; }
+.tool-window button[class*="border-ink"] { border-color: #b9cadb; border-radius: 10px; box-shadow: none; font-weight: 600; }
+.tool-window button.bg-action { border-color: #1f5f93; }
+.tool-window input[type="checkbox"] { border: 2px solid #9db3c9; border-radius: 6px; background-color: #fff; box-shadow: none; }
+.tool-window input[type="checkbox"]:checked {
+  border-color: #1f5f93; background-color: #1f5f93; box-shadow: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -1.5 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='white' d='M6 0h2v1H6zM5 1h2v1H5zM0 2h2v1H0zM4 2h2v1H4zM1 3h4v1H1zM2 4h2v1H2z'/%3E%3C/svg%3E");
+}

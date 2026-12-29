@@ -12,11 +12,11 @@ What the licence does NOT cover
 
 1. Pokemon, and everything that belongs to the games.
    Pokemon, the names of the games, their characters, logos and artwork belong to Nintendo, Game Freak, Creatures and The Pokemon Company. This project has no right to
-   license them, and the GPL does not. That includes the pictures taken from Pokemon Platinum's own screens in web/src/preview/assets/ (platinum-logo.webp, menu-ds.png,
+   license them, and the GPL does not. That includes the pictures taken from Pokemon Platinum's own screens in web/src/preview/assets/ (menu-ds.png,
    menu-pokedex.png, pokemon-center.png, pokemon-tombstone.png), and the map pictures and trainer and character pictures the map packs are drawn from: they are kept here only until they are redrawn, and are not
    offered under any licence. Anyone who holds the rights and wants any of it removed can write to the project (see the credits page, /credits). Pokemon
    pictures shown on the site are loaded from PokeAPI's sprite repository (https://github.com/PokeAPI/sprites) as the page runs and are not part of this repository.
-   The one exception is the set of screenshots of the app on the home page (web/src/site/shots/): they show Pokemon pictures, the Platinum logo and the Sinnoh map, which is drawn
+   The one exception is the set of screenshots of the app on the home page (web/src/site/shots/): they show Pokemon pictures and the Sinnoh map, which is drawn
    from Platinum's own art. All of it belongs to its owners, is not offered under any licence, and will be removed on request (see above).
    The logo (a map pin holding a red and white capture ball) is an original drawing, but its ball resembles the Poke Ball, which belongs to Nintendo, Game Freak and Creatures; the logo
    will be changed on request (see above).

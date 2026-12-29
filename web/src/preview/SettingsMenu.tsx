@@ -196,8 +196,8 @@ export function SettingsMenu({ settings, onChange, start = "bar", onClose, runPa
 
   return (
     <Dialog label="Settings" onClose={onClose}
-      className="sheet rounded-2xl border-[3px]! border-ink! bg-surface! text-ink! overflow-hidden">
-      <div className="nav-title flex items-center justify-between gap-2 px-4 py-2">
+      className="sheet tool-window overflow-hidden">
+      <div className="nav-title tool-title flex items-center justify-between gap-2 px-4 py-2">
         <h2 className="flex items-center gap-2 text-3xl"><Icon name="gear" className="size-7" />Settings</h2>
         <button type="button" aria-label="Close" onClick={onClose}
           className="grid size-9 place-items-center rounded-lg border-2 border-ink bg-white text-ink">

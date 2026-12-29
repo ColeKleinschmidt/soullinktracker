@@ -10,7 +10,6 @@ Goal: a run of the new game can be created, and every screen gets everything gam
 interface GameProfile {
   id: string;            // stored on the run, keys the map pack
   title: string;         // "Platinum"
-  logo: string | null;   // top bar logo (an import from ./assets), or null to write the title
   generation: number;
   chart: TypeChart;      // type matchups (GEN4_CHART today)
   pc: { boxes: number; slots: number };  // Platinum 18 x 30; Gen 5 is 24 x 30
@@ -25,7 +24,7 @@ interface GameProfile {
 
 ## Where the profile is used today
 
-`Boxes.tsx` (PC size), `Camp.tsx` and the Team Builder (`chart`), `GameLogo.tsx` (logo and title, `gameTitle` in menus), `pokemon.tsx` (own still sprites when the player picks them in settings).
+`Boxes.tsx` (PC size), `Camp.tsx` and the Team Builder (`chart`), `GameLogo.tsx` (the top bar's mark and the game's name, `gameTitle`, from the catalogue in `tracker/data/games.json`: no game logo is used), `pokemon.tsx` (own still sprites when the player picks them in settings).
 
 ## Places that still assume Platinum (fix them as part of the second game)
 

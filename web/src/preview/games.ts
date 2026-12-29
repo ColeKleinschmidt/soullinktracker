@@ -5,15 +5,12 @@
 // The map and wild encounters come from the game's map pack (mapPack.ts).
 // Pokémon, moves and abilities are not listed here: the tracker reads each
 // player's game and sends their names, types and numbers with the data.
-import platinumLogo from "./assets/platinum-logo.webp";
 import { GEN4_CHART, type TypeChart } from "./battle";
 
 export interface GameProfile {
   /** The name stored with a run. */
   id: string;
   title: string;
-  /** The logo shown in the top bar. Without one, the title is written out. */
-  logo: string | null;
   generation: number;
   /** How types match up. A hack that adds Fairy needs its own chart. */
   chart: TypeChart;
@@ -27,7 +24,6 @@ export interface GameProfile {
 const platinum: GameProfile = {
   id: "platinum",
   title: "Platinum",
-  logo: platinumLogo, // Nintendo's, from Wikimedia Commons
   generation: 4,
   chart: GEN4_CHART,
   pc: { boxes: 18, slots: 30 },
@@ -38,7 +34,7 @@ const platinum: GameProfile = {
 /** A game that is mostly another one, such as a ROM hack of it. For example:
     `defineGame(platinum, { id: "renegade-platinum", title: "Renegade Platinum", chart: FAIRY_CHART })` */
 export const defineGame = (base: GameProfile, changes: Partial<GameProfile> & Pick<GameProfile, "id" | "title">): GameProfile =>
-  ({ ...base, logo: null, ...changes });
+  ({ ...base, ...changes });
 
 const GAMES: Record<string, GameProfile> = { platinum };
 

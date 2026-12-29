@@ -7,7 +7,7 @@ import {
 import type { User } from "../types";
 
 const BUTTONS = {
-  primary: "bg-accent text-white hover:bg-accent-strong",
+  primary: "bg-action text-white hover:bg-action-strong",
   secondary: "border border-line bg-raised text-ink hover:border-ink",
   ghost: "text-muted hover:bg-raised hover:text-ink",
   danger: "bg-bad/90 text-white hover:bg-bad",

@@ -130,7 +130,7 @@ export function SavesDialog({
           {pictureBox(record, record ? `Slot ${number}, saved ${ago(record.at, now)}` : `Slot ${number} is empty`, "aspect-[8/3] w-full")}
           <span className="absolute left-1 top-1 grid h-6 min-w-6 place-items-center rounded-md bg-ink px-1 text-white">{number}</span>
           {quick
-            ? <span title={`${keys.save} saves here, ${keys.load} loads from here`} className="absolute right-1 top-1 rounded-md bg-accent px-1.5 text-white">{keys.save} / {keys.load}</span>
+            ? <span title={`${keys.save} saves here, ${keys.load} loads from here`} className="absolute right-1 top-1 rounded-md bg-action px-1.5 text-white">{keys.save} / {keys.load}</span>
             : (
               <button type="button" aria-label={`Make ${keys.save} and ${keys.load} use slot ${number}`} title={`Make ${keys.save} and ${keys.load} use this slot`} onClick={() => onQuickSlot(number)}
                 className="absolute right-1 top-1 grid size-6 place-items-center rounded-md bg-ink/70 text-white transition hover:bg-ink"><Icon name="keyboard" className="size-4" /></button>

@@ -6,7 +6,7 @@ export type StageState = "done" | "current" | "problem" | "upcoming";
 
 /** A big button, for the one thing a step asks you to do (a link that looks like a button). */
 export const BIG_BUTTON =
-  "inline-flex items-center justify-center gap-2 rounded-lg border-2 border-ink bg-accent px-4 py-2 text-white shadow-[0_3px_0_#1c2947] hover:brightness-110 active:translate-y-0.5 active:shadow-none";
+  "inline-flex items-center justify-center gap-2 rounded-lg border-2 border-ink bg-action px-4 py-2 text-white shadow-[0_3px_0_#1c2947] hover:brightness-110 active:translate-y-0.5 active:shadow-none";
 
 const BADGE: Record<StageState, string> = {
   done: "bg-soul text-white",

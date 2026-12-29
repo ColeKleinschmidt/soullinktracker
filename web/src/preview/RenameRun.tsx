@@ -38,7 +38,7 @@ export function RenameRunDialog({ runName, onRename, onClose }: {
       {(
         <div className="fixed inset-y-0 left-0 right-[var(--emu-right,0px)] z-50 grid place-items-center bg-black/55 p-4" {...backdrop}>
           <form role="dialog" aria-modal="true" aria-label="Rename this run" onClick={(event) => event.stopPropagation()} onSubmit={save}
-            className="panel w-full max-w-md space-y-3 p-4 text-ink">
+            className="panel tool-window w-full max-w-md space-y-3 p-4">
             <h2 className="text-2xl">Rename run</h2>
             <input autoFocus value={name} maxLength={MAX} onChange={(event) => setName(event.target.value)} aria-label="Run name" className="w-full" />
             {error && <p role="alert" className="rounded-lg bg-bad-soft p-2">{error}</p>}

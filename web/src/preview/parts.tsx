@@ -74,7 +74,7 @@ export function Pokeball({ className = "size-6" }: { className?: string }) {
 }
 
 const BUTTONS = {
-  primary: "border-2 border-ink bg-accent text-white shadow-[0_3px_0_#1c2947] hover:brightness-110 active:translate-y-0.5 active:shadow-none",
+  primary: "border-2 border-ink bg-action text-white shadow-[0_3px_0_#1c2947] hover:brightness-110 active:translate-y-0.5 active:shadow-none",
   soft: "border-2 border-ink bg-white text-ink shadow-[0_3px_0_#1c2947] hover:bg-raised active:translate-y-0.5 active:shadow-none",
   quiet: "border-2 border-transparent text-muted hover:bg-raised hover:text-ink",
 };

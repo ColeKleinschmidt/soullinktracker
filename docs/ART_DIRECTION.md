@@ -2,6 +2,8 @@
 
 The website looks like the Start menu of a Nintendo DS Pokémon game: a bright blue backdrop, cream windows with dark ink outlines and a blue inner edge, lettering drawn in pixels with a soft drop shadow, and the game's own pictures. It is a tool two people use beside a running game, so it feels like part of that game, not like a dashboard laid over it.
 
+Since 2026-12-28 the app has **two zones** (the owner chose "option B, two zones" from three mock-ups): the screens that copy the game keep everything below, and the windows that are tools (Settings, the rules, rename and delete) take the website's look, so the app and the start page read as one product. See "Two zones" below.
+
 This describes what the site already is (read from `web/src/preview/preview.css`, `themes.tsx` and the components) and what to hold to when adding to it. The owner's individual decisions are in `.claude/skills/add-game/reference/11-ui-conventions.md`; this page is the summary and the reasons.
 
 ## What kind of surface this is
@@ -16,11 +18,33 @@ Using the vocabulary of the Impeccable design skill, nearly all of the site is *
 | **Windows** (`panel`) | Cream `#fbf9f1`, 3px ink `#1c2947` outline, 0.875rem corners, a 2px blue inner edge, a flat 5px drop underneath (no blur). Content sits in windows. |
 | **Top bar** | Ink `#1c2947` finished with the Poké Ball band: a cream line, then red `#d23b34`, then ink. The one place the brand red is a large shape. |
 | **Colour roles** | Ink for text, red for the accent and danger-adjacent calls to act, teal `#0a7d70` for "soul linked", green good, amber warn, red bad. Each Pokémon type keeps the game's colour (`typeColors.ts`). Nothing else gets a colour of its own. |
-| **Lettering** | One pixel font, **SoulLink Pixel**, drawn for this project; one weight (never faked bold). Sizes are **20px and 30px only**, so it stays crisp; the only 10px text is a few tiny tags (the KO chip, the HP tag, the "???" type). Text carries the game's soft 2px shadow (`data-shadow="off"` turns it off). |
+| **Lettering** | In the game zone, one pixel font, **SoulLink Pixel**, drawn for this project; one weight (never faked bold). (The tool zone's type is under "Two zones".) Sizes are **20px and 30px only**, so it stays crisp; the only 10px text is a few tiny tags (the KO chip, the HP tag, the "???" type). Text carries the game's soft 2px shadow (`data-shadow="off"` turns it off). |
 | **Pictures** | The game's own: item, Pokémon and menu pictures, and pixel icons drawn on a grid and shown at whole-number scales (`NavIcon`); a shop is marked with a small round Poké Dollar badge. `image-rendering: pixelated`. No icon library, no emoji, no photographs, no stock art. |
 | **Gradients** | Soft and gentle, and always a gradient, never a hard seam: a Pokémon page's top line fades from its type colour; plates are soft drifting washes. Special things get special surfaces: gifts a gingham, statics a holographic sheen, the starter its own wash. |
 | **Banners** | A themed sky, ribbons, drifting particles and a skyline per game (`themes.tsx`), the one place the design is allowed to be scenery. |
 | **Depth** | Flat hard shadows (a 2-5px offset in a dark ink at low opacity), outlines and inner edges. No blur, no glass, no neon glows (a window's backdrop is a flat dim). |
+
+## Two zones (the owner, 2026-12-28: "go with option B")
+
+**The game zone** is the DS menu described above: Party, PC, Pokémon, Items, Moves, Map, Trainers, Team Builder, Journal, the Pokémon, move, item and shop pages, the linker and the pair sheet, the account and run menus, everything that shows the game's own pictures. Nothing in it changes.
+
+**The tool zone** is a window where a person sets something rather than reads the game: **Settings (every page), the rules window, rename and delete** (the class `tool-window`, at the end of `preview.css`). It uses the website's look, the same as the start page:
+
+| Part | Rule |
+| --- | --- |
+| **Window** | White, a 2px ink `#1c2947` outline, 16px corners, a flat 5px drop underneath; panes `#f1f6fa`, hairlines `#cdd9e6` and `#b9cadb`. |
+| **Type** | **Bricolage Grotesque** for the title and each group's heading, **Hanken Grotesk** for the rest (both open licence, served from the site, `web/src/site/fonts/`), real weights, 15 to 17px text (the `--text-*` sizes are set again inside the window), no pixel font and no drop shadow. |
+| **Choices** | Rounded pills: the open one filled ink, the others outlined (`.answer`, `Choices`, the tabs); a checkbox is a rounded square filled blue when on. |
+| **Buttons** | A filled button is the website's blue `#1f5f93` (`bg-action`, hover `#184d78`), everywhere in the app; a plain one is white with a pale outline and no hard shadow. |
+| **Focus** | The website's orange `#e8832a`, a 3px ring, everywhere in the app. |
+
+The red accent (`--color-accent`) is not a button colour any more: it stays for the game screens' own marks (the Poké Ball band, the red edge of a lit tab in the game zone, small icons).
+
+**The mark** replaces the game's own logo in the top bar: the app's pin, **The Nuzlocke Tracker** in pixel letters, and a plate naming the game, "Pokémon Platinum" (from `tracker/data/games.json`; a hack shows its own name), with a dot in the game's colour. No official game logo is used anywhere. On a phone only the pin shows.
+
+**The screens' tabs** are the website's rounded buttons (white, a pale outline, the open one filled ink), not tiles of a menu. Two rows (under 1400 px of the bar's own width) carry words when they fit (`data-tabs="labels"`); one row, and any bar too narrow, shows only pictures and the name of the open screen (`data-tabs="icons"`; a button's full name is its tooltip and accessible name). A phone keeps its bottom bar of tiles, naming only the open screen.
+
+**The backdrop colour is still the player's** (Settings, Display): a window of the tool zone sits on it as before.
 
 ## Layout habits (the owner's rules, in short)
 
@@ -30,7 +54,7 @@ Using the vocabulary of the Impeccable design skill, nearly all of the site is *
 - **Pictures over words**, with the name beside the picture.
 - **Anything clickable looks clickable** (a dotted underline on a link in a sentence, a hover lift or glow on a tile). Anything not clickable doesn't.
 - **A tooltip describes what is under the pointer**, exactly.
-- The top bar lays itself out by its own width (`data-bar` tiers wide, full, short, icons, phone), not by screen size.
+- The top bar lays itself out by its own width (`data-bar` tiers wide, full, short, icons, phone, and `data-tabs` for whether the tabs carry words), not by screen size.
 
 ## Motion
 
@@ -56,13 +80,13 @@ Plain words, the game's own names (the in-game spelling of items, moves, places)
 
 ## What this is not
 
-A dark SaaS dashboard; a violet gradient; frosted glass; cards with pastel blobs; gradient text; a bento grid; stock photography or hero illustrations; emoji or an icon pack; centred-everything marketing sections; a second typeface. If a design reads as generic, it has left the game's world: go back to a menu in Platinum and look at what it would do.
+A dark SaaS dashboard; a violet gradient; frosted glass; cards with pastel blobs; gradient text; a bento grid; stock photography or hero illustrations; emoji or an icon pack; centred-everything marketing sections; a second typeface **in the game zone** (the tool zone's two website fonts are on purpose). If a design reads as generic, it has left the game's world: go back to a menu in Platinum and look at what it would do.
 
 ## Checking a change
 
-1. Does it use the tokens above (no new colour, no new size, no second font)?
+1. Does it use the tokens above (no new colour, no new size, no second font in the game zone)? Is it in the right zone: a screen that shows the game's pictures is the game zone; a window where something is set is the tool zone?
 2. Is every picture crisp at its scale, and does it come from the game or from the pixel icon set?
-3. Does it hold at the top bar's five widths and at a phone width, in one line where the rules say one line?
+3. Does it hold at the top bar's widths (1900, 1500, 1300, 1100, 900) and at a phone width, in one line where the rules say one line?
 4. Is every clickable thing recognisably clickable, and does each hover text say the truth?
 5. Does the motion stay inside the rules above and switch off with reduced motion?
 6. Screenshot it (see `tools/browser_check/drive.mjs`) before calling it done.

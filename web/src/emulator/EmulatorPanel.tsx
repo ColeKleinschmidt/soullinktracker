@@ -91,7 +91,7 @@ function IconButton({ icon, label, onClick, pressed = false, disabled = false, q
   return (
     <button type="button" title={quiet ? undefined : label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}
       className={`inline-flex items-center justify-center gap-1 rounded-lg border-2 px-1.5 transition active:translate-y-0.5 disabled:opacity-45 ${compact ? "h-7 min-w-7" : "h-8 min-w-8"} ${
-        pressed ? "border-ink bg-accent text-white" : "border-ink bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>
+        pressed ? "border-ink bg-action text-white" : "border-ink bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>
       <Icon name={icon} className={compact ? "size-4" : "size-5"} />
       {children}
     </button>
@@ -1101,7 +1101,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
               {stage && <button type="button" title="Speed of the game" aria-label={`Speed of the game: ${shown}`} aria-pressed={fastOn || scale !== 1 || popup === "speed"}
                 onClick={() => setPopup(popup === "speed" ? null : "speed")}
                 className={`inline-flex h-8 min-w-14 items-center justify-center rounded-lg border-2 border-ink px-1.5 tabular-nums transition active:translate-y-0.5 ${
-                  fastOn || scale !== 1 || popup === "speed" ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}><SpeedText fast={fastOn} set={shown} /></button>}
+                  fastOn || scale !== 1 || popup === "speed" ? "bg-action text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}><SpeedText fast={fastOn} set={shown} /></button>}
               {/* A tap turns Fast Forward on and off; holding it is fast only while it is held. */}
               <button type="button" aria-pressed={fastOn} aria-label={fastLatched ? "Fast forward: on. Tap to turn off" : "Fast forward: tap to turn on, or hold"}
                 title={stage ? `Fast forward: tap to turn on or off, or hold${fastKey ? ` (${fastKey} holds, ${fastToggleKey ?? "no key"} turns it on and off)` : ""}` : undefined}
@@ -1112,7 +1112,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
                   if (tap) setFastLatched((was) => !was);
                 }}
                 onPointerLeave={() => setFastHeld(false)} onPointerCancel={() => setFastHeld(false)}
-                className={`inline-flex h-8 min-w-8 touch-none select-none items-center justify-center rounded-lg border-2 border-ink px-1.5 ${fastOn ? "bg-accent text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>
+                className={`inline-flex h-8 min-w-8 touch-none select-none items-center justify-center rounded-lg border-2 border-ink px-1.5 ${fastOn ? "bg-action text-white" : "bg-white text-ink shadow-[0_2px_0_#1c2947] hover:bg-raised"}`}>
                 <Icon name="fast" className="size-5" />
               </button>
               <IconButton quiet={!stage} icon={settings.muted || settings.volume === 0 ? "muted" : "sound"} label="Sound" pressed={popup === "sound"} onClick={() => setPopup(popup === "sound" ? null : "sound")} />
@@ -1129,7 +1129,7 @@ export function EmulatorPanel({ player, visible, partner = null, where }: {
                 <div className="grid grid-cols-4 gap-1">
                   {SPEED_STEPS.map((one, index) => (
                     <button key={index} type="button" role="menuitemradio" aria-checked={index === settings.step} onClick={() => change({ step: index })}
-                      className={`rounded-lg border-2 px-1 py-0.5 tabular-nums transition ${index === settings.step ? "border-ink bg-accent text-white" : "border-line bg-white hover:bg-raised"}`}>{speedLabel(one)}</button>
+                      className={`rounded-lg border-2 px-1 py-0.5 tabular-nums transition ${index === settings.step ? "border-ink bg-action text-white" : "border-line bg-white hover:bg-raised"}`}>{speedLabel(one)}</button>
                   ))}
                 </div>
                 <p className="mt-1 text-muted">Hold {fastKey ?? "the fast-forward button"} to go as fast as this computer can, or press {fastToggleKey ?? "the fast-forward button"} to leave it on.</p>

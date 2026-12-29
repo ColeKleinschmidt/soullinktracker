@@ -278,7 +278,7 @@ function Credits({ site }: { site: Site | null }) {
 
       <Part title="Pictures from the games">
         <p>
-          The Platinum logo in the top bar, a few menu icons, the pictures of the overworld, and the trainer and character pictures on the map and trainers screens come from Pokémon Platinum. They are Nintendo's, are not offered under any licence,
+          A few menu icons, the pictures of the overworld, and the trainer and character pictures on the map and trainers screens come from Pokémon Platinum. They are Nintendo's, are not offered under any licence,
           and are shown here as a reference for people who play the game. The Pokémon and item pictures are loaded as you use the site from <A href="https://github.com/PokeAPI/sprites">PokeAPI's sprite collection</A>, and belong to Nintendo too.
           If you hold the rights and want any of it removed, see the end of this page.
         </p>

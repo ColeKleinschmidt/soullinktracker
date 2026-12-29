@@ -1,21 +1,39 @@
-// Which Pokémon game the run is on, shown by its logo on a plate like the menu's.
+// The mark in the top bar: the app's own pin and name, and a label for the game the run is on (the owner, 2026-12-28, choosing option B of the app's look:
+// "instead of platinum it should say pokemon platinum"). The game's official logo is not used: the game is named in words, on a plate of its own colour.
+import { GAMES, HACKS } from "../lib/catalogue";
+import { NAME } from "../site/Brand";
 import { gameProfile } from "./games";
 
-export const gameTitle = (game: string) => gameProfile(game).title;
+/** What the app calls a game: "Pokémon Platinum" for a game of the series, the hack's own name for a hack. */
+export const gameTitle = (game: string) => {
+  const known = GAMES.find((one) => one.id === game);
+  if (known) return `Pokémon ${known.title}`;
+  return HACKS.find((one) => one.id === game)?.title ?? gameProfile(game).title;
+};
+
+/** The game's own colour (tracker/data/games.json), for the dot on its label; a hack takes the colour of the game it is made from. */
+const gameColor = (game: string) => {
+  const known = GAMES.find((one) => one.id === game) ?? GAMES.find((one) => one.id === HACKS.find((hack) => hack.id === game)?.base);
+  return known?.color ?? "#7d889f";
+};
 
 export function GameLogo({ game, home }: {
   game: string;
-  /** With a game player, the logo is the way Home (the game and the cards around it): pressing it goes there, and it is lit while the page is Home. */
+  /** With a game player, the mark is the way Home (the game and the cards around it): pressing it goes there, and it is lit while the page is Home. */
   home?: { current: boolean; onClick: () => void };
 }) {
-  const { logo, title } = gameProfile(game);
-  const label = `Pokémon ${title} Version`;
-  const picture = logo
-    ? <img src={logo} alt={label} className="h-[5.25rem] w-auto group-data-[row=single]/bar:h-[4.4rem] max-sm:h-14" />
-    : <p className="on-color">{label}</p>;
-  if (!home) return <div className="menu-bar grid place-items-center px-3!">{picture}</div>;
+  const picture = (
+    <>
+      <img src="/logo.svg" alt="" className="brand-pin" />
+      <span className="brand-words">
+        <span className="brand-name">{NAME}</span>
+        <span className="brand-game"><i aria-hidden style={{ background: gameColor(game) }} />{gameTitle(game)}</span>
+      </span>
+    </>
+  );
+  if (!home) return <div className="menu-bar brand-plate">{picture}</div>;
   return (
-    <button type="button" aria-label="Home" aria-current={home.current ? "page" : undefined} onClick={home.onClick} className="menu-bar menu-home grid place-items-center px-3!">
+    <button type="button" aria-label="Home" aria-current={home.current ? "page" : undefined} onClick={home.onClick} className="menu-bar menu-home brand-plate">
       {picture}
     </button>
   );
