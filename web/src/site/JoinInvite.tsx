@@ -1,11 +1,10 @@
-// What a player sees after opening an invite link: which run it is for, and a question before joining it.
+// What a player sees after opening an invite link: which run it is for, and a question before joining it. The start page's look (SetupFrame), like the new-run page.
 import { useEffect, useState } from "react";
 import { chooseRun, errorText, post } from "../api";
-import { Spinner } from "../components/ui";
 import { GAMES } from "../lib/catalogue";
 import { MODES, modeOf } from "../lib/modes";
-import { Button } from "../preview/parts";
 import type { InvitePeek, User } from "../types";
+import { SetupFrame } from "./SetupFrame";
 
 export function JoinInvite({ code, user, onDone, onChanged, onSignOut }: {
   /** The code from the link. */
@@ -47,27 +46,24 @@ export function JoinInvite({ code, user, onDone, onChanged, onSignOut }: {
     : peek.limit ? "You're already in as many runs as you may be. Leave or delete one first, then open the link again." : null);
 
   return (
-    <main className="mx-auto max-w-xl space-y-4 px-4 py-16">
-      <section className="panel space-y-4 p-6 text-center">
-        <h1 className="text-3xl">You're invited to a run</h1>
-        {!peek && !problem && <Spinner label="Looking at the invite…" />}
-        {problem && <p role="alert" className="rounded-lg bg-bad-soft p-2">{problem}</p>}
-        {peek && (
-          <>
-            <p className="text-xl">{peek.name}</p>
-            <p className="text-muted">{MODES[modeOf(peek.mode)].title} · {GAMES.find((one) => one.id === peek.game)?.full ?? "Pokémon"}</p>
-            <p className="text-muted">
-              {peek.players.length ? `In it already: ${peek.players.join(" and ")}. ` : ""}You would join as {user.name}.
-            </p>
-            {blocked && <p role="status" className="rounded-lg bg-warn-soft p-2">{blocked}</p>}
-          </>
-        )}
-        <div className="flex flex-wrap justify-center gap-2">
-          {peek && !blocked && <Button variant="primary" disabled={busy} onClick={join}>Join run</Button>}
-          <Button onClick={onDone}>{peek && !blocked ? "Not now" : "Continue"}</Button>
-          <Button onClick={onSignOut}>Log out</Button>
+    <SetupFrame user={user} onSignOut={onSignOut} wide={false}>
+      <h1>You're invited to a run</h1>
+      {!peek && !problem && <p role="status" className="lede lp-muted">Looking at the invite…</p>}
+      {problem && <p role="alert" className="lp-error">{problem}</p>}
+      {peek && (
+        <div className="lp-mode lp-invite">
+          <p className="kind">{MODES[modeOf(peek.mode)].title} · {GAMES.find((one) => one.id === peek.game)?.full ?? "Pokémon"}</p>
+          <p className="name">{peek.name}</p>
+          <p className="lp-muted">
+            {peek.players.length ? `In it already: ${peek.players.join(" and ")}. ` : ""}You would join as {user.name}.
+          </p>
+          {blocked && <p role="status" className="lp-note">{blocked}</p>}
         </div>
-      </section>
-    </main>
+      )}
+      <div className="lp-cta">
+        {peek && !blocked && <button type="button" className="lp-btn" disabled={busy} onClick={join}>Join run</button>}
+        <button type="button" className="lp-btn alt" onClick={onDone}>{peek && !blocked ? "Not now" : "Continue"}</button>
+      </div>
+    </SetupFrame>
   );
 }

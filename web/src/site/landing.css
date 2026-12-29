@@ -86,6 +86,60 @@
 .lp-game.on .st { background: #e1f4e7; color: #1f6b3a; }
 .lp-game.soon { background: #fafcfe; }
 
+/* The pages between signing in and a run (SetupFrame.tsx, NewRun.tsx, JoinInvite.tsx) have the start page's look: the same header, cards and tiles, made choosable. */
+.lp-top .lp-wrap.tight { gap: 14px; }
+.lp-who { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lp-setup { max-width: 960px; padding-top: 56px; padding-bottom: 96px; }
+.lp-setup.narrow { max-width: 640px; }
+.lp-setup h1 { font-size: 48px; }
+.lp-setup .lede { font-size: 20px; line-height: 1.45; margin-top: 14px; max-width: 34em; }
+.lp-setup h2 { font-size: 30px; }
+.lp-error { margin-top: 22px; padding: 12px 18px; border-radius: 10px; background: #fcdcd8; border: 1px solid #e3a39b; }
+.lp-note { padding: 10px 16px; border-radius: 10px; background: #ffeeb3; border: 1px solid #e0c96a; }
+.lp-form { margin-top: 40px; }
+.lp-step .lp-modes { margin-top: 0; }
+.lp-step { min-width: 0; border: 0; margin: 0 0 48px; padding: 0; }
+.lp-step legend { display: flex; align-items: baseline; gap: 14px; padding: 0; margin-bottom: 20px; font-family: "Bricolage Grotesque", "Hanken Grotesk", system-ui, sans-serif; font-weight: 700; font-size: 26px; letter-spacing: -0.02em; line-height: 1.1; }
+.lp-step legend .n { color: #1f5f93; }
+.lp-hint { margin-top: 12px; font-size: 15px; }
+.lp-input { display: block; width: 100%; min-height: 52px; padding: 0 16px; font: inherit; font-size: 17px; color: #1c2947; background: #fff; border: 1.5px solid #9db3c9; border-radius: 10px; text-shadow: none; }
+.lp-input::placeholder { color: #7c8aa6; }
+.lp-input:hover { border-color: #1f5f93; }
+.lp-btn:disabled { opacity: 0.6; cursor: default; }
+.lp-btn[type="submit"] { min-width: 260px; }
+.lp-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.lp-row .lp-input { flex: 1 1 280px; width: auto; }
+.lp-join { margin-top: 24px; padding-top: 40px; border-top: 1px solid #cdd9e6; }
+.lp-join p { margin-top: 10px; max-width: 40em; }
+.lp-next { margin-top: 56px; padding-top: 40px; border-top: 1px solid #cdd9e6; }
+.lp-next .lp-steps { margin-top: 28px; }
+.lp-next .lp-hint { margin-top: 24px; }
+
+/* A card or a tile with a radio button under it: the label covers the whole card, and the card shows the choice. */
+.lp-pick { position: relative; cursor: pointer; }
+.lp-radio { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.lp-pick label { display: block; cursor: pointer; }
+.lp-pick:hover { border-color: #1f5f93; }
+.lp-pick:has(.lp-radio:checked) { border-color: #1f5f93; background: #f4f9fd; box-shadow: 0 0 0 3px #1f5f9340; }
+.lp-pick:has(.lp-radio:focus-visible) { outline: 3px solid #e8832a; outline-offset: 3px; }
+.lp-mode.lp-pick label::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.lp-mode label .top { display: flex; align-items: center; gap: 10px; }
+.lp-mode label .chip { padding: 1px 10px; border-radius: 999px; background: #eef2f7; color: #52607f; font-size: 13px; font-weight: 600; }
+.lp-mode label .dot { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #9db3c9; background: #fff; }
+.lp-pick:has(.lp-radio:checked) .dot { border-color: #1f5f93; background: radial-gradient(#1f5f93 0 42%, #fff 46%); }
+.lp-mode .name { display: block; font-family: "Bricolage Grotesque", "Hanken Grotesk", system-ui, sans-serif; font-weight: 700; font-size: 36px; letter-spacing: -0.02em; line-height: 1.08; margin: 6px 0 10px; }
+.lp-mode.lp-invite { cursor: default; margin-top: 32px; gap: 0; }
+.lp-invite .lp-muted { margin-top: 2px; }
+.lp-invite .lp-note { margin-top: 18px; }
+.lp-game.lp-pick { padding: 0; }
+.lp-game.lp-pick label { padding: 20px 18px 16px; }
+.lp-game .st.ready { background: #e1f4e7; color: #1f6b3a; }
+.lp-game .st.sel { background: #dcebf7; color: #1f5f93; }
+.lp-setup .lp-games { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.lp-setup .lp-gens { margin-top: 0; }
+.lp-setup .lp-gens > p { margin-top: -6px; font-size: 15px; }
+.lp-setup .lp-cta { margin-top: 28px; }
+
 .lp-band { padding: 88px 0; }
 .lp-band.alt { background: #f1f6fa; }
 .lp h2 { font-size: 40px; }
@@ -144,6 +198,11 @@
   .lp h2 { font-size: 32px; }
   .lp-steps, .lp-trio { grid-template-columns: minmax(0, 1fr); }
   .lp-mode { padding: 24px 22px; }
+  .lp-who { display: none; }
+  .lp-setup { padding-top: 36px; padding-bottom: 56px; }
+  .lp-setup h1 { font-size: 36px; }
+  .lp-setup .lp-games { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-btn[type="submit"] { width: 100%; }
   .lp-games { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lp-trio > div { padding: 24px 0; }
   .lp-trio > div + div { border-left: 0; border-top: 1px solid #c4d3e2; }

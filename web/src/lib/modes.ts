@@ -4,6 +4,8 @@ export type RunMode = "nuzlocke" | "soullink";
 
 export interface ModeInfo {
   title: string;
+  /** Who plays it, in a few words, over the name on a card. */
+  who: string;
   /** How many play it. */
   players: number;
   /** One line, for a card that offers it. */
@@ -15,12 +17,14 @@ export interface ModeInfo {
 export const MODES: Record<RunMode, ModeInfo> = {
   nuzlocke: {
     title: "Nuzlocke",
+    who: "On your own",
     players: 1,
     line: "A run on your own. One Pokémon for each area, and a Pokémon that faints is lost for good.",
     keeps: ["The first Pokémon you meet in each area", "Your party and PC, read from the game", "A memorial for every Pokémon that falls", "Level cap, trainers and your rules"],
   },
   soullink: {
     title: "Soul Link",
+    who: "With a partner",
     players: 2,
     line: "A Nuzlocke for two. Each Pokémon you catch is paired with your partner's, and when one faints the other is out too.",
     keeps: ["Everything a Nuzlocke keeps", "Pairs: yours with your partner's", "Both parties side by side", "Meeting, trading and battling in the game"],

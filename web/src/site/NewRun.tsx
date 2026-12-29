@@ -1,25 +1,25 @@
 // A signed-in player with no run yet (or adding another): choose how to play (a Nuzlocke on their own, a Soul Link with a partner), choose the game, name the run; or join a
 // partner's. The choices are the tables in lib/modes.ts and lib/catalogue.ts, so another challenge or another game appears here by being added there (the owner, 2026-12-28:
-// "this will be a scalable application to hopefully one day fully support all sorts of challenge runs but those are the main two for now").
+// "this will be a scalable application to hopefully one day fully support all sorts of challenge runs but those are the main two for now"). The page has the start page's look
+// (SetupFrame, landing.css): the owner, 2026-12-28, wanted the run setup to match the main website.
 import { useState, type FormEvent } from "react";
 import { chooseRun, errorText, post } from "../api";
 import { GAMES, playable } from "../lib/catalogue";
 import { MODES, type RunMode } from "../lib/modes";
-import { Icon } from "../preview/icons";
-import { Button } from "../preview/parts";
 import type { User } from "../types";
 import { GamePicker } from "./GamePicker";
+import { SetupFrame } from "./SetupFrame";
 
-const NEXT: Record<RunMode, string[]> = {
+const NEXT: Record<RunMode, [string, string][]> = {
   nuzlocke: [
-    "Create the run above. It is yours alone: there is nobody to invite.",
-    "Connect your game. Settings, under Run, walks you through it.",
-    "Play. Your party, your encounters and every Pokémon that falls are kept for you as you go.",
+    ["Create the run", "It is yours alone: there is nobody to invite."],
+    ["Connect your game", "Settings, under Run, walks you through it."],
+    ["Play", "Your party, your encounters and every Pokémon that falls are kept for you as you go."],
   ],
   soullink: [
-    "Create or join the run above. Only one of you creates it.",
-    "Each of you connects your own game. Settings, under Run, walks you through it.",
-    "Once you're both in, you can see each other's Pokémon and link them.",
+    ["Create or join the run", "Only one of you creates it. The other opens its invite link."],
+    ["Connect your game", "Each of you connects your own. Settings, under Run, walks you through it."],
+    ["Play together", "Once you're both in, you can see each other's Pokémon and link them."],
   ],
 };
 
@@ -55,73 +55,64 @@ export function NewRun({ user, onChanged, onSignOut, onCancel }: {
   }
 
   return (
-    <main className="mx-auto max-w-3xl space-y-4 px-4 py-10">
-      <header className="panel flex flex-wrap items-center justify-between gap-3 p-4">
-        <h1 className="text-3xl">Set up your run</h1>
-        <span className="flex items-center gap-3">
-          <span className="text-muted">Signed in as {user.name}</span>
-          {onCancel && <Button onClick={onCancel}>Back to my runs</Button>}
-          <Button onClick={onSignOut}>Log out</Button>
-        </span>
-      </header>
-      {error && <p role="alert" className="panel bg-bad-soft! p-3 text-center">{error}</p>}
+    <SetupFrame user={user} onSignOut={onSignOut} onBack={onCancel}>
+      <h1>Set up your run</h1>
+      <p className="lede lp-muted">Choose how you want to play and which game, then give the run a name.</p>
+      {error && <p role="alert" className="lp-error">{error}</p>}
 
-      <form className="panel space-y-5 p-5" onSubmit={(event) => submit(event, "/api/runs", { name, mode, game })}>
-        <h2 className="text-2xl">Start a new run</h2>
-
-        <fieldset className="space-y-2">
-          <legend className="text-xl">1 · How do you want to play?</legend>
-          <div role="radiogroup" aria-label="How to play" className="grid gap-3 md:grid-cols-2">
+      <form className="lp-form" onSubmit={(event) => submit(event, "/api/runs", { name, mode, game })}>
+        <fieldset className="lp-step">
+          <legend><span className="n">1</span>How do you want to play?</legend>
+          <div className="lp-modes">
             {(Object.entries(MODES) as [RunMode, (typeof MODES)[RunMode]][]).map(([id, one]) => (
-              <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => setMode(id)}
-                className={`space-y-1.5 rounded-xl border-2 p-3 text-left ${mode === id ? "border-ink bg-warn-soft" : "border-line bg-white hover:border-ink"}`}>
-                <span className="flex items-center justify-between gap-2">
-                  <span className="text-2xl">{one.title}</span>
-                  <span className="rounded bg-raised px-1.5 text-muted">{one.players === 1 ? "1 player" : `${one.players} players`}</span>
-                </span>
-                <span className="block">{one.line}</span>
-                <ul className="space-y-0.5 text-muted">
-                  {one.keeps.map((keep) => <li key={keep} className="flex items-start gap-1.5"><Icon name="check" className="mt-0.5 size-4 text-good" />{keep}</li>)}
-                </ul>
-              </button>
+              <div key={id} className="lp-mode lp-pick">
+                <input type="radio" name="mode" id={`mode-${id}`} className="lp-radio" checked={mode === id} onChange={() => setMode(id)} />
+                <label htmlFor={`mode-${id}`}>
+                  <span className="top"><span className="kind">{one.who}</span><span className="chip">{one.players === 1 ? "1 player" : `${one.players} players`}</span><span className="dot" aria-hidden="true" /></span>
+                  <span className="name">{one.title}</span>
+                </label>
+                <p className="lp-muted">{one.line}</p>
+                <ul className="lp-ticks">{one.keeps.map((keep) => <li key={keep}>{keep}</li>)}</ul>
+              </div>
             ))}
           </div>
         </fieldset>
 
-        <fieldset className="space-y-2">
-          <legend className="text-xl">2 · Which game?</legend>
+        <fieldset className="lp-step">
+          <legend><span className="n">2</span>Which game?</legend>
           <GamePicker value={game} onChange={setGame} />
         </fieldset>
 
-        <fieldset className="space-y-2">
-          <legend className="text-xl">3 · Name your run</legend>
-          <input className="w-full" value={name} onChange={(e) => setName(e.target.value)}
+        <fieldset className="lp-step">
+          <legend><span className="n">3</span>Name your run</legend>
+          <input className="lp-input" value={name} onChange={(event) => setName(event.target.value)}
             maxLength={40} required placeholder="Run name" aria-label="Run name" />
-          <p className="text-muted">
-            {chosen.players > 1 ? "You'll get an invite link to send your partner. A run's way of playing can't be changed afterwards." : "Just you: nobody is invited. A run's way of playing can't be changed afterwards."}
+          <p className="lp-muted lp-hint">
+            {chosen.players > 1 ? "You'll get an invite link to send your partner. " : "Just you: nobody is invited. "}
+            A run's way of playing can't be changed afterwards.
           </p>
         </fieldset>
 
-        <Button type="submit" variant="primary" disabled={busy} className="w-full">Create {chosen.title} run</Button>
+        <button type="submit" className="lp-btn" disabled={busy}>Create {chosen.title} run</button>
       </form>
 
-      <section className="panel space-y-3 p-5">
-        <h2 className="text-2xl">Join your partner</h2>
-        <p className="text-muted">Someone sent you an invite to a Soul Link? Open the link they sent you. Or paste the link (or just its code) here.</p>
-        <form className="flex flex-wrap gap-3" onSubmit={(event) => submit(event, "/api/runs/join", { code })}>
-          <input className="min-w-0 flex-1 basis-60" value={code} onChange={(e) => setCode(e.target.value)} maxLength={300}
+      <section className="lp-join" aria-label="Join your partner">
+        <h2>Join your partner</h2>
+        <p className="lp-muted">Someone sent you an invite to a Soul Link? Open the link they sent you. Or paste the link (or just its code) here.</p>
+        <form className="lp-row" onSubmit={(event) => submit(event, "/api/runs/join", { code })}>
+          <input className="lp-input" value={code} onChange={(event) => setCode(event.target.value)} maxLength={300}
             required autoComplete="off" spellCheck={false} placeholder="Invite link or code" aria-label="Invite link or code" />
-          <Button type="submit" disabled={busy}>Join run</Button>
+          <button type="submit" className="lp-btn alt" disabled={busy}>Join run</button>
         </form>
       </section>
 
-      <section className="panel space-y-2 p-5">
-        <h2 className="text-2xl">What happens next</h2>
-        <ol className="list-decimal space-y-1 pl-6">{NEXT[mode].map((line) => <li key={line}>{line}</li>)}</ol>
-        <p className="text-muted">
-          Have ready: a computer with desktop Chrome or Edge, and your own copy of the game.
-        </p>
+      <section className="lp-next" aria-label="What happens next">
+        <h2>What happens next</h2>
+        <ol className="lp-steps">
+          {NEXT[mode].map(([title, text], index) => <li key={title}><span className="n">{index + 1}</span><h3>{title}</h3><p className="lp-muted">{text}</p></li>)}
+        </ol>
+        <p className="lp-muted lp-hint">Have ready: a computer with desktop Chrome or Edge, and your own copy of the game.</p>
       </section>
-    </main>
+    </SetupFrame>
   );
 }

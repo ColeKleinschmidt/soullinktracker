@@ -1,29 +1,16 @@
 // The first page: what this is, what it keeps, and a way in. A plain light page (the owner's pick, 2026-12-28) with pictures of the app itself as its example window.
 // The name is in one place (NAME). The owner (2026-12-28: "the whole thing should be called the nuzlocke tracker now") chose it: the site is a Nuzlocke app, and Soul Link is its two-player mode.
-import { useEffect, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { GAMES, HACKS, byGeneration, generationName } from "../lib/catalogue";
 import { MODES, type RunMode } from "../lib/modes";
 import { DEFAULTS, paintBackdrop } from "../preview/settings";
+import { Brand, NAME } from "./Brand";
 import { DiscordMark } from "./DiscordMark";
 import { ExampleWindow } from "./ExampleWindow";
 import "./landing.css";
 
 const RETURNING = "soul-link-returning";
 const TRIED = "soul-link-tried";
-
-export const NAME = "The Nuzlocke Tracker";
-
-/** The mark and name, a link to the start page. Already on the start page it only goes back to the top: a real load of "/" would show the loading screen and start the page over
- *  (the owner, 2026-12-28: pressing it on the main screen should not take you to the loading screen). A click with a modifier key still opens a new tab, as a link does. */
-function Brand() {
-  const toTop = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    if (location.hash) history.replaceState(null, "", location.pathname);
-    window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  };
-  return <a className="lp-brand" href="/" onClick={toTop}><img src="/logo.svg" alt="" />{NAME}</a>;
-}
 
 const NOTICE = `${NAME} is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo. No game files are provided or hosted here: you play your own copy, and it stays in your browser. The Discord logo is a trademark of Discord Inc., shown only to say that you sign in with Discord.`;
 
@@ -100,11 +87,11 @@ function Games() {
 }
 
 /** One of the ways to play, as a card on the start page. */
-function ModeCard({ mode, kind, onExample, example }: { mode: RunMode; kind: string; onExample: (mode: RunMode) => void; example: string }) {
+function ModeCard({ mode, onExample, example }: { mode: RunMode; onExample: (mode: RunMode) => void; example: string }) {
   const info = MODES[mode];
   return (
     <div className="lp-mode">
-      <p className="kind">{kind}</p>
+      <p className="kind">{info.who}</p>
       <h3>{info.title}</h3>
       <p className="lp-muted">{info.line}</p>
       <ul className="lp-ticks">{info.keeps.map((keep) => <li key={keep}>{keep}</li>)}</ul>
@@ -162,8 +149,8 @@ export function Landing({ onExample, invited = false }: { onExample: (mode: RunM
           <h2>Two ways to play</h2>
           <p className="lp-muted intro" style={{ maxWidth: "34em" }}>Choose when you start a run. A run keeps its way of playing, and the app is built so more kinds of challenge run can be added.</p>
           <div className="lp-modes">
-            <ModeCard mode="nuzlocke" kind="On your own" onExample={onExample} example="See the example Nuzlocke" />
-            <ModeCard mode="soullink" kind="With a partner" onExample={onExample} example="See the example Soul Link" />
+            <ModeCard mode="nuzlocke" onExample={onExample} example="See the example Nuzlocke" />
+            <ModeCard mode="soullink" onExample={onExample} example="See the example Soul Link" />
           </div>
         </div></section>
 

@@ -1,48 +1,44 @@
 // The game picker of the new-run page: every DS game the site knows, by generation. A game that is built is a tile to choose; one that is planned is shown, so you can see
 // what is coming, and cannot be chosen. The list is tracker/data/games.json, which the server checks a run's game against too (the owner, 2026-12-28: "a supported games list
-// and maybe a game picker like link cable app does"). Tiles are plain type on the game's own colour: no game art or logos are used.
-import { Icon } from "../preview/icons";
+// and maybe a game picker like link cable app does"). Tiles are plain type on the game's own colour: no game art or logos are used. They are the start page's tiles (landing.css),
+// made choosable: a real radio button under each, so the keyboard and screen readers have the choice for free.
+import type { CSSProperties } from "react";
 import { GAMES, HACKS, byGeneration, generationName, type CatalogueGame } from "../lib/catalogue";
 
 function Tile({ game, chosen, onChoose }: { game: CatalogueGame; chosen: boolean; onChoose: (id: string) => void }) {
-  const ready = game.status === "playable";
-  const inside = (
-    <>
-      <span aria-hidden className="block h-2 rounded-t-[9px]" style={{ background: game.color }} />
-      <span className="block px-3 py-2 text-left">
-        <span className="flex items-center justify-between gap-2">
-          <span className="text-xl">{game.title}</span>
-          {chosen && <Icon name="check" className="size-5 text-good" />}
-        </span>
-        <span className="block text-muted">{game.region}</span>
-        <span className={`mt-1 inline-block rounded px-1.5 ${ready ? "bg-soul-soft text-soul" : "bg-raised text-muted"}`}>{ready ? "Available" : "Planned"}</span>
-      </span>
-    </>
-  );
-  const frame = "block min-w-0 overflow-hidden rounded-xl border-2 ";
-  return ready ? (
-    <button type="button" role="radio" aria-checked={chosen} onClick={() => onChoose(game.id)}
-      className={`${frame} ${chosen ? "border-ink bg-warn-soft" : "border-line bg-white hover:border-ink"}`}>{inside}</button>
-  ) : (
-    <div aria-disabled="true" title={`${game.full} is planned: it can't be played here yet.`} className={`${frame} border-line bg-white/60 opacity-70`}>{inside}</div>
+  const style = { "--c": game.color } as CSSProperties;
+  if (game.status !== "playable") {
+    return (
+      <li className="lp-game soon" style={style} title={`${game.full} is planned: it can't be played here yet.`}>
+        <b>{game.title}</b>
+        <span className="region">{game.region}</span>
+        <span className="st">Planned</span>
+      </li>
+    );
+  }
+  return (
+    <li className="lp-game lp-pick" style={style}>
+      <input type="radio" name="game" id={`game-${game.id}`} className="lp-radio" checked={chosen} onChange={() => onChoose(game.id)} />
+      <label htmlFor={`game-${game.id}`}>
+        <b>{game.title}</b>
+        <span className="region">{game.region}</span>
+        <span className={`st ${chosen ? "sel" : "ready"}`}>{chosen ? "Selected" : "Available"}</span>
+      </label>
+    </li>
   );
 }
 
 export function GamePicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   return (
-    <div role="radiogroup" aria-label="Game" className="space-y-3">
+    <div className="lp-gens">
       {byGeneration(GAMES).map(({ generation, games }) => (
-        <div key={generation} className="space-y-1.5">
-          <p className="text-muted">{generationName(generation)}</p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
-            {games.map((game) => <Tile key={game.id} game={game} chosen={game.id === value} onChoose={onChange} />)}
-          </div>
+        <div className="lp-gen" key={generation}>
+          <h3>{generationName(generation)}</h3>
+          <ul className="lp-games">{games.map((game) => <Tile key={game.id} game={game} chosen={game.id === value} onChoose={onChange} />)}</ul>
         </div>
       ))}
       {HACKS.length > 0 && (
-        <p className="text-muted">
-          ROM hacks are played on top of their game and are planned too: {HACKS.map((hack) => hack.title).join(", ")}.
-        </p>
+        <p className="lp-muted">ROM hacks are played on top of their game, and are planned too: {HACKS.map((hack) => hack.title).join(", ")}.</p>
       )}
     </div>
   );
