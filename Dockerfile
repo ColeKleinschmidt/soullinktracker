@@ -13,7 +13,7 @@ COPY tools/data/reader_*.json /tools/data/
 COPY tracker/data/games.json /tracker/data/
 RUN npm run build
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY tracker/requirements.txt tracker/
