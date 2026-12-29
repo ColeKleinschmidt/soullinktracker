@@ -42,7 +42,9 @@ The red accent (`--color-accent`) is not a button colour any more: it stays for 
 
 **The mark** replaces the game's own logo in the top bar: the app's pin, **The Nuzlocke Tracker** in pixel letters, and a plate naming the game, "Pokémon Platinum" (from `tracker/data/games.json`; a hack shows its own name), with a dot in the game's colour. No official game logo is used anywhere. On a phone only the pin shows.
 
-**The screens' tabs** are the website's rounded buttons (white, a pale outline, the open one filled ink), not tiles of a menu. Two rows (under 1400 px of the bar's own width) carry words when they fit (`data-tabs="labels"`); one row, and any bar too narrow, shows only pictures and the name of the open screen (`data-tabs="icons"`; a button's full name is its tooltip and accessible name). A phone keeps its bottom bar of tiles, naming only the open screen.
+**The screens' tabs** are the website's rounded buttons (white, a pale outline, the open one filled ink), not tiles of a menu. They carry their words whenever the bar is wide enough (from 1110 px of its own width, `data-tabs="labels"`), the picture in a round bubble at the button's end; only a bar too narrow for the words shows pictures alone and the name of the open screen (`data-tabs="icons"`; a button's full name is its tooltip and accessible name). A phone keeps its bottom bar of tiles, naming only the open screen.
+
+**The top bar has three columns** (the owner, 2026-12-29): the mark's card on the left and the account's card (you, Settings, your partner) on the right, **always the same width** (`--bar-side`, 22 rem, or the column when there is less room), and between them **the run, centred**: a round-ended button with a badge for the kind of run (a gravestone for a Nuzlocke, a chain for a Soul Link), the run's name and a line saying what it is. Its list is a tool window (white, the website's fonts; a badge, the name and "Pokémon Platinum · Nuzlocke" for each run, a check on the open one with a pencil and a bin beside it, and "Start or join a run" at the bottom). The screens' buttons go **under the run, between the two cards** (the "stack", from 1840 px of the bar's own width, which keeps the bar as low as one row did) or on **a row of their own under all three** (the "double"); under 940 px the mark is only its pin and the account's card only pictures. The tiers are `BAR_*` in `PreviewApp.tsx`, measured: the buttons need 1145 px with their full names and 1065 px with the short ones.
 
 **The backdrop colour is still the player's** (Settings, Display): a window of the tool zone sits on it as before.
 
@@ -54,7 +56,7 @@ The red accent (`--color-accent`) is not a button colour any more: it stays for 
 - **Pictures over words**, with the name beside the picture.
 - **Anything clickable looks clickable** (a dotted underline on a link in a sentence, a hover lift or glow on a tile). Anything not clickable doesn't.
 - **A tooltip describes what is under the pointer**, exactly.
-- The top bar lays itself out by its own width (`data-bar` tiers wide, full, short, icons, phone, and `data-tabs` for whether the tabs carry words), not by screen size.
+- The top bar lays itself out by its own width (`data-row` stack or double, `data-bar` tiers wide, full, short, icons, phone, `data-tabs` for whether the tabs carry words, `data-slim` for the narrowest), not by screen size.
 
 ## Motion
 

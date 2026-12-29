@@ -1159,7 +1159,7 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 /* The screens' tabs: the website's rounded buttons (a phone keeps the bottom bar of tiles). */
 @media (min-width: 640px) {
   nav[aria-label="Screens"] { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-  .top-bar[data-row="single"] nav[aria-label="Screens"] { flex-wrap: nowrap; }
+  .top-bar[data-row="stack"] nav[aria-label="Screens"] { flex-wrap: nowrap; }
   nav[aria-label="Screens"] .menu-tile { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 0.375rem; min-height: 42px; padding: 0 14px 0 8px; border: 1.5px solid #b9cadb; border-radius: 999px; background: #fff; color: #34436a; font-family: "Hanken Grotesk", system-ui, sans-serif; font-weight: 600; text-shadow: none; }
   .top-bar[data-tabs="icons"] nav[aria-label="Screens"] .menu-tile:not([aria-current]) { padding: 0 8px; }
   .top-bar[data-tabs="icons"] nav[aria-label="Screens"] .menu-tile:not([aria-current]) span.text-sm { display: none; }
@@ -1170,6 +1170,10 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
   nav[aria-label="Screens"] .menu-tile span.text-sm { font-size: 15px; line-height: 20px; }
   nav[aria-label="Screens"] .menu-tile .size-8 { width: 26px; height: 26px; }
   nav[aria-label="Screens"] .menu-tile[aria-current] { border-color: #1c2947; background: #1c2947; box-shadow: none; color: #fff; text-shadow: none; }
+  /* With words, the picture sits in a round bubble at the pill's end (the owner, 2026-12-29: the words back, and the round pictures kept). */
+  .top-bar[data-tabs="labels"] nav[aria-label="Screens"] .menu-tile { padding: 0 14px 0 3px; gap: 0.5rem; }
+  .top-bar[data-tabs="labels"] nav[aria-label="Screens"] .menu-tile > span.grid { width: 34px; height: 34px; border-radius: 50%; background: #e9f1f9; box-shadow: inset 0 0 0 1.5px #d2e0ee; }
+  .top-bar[data-tabs="labels"] nav[aria-label="Screens"] .menu-tile[aria-current] > span.grid { background: #fff; box-shadow: none; }
 }
 
 /* A window that is a tool, not a screen of the game: white, the website's fonts, no pixel type and no drop shadows. Re-colouring the tokens re-colours
@@ -1222,3 +1226,75 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
   border-color: #1f5f93; background-color: #1f5f93; box-shadow: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -1.5 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='white' d='M6 0h2v1H6zM5 1h2v1H5zM0 2h2v1H0zM4 2h2v1H4zM1 3h4v1H1zM2 4h2v1H2z'/%3E%3C/svg%3E");
 }
+
+/* ===== The top bar's layout (the owner, 2026-12-29) =====
+   The mark's card on the left and the account's card on the right are the same width (--bar-side, or the column when there is less room), the run's name is centred between them,
+   and the screens' buttons are under the name (the "stack", wide windows) or on a row under all three (the "double"). A phone is one row, with the buttons at the bottom of the screen. */
+.top-bar { --bar-side: 22rem; }
+.bar-grid { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; }
+.bar-brand { display: flex; flex: none; }
+.bar-brand > * { flex: 1; }
+.bar-run { display: flex; min-width: 0; justify-content: center; }
+.bar-account { flex: none; min-width: 0; justify-content: space-evenly; }
+/* Every tile keeps its own width (Settings and your partner at least 5.5 rem, Back and Sign in as wide as their words, so no two labels ever touch); only your name's tile takes the room that is left and cuts a long name short. */
+.bar-account > * { flex: none; }
+.bar-account > .menu-tile-wrap, .bar-account > [aria-label^="Preview as"] { flex: 1 1 6.5rem; min-width: 0; }
+.bar-account .menu-tile-wrap > .menu-tile { flex: 1; min-width: 0; }
+@media (min-width: 640px) {
+  .bar-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "brand run account" "tabs tabs tabs"; column-gap: 1rem; row-gap: 0.5rem; }
+  .top-bar[data-row="stack"] .bar-grid { grid-template-areas: "brand run account" "brand tabs account"; }
+  .bar-brand { grid-area: brand; align-self: stretch; justify-self: start; width: min(100%, var(--bar-side)); }
+  .bar-run { grid-area: run; }
+  .bar-tabs { grid-area: tabs; }
+  .bar-account { grid-area: account; align-self: stretch; justify-self: end; width: min(100%, var(--bar-side)); }
+  .bar-brand > .brand-plate { justify-content: center; min-width: 0; overflow: hidden; }
+  /* Narrow: the mark is only its pin, and the account's card only pictures. */
+  /* A card of four tiles (Back, Sign in, DeSmuME, Settings on the start page's example; a pair without the game player) or five needs more room: both cards get it. */
+  .top-bar[data-slim="false"]:has(.bar-account > :nth-child(4)) { --bar-side: 28rem; }
+  .top-bar[data-slim="false"]:has(.bar-account > :nth-child(5)) { --bar-side: 34rem; }
+  .top-bar[data-slim="false"]:has(.bar-account > :nth-child(5)) .bar-account { padding-inline: 0.15rem; }
+  .top-bar[data-slim="false"]:has(.bar-account > :nth-child(5)) .bar-account .menu-tile { padding-inline: 0.3rem; }
+  .top-bar[data-slim="true"] { --bar-side: 11rem; }
+  .top-bar[data-slim="true"] .brand-words { display: none; }
+  .top-bar[data-slim="true"] .bar-account .menu-tile > span.text-sm { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* The run: its name (and what kind of run it is) in a round-ended button, and a list of runs that is a tool window. */
+.run-switcher { min-width: 0; max-width: 100%; }
+.run-chip { display: flex; align-items: center; gap: 10px; max-width: 16rem; min-width: 0; padding: 4px 14px 4px 4px; border: 1.5px solid #ffffff8c; border-radius: 999px; background: #0b1226c4; box-shadow: 0 3px 0 #0b122666; color: #fff; font-family: "Hanken Grotesk", system-ui, sans-serif; text-align: left; text-shadow: none; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
+.run-chip, .run-chip * { text-shadow: none; }
+.run-chip:hover, .run-chip[aria-expanded="true"] { border-color: #fff; background: #1c2947; }
+.run-chip-text { display: grid; min-width: 0; line-height: 1.2; }
+.run-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; }
+.run-chip-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b8c9ec; font-size: 12.5px; font-weight: 500; }
+.run-chip-arrow { opacity: 0.8; }
+.run-chip .run-badge { width: 30px; height: 30px; }
+.top-bar[data-bar="wide"] .run-chip, .top-bar[data-bar="full"] .run-chip { max-width: 24rem; }
+.run-badge { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #e3f0fb; box-shadow: inset 0 0 0 1.5px #b9cadb; color: #1c2947; }
+.run-badge[data-mode="nuzlocke"] { background: #fde9e6; box-shadow: inset 0 0 0 1.5px #f0c1bb; }
+.run-badge-plus { background: #1f5f93; box-shadow: none; color: #fff; }
+@media (max-width: 639.98px) {
+  .run-chip { max-width: 9.5rem; padding: 3px 10px 3px 3px; gap: 6px; }
+  .run-chip-sub { display: none; }
+  .run-chip .run-badge { width: 26px; height: 26px; }
+}
+
+.run-menu { position: absolute; left: 50%; top: calc(100% + 10px); z-index: 40; width: 25rem; max-width: calc(100vw - 1rem); transform: translateX(-50%); padding: 8px; border: 1.5px solid #b9cadb; border-radius: 18px; box-shadow: 0 14px 34px #10203a66; text-align: left; }
+@media (max-width: 639.98px) { .run-menu { position: fixed; left: 0.5rem; right: 0.5rem; top: 6rem; width: auto; max-width: none; transform: none; } }
+.run-menu-title { padding: 4px 10px 6px; color: #52607f; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.run-list { display: grid; gap: 4px; max-height: 14.5rem; overflow-y: auto; }
+.run-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 8px; border: 1.5px solid transparent; border-radius: 12px; cursor: pointer; }
+.run-row:hover { background: #f1f6fa; }
+.run-row[aria-current="true"] { border-color: #9cc3e6; background: #eaf3fc; }
+.run-row-text { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.run-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; }
+.run-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #52607f; font-size: 13.5px; }
+.run-tool { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border: 1.5px solid #b9cadb; border-radius: 50%; background: #fff; color: #34436a; }
+.run-tool:hover { background: #eef4fa; }
+.run-tool-bad { color: #b3322b; }
+.run-tool-bad:hover { border-color: #e3a5a0; background: #fdecea; }
+.run-check { display: grid; flex: none; place-items: center; width: 24px; height: 24px; color: #1f8a4c; }
+.run-new { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 6px; padding: 7px 10px 7px 8px; border: 1.5px dashed #b9cadb; border-radius: 12px; background: #fff; color: #1c2947; font-weight: 600; }
+.run-new:hover { border-color: #1f5f93; background: #f1f6fa; }
+.run-count { color: #52607f; font-size: 13.5px; font-weight: 500; }
+.run-limit { margin-top: 6px; padding: 10px 12px; border: 1.5px dashed #cdd9e6; border-radius: 12px; background: #f1f6fa; color: #52607f; font-size: 14px; line-height: 1.4; }

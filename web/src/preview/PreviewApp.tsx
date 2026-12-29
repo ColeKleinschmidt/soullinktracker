@@ -34,17 +34,17 @@ import { showTrainer } from "./trainerLinks";
 import { HeaderSky } from "./themes";
 
 // Each screen has an icon, mostly an item from the bag, and its own color.
-/** How wide the top bar must be for: everything on one row (wide), the menu's full words (full), its short words (short); narrower, pictures only. */
 const leadOf = (state: State, owner: "mine" | "theirs") => leadMon(state, owner)?.species_id ?? null;
 
-/** The bar is ONE row (the mark and the run, the screens (Home first), then the account, Settings and the partner) from BAR_SINGLE wide; below that it is two rows. The screens are rounded
- *  buttons that carry their words only on two rows, where there is room for them (the owner, 2026-12-28, option B): the full names from BAR_FULL, the short names from BAR_SHORT, and
- *  otherwise (and always on one row) only their pictures and the name of the open screen (`data-tabs`). Measured in headless Chrome: the words need about 1100 px for the buttons
- *  alone, and the bar's inside is never wider than 112 rem, so on one row the mark, the run switcher (at least 150 px) and the account box leave about 380 px for the buttons. */
-const BAR_WIDE = 1640;
-const BAR_SINGLE = 1400;
-const BAR_FULL = 1120;
-const BAR_SHORT = 1020;
+/** The bar is laid out by its own width (the owner, 2026-12-29: "i kinda liked the tab names being there but i also like the new circular icons. the user settings and partner container in the top
+ *  right should be the same width as the nuzlocke tracker card on the top left. also i wish the run name and stuff were centered"). Three columns: the mark's card on the left and the account's
+ *  card on the right, always the same width (`--bar-side`), and between them the run's name, centred. The screens' buttons carry their words from BAR_SHORT up, and sit either under the run's name,
+ *  between the two cards (the "stack", from BAR_STACK wide, which keeps the bar as low as one row), or on a row of their own under all three (the "double"). Measured in headless Chrome: the words need
+ *  1145 px for the full names and 1065 px for the short ones (buttons alone). Under BAR_SLIM the mark's card shows only the pin and the account's card only pictures. */
+const BAR_STACK = 1840;
+const BAR_FULL = 1180;
+const BAR_SHORT = 1110;
+const BAR_SLIM = 940;
 
 /** The screens that draw in a few milliseconds (measured: under 40), so they are drawn in the same go as the press; the long lists are not (see setTab). */
 const LIGHT_SCREENS = new Set<string>(["play", "party", "boxes", "team", "trainers", "journal", "map"]);
@@ -218,66 +218,67 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
       window.removeEventListener("keydown", close);
     };
   }, [open]);
+  const current = state.runs.find((run) => run.id === state.runId);
+  const modeLine = (run: { mode?: string | null; partner?: string }) => run.mode === "nuzlocke" ? MODES.nuzlocke.title : `${MODES.soullink.title} with ${run.partner}`;
   return (
-    <div ref={box} className="relative mx-auto flex min-w-0 max-w-full">
-      <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="group/run flex h-full min-w-0 max-w-64 max-sm:max-w-36 items-center gap-2 rounded-lg border-2 border-white/60 bg-[#0b1226]/75 px-3 py-1 transition hover:-translate-y-px hover:border-white hover:bg-[#2a3e74] hover:shadow-[0_3px_0_#0b1226] active:translate-y-0 active:shadow-none aria-expanded:border-white aria-expanded:bg-[#2a3e74]">
-        <Icon name="map" />
-        <span className="on-color truncate">{state.runName}</span>
-        <Icon name="right" className="size-4 shrink-0 rotate-90 transition-transform group-hover/run:translate-y-0.5 group-aria-expanded/run:-rotate-90" />
+    <div ref={box} className="run-switcher relative">
+      <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} className="run-chip group/run">
+        <RunBadge mode={current?.mode} />
+        <span className="run-chip-text">
+          <span className="run-chip-name">{state.runName}</span>
+          {current && <span className="run-chip-sub">{modeLine(current)}</span>}
+        </span>
+        <Icon name="right" className="run-chip-arrow size-4 shrink-0 rotate-90 transition-transform group-aria-expanded/run:-rotate-90" />
       </button>
       {open && (
-        <div className="panel absolute left-0 top-full z-40 mt-2 w-[22rem] p-2 text-ink max-sm:fixed max-sm:inset-x-2 max-sm:top-24 max-sm:w-auto">
-          <p className="eyebrow px-2 pb-1">Your runs</p>
+        <div className="run-menu tool-window">
+          <p className="run-menu-title">Your runs</p>
           {/* Three runs show at once; the rest scroll. */}
-          <ul className="no-scrollbar max-h-[11rem] space-y-1 overflow-y-auto">
-            {state.runs.map((run) => (
-              <li key={run.id}>
-                {/* The row is a div so the pencil beside the name can be a real button. */}
-                <div role="button" tabIndex={0} aria-current={run.id === state.runId}
-                  onClick={() => { setOpen(false); onSwitch(run.id); }}
-                  onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpen(false); onSwitch(run.id); } }}
-                  className={`flex w-full cursor-pointer items-center gap-2 rounded-lg border-2 px-2 py-1.5 text-left ${run.id === state.runId ? "border-ink bg-warn-soft" : "border-line bg-white hover:border-ink"}`}>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="truncate">{run.name}</span>
-                      {run.id === state.runId && onRename && (
-                        <button type="button" aria-label="Rename this run" title="Rename this run"
-                          onClick={(event) => { event.stopPropagation(); setOpen(false); setRenaming(true); }}
-                          className="grid size-5 shrink-0 place-items-center rounded border-2 border-ink/70 bg-white hover:bg-raised">
-                          <Icon name="edit" className="size-3" />
-                        </button>
-                      )}
-                      {run.id === state.runId && onDelete && (
-                        <button type="button" aria-label="Delete this run" title="Delete this run"
-                          onClick={(event) => { event.stopPropagation(); setOpen(false); setDeleting(true); }}
-                          className="grid size-5 shrink-0 place-items-center rounded border-2 border-ink/70 bg-white text-bad hover:bg-bad-soft">
-                          <Icon name="trash" className="size-3" />
-                        </button>
-                      )}
+          <ul className="run-list no-scrollbar">
+            {state.runs.map((run) => {
+              const here = run.id === state.runId;
+              return (
+                <li key={run.id}>
+                  {/* The row is a div so the buttons beside the name can be real buttons. */}
+                  <div role="button" tabIndex={0} aria-current={here}
+                    onClick={() => { setOpen(false); onSwitch(run.id); }}
+                    onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpen(false); onSwitch(run.id); } }}
+                    className="run-row">
+                    <RunBadge mode={run.mode} />
+                    <span className="run-row-text">
+                      <span className="run-row-name">{run.name}</span>
+                      <span className="run-row-sub">{gameTitle(run.game)} · {modeLine(run)}</span>
                     </span>
-                    <span className="block truncate text-muted">{gameTitle(run.game)} · {run.mode === "nuzlocke" ? MODES.nuzlocke.title : `${MODES.soullink.title} with ${run.partner}`}</span>
-                  </span>
-                  {run.id === state.runId && <Icon name="check" className="size-4 text-good" />}
-                </div>
-              </li>
-            ))}
+                    {here && onRename && (
+                      <button type="button" aria-label="Rename this run" title="Rename this run" className="run-tool"
+                        onClick={(event) => { event.stopPropagation(); setOpen(false); setRenaming(true); }}>
+                        <Icon name="edit" className="size-4" />
+                      </button>
+                    )}
+                    {here && onDelete && (
+                      <button type="button" aria-label="Delete this run" title="Delete this run" className="run-tool run-tool-bad"
+                        onClick={(event) => { event.stopPropagation(); setOpen(false); setDeleting(true); }}>
+                        <Icon name="trash" className="size-4" />
+                      </button>
+                    )}
+                    {here && <span className="run-check" title="The open run"><Icon name="check" className="size-4" /></span>}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
           {onNewRun && (
-            <>
-              <hr className="my-2 border-t-2 border-line" />
-              {maxRuns !== undefined && state.runs.length >= maxRuns ? (
-                <p className="rounded-lg border-2 border-dashed border-line bg-raised px-2 py-1.5 text-muted">
-                  You're in {state.runs.length} of {maxRuns} runs, the most you can be. Leave or delete one to start or join another.
-                </p>
-              ) : (
-                <button type="button" onClick={() => { setOpen(false); onNewRun(); }}
-                  className="flex w-full items-center gap-2 whitespace-nowrap rounded-lg border-2 border-dashed border-line bg-white px-2 py-1.5 text-left hover:border-ink">
-                  <Icon name="plus" className="size-5 shrink-0" /><span className="min-w-0 flex-1">Start or join a run</span>
-                  {maxRuns !== undefined && <span className="shrink-0 text-muted">{state.runs.length} of {maxRuns}</span>}
-                </button>
-              )}
-            </>
+            maxRuns !== undefined && state.runs.length >= maxRuns ? (
+              <p className="run-limit">
+                You're in {state.runs.length} of {maxRuns} runs, the most you can be. Leave or delete one to start or join another.
+              </p>
+            ) : (
+              <button type="button" onClick={() => { setOpen(false); onNewRun(); }} className="run-new">
+                <span className="run-badge run-badge-plus"><Icon name="plus" className="size-4" /></span>
+                <span className="min-w-0 flex-1 text-left">Start or join a run</span>
+                {maxRuns !== undefined && <span className="run-count">{state.runs.length} of {maxRuns}</span>}
+              </button>
+            )
           )}
         </div>
       )}
@@ -287,6 +288,15 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
           alone={isAlone(state)} solo={isSolo(state)} />
       )}
     </div>
+  );
+}
+
+/** A run's kind in a small round badge: a gravestone for a Nuzlocke, a chain for a Soul Link. */
+function RunBadge({ mode, className = "" }: { mode?: string | null; className?: string }) {
+  return (
+    <span className={`run-badge ${className}`} data-mode={mode === "nuzlocke" ? "nuzlocke" : "soullink"}>
+      <Icon name={mode === "nuzlocke" ? "grave" : "link"} className="size-4" />
+    </span>
   );
 }
 
@@ -657,10 +667,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       setBarHeight(bar.offsetHeight);
       const phone = window.innerWidth < 640;
       const width = bar.clientWidth;
-      const single = !phone && width >= BAR_SINGLE;
-      bar.dataset.row = single ? "single" : "double";
-      bar.dataset.bar = phone ? "phone" : single ? (width >= BAR_WIDE ? "wide" : "short") : width >= BAR_FULL ? "full" : width >= BAR_SHORT ? "short" : "icons";
-      bar.dataset.tabs = !phone && !single && width >= BAR_SHORT ? "labels" : "icons";
+      const stack = !phone && width >= BAR_STACK;
+      bar.dataset.row = stack ? "stack" : "double";
+      bar.dataset.bar = phone ? "phone" : stack ? "wide" : width >= BAR_FULL ? "full" : width >= BAR_SHORT ? "short" : "icons";
+      bar.dataset.tabs = !phone && width >= BAR_SHORT ? "labels" : "icons";
+      bar.dataset.slim = String(phone || width < BAR_SLIM);
     });
     watcher.observe(header.current!);
     return () => watcher.disconnect();
@@ -748,18 +759,16 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
       <header ref={header} data-bar="wide" className="top-bar group/bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
-        <div className="relative mx-auto flex max-w-[112rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 max-sm:justify-center max-sm:px-2 group-data-[row=single]/bar:grid group-data-[row=single]/bar:grid-cols-[auto_1fr_auto]">
-          {/* The two sides are equally wide, so the menu stays in the middle. The
-              run's name sits halfway between the logo and the menu. */}
-          {/* The mark and the run switcher never get narrower than this (the mark is about 19 rem wide, the switcher keeps about 8): when the bar is too narrow for the account menu beside them, it drops to the next line instead. */}
-          <div className="flex min-w-[27.5rem] flex-1 items-center gap-3 group-data-[row=single]/bar:min-w-0 max-sm:min-w-0 max-sm:flex-none">
+        {/* Three columns (see BAR_STACK): the mark's card, the run's name in the middle, the account's card; the screens' buttons are under the name or under all three. A phone is one row, and the buttons are a bar at the bottom. */}
+        <div className="bar-grid relative mx-auto max-w-[120rem] px-4 py-2 max-sm:px-2">
+          <div className="bar-brand">
             <GameLogo game={state.game} home={emulator ? { current: onPlayPage, onClick: () => goTo("play") } : undefined} />
-            <div className="flex min-w-0 flex-1 items-stretch gap-2">
-              <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} maxRuns={maxRuns} />
-            </div>
+          </div>
+          <div className="bar-run">
+            <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} maxRuns={maxRuns} />
           </div>
 
-          <nav aria-label="Screens" className={`menu-bar order-last grid w-full ${emulator ? "grid-cols-10" : "grid-cols-9"} gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]! group-data-[row=single]/bar:order-none group-data-[row=single]/bar:flex group-data-[row=single]/bar:w-auto group-data-[row=single]/bar:justify-self-center`}>
+          <nav aria-label="Screens" className={`bar-tabs menu-bar grid ${emulator ? "grid-cols-10" : "grid-cols-9"} gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]!`}>
             {(emulator ? [HOME_TILE, ...TABS] : TABS).map(([id, item, color, label, short]) => (
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={wantedTab === id ? "page" : undefined}
                 onPointerEnter={() => prefetchTab(id)} onFocus={() => prefetchTab(id)} onTouchStart={() => prefetchTab(id)}
@@ -784,8 +793,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
             ))}
           </nav>
 
-          <div className="flex items-stretch gap-3 max-sm:gap-1.5 group-data-[row=single]/bar:justify-self-end">
-          <div className="menu-bar flex items-stretch gap-1">
+          <div className="bar-account menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
             {([
               // Home is the first tile of the screens (and the logo), so with a game player there is no Play tile here; without one, the old DeSmuME-mode tile stays.
@@ -801,7 +809,6 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
               </button>
             ))}
             {!isSolo(state) && <PartnerTag state={state} />}
-          </div>
           </div>
         </div>
       </header>
