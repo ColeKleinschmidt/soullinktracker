@@ -1141,13 +1141,9 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
    rename and delete) take the website's look: Bricolage Grotesque and Hanken Grotesk, white, the website's blue and orange. The backdrop colour is still the
    player's to change (Settings, Display). */
 
-/* The app's own mark, in place of the game's logo: the pin and the name, flat on the bar (the game the run is on is the second line of the run's button). */
-.brand-plate { display: flex; align-items: center; gap: 9px; padding: 0; border: 0; background: none; text-align: left; }
-.brand-pin { display: block; flex: none; width: 34px; height: 34px; }
-.brand-words { display: grid; justify-items: start; min-width: 0; }
-.brand-name { color: #fff; font-size: 17px; line-height: 20px; white-space: nowrap; text-shadow: 2px 2px 0 #0b1226; }
-/* With little room the mark is the pin alone (the name is still the button's accessible name when it is Home). */
-.top-bar[data-mark="pin"] .brand-words { display: none; }
+/* The app's own mark, in place of the game's logo: the pin alone, flat on the bar (the owner, 2026-12-29: "that aligns more with the 1180px wide one"). The name is its tooltip and accessible name. */
+.brand-plate { display: block; flex: none; padding: 0; border: 0; background: none; }
+.brand-pin { display: block; width: 34px; height: 34px; }
 @media (max-width: 639.98px) {
   /* The bottom bar of a phone has no room for ten words: only the open screen is named. */
   .top-bar nav[aria-label="Screens"] .menu-tile:not([aria-current]) span.text-sm { display: none; }
@@ -1178,15 +1174,13 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
    waiting Poké Ball does (a pixel picture turned by a few degrees is jagged), and uses `translate`, not `transform`, which the hover rule above already uses.
    Switched off with all other motion (the rules further up). */
 nav[aria-label="Screens"] .menu-tile:is(:hover, :focus-visible, [aria-current]) > span.grid > :is(img, svg) { animation: tab-shake 500ms steps(1, end) 1; }
+/* Very subtle (the owner, 2026-12-29: "very subtle, not nearly as aggressive"): one pixel, to one side and back, three times, then still. */
 @keyframes tab-shake {
   0%, 100% { translate: 0 0; }
-  10% { translate: -2px 0; }
-  24% { translate: 2px 0; }
-  38% { translate: -2px 0; }
-  52% { translate: 1px 0; }
-  66% { translate: -1px 0; }
-  80% { translate: 1px 0; }
-  90% { translate: 0 0; }
+  12% { translate: -1px 0; }
+  36% { translate: 1px 0; }
+  60% { translate: -1px 0; }
+  84% { translate: 0 0; }
 }
 
 /* A window that is a tool, not a screen of the game: white, the website's fonts, no pixel type and no drop shadows. Re-colouring the tokens re-colours
@@ -1240,13 +1234,13 @@ nav[aria-label="Screens"] .menu-tile:is(:hover, :focus-visible, [aria-current]) 
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -1.5 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='white' d='M6 0h2v1H6zM5 1h2v1H5zM0 2h2v1H0zM4 2h2v1H4zM1 3h4v1H1zM2 4h2v1H2z'/%3E%3C/svg%3E");
 }
 
-/* ===== The top bar's layout (the owner, 2026-12-29, of three options: "i like optin 1, the one slim row looks great") =====
-   One slim row: the mark, the run, the screens' buttons (they take what is left and sit in the middle) and the account's round pill. The page tries the steps in
-   PreviewApp.tsx (BAR_STEPS) from the richest and takes the first whose buttons fit; when not even the pictures fit, the buttons are a row of their own under the other three
-   (data-row="two"). A phone is one row, with the buttons at the bottom of the screen. */
-.bar-grid { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; }
-.bar-brand { display: flex; flex: none; }
-.bar-run { display: flex; min-width: 0; justify-content: center; }
+/* ===== The top bar's layout (the owner, 2026-12-29, of three options: "i like optin 1, the one slim row looks great"; then: "i want the home to log the nav bar items ... centered completely") =====
+   One slim row: the pin and the run's button at the left, the screens' buttons exactly in the middle of the bar, the account's round pill at the right. The two sides are columns of
+   one width (`1fr` each), so the buttons are centred on the bar and not on the room that is left; the page chooses a step that fits (PreviewApp.tsx, BAR_STEPS). When not even the pictures
+   fit, the buttons are a row of their own under the other two (data-row="two"), still centred. A phone is one row, with the buttons at the bottom of the screen. */
+.bar-grid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.bar-left { display: flex; flex: 1 1 0; align-items: center; gap: 10px; min-width: 0; }
+.bar-run { display: flex; min-width: 0; }
 /* The account's pill: round, with room for the tiles and no more. Your name's tile (and Sign in, the one way in) keep their words; the others are a picture, named for a screen reader and by their tooltip. */
 .bar-account { display: flex; flex: none; align-items: center; justify-content: flex-start; gap: 2px; min-width: 0; padding: 3px; border-width: 2px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px #ffffff30; }
 .bar-account > * { flex: none; }
@@ -1259,39 +1253,33 @@ nav[aria-label="Screens"] .menu-tile:is(:hover, :focus-visible, [aria-current]) 
 .bar-account .menu-tile:not([data-keep]) .tile-label { position: absolute; width: 1px; height: 1px; clip: rect(0 0 0 0); }
 @media (max-width: 639.98px) {
   .bar-account .tile-label { position: absolute; width: 1px; height: 1px; clip: rect(0 0 0 0); }
+  .bar-run { max-width: 9.5rem; }
 }
 @media (min-width: 640px) {
-  .bar-grid { flex-wrap: nowrap; justify-content: flex-start; gap: 14px; padding-block: 7px; }
-  .bar-brand { order: 1; }
-  .bar-run { order: 2; flex: none; justify-content: flex-start; }
-  .bar-tabs { order: 3; flex: 1 1 0; min-width: 0; }
-  .bar-account { order: 4; }
-  /* Two rows: the same three, the account pushed to the right, then the buttons on a row of their own under all three. */
-  .top-bar[data-row="two"] .bar-grid { flex-wrap: wrap; row-gap: 6px; }
-  .top-bar[data-row="two"] .bar-account { margin-left: auto; }
-  .top-bar[data-row="two"] .bar-tabs { order: 5; flex: 1 1 100%; }
+  .bar-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "left tabs account"; column-gap: 14px; padding-block: 7px; }
+  .bar-left { grid-area: left; justify-self: start; width: max-content; }
+  .bar-tabs { grid-area: tabs; justify-self: center; }
+  .bar-account { grid-area: account; justify-self: end; width: max-content; }
+  /* Two rows: the pin and the run, the account at the right, then the buttons on a row of their own under both, centred. */
+  .top-bar[data-row="two"] .bar-grid { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "left account" "tabs tabs"; row-gap: 6px; }
 }
 
 /* The run: its name (and what kind of run it is) in a round-ended button, and a list of runs that is a tool window. */
 .run-switcher { min-width: 0; max-width: 100%; }
-.run-chip { display: flex; align-items: center; gap: 8px; max-width: 20rem; min-width: 0; padding: 3px 13px 3px 3px; border: 1.5px solid #ffffff8c; border-radius: 999px; background: #0b1226c4; box-shadow: 0 3px 0 #0b122666; color: #fff; font-family: "Hanken Grotesk", system-ui, sans-serif; text-align: left; text-shadow: none; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
+.run-chip { display: flex; align-items: center; gap: 6px; height: 28px; max-width: 100%; min-width: 0; padding: 0 9px 0 11px; border: 1.5px solid #ffffff66; border-radius: 999px; background: #0b122680; color: #eef3ff; font-family: "Hanken Grotesk", system-ui, sans-serif; font-size: 13px; font-weight: 600; line-height: 1; text-align: left; text-shadow: none; white-space: nowrap; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
 .run-chip, .run-chip * { text-shadow: none; }
 .run-chip:hover, .run-chip[aria-expanded="true"] { border-color: #fff; background: #1c2947; }
-.run-chip-text { display: grid; min-width: 0; line-height: 1.2; }
-.run-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
-.run-chip-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b8c9ec; font-size: 12px; font-weight: 500; }
-/* With little room the run is its first line alone. */
-.top-bar[data-mark="pin"] .run-chip-sub { display: none; }
-.run-chip-arrow { opacity: 0.8; }
-.run-chip .run-badge { width: 28px; height: 28px; }
+.run-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-dash { color: #8fa3d1; }
+/* The kind of run in a small round badge, in the line (a gravestone for a Nuzlocke, a chain for a Soul Link). */
+.run-chip .run-badge { display: inline-grid; width: 19px; height: 19px; margin-inline: 1px 5px; vertical-align: -5px; }
+.run-chip .run-badge svg { width: 12px; height: 12px; }
+/* With little room the game's name is left out. */
+.top-bar[data-mark="lean"] .run-game { display: none; }
+.run-chip-arrow { width: 14px; height: 14px; opacity: 0.8; }
 .run-badge { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #e3f0fb; box-shadow: inset 0 0 0 1.5px #b9cadb; color: #1c2947; }
 .run-badge[data-mode="nuzlocke"] { background: #fde9e6; box-shadow: inset 0 0 0 1.5px #f0c1bb; }
 .run-badge-plus { background: #1f5f93; box-shadow: none; color: #fff; }
-@media (max-width: 639.98px) {
-  .run-chip { max-width: 9.5rem; padding: 3px 10px 3px 3px; gap: 6px; }
-  .run-chip-sub { display: none; }
-  .run-chip .run-badge { width: 26px; height: 26px; }
-}
 
 .run-menu { position: absolute; left: 0; top: calc(100% + 10px); z-index: 40; width: 25rem; max-width: calc(100vw - 1rem); padding: 8px; border: 1.5px solid #b9cadb; border-radius: 18px; box-shadow: 0 14px 34px #10203a66; text-align: left; }
 /* The run is at the left of the row, so the list hangs from its left edge. */

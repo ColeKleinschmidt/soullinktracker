@@ -36,22 +36,23 @@ import { HeaderSky } from "./themes";
 // Each screen has an icon, mostly an item from the bag, and its own color.
 const leadOf = (state: State, owner: "mine" | "theirs") => leadMon(state, owner)?.species_id ?? null;
 
-/** The bar is one slim row (the owner, 2026-12-29, of three options: "i like optin 1, the one slim row looks great"): the app's mark, the run, the screens' buttons in the middle and the account's
- *  round pill at the right. How much of it fits depends on the bar's own width (not the window's: with the game docked the app has only the left of the window) and on what is in it (a long run
- *  name, a partner, the Home tile, the start page's example with its four tiles), so the page does not guess from a number: it tries the steps below from the richest and takes the first one whose
- *  buttons fit in the room the other three leave (see `fitBar`). Each step is a layout (`row`: one row, or two when even pictures do not fit), how much the buttons say (`bar`: the full names, the short
- *  ones, or pictures with only the open screen named) and how much the mark and the run say (`mark`: "pin" is the pin alone and the run without its second line). With two rows the mark, the run
- *  and the account have the row above to themselves, so the row above has to fit as well. */
-type BarStep = { row: "one" | "two"; bar: "full" | "short" | "icons"; mark: "full" | "pin" };
+/** The bar is one slim row (the owner, 2026-12-29, of three options: "i like optin 1, the one slim row looks great"): the app's pin and the run's button at the left, the screens' buttons dead centre of the
+ *  bar (the owner: "i want the home to log the nav bar items ... to be centered completely"; "that aligns more with the 1180px wide one": the pin alone, the run minimal) and the account's round pill
+ *  at the right. For the buttons to be centred on the bar, the two sides must be one width, the wider of the two, so a step fits only when the buttons and two of those sides fit. How much fits depends
+ *  on the bar's own width (not the window's: with the game docked the app has only the left of the window) and on what is in it (a long run name, a partner, the Home tile, the start page's example
+ *  with its four tiles), so the page does not guess from a number: it tries the steps below from the richest and takes the first one that fits (see `fit`). Each step is a layout (`row`: one row, or two
+ *  when even pictures do not fit), how much the buttons say (`bar`: the full names, the short ones, or pictures with only the open screen named) and how much the run's button says (`mark`: "lean"
+ *  leaves out the game's name). With two rows the pin, the run and the account have the row above to themselves, so the row above has to fit as well. */
+type BarStep = { row: "one" | "two"; bar: "full" | "short" | "icons"; mark: "full" | "lean" };
 const BAR_STEPS: BarStep[] = [
   { row: "one", bar: "full", mark: "full" },
   { row: "one", bar: "short", mark: "full" },
   { row: "one", bar: "icons", mark: "full" },
-  { row: "one", bar: "icons", mark: "pin" },
+  { row: "one", bar: "icons", mark: "lean" },
   { row: "two", bar: "full", mark: "full" },
   { row: "two", bar: "short", mark: "full" },
   { row: "two", bar: "icons", mark: "full" },
-  { row: "two", bar: "icons", mark: "pin" },
+  { row: "two", bar: "icons", mark: "lean" },
 ];
 /** With pictures only, the open screen's short name is shown, and it differs from tab to tab ("PC" or "Trainers"), so a step with pictures only is not taken unless this much more would fit. */
 const BAR_NAME_ROOM = 44;
@@ -230,17 +231,21 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
   }, [open]);
   const current = state.runs.find((run) => run.id === state.runId);
   const modeLine = (run: { mode?: string | null; partner?: string }) => run.mode === "nuzlocke" ? MODES.nuzlocke.title : `${MODES.soullink.title} with ${run.partner}`;
-  /** The second line of a run, in the chip and in the list: the game, then the kind of run ("Pokémon Platinum · Nuzlocke"). */
+  /** The second line of a run in the list: the game, then the kind of run ("Pokémon Platinum · Nuzlocke"). */
   const runLine = (run: { game: string; mode?: string | null; partner?: string }) => `${gameTitle(run.game)} · ${modeLine(run)}`;
   return (
     <div ref={box} className="run-switcher relative">
-      <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} className="run-chip group/run">
-        <RunBadge mode={current?.mode} />
+      {/* The run's button is one small line (the owner, 2026-12-29: "it should just say pokemon platinum - (the circle you used) soul link - sunny"; "minimize the run name thing heavily"):
+          the game, the kind of run with its round badge, and the partner. The run's own name is in the list, and is the button's tooltip and accessible name. */}
+      <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} className="run-chip group/run"
+        title={state.runName} aria-label={`${state.runName}${current ? `, ${runLine(current)}` : ""}. Your runs`}>
         <span className="run-chip-text">
-          <span className="run-chip-name">{state.runName}</span>
-          {current && <span className="run-chip-sub">{runLine(current)}</span>}
+          {current && <span className="run-game">{gameTitle(current.game)}<span className="run-dash"> - </span></span>}
+          <RunBadge mode={current?.mode} />
+          {current ? (current.mode === "nuzlocke" ? MODES.nuzlocke.title : MODES.soullink.title) : state.runName}
+          {current && current.mode !== "nuzlocke" && <><span className="run-dash"> - </span>{current.partner}</>}
         </span>
-        <Icon name="right" className="run-chip-arrow size-4 shrink-0 rotate-90 transition-transform group-aria-expanded/run:-rotate-90" />
+        <Icon name="right" className="run-chip-arrow shrink-0 rotate-90 transition-transform group-aria-expanded/run:-rotate-90" />
       </button>
       {open && (
         <div className="run-menu tool-window">
@@ -675,25 +680,26 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     const bar = header.current!;
     const nav = bar.querySelector<HTMLElement>('nav[aria-label="Screens"]')!;
     const grid = bar.querySelector<HTMLElement>(".bar-grid")!;
+    const left = bar.querySelector<HTMLElement>(".bar-left")!;
+    const account = bar.querySelector<HTMLElement>(".bar-account")!;
     const put = (step: BarStep) => {
       bar.dataset.row = step.row;
       bar.dataset.bar = step.bar;
       bar.dataset.tabs = step.bar === "icons" ? "icons" : "labels";
       bar.dataset.mark = step.mark;
     };
-    /** Whether things laid side by side (each as wide as it asks to be, with the gap between) fit in an element's own room. */
-    const sideBySide = (parts: Element[], room: number, gap: number) =>
-      parts.reduce((sum, part) => sum + part.getBoundingClientRect().width, 0) + gap * Math.max(0, parts.length - 1) <= room;
-    /** The room the buttons ask for with this step, against the room the bar leaves them (and with two rows, the row above must hold its three). */
+    const widthOf = (part: Element) => part.getBoundingClientRect().width;
+    /** Whether the step fits: the buttons, with a side of the widest one's width each side of them (so that they are centred on the bar), or with two rows the buttons alone on their row and the other two above. */
     const fits = (step: BarStep) => {
       put(step);
-      const nearly = step.bar === "icons" ? BAR_NAME_ROOM : 0;
-      const navGap = parseFloat(getComputedStyle(nav).columnGap) || 0;
-      if (!sideBySide(Array.from(nav.children), nav.getBoundingClientRect().width - nearly, navGap)) return false;
-      if (step.row === "one") return true;
       const style = getComputedStyle(grid);
       const room = grid.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      return sideBySide(Array.from(grid.querySelectorAll(".bar-brand, .bar-run, .bar-account")), room, parseFloat(style.columnGap) || 0);
+      const gap = parseFloat(style.columnGap) || 0;
+      const buttons = Array.from(nav.children);
+      const tabs = buttons.reduce((sum, button) => sum + widthOf(button), 0) + (parseFloat(getComputedStyle(nav).columnGap) || 0) * Math.max(0, buttons.length - 1)
+        + (step.bar === "icons" ? BAR_NAME_ROOM : 0);
+      if (step.row === "two") return tabs <= room && widthOf(left) + widthOf(account) + gap <= room;
+      return tabs + 2 * Math.max(widthOf(left), widthOf(account)) + 2 * gap <= room;
     };
     const fit = () => {
       if (window.innerWidth < 640) {
@@ -701,7 +707,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
         bar.dataset.row = "one";
         bar.dataset.bar = "phone";
         bar.dataset.tabs = "icons";
-        bar.dataset.mark = "pin";
+        bar.dataset.mark = "lean";
       } else {
         // Every step from the richest is tried, so what fits never depends on what was shown before.
         put(BAR_STEPS.find(fits) ?? BAR_STEPS[BAR_STEPS.length - 1]);
@@ -711,8 +717,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     };
     fitBar.current = fit;
     const watcher = new ResizeObserver(fit);
-    // The mark, the run and the account change size without the bar changing (a rename, a partner joining, the text font arriving).
-    for (const part of [bar, ...Array.from(bar.querySelectorAll(".bar-brand, .bar-run, .bar-account"))]) watcher.observe(part);
+    // The pin with the run, and the account, change size without the bar changing (a rename, a partner joining, the text font arriving).
+    for (const part of [bar, ...Array.from(bar.querySelectorAll(".bar-left, .bar-account"))]) watcher.observe(part);
     document.fonts?.addEventListener("loadingdone", fit);
     return () => {
       watcher.disconnect();
@@ -805,13 +811,13 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
       <header ref={header} data-row="one" data-bar="full" data-tabs="labels" data-mark="full" className="top-bar group/bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
-        {/* One slim row (see BAR_STEPS): the mark, the run, the screens' buttons and the account's pill; two rows when even the pictures do not fit. A phone is one row, and the buttons are a bar at the bottom. */}
+        {/* One slim row (see BAR_STEPS): the pin and the run, the screens' buttons centred on the bar, the account's pill; two rows when even the pictures do not fit. A phone is one row, and the buttons are a bar at the bottom. */}
         <div className="bar-grid relative mx-auto max-w-[120rem] px-4 py-2 max-sm:px-2">
-          <div className="bar-brand">
+          <div className="bar-left">
             <GameLogo home={emulator ? { current: onPlayPage, onClick: () => goTo("play") } : undefined} />
-          </div>
-          <div className="bar-run">
-            <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} maxRuns={maxRuns} />
+            <div className="bar-run">
+              <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} maxRuns={maxRuns} />
+            </div>
           </div>
 
           <nav aria-label="Screens" className={`bar-tabs menu-bar grid ${emulator ? "grid-cols-10" : "grid-cols-9"} gap-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:rounded-none! max-sm:bg-[#0b1226]!`}>
