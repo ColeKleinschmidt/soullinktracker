@@ -145,7 +145,7 @@ export function Landing({ onExample, invited = false }: { onExample: (mode: RunM
       <main id="main">
         {invited && <p role="status" className="lp-invited">You've been invited to a run. Sign in with Discord and you'll be asked to join it.</p>}
         <section className="lp-wrap lp-hero" aria-label="Introduction">
-          <h1>The in-browser Nuzlocke companion.</h1>
+          <h1>Your Nuzlocke, tracked in the browser.</h1>
           <p className="lede lp-muted">Your encounters, level cap and rules are tracked while you play, and every Pokémon that falls is remembered. Play it on your own, or add a partner for a Soul Link.</p>
           <div className="lp-cta">
             <a className="lp-btn" href="/auth/discord/login"><DiscordMark className="lp-mark" />Sign in with Discord</a>
