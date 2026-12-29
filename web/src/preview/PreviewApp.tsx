@@ -36,15 +36,25 @@ import { HeaderSky } from "./themes";
 // Each screen has an icon, mostly an item from the bag, and its own color.
 const leadOf = (state: State, owner: "mine" | "theirs") => leadMon(state, owner)?.species_id ?? null;
 
-/** The bar is laid out by its own width (the owner, 2026-12-29: "i kinda liked the tab names being there but i also like the new circular icons. the user settings and partner container in the top
- *  right should be the same width as the nuzlocke tracker card on the top left. also i wish the run name and stuff were centered"). Three columns: the mark's card on the left and the account's
- *  card on the right, always the same width (`--bar-side`), and between them the run's name, centred. The screens' buttons carry their words from BAR_SHORT up, and sit either under the run's name,
- *  between the two cards (the "stack", from BAR_STACK wide, which keeps the bar as low as one row), or on a row of their own under all three (the "double"). Measured in headless Chrome: the words need
- *  1145 px for the full names and 1065 px for the short ones (buttons alone). Under BAR_SLIM the mark's card shows only the pin and the account's card only pictures. */
-const BAR_STACK = 1840;
-const BAR_FULL = 1180;
-const BAR_SHORT = 1110;
-const BAR_SLIM = 940;
+/** The bar is one slim row (the owner, 2026-12-29, of three options: "i like optin 1, the one slim row looks great"): the app's mark, the run, the screens' buttons in the middle and the account's
+ *  round pill at the right. How much of it fits depends on the bar's own width (not the window's: with the game docked the app has only the left of the window) and on what is in it (a long run
+ *  name, a partner, the Home tile, the start page's example with its four tiles), so the page does not guess from a number: it tries the steps below from the richest and takes the first one whose
+ *  buttons fit in the room the other three leave (see `fitBar`). Each step is a layout (`row`: one row, or two when even pictures do not fit), how much the buttons say (`bar`: the full names, the short
+ *  ones, or pictures with only the open screen named) and how much the mark and the run say (`mark`: "pin" is the pin alone and the run without its second line). With two rows the mark, the run
+ *  and the account have the row above to themselves, so the row above has to fit as well. */
+type BarStep = { row: "one" | "two"; bar: "full" | "short" | "icons"; mark: "full" | "pin" };
+const BAR_STEPS: BarStep[] = [
+  { row: "one", bar: "full", mark: "full" },
+  { row: "one", bar: "short", mark: "full" },
+  { row: "one", bar: "icons", mark: "full" },
+  { row: "one", bar: "icons", mark: "pin" },
+  { row: "two", bar: "full", mark: "full" },
+  { row: "two", bar: "short", mark: "full" },
+  { row: "two", bar: "icons", mark: "full" },
+  { row: "two", bar: "icons", mark: "pin" },
+];
+/** With pictures only, the open screen's short name is shown, and it differs from tab to tab ("PC" or "Trainers"), so a step with pictures only is not taken unless this much more would fit. */
+const BAR_NAME_ROOM = 44;
 
 /** The screens that draw in a few milliseconds (measured: under 40), so they are drawn in the same go as the press; the long lists are not (see setTab). */
 const LIGHT_SCREENS = new Set<string>(["play", "party", "boxes", "team", "trainers", "journal", "map"]);
@@ -220,13 +230,15 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
   }, [open]);
   const current = state.runs.find((run) => run.id === state.runId);
   const modeLine = (run: { mode?: string | null; partner?: string }) => run.mode === "nuzlocke" ? MODES.nuzlocke.title : `${MODES.soullink.title} with ${run.partner}`;
+  /** The second line of a run, in the chip and in the list: the game, then the kind of run ("Pokémon Platinum · Nuzlocke"). */
+  const runLine = (run: { game: string; mode?: string | null; partner?: string }) => `${gameTitle(run.game)} · ${modeLine(run)}`;
   return (
     <div ref={box} className="run-switcher relative">
       <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} className="run-chip group/run">
         <RunBadge mode={current?.mode} />
         <span className="run-chip-text">
           <span className="run-chip-name">{state.runName}</span>
-          {current && <span className="run-chip-sub">{modeLine(current)}</span>}
+          {current && <span className="run-chip-sub">{runLine(current)}</span>}
         </span>
         <Icon name="right" className="run-chip-arrow size-4 shrink-0 rotate-90 transition-transform group-aria-expanded/run:-rotate-90" />
       </button>
@@ -247,7 +259,7 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
                     <RunBadge mode={run.mode} />
                     <span className="run-row-text">
                       <span className="run-row-name">{run.name}</span>
-                      <span className="run-row-sub">{gameTitle(run.game)} · {modeLine(run)}</span>
+                      <span className="run-row-sub">{runLine(run)}</span>
                     </span>
                     {here && onRename && (
                       <button type="button" aria-label="Rename this run" title="Rename this run" className="run-tool"
@@ -306,10 +318,6 @@ const isAlone = (state: State) => {
   return isSolo(state) || run?.partner === "No partner yet";
 };
 
-/** The three tiles at the right of the bar (you, Settings, your partner) are at least this wide in every tier that shows words under the pictures: a short name ("Ash") made the account tile a narrow sliver
- *  beside Settings, and a name is short as often as not. */
-const RIGHT_TILE = "group-data-[bar=wide]/bar:min-w-[5.5rem] group-data-[bar=full]/bar:min-w-[5.5rem] group-data-[bar=short]/bar:min-w-[5.5rem]";
-
 /** A player's Discord picture, or one of Discord's own default ones. */
 function DiscordIcon({ url, fallback }: { url: string | null; fallback: number }) {
   return <img src={url ?? `https://cdn.discordapp.com/embed/avatars/${fallback}.png`} alt=""
@@ -321,11 +329,11 @@ function DiscordIcon({ url, fallback }: { url: string | null; fallback: number }
 function PartnerTag({ state }: { state: State }) {
   const status = state.partnerOnline ? "is playing" : "is away";
   return (
-    <div className={`menu-tile partner-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5 ${RIGHT_TILE}`} title={`${PARTNER} ${status}`}>
+    <div className="menu-tile partner-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5" title={`${PARTNER} ${status}`}>
       <span className="grid size-8 place-items-center">
         <NavIcon name={state.partnerOnline ? "signal" : "nosignal"} className="size-6" />
       </span>
-      <span className="max-w-24 truncate text-sm">{PARTNER}<span className="sr-only"> {status}</span></span>
+      <span className="tile-label max-w-24 truncate text-sm">{PARTNER} {status}</span>
     </div>
   );
 }
@@ -359,9 +367,9 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
   // The local design preview has no accounts: it just shows who the made-up player is.
   if (!onLogOut && mode === "preview") {
     return (
-      <div className={`menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5 ${RIGHT_TILE}`} aria-label={`Preview as ${name}`}>
+      <div data-keep className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5" aria-label={`Preview as ${name}`}>
         <span className="grid size-8 place-items-center"><DiscordIcon url={avatar_url} fallback={0} /></span>
-        <span className="max-w-28 truncate text-sm">{name}</span>
+        <span className="tile-label max-w-28 truncate text-sm">{name}</span>
       </div>
     );
   }
@@ -370,14 +378,15 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
     return (
       <>
         {onHome && (
-          <button type="button" onClick={onHome} className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
+          <button type="button" onClick={onHome} title="Back" className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
             <span className="grid size-8 place-items-center"><Icon name="left" className="size-6" /></span>
-            <span className="whitespace-nowrap text-sm">Back</span>
+            <span className="tile-label whitespace-nowrap text-sm">Back</span>
           </button>
         )}
-        <a href="/auth/discord/login" className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
+        {/* The one way in keeps its words. */}
+        <a href="/auth/discord/login" data-keep className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
           <span className="grid size-8 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
-          <span className="whitespace-nowrap text-sm">Sign in</span>
+          <span className="tile-label whitespace-nowrap text-sm">Sign in</span>
         </a>
       </>
     );
@@ -386,12 +395,13 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
     <div ref={box} className="menu-tile-wrap relative flex">
       <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={`Your account, ${name}`}
         onClick={() => setOpen(!open)}
-        className={`menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5 ${RIGHT_TILE} ${open ? "bg-white/20!" : ""}`}>
+        data-keep className={`menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5 ${open ? "bg-white/20!" : ""}`}>
         <span className="grid size-8 place-items-center"><DiscordIcon url={avatar_url} fallback={0} /></span>
-        <span className="max-w-28 truncate text-sm">{name}</span>
+        <span className="tile-label max-w-28 truncate text-sm">{name}</span>
       </button>
+      {/* The pill is at the right of the bar, so the panel hangs from its right edge. */}
       {open && (
-        <div className="panel absolute left-0 top-full z-40 mt-3 w-64 overflow-hidden text-ink max-sm:left-auto max-sm:right-0">
+        <div className="panel absolute right-0 top-full z-40 mt-3 w-64 overflow-hidden text-ink">
           <div className="nav-title flex items-center gap-2 px-3 py-2">
             <DiscordIcon url={avatar_url} fallback={0} />
             <span className="min-w-0">
@@ -658,24 +668,60 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     scrollToTop();
   };
   const header = useRef<HTMLElement>(null);
+  const fitBar = useRef<(() => void) | null>(null);
   useEffect(() => {
     // The bar is laid out by its own width, not the window's: in DeSmuME mode the app has only the left of the window, so a window
-    // width says nothing about how much room it has. The tier goes on the bar (data-bar) for the classes below to read.
-    const watcher = new ResizeObserver(() => {
-      const bar = header.current!;
+    // width says nothing about how much room it has. The step goes on the bar (data-row, data-bar, data-tabs, data-mark) for the classes in preview.css to read.
+    const bar = header.current!;
+    const nav = bar.querySelector<HTMLElement>('nav[aria-label="Screens"]')!;
+    const grid = bar.querySelector<HTMLElement>(".bar-grid")!;
+    const put = (step: BarStep) => {
+      bar.dataset.row = step.row;
+      bar.dataset.bar = step.bar;
+      bar.dataset.tabs = step.bar === "icons" ? "icons" : "labels";
+      bar.dataset.mark = step.mark;
+    };
+    /** Whether things laid side by side (each as wide as it asks to be, with the gap between) fit in an element's own room. */
+    const sideBySide = (parts: Element[], room: number, gap: number) =>
+      parts.reduce((sum, part) => sum + part.getBoundingClientRect().width, 0) + gap * Math.max(0, parts.length - 1) <= room;
+    /** The room the buttons ask for with this step, against the room the bar leaves them (and with two rows, the row above must hold its three). */
+    const fits = (step: BarStep) => {
+      put(step);
+      const nearly = step.bar === "icons" ? BAR_NAME_ROOM : 0;
+      const navGap = parseFloat(getComputedStyle(nav).columnGap) || 0;
+      if (!sideBySide(Array.from(nav.children), nav.getBoundingClientRect().width - nearly, navGap)) return false;
+      if (step.row === "one") return true;
+      const style = getComputedStyle(grid);
+      const room = grid.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return sideBySide(Array.from(grid.querySelectorAll(".bar-brand, .bar-run, .bar-account")), room, parseFloat(style.columnGap) || 0);
+    };
+    const fit = () => {
+      if (window.innerWidth < 640) {
+        // A phone: the buttons are a bar at the bottom of the screen, the top is the pin, the run and the account.
+        bar.dataset.row = "one";
+        bar.dataset.bar = "phone";
+        bar.dataset.tabs = "icons";
+        bar.dataset.mark = "pin";
+      } else {
+        // Every step from the richest is tried, so what fits never depends on what was shown before.
+        put(BAR_STEPS.find(fits) ?? BAR_STEPS[BAR_STEPS.length - 1]);
+      }
       document.documentElement.style.setProperty("--header-height", `${bar.offsetHeight}px`);
       setBarHeight(bar.offsetHeight);
-      const phone = window.innerWidth < 640;
-      const width = bar.clientWidth;
-      const stack = !phone && width >= BAR_STACK;
-      bar.dataset.row = stack ? "stack" : "double";
-      bar.dataset.bar = phone ? "phone" : stack ? "wide" : width >= BAR_FULL ? "full" : width >= BAR_SHORT ? "short" : "icons";
-      bar.dataset.tabs = !phone && width >= BAR_SHORT ? "labels" : "icons";
-      bar.dataset.slim = String(phone || width < BAR_SLIM);
-    });
-    watcher.observe(header.current!);
-    return () => watcher.disconnect();
+    };
+    fitBar.current = fit;
+    const watcher = new ResizeObserver(fit);
+    // The mark, the run and the account change size without the bar changing (a rename, a partner joining, the text font arriving).
+    for (const part of [bar, ...Array.from(bar.querySelectorAll(".bar-brand, .bar-run, .bar-account"))]) watcher.observe(part);
+    document.fonts?.addEventListener("loadingdone", fit);
+    return () => {
+      watcher.disconnect();
+      document.fonts?.removeEventListener("loadingdone", fit);
+      fitBar.current = null;
+    };
   }, []);
+  // The Home tile comes and goes with the game player, which changes what the buttons need without changing the size of anything the bar watches.
+  useLayoutEffect(() => fitBar.current?.(), [emulator]);
   /** Every window over the screen: a pair's sheet, the linker, and a Pokémon's, a move's, an item's or a shop's page (they stack: an item's page opens over a Pokémon's, which stays
       under it). Going to another screen closes all of them, whichever one it was asked from (the owner: "clicking show on map for a pokemon or item should close any open modal windows"):
       a page left open over the map would hide it. */
@@ -757,12 +803,12 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           adds nothing to the layout; in the mode it is the frame down the left of the window. */}
       <div className={!emulator && emu ? "emu-frame" : "contents"}>
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
-      <header ref={header} data-bar="wide" className="top-bar group/bar sticky top-0 z-20 text-white max-sm:static">
+      <header ref={header} data-row="one" data-bar="full" data-tabs="labels" data-mark="full" className="top-bar group/bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
-        {/* Three columns (see BAR_STACK): the mark's card, the run's name in the middle, the account's card; the screens' buttons are under the name or under all three. A phone is one row, and the buttons are a bar at the bottom. */}
+        {/* One slim row (see BAR_STEPS): the mark, the run, the screens' buttons and the account's pill; two rows when even the pictures do not fit. A phone is one row, and the buttons are a bar at the bottom. */}
         <div className="bar-grid relative mx-auto max-w-[120rem] px-4 py-2 max-sm:px-2">
           <div className="bar-brand">
-            <GameLogo game={state.game} home={emulator ? { current: onPlayPage, onClick: () => goTo("play") } : undefined} />
+            <GameLogo home={emulator ? { current: onPlayPage, onClick: () => goTo("play") } : undefined} />
           </div>
           <div className="bar-run">
             <RunSwitcher state={state} onSwitch={onSwitchRun} onNewRun={onNewRun} onRename={onRenameRun} onDelete={onDeleteRun} maxRuns={maxRuns} />
@@ -773,7 +819,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
               <button key={id} type="button" onClick={() => goTo(id)} aria-current={wantedTab === id ? "page" : undefined}
                 onPointerEnter={() => prefetchTab(id)} onFocus={() => prefetchTab(id)} onTouchStart={() => prefetchTab(id)}
                 aria-label={label} title={label} style={{ "--tile": color } as CSSProperties}
-                className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-0.5 group-data-[bar=wide]/bar:px-2">
+                className="menu-tile flex min-w-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-0.5">
                 {/* A bag sprite has an empty margin, so the drawn icons are smaller to match. */}
                 <span className="grid size-8 place-items-center">
                   {item === "pc" || item === "versus"
@@ -788,7 +834,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
                 </span>
                 {/* Full words when there is room, short words when there is less, and none when there is hardly any. */}
                 <span className="hidden whitespace-nowrap text-sm group-data-[bar=phone]/bar:inline group-data-[bar=short]/bar:inline">{short}</span>
-                <span className="hidden whitespace-nowrap text-sm group-data-[bar=full]/bar:inline group-data-[bar=wide]/bar:inline">{label}</span>
+                <span className="hidden whitespace-nowrap text-sm group-data-[bar=full]/bar:inline">{label}</span>
               </button>
             ))}
           </nav>
@@ -801,11 +847,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
               ["gear", "Settings", "Settings", false, () => setMenu("bar")] as const,
             ]).map(([icon, label, title, pressed, onClick]) => (
               <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
-                className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2 pb-1.5 pt-0.5 ${RIGHT_TILE} ${pressed ? "bg-white/20!" : ""}`}>
+                className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2 pb-1.5 pt-0.5 ${pressed ? "bg-white/20!" : ""}`}>
                 <span className="grid size-8 place-items-center">
                   {icon === "ds" ? <img src={menuDs} alt="" className="sprite size-6" /> : <Icon name={icon} className="size-6" />}
                 </span>
-                <span className="text-sm max-sm:sr-only group-data-[bar=icons]/bar:sr-only">{label}</span>
+                <span className="tile-label text-sm">{label}</span>
               </button>
             ))}
             {!isSolo(state) && <PartnerTag state={state} />}

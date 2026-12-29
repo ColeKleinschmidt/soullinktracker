@@ -24,7 +24,7 @@ interface GameProfile {
 
 ## Where the profile is used today
 
-`Boxes.tsx` (PC size), `Camp.tsx` and the Team Builder (`chart`), `GameLogo.tsx` (the top bar's mark and the game's name, `gameTitle`, from the catalogue in `tracker/data/games.json`: no game logo is used), `pokemon.tsx` (own still sprites when the player picks them in settings).
+`Boxes.tsx` (PC size), `Camp.tsx` and the Team Builder (`chart`), `GameLogo.tsx` (the top bar's flat mark, and `gameTitle`, the game's name from the catalogue in `tracker/data/games.json`, which the run's button shows as its second line: no game logo is used), `pokemon.tsx` (own still sprites when the player picks them in settings).
 
 ## Places that still assume Platinum (fix them as part of the second game)
 
