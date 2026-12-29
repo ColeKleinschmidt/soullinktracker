@@ -1,11 +1,11 @@
-// The memorial, with the full story of every fallen pair, and the run's history.
+// The memorial, with the full story of every fallen pair (in a Nuzlocke, every fallen Pokémon), and the run's history.
 import { useState } from "react";
 import type { Pokemon } from "../types";
 import { PARTNER, type Bond, type Owner } from "./data";
 import { Icon } from "./icons";
 import { Button, Choices, Gender, Heading, PetName, usePreview } from "./parts";
 import { PetLink, Peek, PetSprite } from "./pokemon";
-import { dateText, daysBetween } from "./store";
+import { dateText, daysBetween, isSolo } from "./store";
 import { Moves, StatStrip, Type } from "./summary";
 
 const OTHER: Record<Owner, Owner> = { mine: "theirs", theirs: "mine" };
@@ -163,7 +163,90 @@ function History() {
   );
 }
 
+/** One Pokémon of a Nuzlocke that fell: the day, where it was met, and what it was when it fell. */
+function SoloMemorial({ bond }: { bond: Bond }) {
+  const { dispatch, openSpecies } = usePreview();
+  const [expanded, setExpanded] = useState(false);
+  const [undoing, setUndoing] = useState(false);
+  const fall = bond.fallen!;
+  const mon = fall.mons.mine;
+  return (
+    <article aria-label={mon.nickname} className="panel overflow-hidden">
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+        className="flex w-full flex-wrap items-center gap-3 bg-[linear-gradient(#3b4158,#232839)] px-3 py-1.5 text-left text-white">
+        <Icon name="grave" className="size-6" />
+        <span className="flex grayscale"><PetSprite mon={mon} className="size-11" itemClass="size-4" /></span>
+        <span className="on-color min-w-48 flex-1">
+          <span className="block">{mon.nickname}</span>
+          <span className="block text-[#c9d2e8]">{fall.date} · {mon.species} Lv {mon.level} · met at {mon.met_location}</span>
+        </span>
+        <Icon name="right" className={`size-5 ${expanded ? "rotate-90" : ""}`} />
+      </button>
+      {expanded && (
+        <div className="space-y-2 p-3">
+          <div className="max-w-md"><Fallen mon={mon} owner="mine" first={null} /></div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {undoing ? (
+              <>
+                <span className="text-bad">Bring {mon.nickname} back?</span>
+                <Button variant="primary" className="py-0!" onClick={() => dispatch({ type: "revive", id: bond.id })}>Yes, restore</Button>
+                <Button className="py-0!" onClick={() => setUndoing(false)}>Keep</Button>
+              </>
+            ) : <Button className="py-0!" onClick={() => setUndoing(true)}>Didn't count…</Button>}
+            <Button className="py-0!" onClick={() => openSpecies({ species: mon.species_id, mon })}>Open</Button>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+/** A Nuzlocke's Log: how many are alive and how many have fallen, every Pokémon that fell, the roll of the fallen, and the history. */
+function SoloJournal() {
+  const { state } = usePreview();
+  const [view, setView] = useState<"memorial" | "history">("memorial");
+  const fallen = state.bonds.filter((bond) => bond.fallen).sort((a, b) => Date.parse(b.fallen!.at) - Date.parse(a.fallen!.at));
+  const lost = new Set(fallen.map((bond) => bond.mine));
+  const alive = Object.values(state.mons).filter((mon) => mon.key.startsWith("mine:") && (mon.location === "party" || mon.location === "box") && !mon.is_egg && !lost.has(mon.key)).length;
+  return (
+    <div className="mx-auto max-w-3xl space-y-3">
+      <Heading title="Journal">
+        <Choices label="Journal pages" value={view} onChange={setView}
+          options={[["memorial", `Memorial (${fallen.length})`], ["history", "History"]]} />
+      </Heading>
+      {view === "history" ? <History /> : (
+        <>
+          <section aria-label="Alive and fallen" className="panel grid grid-cols-2 items-center gap-3 px-3 py-2">
+            <p className="flex items-center gap-2"><span className="rounded-lg bg-soul-soft px-3 py-0.5 text-3xl text-soul">{alive}</span><span className="text-muted">alive</span></p>
+            <p className="flex items-center justify-end gap-2"><span className="text-muted">fallen</span><span className="rounded-lg bg-bad-soft px-3 py-0.5 text-3xl text-bad">{fallen.length}</span></p>
+          </section>
+          {fallen.map((bond) => <SoloMemorial key={bond.id} bond={bond} />)}
+          {!fallen.length && <p className="panel p-4 text-center text-muted">No one has fallen.</p>}
+          {fallen.length > 0 && (
+            <section aria-label="Roll of the fallen" className="panel overflow-hidden">
+              <h3 className="title-bar"><Icon name="grave" />Roll of the fallen</h3>
+              <ul className="flex flex-wrap justify-center gap-2 p-3">
+                {fallen.map((bond) => bond.fallen!.mons.mine).map((mon) => (
+                  <li key={mon.key} className="grid w-24 justify-items-center rounded-t-[2rem] border-2 border-[#5d6580] bg-[linear-gradient(#e3e7f1,#b7bfd4)] px-1 pb-1 pt-2">
+                    <Peek mon={mon}><PetLink mon={mon} className="block grayscale"><PetSprite mon={mon} className="size-11" itemClass="size-4" /></PetLink></Peek>
+                    <span className="max-w-full truncate">{mon.nickname}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Journal() {
+  const { state } = usePreview();
+  return isSolo(state) ? <SoloJournal /> : <PairJournal />;
+}
+
+function PairJournal() {
   const { state } = usePreview();
   const [view, setView] = useState<"memorial" | "history">("memorial");
   const [blame, setBlame] = useState<"all" | Owner>("all");

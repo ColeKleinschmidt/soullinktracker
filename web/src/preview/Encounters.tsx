@@ -9,7 +9,7 @@ import { PARTNER, ownerOf, type Owner } from "./data";
 import { Icon } from "./icons";
 import { hasEncounters, isSpecialCatch, speciesList, speciesName, type AreaTable, type SpecialEncounter, type EncounterRow, type LoadedMap, type MapArea, type SubMap } from "./mapPack";
 import { type AreaStatus } from "./MapView";
-import { Button, Chip, Choices, usePreview } from "./parts";
+import { Button, Chip, Choices, placeText, usePreview } from "./parts";
 import { ItemNote } from "./ItemNote";
 import { gameProfile } from "./games";
 import { Tick } from "./Tick";
@@ -21,7 +21,7 @@ import { trainerNamed } from "./trainerLinks";
 import { groundItems, heldOf, ITEM_KIND_ONE, ITEM_KINDS, itemWords, squash, type GroundItem, type ItemKind } from "./mapItems";
 import { NavIcon, type NavArt } from "./NavIcon";
 import { Peek, PetSprite } from "./pokemon";
-import { bondFor } from "./store";
+import { bondFor, isSolo } from "./store";
 import { useCap } from "./levelCap";
 import { wildPicture } from "./wildMon";
 
@@ -116,9 +116,40 @@ function Met({ mon, who, area }: { mon?: Pokemon; who: string; area: number }) {
   );
 }
 
+/** A Nuzlocke's side of an area: the Pokémon you have from it (each is the area's one encounter), whether it is alive, and the Missed button. */
+function SoloRunHere({ area }: { area: MapArea }) {
+  const { state, dispatch, openSpecies } = usePreview();
+  const mine = Object.values(state.mons).filter((mon) => mon.met_location_id === area.id && ownerOf(mon.key) === "mine");
+  const missed = state.missed.mine.includes(area.id);
+  return (
+    <div className="space-y-2">
+      {mine.map((mon) => {
+        const fallen = !!bondFor(state, mon.key)?.fallen;
+        return (
+          <div key={mon.key} className="flex items-center justify-between gap-2 rounded-xl border-2 border-line p-2">
+            <Met mon={mon} who={fallen ? "Fell" : placeText(mon)} area={area.id} />
+            <span className="flex shrink-0 items-center gap-2">
+              <Chip className={fallen ? "bg-bad-soft text-bad" : "bg-soul-soft text-soul"}>{fallen ? "Fallen" : "Alive"}</Chip>
+              <Button className="py-0!" onClick={() => openSpecies({ species: mon.species_id, mon })}>Open</Button>
+            </span>
+          </div>
+        );
+      })}
+      {!mine.length && <p className="text-muted">You have no Pokémon from here.</p>}
+      {!mine.length && hasEncounters(area) && (
+        <Button className={missed ? "bg-bad-soft!" : ""} aria-pressed={missed}
+          onClick={() => dispatch({ type: "missed", area: area.id, missed: !missed })}>
+          <Icon name={missed ? "check" : "close"} />{missed ? "Marked missed — undo" : "Mark my encounter missed"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** What each player has from an area, with linking and the Missed button. */
 export function RunHere({ area, focus }: { area: MapArea; focus: MapFocus | null }) {
   const { state, dispatch, openBond, openLinker } = usePreview();
+  if (isSolo(state)) return <SoloRunHere area={area} />;
   const here = Object.values(state.mons).filter((mon) => mon.met_location_id === area.id);
   const pairs = [...new Set(here.flatMap((mon) => bondFor(state, mon.key) ?? []))];
   const loose = (owner: Owner) => here.filter((mon) => ownerOf(mon.key) === owner && !bondFor(state, mon.key));

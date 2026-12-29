@@ -24,7 +24,7 @@ import { groundItems, heldOf, ITEM_KINDS, itemWords, squash } from "./mapItems";
 import { NavIcon } from "./NavIcon";
 import { PersonSprite } from "./PersonSprite";
 import { buildingArt } from "./AreaPlate";
-import { bondFor } from "./store";
+import { bondFor, isSolo } from "./store";
 
 import { allRows, fitsChoice, Fold, ITEM_PICTURES, type ItemChoice, ItemsHere, JumpBar, type MapFocus, monsByArea, RunHere, type Scope, Searching, Special, specialHolds, STATUS, Swarms, Wild, wildHolds } from "./Encounters";
 
@@ -164,7 +164,8 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   // When there is no marker, say why (the owner could not tell): no partner yet, their game not connected, a reader that sends no position, a spot the map cannot place.
   const alone = state.runs.find((run) => run.id === state.runId)?.partner === "No partner yet";
   // (None in the preview or in the example run: there the partner is made up and has no game to be reading.)
-  const partnerNote = apiKind() === "preview" || apiKind() === "example" || partnerArea ? null
+  // A Nuzlocke has no partner to find, so there is nothing to explain.
+  const partnerNote = isSolo(state) || apiKind() === "preview" || apiKind() === "example" || partnerArea ? null
     : alone ? "No partner has joined this run yet."
       : partner.status === "waiting" ? `${partner.name}'s game isn't connected yet.`
         : partner.status === "stale" ? `Lost contact with ${partner.name}'s game.`

@@ -8,6 +8,8 @@ import type { FolderSync } from "../hooks/useFolderSync";
 import { useTracker } from "../hooks/useTracker";
 import { connectionLine } from "../lib/helperSetup";
 import { Button, usePreview } from "../preview/parts";
+import { GAMES } from "../lib/catalogue";
+import { MODES, modeOf } from "../lib/modes";
 import type { Run } from "../types";
 
 export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync; onChanged: () => Promise<void> }) {
@@ -18,7 +20,10 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const alone = run.players.length === 1;
+  const mode = MODES[modeOf(run.mode)];
+  const solo = mode.players < 2;
+  const alone = run.players.length === 1 && !solo;
+  const game = GAMES.find((one) => one.id === run.game);
   // What the partner opens: this page, which asks them to join.
   const link = `${location.origin}/?join=${run.invite}`;
 
@@ -48,6 +53,7 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
       <section className="overflow-hidden rounded-xl border-2 border-line bg-white">
         <div className="nav-title px-3 py-1.5">{run.name}</div>
         <div className="space-y-2 p-3">
+          <p className="text-muted">{mode.title}{game ? ` · ${game.full}` : ""}</p>
           <ul className="space-y-1">
             {run.players.map((player, index) => {
               const line = connectionLine(player.you ? view.players.mine : view.players.theirs);
@@ -84,7 +90,7 @@ export function RunPanel({ run, sync, onChanged }: { run: Run; sync: FolderSync;
         <div className="space-y-2 p-3">
           {confirming ? (
             <>
-              <p>{alone ? "You are the only player, so this deletes the run. You can't return to it."
+              <p>{alone || solo ? "You are the only player, so this deletes the run. You can't return to it."
                 : "To come back, you'll need a new invite link from your partner."}</p>
               <span className="flex gap-2">
                 <Button onClick={() => setConfirming(false)}>Stay</Button>

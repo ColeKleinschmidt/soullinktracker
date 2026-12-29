@@ -10,10 +10,10 @@ import { NavIcon, type NavArt } from "./NavIcon";
 import { useNextTrainer } from "./levelCap";
 import { pictureUrl, useMapPack, useTypeChart } from "./mapPack";
 import { Button, Pokeball, usePreview } from "./parts";
-import { PartyScreen } from "./PartyScreen";
+import { PartyScreen, SoloPartyScreen } from "./PartyScreen";
 import { Type } from "./summary";
 import { KEY_HINT, markerFor, showTrainer } from "./trainerLinks";
-import { livingBonds } from "./store";
+import { isSolo, livingBonds } from "./store";
 
 /** The three cards share one shape; the grid keeps them the same size. */
 export function Card({ title, icon, button, onOpen, children }: {
@@ -52,15 +52,20 @@ export function Line({ icon, picture, bare = false, tall = false, children }: {
   );
 }
 
-/** Living and fallen pairs, with the way to the PC. Shared by the home screen and the Play page. */
+/** Living and fallen pairs (in a Nuzlocke, Pokémon), with the way to the PC. Shared by the home screen and the Play page. */
 export function TrainerCard({ goTo }: { goTo: (tab: "boxes") => void }) {
   const { state } = usePreview();
-  const living = livingBonds(state).length;
+  const solo = isSolo(state);
+  // A Nuzlocke counts Pokémon you still have (in the party or the PC, not an egg) and the ones that fell; a Soul Link counts pairs.
+  const alive = solo
+    ? Object.values(state.mons).filter((mon) => ownerOf(mon.key) === "mine" && (mon.location === "party" || mon.location === "box") && !mon.is_egg && !state.bonds.some((bond) => bond.fallen && bond.mine === mon.key)).length
+    : livingBonds(state).length;
+  const fallen = solo ? state.bonds.filter((bond) => bond.fallen).length : state.bonds.length - alive;
   return (
     <Card title="Trainer card" button="Open the PC" onOpen={() => goTo("boxes")}
       icon={<NavIcon name="pc" className="size-5" />}>
-      <Line tall picture={<img src={pokemonCenter} alt="" className="size-8 shrink-0" />}><span className="text-muted">Living pairs</span>{living}</Line>
-      <Line tall picture={<Icon name="grave" className="size-8" />}><span className="text-muted">Fallen pairs</span>{state.bonds.length - living}</Line>
+      <Line tall picture={<img src={pokemonCenter} alt="" className="size-8 shrink-0" />}><span className="text-muted">{solo ? "Alive" : "Living pairs"}</span>{alive}</Line>
+      <Line tall picture={<Icon name="grave" className="size-8" />}><span className="text-muted">{solo ? "Fallen" : "Fallen pairs"}</span>{fallen}</Line>
     </Card>
   );
 }
@@ -103,11 +108,12 @@ export function NextTrainerCard({ goTo }: { goTo: (tab: "trainers") => void }) {
   );
 }
 
-export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => void }) {
+export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers" | "journal") => void }) {
   const { state } = usePreview();
   const chart = useTypeChart(state.game);
   // Each party's biggest weakness.
-  const weaknesses = (["mine", "theirs"] as const).map((side): { who: string; row: Defence | undefined } => ({
+  const sides = isSolo(state) ? (["mine"] as const) : (["mine", "theirs"] as const);
+  const weaknesses = sides.map((side): { who: string; row: Defence | undefined } => ({
     who: side === "mine" ? "You" : PARTNER,
     row: threats(Object.values(state.mons)
       .filter((mon) => ownerOf(mon.key) === side && mon.location === "party"), chart)[0],
@@ -115,7 +121,7 @@ export function Camp({ goTo }: { goTo: (tab: "boxes" | "team" | "trainers") => v
 
   return (
     <div className="one-screen space-y-3">
-      <PartyScreen />
+      {isSolo(state) ? <SoloPartyScreen onMore={() => goTo("journal")} /> : <PartyScreen />}
 
       <div className="summary-cards grid auto-rows-fr gap-3 lg:grid-cols-3">
         <TrainerCard goTo={goTo} />

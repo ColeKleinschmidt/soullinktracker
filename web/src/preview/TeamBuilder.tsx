@@ -1,17 +1,18 @@
 // Build six linked pairs and see what that does to both teams: pick from a list,
 // then read the defense and attack charts, one column for every type. Either team
 // may repeat types; the type rule is only about which two Pokémon can be linked.
+// In a Nuzlocke there are no pairs: the same page builds a team of six of your own Pokémon (each one a "duo" with itself), and shows one team.
 import { useState, type ReactNode } from "react";
 import type { Pokemon } from "../types";
 import { balance, damageTaken, defence, offence, threats, type Duo } from "./battle";
-import { PARTNER, type Owner } from "./data";
+import { PARTNER, ownerOf, type Owner } from "./data";
 import { useTypeChart } from "./mapPack";
 import { Icon } from "./icons";
 import { NavIcon } from "./NavIcon";
 import { Button, Choices, Gender, Heading, PetName, Pokeball, usePreview } from "./parts";
 import { PetLink, Peek, PetSprite } from "./pokemon";
 import { fuzzyIncludes } from "./fuzzy";
-import { livingBonds, moodOf, partyBonds, type State } from "./store";
+import { bondFor, isSolo, livingBonds, moodOf, partyBonds, type State } from "./store";
 import { Type } from "./summary";
 
 const TEAM_SIZE = 6;
@@ -21,11 +22,18 @@ const whose = (side: Owner) => (side === "mine" ? "Your" : `${PARTNER}'s`);
 const asDuo = (state: State, bond: { id: string; mine: string; theirs: string }): Duo =>
   ({ id: bond.id, mine: state.mons[bond.mine], theirs: state.mons[bond.theirs] });
 
-/** The pairs already in the parties, whole pairs first. */
-const startingTeam = (state: State) => partyBonds(state)
-  .sort((a, b) => Number(moodOf(state, a) !== "together") - Number(moodOf(state, b) !== "together"))
-  .slice(0, TEAM_SIZE)
-  .map((bond) => bond.id);
+/** Your Pokémon that are still alive (in the party or the PC, not an egg), as a Nuzlocke's "duos". */
+const aliveDuos = (state: State): Duo[] => Object.values(state.mons)
+  .filter((mon) => ownerOf(mon.key) === "mine" && (mon.location === "party" || mon.location === "box") && !mon.is_egg && !bondFor(state, mon.key)?.fallen)
+  .map((mon) => ({ id: mon.key, mine: mon, theirs: mon }));
+
+/** The pairs already in the parties, whole pairs first (a Nuzlocke: the party, in its order). */
+const startingTeam = (state: State) => isSolo(state)
+  ? aliveDuos(state).filter((duo) => duo.mine.location === "party").sort((a, b) => (a.mine.slot ?? 9) - (b.mine.slot ?? 9)).slice(0, TEAM_SIZE).map((duo) => duo.id)
+  : partyBonds(state)
+    .sort((a, b) => Number(moodOf(state, a) !== "together") - Number(moodOf(state, b) !== "together"))
+    .slice(0, TEAM_SIZE)
+    .map((bond) => bond.id);
 
 function Member({ mon }: { mon: Pokemon }) {
   const { motion } = usePreview();
@@ -44,8 +52,10 @@ function Member({ mon }: { mon: Pokemon }) {
 }
 
 /** Six columns, one linked pair in each: yours above, your partner's below. */
-function Lineup({ team, replacing, onSlot, onEmpty }: {
+function Lineup({ team, replacing, onSlot, onEmpty, solo }: {
   team: Duo[];
+  /** A Nuzlocke: one Pokémon in each column. */
+  solo: boolean;
   replacing: Duo | null;
   onSlot: (duo: Duo) => void;
   onEmpty: () => void;
@@ -59,7 +69,7 @@ function Lineup({ team, replacing, onSlot, onEmpty }: {
             <li key={`empty-${i}`}>
               <button type="button" onClick={onEmpty}
                 className="grid h-full min-h-60 w-full place-content-center justify-items-center gap-2 rounded-xl border-[3px] border-dashed border-white/70 bg-[#10203a33] text-white">
-                <Icon name="plus" className="size-8" />Add a pair
+                <Icon name="plus" className="size-8" />{solo ? "Add a Pokémon" : "Add a pair"}
               </button>
             </li>
           );
@@ -67,9 +77,9 @@ function Lineup({ team, replacing, onSlot, onEmpty }: {
         return (
           <li key={duo.id} className="panel flex flex-col gap-1.5 p-2">
             <p className="flex items-center justify-between text-muted">
-              <span>Pair {i + 1}</span>
+              <span>{solo ? `Pokémon ${i + 1}` : `Pair ${i + 1}`}</span>
               {!replacing && (
-                <button type="button" aria-label={`Remove ${duo.mine.nickname} and ${duo.theirs.nickname}`}
+                <button type="button" aria-label={solo ? `Remove ${duo.mine.nickname}` : `Remove ${duo.mine.nickname} and ${duo.theirs.nickname}`}
                   onClick={() => onSlot(duo)}
                   className="grid size-6 place-items-center rounded-md border-2 border-ink bg-white text-ink hover:bg-bad-soft">
                   <Icon name="close" className="size-3.5" />
@@ -77,10 +87,14 @@ function Lineup({ team, replacing, onSlot, onEmpty }: {
               )}
             </p>
             <Member mon={duo.mine} />
-            <span className="flex items-center gap-1 text-soul">
-              <span aria-hidden className="thread-flat flex-1" /><Icon name="link" /><span aria-hidden className="thread-flat flex-1" />
-            </span>
-            <Member mon={duo.theirs} />
+            {!solo && (
+              <>
+                <span className="flex items-center gap-1 text-soul">
+                  <span aria-hidden className="thread-flat flex-1" /><Icon name="link" /><span aria-hidden className="thread-flat flex-1" />
+                </span>
+                <Member mon={duo.theirs} />
+              </>
+            )}
             {replacing && (
               <Button variant="primary" onClick={() => onSlot(duo)}><Icon name="swap" />Replace</Button>
             )}
@@ -92,8 +106,9 @@ function Lineup({ team, replacing, onSlot, onEmpty }: {
 }
 
 /** Every pair not on the team, with a search and a type filter. */
-function Picker({ bench, incoming, onPick }: {
+function Picker({ bench, incoming, onPick, solo }: {
   bench: Duo[];
+  solo: boolean;
   incoming: string | null;
   onPick: (duo: Duo) => void;
 }) {
@@ -103,7 +118,7 @@ function Picker({ bench, incoming, onPick }: {
   const query = search.trim().toLowerCase();
   // What was typed, exactly; if nothing has it, allowing for a typing slip.
   const pick = (loose: boolean) => bench.filter((duo) => {
-    const both = [duo.mine, duo.theirs];
+    const both = solo ? [duo.mine] : [duo.mine, duo.theirs];
     return (!type || both.some((mon) => mon.types.includes(type)))
       && (!query || both.some((mon) => loose ? fuzzyIncludes(`${mon.nickname} ${mon.species}`.toLowerCase(), query)
         : `${mon.nickname} ${mon.species}`.toLowerCase().includes(query)));
@@ -111,12 +126,12 @@ function Picker({ bench, incoming, onPick }: {
   const exact = pick(false);
   const shown = query && !exact.length ? pick(true) : exact;
   return (
-    <section aria-label="Available pairs" className="panel overflow-hidden">
+    <section aria-label={solo ? "Available Pokémon" : "Available pairs"} className="panel overflow-hidden">
       <div className="title-bar flex-wrap justify-between">
-        <h3>Available pairs · {bench.length}</h3>
+        <h3>{solo ? "Available Pokémon" : "Available pairs"} · {bench.length}</h3>
         <span className="flex flex-wrap gap-2 text-ink [text-shadow:none]">
           <input id="pair-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name or species" aria-label="Search pairs"
+            placeholder="Search name or species" aria-label={solo ? "Search Pokémon" : "Search pairs"}
             className="w-full sm:w-64 rounded-md border-2 border-ink bg-white px-2 py-0.5" />
           <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Filter by type"
             className="border-ink! py-0.5! text-base!">
@@ -132,7 +147,7 @@ function Picker({ bench, incoming, onPick }: {
             <div role="button" tabIndex={0} onClick={() => onPick(duo)} aria-pressed={incoming === duo.id}
               onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onPick(duo); } }}
               className={`w-full cursor-pointer space-y-1 rounded-xl border-2 p-2 text-left ${incoming === duo.id ? "border-ink bg-warn-soft ring-2 ring-[#ff9f1c]/80" : "border-line bg-white hover:border-ink"}`}>
-              {[duo.mine, duo.theirs].map((mon) => (
+              {(solo ? [duo.mine] : [duo.mine, duo.theirs]).map((mon) => (
                 <span key={mon.key} className="flex items-center gap-2">
                   <Peek mon={mon} className="shrink-0"><PetLink mon={mon} className="block"><PetSprite mon={mon} className="size-12" itemClass="size-5" /></PetLink></Peek>
                   <span className="min-w-0 flex-1 truncate">{mon.nickname} <span className="text-muted">Lv{mon.level}</span></span>
@@ -143,7 +158,7 @@ function Picker({ bench, incoming, onPick }: {
             </div>
           </li>
         ))}
-        {!shown.length && <li className="text-muted">{bench.length ? "No pair matches." : "Every living pair is on the team."}</li>}
+        {!shown.length && <li className="text-muted">{bench.length ? (solo ? "No Pokémon matches." : "No pair matches.") : solo ? "Every Pokémon you have is on the team." : "Every living pair is on the team."}</li>}
       </ul>
     </section>
   );
@@ -321,7 +336,8 @@ export function TeamBuilder() {
   const [side, setSide] = useState<Owner>("mine");
   const [incoming, setIncoming] = useState<string | null>(null);
 
-  const duos = livingBonds(state).map((bond) => asDuo(state, bond));
+  const solo = isSolo(state);
+  const duos = solo ? aliveDuos(state) : livingBonds(state).map((bond) => asDuo(state, bond));
   // A pair that has since fallen or been unlinked drops out.
   const team = picked.flatMap((id) => duos.filter((duo) => duo.id === id));
   const bench = duos.filter((duo) => !team.some((t) => t.id === duo.id));
@@ -341,23 +357,25 @@ export function TeamBuilder() {
 
       {replacing && (
         <p role="status" className="panel bg-warn-soft! p-2 text-center">
-          Choose the pair that {replacing.mine.nickname} and {replacing.theirs.nickname} should replace.
+          {solo ? `Choose the Pokémon that ${replacing.mine.nickname} should replace.` : `Choose the pair that ${replacing.mine.nickname} and ${replacing.theirs.nickname} should replace.`}
         </p>
       )}
-      <Lineup team={team} replacing={replacing} onSlot={onSlot}
+      <Lineup team={team} replacing={replacing} onSlot={onSlot} solo={solo}
         onEmpty={() => document.getElementById("pair-search")?.focus()} />
 
-      <Picker bench={bench} incoming={incoming} onPick={onBench} />
+      <Picker bench={bench} incoming={incoming} onPick={onBench} solo={solo} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {SIDES.map((owner) => <TeamWindow key={owner} side={owner} team={members(owner)} />)}
+      <div className={`grid gap-4 ${solo ? "" : "lg:grid-cols-2"}`}>
+        {(solo ? SIDES.slice(0, 1) : SIDES).map((owner) => <TeamWindow key={owner} side={owner} team={members(owner)} />)}
       </div>
 
-      <div className="flex justify-center">
-        <Choices label="Whose charts" value={side} onChange={setSide}
-          options={[["mine", "Your charts"], ["theirs", `${PARTNER}'s charts`]]} />
-      </div>
-      <Charts team={members(side)} side={side} />
+      {!solo && (
+        <div className="flex justify-center">
+          <Choices label="Whose charts" value={side} onChange={setSide}
+            options={[["mine", "Your charts"], ["theirs", `${PARTNER}'s charts`]]} />
+        </div>
+      )}
+      <Charts team={members(solo ? "mine" : side)} side={solo ? "mine" : side} />
     </div>
   );
 }

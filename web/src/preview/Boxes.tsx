@@ -18,12 +18,14 @@ import { Icon } from "./icons";
 import { NavIcon } from "./NavIcon";
 import { Button, Gender, Health, MOODS, PetName, PixelArrow, Pokeball, placeText, usePreview } from "./parts";
 import { Peek, PetSprite } from "./pokemon";
-import { bondFor, moodOf } from "./store";
+import { bondFor, isSolo, moodOf } from "./store";
 import { Moves, Type } from "./summary";
 
 // The least room the layout needs, and how much of the window it fills. Windows
 // too small for that shrink all of it.
 const MIN_WIDTH = 1240;
+/** A Nuzlocke has one PC and the panel, so the layout needs less width. */
+const MIN_WIDTH_SOLO = 860;
 const MIN_HEIGHT = 660;
 const SHARE = 0.82;
 // The middle panel waits a quarter as long as a pop-up, so crossing Pokémon on the
@@ -32,26 +34,26 @@ const FALLBACK_REST_MS = 175;
 // Below this window width the parts stack and scroll instead.
 const SMALLEST = 900;
 
-function measureStage() {
+function measureStage(minWidth: number) {
   const space = {
     width: appWidth() - 24,
     height: window.innerHeight - headerHeight() - 28,
   };
-  const scale = Math.min(1, (space.width * SHARE) / MIN_WIDTH, (space.height * SHARE) / MIN_HEIGHT);
+  const scale = Math.min(1, (space.width * SHARE) / minWidth, (space.height * SHARE) / MIN_HEIGHT);
   return {
     wide: appWidth() >= SMALLEST, scale, space,
     width: (space.width * SHARE) / scale, height: (space.height * SHARE) / scale,
   };
 }
 
-function useStage() {
-  const [stage, setStage] = useState(measureStage);
+function useStage(minWidth: number) {
+  const [stage, setStage] = useState(() => measureStage(minWidth));
   useLayoutEffect(() => {
-    const update = () => setStage(measureStage());
+    const update = () => setStage(measureStage(minWidth));
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
-  }, []);
+  }, [minWidth]);
   return stage;
 }
 
@@ -70,6 +72,7 @@ const Cell = memo(function Cell({ mon, lit, locked, onPoint, onPick, onLock }: {
   if (!mon) return <span aria-hidden className="min-h-12 rounded-lg bg-white/15" />;
   const bond = bondFor(state, mon.key);
   const down = !!bond?.fallen;
+  const solo = isSolo(state);
   return (
     // Only colors and rings change on hover, so a cell never moves under the mouse.
     <Peek small mon={mon} className="flex! min-h-12 *:flex-1"
@@ -93,7 +96,7 @@ const Cell = memo(function Cell({ mon, lit, locked, onPoint, onPick, onLock }: {
       ) : bond && (
         <span aria-hidden className="pc-chip pc-chip-linked left-0.5"><NavIcon name="link" className="w-[14px]" /></span>
       )}
-      {down && <span aria-hidden className="pc-chip pc-chip-broken right-0.5"><NavIcon name="unlink" className="w-[14px]" /></span>}
+      {down && !solo && <span aria-hidden className="pc-chip pc-chip-broken right-0.5"><NavIcon name="unlink" className="w-[14px]" /></span>}
     </button>
     </Peek>
   );
@@ -163,13 +166,40 @@ function Profile({ mon, focused, onOpen }: { mon: Pokemon; focused: boolean; onO
   );
 }
 
-function LockButton({ locked, onClick }: { locked: boolean; onClick: () => void }) {
-  const label = locked ? "Unlock the middle panel" : "Lock this pair in the middle panel";
+function LockButton({ locked, onClick, what = "pair" }: { locked: boolean; onClick: () => void; what?: string }) {
+  const label = locked ? "Unlock the middle panel" : `Lock this ${what} in the middle panel`;
   return (
     <Button aria-label={label} title={`${label} (or right-click a Pokémon)`} aria-pressed={locked}
       onClick={onClick} className={`px-2! py-1! ${locked ? "bg-[#ffd23f]!" : ""}`}>
       <Icon name={locked ? "lock" : "unlock"} className="size-5" />
     </Button>
+  );
+}
+
+/** A Nuzlocke's middle panel: the one Pokémon being looked at, with where it was met and whether it is alive. */
+function SoloInspector({ active, locked, onLock }: { active: string | null; locked: boolean; onLock: (key: string) => void }) {
+  const { state, openArea, openSpecies } = usePreview();
+  const mon = active ? state.mons[active] : undefined;
+  if (!mon) {
+    return <section className="panel grid h-full place-items-center p-4 text-center text-muted">Point at a Pokémon to see it.</section>;
+  }
+  const fallen = !!bondFor(state, mon.key)?.fallen;
+  return (
+    <section aria-live="polite" className="panel flex h-full min-h-0 flex-col gap-1.5 p-2">
+      <div className="grid h-10 shrink-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-2">
+        <span title={fallen ? "Fallen" : "Alive"} className={`grid size-9 place-items-center justify-self-start rounded-lg border-2 border-ink ${fallen ? MOODS.fallen.chip : "bg-soul-soft text-soul"}`}>
+          <Icon name={fallen ? "grave" : "check"} className="size-5" />
+          <span className="sr-only">{fallen ? "Fallen" : "Alive"}</span>
+        </span>
+        <span className="flex min-w-0 items-center justify-center">
+          <MetPlate name={mon.met_location} onOpen={() => openArea(mon.met_location)} species={[mon.species_id]} />
+        </span>
+        <span className="justify-self-end"><LockButton what="Pokémon" locked={locked} onClick={() => onLock(mon.key)} /></span>
+      </div>
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1">
+        <Profile mon={mon} focused={false} onOpen={() => openSpecies({ species: mon.species_id, mon })} />
+      </div>
+    </section>
   );
 }
 
@@ -259,7 +289,8 @@ export function Boxes() {
   const [shown, setShown] = useState<string | null>(null);
   const [locked, setLocked] = useState<string | null>(null);
   const [boxes, setBoxes] = useState<Record<Owner, number>>({ mine: 1, theirs: 1 });
-  const stage = useStage();
+  const solo = isSolo(state);
+  const stage = useStage(solo ? MIN_WIDTH_SOLO : MIN_WIDTH);
 
   // Every picture is fetched up front, so pointing never waits on one.
   useEffect(() => {
@@ -304,7 +335,7 @@ export function Boxes() {
   const pick = useCallback((key: string) => {
     setShown(key);
     const now = latest.current.state;
-    const link = bondFor(now, key);
+    const link = isSolo(now) ? undefined : bondFor(now, key);
     if (!link) return openSpecies({ species: now.mons[key].species_id, mon: now.mons[key] });
     const other = now.mons[link.mine === key ? link.theirs : link.mine];
     if (other.box !== null) setBoxes((all) => ({ ...all, [ownerOf(other.key)]: other.box! }));
@@ -367,6 +398,21 @@ export function Boxes() {
     );
   };
 
+  if (solo) {
+    const panel = <SoloInspector active={active} locked={!!held} onLock={lock} />;
+    if (!stage.wide) return <div className="space-y-3">{pc("mine")}{panel}</div>;
+    return (
+      <div className="flex items-center justify-center" style={{ height: stage.space.height }}>
+        <div className="overflow-visible" style={{ width: stage.width * stage.scale, height: stage.height * stage.scale }}>
+          <div className="grid origin-top-left grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] grid-rows-1 gap-3"
+            style={{ width: stage.width, height: stage.height, transform: `scale(${stage.scale})` }}>
+            {pc("mine")}
+            {panel}
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (!stage.wide) {
     return <div className="space-y-3">{pc("mine")}<Inspector active={active} locked={!!held} onLock={lock} />{pc("theirs")}</div>;
   }

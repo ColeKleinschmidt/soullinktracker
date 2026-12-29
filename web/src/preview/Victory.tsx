@@ -5,11 +5,21 @@ import { PARTNER, type WonWith } from "./data";
 import { NavIcon } from "./NavIcon";
 import { PetSprite } from "./pokemon";
 import { usePreview } from "./parts";
+import { isSolo } from "./store";
 import { Type } from "./summary";
 import { TYPE_COLORS } from "./typeColors";
 
 /** "1/2": how many of the two players have beaten a trainer, with a box for each. Nothing until one has. */
 export function BeatCount({ you, partner }: { you: boolean; partner: boolean }) {
+  const { state } = usePreview();
+  // On your own it is one box: beaten, or nothing.
+  if (isSolo(state)) {
+    return you ? (
+      <span title="Beaten" className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border-2 border-[#2f9e5b] bg-[#e3f6ea] px-1.5 leading-5 text-[#17603a]">
+        <span aria-hidden className="grid size-4 place-items-center rounded-[3px] border-2 border-ink bg-soul text-white"><NavIcon name="tick" className="size-3" /></span>Beaten
+      </span>
+    ) : null;
+  }
   if (!you && !partner) return null;
   const done = Number(you) + Number(partner);
   return (

@@ -8,6 +8,9 @@ COPY web/ ./
 # The page's reader of the game reads the tables the helper reads, found at ../../../tools/data from web/src/emulator: here that is /tools/data. (The COPY fails if
 # there are none, rather than building a player that tracks nothing.)
 COPY tools/data/reader_*.json /tools/data/
+# The list of games (which can be played, which are planned) is the server's own file, read by the start page and the game picker too: web/src/lib/catalogue.ts finds it at
+# ../../../tracker/data from web/src/lib, which here is /tracker/data.
+COPY tracker/data/games.json /tracker/data/
 RUN npm run build
 
 FROM python:3.13-slim

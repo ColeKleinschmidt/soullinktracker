@@ -4,8 +4,10 @@ import { PARTNER } from "./data";
 import { useBackdropClose } from "../components/ui";
 import { Button } from "./parts";
 
-export function DeleteRunDialog({ runName, alone, onDelete, onClose }: {
+export function DeleteRunDialog({ runName, alone, solo = false, onDelete, onClose }: {
   runName: string;
+  /** A Nuzlocke: there are no links or pairs to lose, only fallen Pokémon. */
+  solo?: boolean;
   /** Nobody else is in the run, so only you lose it. */
   alone: boolean;
   onDelete: () => Promise<void>;
@@ -45,7 +47,7 @@ export function DeleteRunDialog({ runName, alone, onDelete, onClose }: {
             className="panel w-full max-w-md space-y-3 p-4 text-ink">
             <h2 className="text-2xl">Delete {runName}?</h2>
             <p>
-              This deletes the run for {alone ? "you" : `you and ${PARTNER}`}: its links, fallen pairs, rules and
+              This deletes the run for {alone ? "you" : `you and ${PARTNER}`}: {solo ? "its fallen Pokémon" : "its links, fallen pairs"}, rules and
               history, and the saved copies of the games it has read. Your games themselves are not touched.
               It can't be undone.
             </p>

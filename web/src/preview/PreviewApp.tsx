@@ -24,7 +24,8 @@ import { paintBackdrop, useSettings } from "./settings";
 import type { Page } from "./SettingsMenu";
 import { Boxes, ItemModal, Items, Journal, Linker, MapScreen, MoveModal, Moves, PairSheet, Pokemon, RuleSetup, SettingsMenu, SpeciesSheet, TeamBuilder, Trainers, prefetchScreens, prefetchTab, tabIsHere } from "./screens";
 import { Loading } from "./Loading";
-import { fromRun, type Action, type State } from "./store";
+import { fromRun, isSolo, type Action, type State } from "./store";
+import { MODES } from "../lib/modes";
 import { leadMon } from "./lead";
 import menuDs from "./assets/menu-ds.png";
 import menuPokedex from "./assets/menu-pokedex.png";
@@ -253,7 +254,7 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
                         </button>
                       )}
                     </span>
-                    <span className="block truncate text-muted">{gameTitle(run.game)} · with {run.partner}</span>
+                    <span className="block truncate text-muted">{gameTitle(run.game)} · {run.mode === "nuzlocke" ? MODES.nuzlocke.title : `${MODES.soullink.title} with ${run.partner}`}</span>
                   </span>
                   {run.id === state.runId && <Icon name="check" className="size-4 text-good" />}
                 </div>
@@ -281,11 +282,17 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
       {renaming && onRename && <RenameRunDialog runName={state.runName} onRename={onRename} onClose={() => setRenaming(false)} />}
       {deleting && onDelete && (
         <DeleteRunDialog runName={state.runName} onDelete={onDelete} onClose={() => setDeleting(false)}
-          alone={state.runs.find((run) => run.id === state.runId)?.partner === "No partner yet"} />
+          alone={isAlone(state)} solo={isSolo(state)} />
       )}
     </div>
   );
 }
+
+/** Nobody else is in this run: a Nuzlocke, or a Soul Link no partner has joined. */
+const isAlone = (state: State) => {
+  const run = state.runs.find((one) => one.id === state.runId);
+  return isSolo(state) || run?.partner === "No partner yet";
+};
 
 /** The three tiles at the right of the bar (you, Settings, your partner) are at least this wide in every tier that shows words under the pictures: a short name ("Ash") made the account tile a narrow sliver
  *  beside Settings, and a name is short as often as not. */
@@ -788,7 +795,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
                 <span className="text-sm max-sm:sr-only group-data-[bar=icons]/bar:sr-only">{label}</span>
               </button>
             ))}
-            <PartnerTag state={state} />
+            {!isSolo(state) && <PartnerTag state={state} />}
           </div>
           </div>
         </div>
@@ -879,7 +886,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           <Icon name="left" className="size-5" /><Icon name="pad" className="size-6" />
         </button>
       )}
-      {emulator && createPortal(emulator(docked || onPlayPage, state.players.theirs.name ? { name: state.players.theirs.name, female: state.players.theirs.gender === 1, lead: leadOf(state, "theirs"), myLead: leadOf(state, "mine") } : null,
+      {emulator && createPortal(emulator(docked || onPlayPage, !isSolo(state) && state.players.theirs.name ? { name: state.players.theirs.name, female: state.players.theirs.gender === 1, lead: leadOf(state, "theirs"), myLead: leadOf(state, "mine") } : null,
         { place: onPlayPage ? "stage" : "dock", onHide: () => setEmuMode("off"), onExpand: () => goTo("play"), onActive: setGameUp, settle }), emuNode)}
       </CapProvider>
     </PreviewContext.Provider>

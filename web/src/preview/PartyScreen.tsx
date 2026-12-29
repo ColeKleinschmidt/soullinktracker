@@ -2,14 +2,14 @@
 // line from each Pokémon to its linked partner.
 import { useState } from "react";
 import type { Pokemon } from "../types";
-import { PARTNER, type Owner } from "./data";
+import { PARTNER, type Bond, type Owner } from "./data";
 import { Icon } from "./icons";
 import { Jolt } from "./Jolt";
 import { Gender, HpMeter, PetName, Pokeball, usePreview, waitingText, waitingWords } from "./parts";
 import { PARTY_SIZE, partyRows, type PartyOrder } from "./party";
 import { LevelCapBadge, useCap } from "./levelCap";
 import { Peek, PetSprite } from "./pokemon";
-import { bondFor } from "./store";
+import { bondFor, isSolo } from "./store";
 
 /** The vertical middle of a row, as a percentage of the party's height. */
 const middle = (row: number) => ((row + 0.5) / PARTY_SIZE) * 100;
@@ -35,13 +35,16 @@ function Slot({ mon, side, lit, onPoint, rail = false }: {
 }) {
   const { state, motion, openBond, openSpecies } = usePreview();
   const cap = useCap();
-  const bond = bondFor(state, mon.key);
+  const solo = isSolo(state);
+  const found = bondFor(state, mon.key);
+  // A Nuzlocke has no pairs: what is found is only a record that this Pokémon fell (store.ts), which colours it but is not a pair to open.
+  const bond = solo ? undefined : found;
   const partner = bond && state.mons[side === "mine" ? bond.theirs : bond.mine];
-  const lost = !!bond?.fallen;
+  const lost = !!found?.fallen;
   const split = !lost && !!partner && partner.location !== "party";
   const fainted = mon.hp === 0 || lost;
   return (
-    <Peek outside mon={mon} align={side === "mine" ? "start" : "end"} className="h-full">
+    <Peek outside mon={mon} align={side === "mine" || solo ? "start" : "end"} className="h-full">
       <button type="button" onClick={() => bond ? openBond(bond.id) : openSpecies({ species: mon.species_id, mon })}
         onMouseEnter={() => onPoint(bond?.id ?? null)} onMouseLeave={() => onPoint(null)}
         onFocus={() => onPoint(bond?.id ?? null)} onBlur={() => onPoint(null)}
@@ -66,7 +69,7 @@ function Slot({ mon, side, lit, onPoint, rail = false }: {
             )}
             {lost && <span className="whitespace-nowrap rounded bg-bad px-1 text-[10px] leading-[14px] sm:text-[20px] sm:leading-[20px]">KO</span>}
             {split && <span className="whitespace-nowrap rounded bg-[#ffd23f] px-1 text-[10px] leading-[14px] text-[#3a2b00] [text-shadow:none] sm:text-[20px] sm:leading-[20px]">SPLIT</span>}
-            {!bond && !rail && <span className="whitespace-nowrap rounded bg-white/90 px-1 text-[10px] leading-[14px] text-ink [text-shadow:none] sm:text-[20px] sm:leading-[20px]">NO LINK</span>}
+            {!bond && !rail && !solo && <span className="whitespace-nowrap rounded bg-white/90 px-1 text-[10px] leading-[14px] text-ink [text-shadow:none] sm:text-[20px] sm:leading-[20px]">NO LINK</span>}
           </span>
           <span className="slot-hp flex"><Health mon={mon} /></span>
         </span>
@@ -166,6 +169,8 @@ function PlaceTag({ place, top }: { place: string; top: number }) {
 function LinkChip({ mon }: { mon: Pokemon }) {
   const { state, openBond } = usePreview();
   const bond = bondFor(state, mon.key);
+  // A Nuzlocke has no partner to link to.
+  if (isSolo(state)) return null;
   const partner = bond ? state.mons[bond.theirs] : null;
   if (!bond || !partner) {
     return (
@@ -215,12 +220,110 @@ export function PartyRail({ side }: { side: Owner }) {
           return (
             <li key={mon?.key ?? `empty-${row}`} className="h-24 py-1">
               {side === "mine"
-                ? <div className="flex h-full min-w-0 items-stretch gap-1"><div className="min-w-0 flex-1">{slot}</div>{mon ? <LinkChip mon={mon} /> : <div className="w-[5.5rem] shrink-0" />}</div>
+                ? <div className="flex h-full min-w-0 items-stretch gap-1"><div className="min-w-0 flex-1">{slot}</div>{isSolo(state) ? null : mon ? <LinkChip mon={mon} /> : <div className="w-[5.5rem] shrink-0" />}</div>
                 : slot}
             </li>
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/** One Pokémon that fell, in a slot of the memorial: greyed, with the day it fell where its health would be. */
+function GraveSlot({ bond }: { bond: Bond }) {
+  const { openSpecies } = usePreview();
+  const fall = bond.fallen!;
+  const mon = fall.mons.mine;
+  return (
+    <Peek outside mon={mon} align="end" className="h-full">
+      <button type="button" onClick={() => openSpecies({ species: mon.species_id, mon })}
+        aria-label={`${mon.nickname}, level ${mon.level}, fell ${fall.date}`}
+        className="slot slot-fainted flex h-full w-full flex-col items-center justify-center px-1.5 text-center sm:flex-row sm:gap-2.5 sm:px-3 sm:text-left">
+        <span className="relative shrink-0 opacity-50 grayscale">
+          <PetSprite mon={mon} className="size-12 sm:size-[4.5rem]" animate={false} itemClass="size-4 sm:size-7" />
+        </span>
+        <span className="slot-text w-full min-w-0 space-y-0.5 sm:w-auto sm:flex-1 sm:space-y-1">
+          <span className="slot-name flex items-center justify-center gap-2 leading-none sm:justify-start"><PetName mon={mon} /><Gender mon={mon} /></span>
+          <span className="slot-meta flex items-center justify-between gap-1">
+            <span className="text-[#f6dcd8]">Lv{mon.level}</span>
+            <span className="whitespace-nowrap rounded bg-bad px-1 text-[10px] leading-[14px] sm:text-[20px] sm:leading-[20px]">KO</span>
+          </span>
+          <span className="slot-hp block truncate text-[#f6dcd8]">Fell {fall.date}</span>
+        </span>
+      </button>
+    </Peek>
+  );
+}
+
+/** A Nuzlocke's fallen Pokémon, the newest first, in the rows of a party. Six rows hold five and a way to the rest, if there are more than six; none is a quiet card that says what will go here. */
+function MemorialRows({ onMore }: { onMore?: () => void }) {
+  const { state } = usePreview();
+  const graves = state.bonds.filter((bond) => bond.fallen).sort((a, b) => Date.parse(b.fallen!.at) - Date.parse(a.fallen!.at));
+  if (!graves.length) {
+    return (
+      <div className="party-column memorial-column min-w-0">
+        <div className="memorial-empty slot-empty grid place-content-center justify-items-center gap-2 px-4 text-center">
+          <Icon name="grave" className="size-14 opacity-70" />
+          <p className="text-[1.15rem] leading-tight text-white">Nobody has fallen yet.</p>
+          <p className="max-w-[16rem] leading-snug">A Pokémon that faints is recorded here, with the day it fell.</p>
+        </div>
+      </div>
+    );
+  }
+  const more = graves.length > PARTY_SIZE;
+  const shown = more ? graves.slice(0, PARTY_SIZE - 1) : graves;
+  return (
+    <ol aria-label="Fallen Pokémon" className="party-column memorial-column min-w-0">
+      {shown.map((bond) => <li key={bond.id} className="h-32 py-1 sm:h-24"><GraveSlot bond={bond} /></li>)}
+      {more && (
+        <li className="h-32 py-1 sm:h-24">
+          <button type="button" onClick={onMore} disabled={!onMore} className="slot-empty grid h-full w-full place-items-center px-3 text-center text-white hover:border-white/60">
+            and {graves.length - shown.length} more · open the Log
+          </button>
+        </li>
+      )}
+    </ol>
+  );
+}
+
+/** A Nuzlocke's Home: your party, and beside it the memorial of every Pokémon that has fallen. The level cap, which both screens share, is between the titles. */
+export function SoloPartyScreen({ onMore }: { onMore?: () => void }) {
+  const { state, settings } = usePreview();
+  const { mine } = partyRows(state.mons, state.bonds, settings.partyOrder);
+  const fallen = state.bonds.filter((bond) => bond.fallen).length;
+  return (
+    <section data-popup-bounds aria-label="Your party and the memorial" className="party-screen parties space-y-2 p-2 sm:p-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+        <h2 className="plate justify-self-start whitespace-nowrap"><Pokeball className="size-4" />Your party</h2>
+        <div className="hidden justify-self-center sm:block"><LevelCapBadge /></div>
+        <span className="sm:hidden" />
+        <h2 className="plate justify-self-end whitespace-nowrap"><Icon name="grave" className="size-4" />Memorial{fallen ? <span className="ml-1 opacity-80">{fallen}</span> : null}</h2>
+      </div>
+      <div className="flex justify-center sm:hidden"><LevelCapBadge /></div>
+      <div className="party-grid grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-8">
+        <ol aria-label="Your party" className="party-column min-w-0">
+          {mine.map((mon, row) => (
+            <li key={mon?.key ?? `empty-${row}`} className="h-32 py-1 sm:h-24">
+              {mon ? <Slot mon={mon} side="theirs" onPoint={() => undefined} lit={false} /> : <div className="slot-empty grid h-full place-items-center">Empty</div>}
+            </li>
+          ))}
+        </ol>
+        <MemorialRows onMore={onMore} />
+      </div>
+      <p className="party-hint on-color text-center">Point at a Pokémon for its summary.</p>
+    </section>
+  );
+}
+
+/** The memorial on its own, for the side of the Play page. */
+export function MemorialRail({ onMore }: { onMore?: () => void }) {
+  const { state } = usePreview();
+  const fallen = state.bonds.filter((bond) => bond.fallen).length;
+  return (
+    <section aria-label="Memorial" className="party-screen parties space-y-2 p-2 sm:p-3">
+      <h2 className="plate w-fit whitespace-nowrap"><Icon name="grave" className="size-4" />Memorial{fallen ? <span className="ml-1 opacity-80">{fallen}</span> : null}</h2>
+      <MemorialRows onMore={onMore} />
     </section>
   );
 }

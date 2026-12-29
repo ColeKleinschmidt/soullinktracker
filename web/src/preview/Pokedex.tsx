@@ -10,7 +10,7 @@ import { LazyItem } from "./lazy";
 import { ItemNote } from "./ItemNote";
 import { AreaPlate } from "./AreaPlate";
 import { fuzzyIncludes } from "./fuzzy";
-import { PARTNER, ownerOf } from "./data";
+import { PARTNER, gameKey, ownerOf } from "./data";
 import { Icon } from "./icons";
 import { natureInfo } from "./natures";
 import { NavIcon } from "./NavIcon";
@@ -24,7 +24,8 @@ import { CategoryIcon, Type } from "./summary";
 import { TYPE_COLORS, moveWash } from "./typeColors";
 import { Condition, describe as describeConditions } from "./Encounters";
 import { wildPicture } from "./wildMon";
-import { bondFor } from "./store";
+import { bondFor, isSolo } from "./store";
+import { Confirm } from "./Confirm";
 import type { Pokemon } from "../types";
 
 const STAT_NAMES = ["HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"];
@@ -610,8 +611,11 @@ function YourMon({ dex, mon, look, onOpenMove, onOpenItem, onPair, onLink }: {
   dex: Dex; mon: Pokemon; look: (item: number) => { name: string; picture: string };
   onOpenMove: (move: number) => void; onOpenItem: (item: number) => void; onPair: (bond: string) => void; onLink: (key: string) => void;
 }) {
-  const { state, settings } = usePreview();
-  const bond = bondFor(state, mon.key);
+  const { state, settings, dispatch } = usePreview();
+  const solo = isSolo(state);
+  const [asking, setAsking] = useState(false);
+  const bond = solo ? undefined : bondFor(state, mon.key);
+  const fallen = solo ? bondFor(state, mon.key)?.fallen : bond?.fallen;
   const partner = bond ? state.mons[bond.mine === mon.key ? bond.theirs : bond.mine] : undefined;
   const byName = new Map(Object.entries(dex.moves).map(([number, move]) => [squash(move[0]), Number(number)]));
   const held = mon.held_item ? Object.entries(dex.items).find(([, name]) => squash(name) === squash(mon.held_item!))?.[0] : undefined;
@@ -699,21 +703,44 @@ function YourMon({ dex, mon, look, onOpenMove, onOpenItem, onPair, onLink }: {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-soul bg-soul-soft px-3 py-1.5">
-        <p className="flex min-w-0 items-center gap-2">
-          {partner && <PetSprite mon={partner} className="size-9" itemClass="size-4" />}
-          <span className="min-w-0 truncate">{partner ? <><span className="text-soul">{bond!.fallen ? "Fell with " : "Linked with "}</span>{partner.nickname}</> : <span className="text-muted">Not linked yet</span>}</span>
-        </p>
-        {bond
-          ? <Button className="py-0!" onClick={() => onPair(bond.id)}><Icon name="link" />Open its pair</Button>
-          : <Button variant="primary" className="py-0!" onClick={() => onLink(mon.key)}><Icon name="link" />Link it…</Button>}
-      </div>
+      {solo ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-soul bg-soul-soft px-3 py-1.5">
+          <p className="flex min-w-0 items-center gap-2">
+            <Icon name="grave" className="size-5 text-soul" />
+            <span className="min-w-0 truncate">{fallen ? <span className="text-bad">Fallen</span> : <span className="text-muted">Still alive</span>}</span>
+          </p>
+          {fallen
+            ? <Button className="py-0!" onClick={() => dispatch({ type: "revive", id: gameKey(mon.key) })}>Bring back</Button>
+            : !state.rules.autoFall && (
+              <span className="relative">
+                <Button data-confirm-toggle aria-expanded={asking} className="py-0!" onClick={() => setAsking(!asking)}>
+                  <Icon name="grave" />Mark as fallen
+                </Button>
+                {asking && (
+                  <Confirm side="above" action="Mark" cancel="Cancel" onCancel={() => setAsking(false)}
+                    onConfirm={() => { dispatch({ type: "fall", id: gameKey(mon.key) }); setAsking(false); }} />
+                )}
+              </span>
+            )}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-soul bg-soul-soft px-3 py-1.5">
+          <p className="flex min-w-0 items-center gap-2">
+            {partner && <PetSprite mon={partner} className="size-9" itemClass="size-4" />}
+            <span className="min-w-0 truncate">{partner ? <><span className="text-soul">{bond!.fallen ? "Fell with " : "Linked with "}</span>{partner.nickname}</> : <span className="text-muted">Not linked yet</span>}</span>
+          </p>
+          {bond
+            ? <Button className="py-0!" onClick={() => onPair(bond.id)}><Icon name="link" />Open its pair</Button>
+            : <Button variant="primary" className="py-0!" onClick={() => onLink(mon.key)}><Icon name="link" />Link it…</Button>}
+        </div>
+      )}
     </div>
   );
 }
 
 export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose: () => void }) {
   const { state, motion, openArea, openItem, openSpecies, openBond, openLinker, openMoves, openMove, openItemPage } = usePreview();
+  const solo = isSolo(state);
   const { map } = useMapPack(state.game);
   const pack = map?.pack;
   const dex = pack?.dex;
@@ -853,7 +880,7 @@ export function SpeciesSheet({ focus, onClose }: { focus: SpeciesFocus; onClose:
         )}
 
         {shown === "details" && mon && (
-          <Section title={ownerOf(mon.key) === "mine" ? "Yours" : `${PARTNER}'s`}>
+          <Section title={solo || ownerOf(mon.key) === "mine" ? "Yours" : `${PARTNER}'s`}>
             <YourMon dex={dex} mon={mon} look={look} onOpenMove={showMove} onOpenItem={showItem}
               onPair={(id) => { onClose(); openBond(id); }} onLink={(key) => { onClose(); openLinker(key); }} />
           </Section>

@@ -13,7 +13,7 @@ import { TYPE_COLORS } from "./typeColors";
 import type { Pokemon } from "../types";
 import { PARTNER, ownerOf } from "./data";
 import { Gender, Health, PetName, placeText, usePreview } from "./parts";
-import { bondFor } from "./store";
+import { bondFor, isSolo } from "./store";
 import { Moves, StatTable, Traits, Type } from "./summary";
 
 /** How much of the box the drawing may reach from the middle: inside the ring. */
@@ -67,8 +67,9 @@ export function PetLink({ mon, className = "", children }: { mon: Pokemon; class
 
 function Summary({ mon }: { mon: Pokemon }) {
   const { state, motion } = usePreview();
+  const solo = isSolo(state);
   const bond = bondFor(state, mon.key);
-  const partner = bond ? state.mons[bond.mine === mon.key ? bond.theirs : bond.mine] : null;
+  const partner = bond && !solo ? state.mons[bond.mine === mon.key ? bond.theirs : bond.mine] : null;
   const color = TYPE_COLORS[mon.types[0]];
   return (
     <div className="panel overflow-hidden text-ink">
@@ -82,7 +83,7 @@ function Summary({ mon }: { mon: Pokemon }) {
         </div>
         <div className="w-44 shrink-0 space-y-1.5 self-start">
           <p className="rounded-md bg-ink px-2 py-0.5 text-center text-white">
-            {ownerOf(mon.key) === "mine" ? "Yours" : `${PARTNER}'s`} · {mon.location === "party" ? "Party" : mon.location === "traded" ? placeText(mon) : `Box ${mon.box}`}
+            {solo || ownerOf(mon.key) === "mine" ? "Yours" : `${PARTNER}'s`} · {mon.location === "party" ? "Party" : mon.location === "traded" ? placeText(mon) : `Box ${mon.box}`}
           </p>
           <div className="rounded-md bg-white px-2 py-1"><Health mon={mon} /></div>
         </div>
@@ -106,6 +107,10 @@ function Summary({ mon }: { mon: Pokemon }) {
                 {partner.nickname} · {placeText(partner)}
               </p>
             </div>
+          ) : solo ? (
+            <p className={`flex items-center rounded-md px-2 ${bond?.fallen ? "bg-bad-soft text-bad" : "bg-raised text-muted"}`}>
+              {bond?.fallen ? "Fallen" : "Still alive"}
+            </p>
           ) : <p className="flex items-center rounded-md bg-raised px-2 text-muted">Not linked yet</p>}
         </div>
       </div>

@@ -4,6 +4,7 @@ import { Dialog } from "../components/ui";
 import { PARTNER } from "./data";
 import { Icon } from "./icons";
 import { Button, Pokeball, usePreview } from "./parts";
+import { isSolo } from "./store";
 import { RulesPage } from "./RulesPage";
 
 export function RuleSetup({ onLater }: { onLater: () => void }) {
@@ -14,8 +15,9 @@ export function RuleSetup({ onLater }: { onLater: () => void }) {
       <div className="nav-title flex items-center gap-2 px-4 py-2"><Pokeball className="size-6" /><h2 className="text-3xl">Set your rules</h2></div>
       <div className="max-h-[calc(100dvh-9rem)] space-y-2 overflow-y-auto p-3">
         <p className="message-box px-4 py-1.5">
-          <b>{state.runName}</b> is just beginning! Agree on the rules with {PARTNER}.
-          You can change them later in Settings.
+          <b>{state.runName}</b> is just beginning!{" "}
+          {isSolo(state) ? "Choose the rules you will play by." : `Agree on the rules with ${PARTNER}.`}
+          {" "}You can change them later in Settings.
         </p>
         <RulesPage />
       </div>

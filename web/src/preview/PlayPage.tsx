@@ -8,7 +8,8 @@ import { AreaPanel } from "./Encounters";
 import { PARTNER } from "./data";
 import { Choices, Pokeball, usePreview } from "./parts";
 import { useMapPack, whereIs } from "./mapPack";
-import { PartyRail } from "./PartyScreen";
+import { MemorialRail, PartyRail } from "./PartyScreen";
+import { isSolo } from "./store";
 import { useRemembered } from "./remember";
 
 /** The place the player is in, as their game last said (it follows them): the map's own panel for it. */
@@ -26,13 +27,16 @@ function WherePanel() {
 }
 
 const RIGHT = ["where", "theirs"] as const;
+/** A Nuzlocke has no partner's party: the other choice is the memorial (it keeps the name "theirs" in what is remembered, so a player's choice survives either way). */
 
 export function PlayPage({ stage, goTo }: {
   /** Called with the element the game is put into, and with null when this page goes. */
   stage: (element: HTMLDivElement | null) => void;
-  goTo: (tab: "boxes" | "trainers") => void;
+  goTo: (tab: "boxes" | "trainers" | "journal") => void;
 }) {
   const [right, setRight] = useRemembered<(typeof RIGHT)[number]>("play-right", "where", RIGHT);
+  const { state } = usePreview();
+  const solo = isSolo(state);
   return (
     <div className="play-stage">
       <aside className="play-rail" aria-label="Your game">
@@ -45,8 +49,8 @@ export function PlayPage({ stage, goTo }: {
       <aside className="play-rail" aria-label="Around you">
         <div className="play-rail-in">
           <div className="play-grow">
-            <Choices full tight label="Beside the game" value={right} onChange={setRight} options={[["where", "Where you are"], ["theirs", `${PARTNER}'s party`]]} />
-            {right === "where" ? <WherePanel /> : <PartyRail side="theirs" />}
+            <Choices full tight label="Beside the game" value={right} onChange={setRight} options={[["where", "Where you are"], ["theirs", solo ? "Memorial" : `${PARTNER}'s party`]]} />
+            {right === "where" ? <WherePanel /> : solo ? <MemorialRail onMore={() => goTo("journal")} /> : <PartyRail side="theirs" />}
           </div>
           <NextTrainerCard goTo={goTo} />
         </div>

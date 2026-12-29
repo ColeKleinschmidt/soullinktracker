@@ -1,5 +1,7 @@
 // The shapes the server sends. See tracker/accounts.py and tracker/game_data.py.
 
+import type { RunMode } from "./lib/modes";
+
 export interface User {
   name: string;
   avatar_url: string | null;
@@ -8,6 +10,11 @@ export interface User {
 export interface Run {
   id: string;
   name: string;
+  /** A Nuzlocke on one's own, or a Soul Link of two. */
+  mode: RunMode;
+  /** The game it is played on, such as "platinum". */
+  game: string;
+  /** Null when there is nobody to invite: a Nuzlocke, or a Soul Link that is full. */
   invite: string | null;
   players: (User & { you: boolean })[];
 }
@@ -23,6 +30,8 @@ export type Me =
 /** What an invite link is for, before the player joins it. */
 export interface InvitePeek {
   name: string;
+  mode: RunMode;
+  game: string;
   /** Who is in it already. */
   players: string[];
   joined: boolean;

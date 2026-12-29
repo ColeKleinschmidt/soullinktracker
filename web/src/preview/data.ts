@@ -1,6 +1,7 @@
 // The shapes the preview's screens work with. All of the run's data comes from
 // the database, through tools/preview_server.py. Nothing about it is stored here.
 import type { Link, PartnerState, Pokemon } from "../types";
+import type { RunMode } from "../lib/modes";
 import type { IconName } from "./icons";
 
 export type Owner = "mine" | "theirs";
@@ -121,12 +122,21 @@ export interface RunSummary {
   id: string;
   name: string;
   game: string;
+  mode: RunMode;
+  /** The partner's name; "No partner yet" for a Soul Link nobody has joined, and nothing for a Nuzlocke. */
   partner: string;
+}
+
+/** A Pokémon of a Nuzlocke that fell, as it was when it fell. */
+export interface Grave {
+  id: string;
+  at: string;
+  mon: Pokemon;
 }
 
 export interface RunData {
   runs: RunSummary[];
-  run: { id: string; name: string; game: string };
+  run: { id: string; name: string; game: string; mode: RunMode };
   rules: Rules;
   /** False until the players have agreed on a new run's rules. */
   rulesSet: boolean;
@@ -138,6 +148,8 @@ export interface RunData {
     created_at: string;
     fallen: { at: string; first: Owner | null; mine: Pokemon; theirs: Pokemon } | null;
   })[];
+  /** A Nuzlocke's Pokémon that fell, oldest first (a Soul Link has none: its pairs fall). */
+  fallen?: Grave[];
 }
 
 // Screens know which player a Pokémon belongs to from its key.

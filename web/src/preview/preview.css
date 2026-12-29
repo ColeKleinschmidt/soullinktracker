@@ -298,6 +298,12 @@ html { scrollbar-gutter: stable; }
   .one-screen .summary-cards { flex: none; }
 }
 
+/* A Nuzlocke's memorial with nobody in it is one card as tall as the six rows beside it (on a window that fills the screen, the rows are as tall as the grid says). */
+.memorial-empty { grid-row: 1 / span 6; min-height: 34rem; }
+@media (min-width: 1100px) and (min-height: 760px) {
+  .one-screen .memorial-empty { min-height: 0; }
+}
+
 /* Dotted lines still join pairs in Team Builder. */
 .link-line { stroke: #7ff5df; stroke-width: 4px; stroke-dasharray: 2 8; stroke-linecap: round; }
 .link-line-lit { stroke: #ffb238; stroke-width: 6px; }

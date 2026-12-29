@@ -33,6 +33,7 @@ from seed_mock_run import ME, MOCK_DATABASE  # noqa: E402
 from starlette.middleware.trustedhost import TrustedHostMiddleware  # noqa: E402
 
 from tracker.accounts import INVITE_ALPHABET, PAIRING_LENGTH, PAIRING_SECONDS, AccountError, Accounts, Player  # noqa: E402
+from tracker.catalogue import mode_of  # noqa: E402
 from tracker.config import setting  # noqa: E402
 from tracker.rooms import PONG, parse_message, position_message, presence_message, welcome_message  # noqa: E402
 from tracker.runview import RunViews, add_run_routes  # noqa: E402
