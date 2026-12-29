@@ -1085,11 +1085,11 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 .emu-grip:hover::before, .emu-grip[data-dragging]::before { height: 76px; background-color: #ffd23f; }
 .emu-grip:focus-visible { outline: 3px solid #e8832a; outline-offset: -2px; }
 @keyframes handle-in { from { transform: translateX(100%); } }
-/* The logo is the way Home. */
+/* The logo is the way Home. Its card is one colour on every screen, the account's card's colour (the owner, 2026-12-29: "i dont also like that the nuzlocke tracker
+   blacksplash changes color when you are not on the home tab"): it used to turn lighter on Home. aria-current stays for screen readers; the page itself shows where you are. */
 .menu-home { cursor: pointer; transition: filter 120ms, transform 120ms; }
 .menu-home:hover { filter: brightness(1.15); }
 .menu-home:active { transform: translateY(2px); }
-.menu-home[aria-current] { background: #ffffff24; border-color: #10182c; }
 .menu-home:focus-visible { outline: 3px solid #e8832a; outline-offset: 2px; }
 /* A tab's screen settles in as it arrives; on Home the two rails slide in from their sides while the game is flying in or out. */
 .run-view > * { animation: tab-in 220ms ease-out; }
@@ -1174,6 +1174,23 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
   .top-bar[data-tabs="labels"] nav[aria-label="Screens"] .menu-tile { padding: 0 14px 0 3px; gap: 0.5rem; }
   .top-bar[data-tabs="labels"] nav[aria-label="Screens"] .menu-tile > span.grid { width: 34px; height: 34px; border-radius: 50%; background: #e9f1f9; box-shadow: inset 0 0 0 1.5px #d2e0ee; }
   .top-bar[data-tabs="labels"] nav[aria-label="Screens"] .menu-tile[aria-current] > span.grid { background: #fff; box-shadow: none; }
+}
+
+/* A tab's picture gives a little shake for half a second, then stops (the owner, 2026-12-29: "i want the tab items like the pokedex, potion for items, etc. to
+   shake a little bit like the pokemon menu icons do ... for .5 seconds very slightly then stops"). It plays when the pointer comes onto the tab, when the keyboard
+   reaches it, and when the tab becomes the open one (so also once on a phone, which has no pointer). It moves by whole pixels, from pose to pose, the way the
+   waiting Poké Ball does (a pixel picture turned by a few degrees is jagged), and uses `translate`, not `transform`, which the hover rule above already uses.
+   Switched off with all other motion (the rules further up). */
+nav[aria-label="Screens"] .menu-tile:is(:hover, :focus-visible, [aria-current]) > span.grid > :is(img, svg) { animation: tab-shake 500ms steps(1, end) 1; }
+@keyframes tab-shake {
+  0%, 100% { translate: 0 0; }
+  10% { translate: -2px 0; }
+  24% { translate: 2px 0; }
+  38% { translate: -2px 0; }
+  52% { translate: 1px 0; }
+  66% { translate: -1px 0; }
+  80% { translate: 1px 0; }
+  90% { translate: 0 0; }
 }
 
 /* A window that is a tool, not a screen of the game: white, the website's fonts, no pixel type and no drop shadows. Re-colouring the tokens re-colours
