@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 import build_map_pack  # noqa: E402
+from bson import Binary  # noqa: E402
 
 from tracker.config import setting  # noqa: E402
 from tracker.storage import MongoStore, StorageError  # noqa: E402
@@ -30,6 +31,7 @@ def main() -> None:
     parser.add_argument("--vanilla", metavar="ROM", help="for a ROM hack: the vanilla game it was made from, to list what it changed")
     args = parser.parse_args()
     pack, _ = build_map_pack.build(args.rom, draw=False, vanilla=args.vanilla)
+    sheets = build_map_pack.trainer_animation_pictures(build_map_pack.Rom(args.rom))
     uri = setting("MONGODB_URI")
     if not uri:
         raise SystemExit("Set MONGODB_URI in .env.")
@@ -80,6 +82,12 @@ def main() -> None:
             if moved:
                 print(f"'{name}': {moved} route markers moved.")
         packs.update_one({"_id": newest["_id"]}, {"$set": change})
+        # The intros of the story's trainers: a sheet of cells for each class, kept with the pack's other pictures.
+        pictures = store.client[name]["map_pictures"]
+        for picture, data in sheets.items():
+            pictures.replace_one({"_id": f"{newest['_id']}:{picture}"},
+                                 {"_id": f"{newest['_id']}:{picture}", "pack": newest["_id"], "name": picture, "png": Binary(data)}, upsert=True)
+        print(f"'{name}': {len(sheets)} trainer intros saved.")
         print(f"'{name}': trainers updated on {newest['_id'].split(':')[1][:8]} ({len(pack['trainers']['list'])} trainers).")
         store.close()
 

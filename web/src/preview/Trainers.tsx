@@ -14,6 +14,7 @@ import { type LoadedMap, type TrainerMon, type TrainerPack, pictureUrl, speciesN
 import { NavIcon } from "./NavIcon";
 import { Chip, Choices, Heading, usePreview } from "./parts";
 import { DoubleLegend, Team } from "./TrainerParts";
+import { TrainerIntro } from "./TrainerIntro";
 import { useRivalPack, useStarter } from "./levelCap";
 import { KEY_HINT, beatenWith, markerFor, pairOf, takeWantedTrainer, variantsOf, versionFor, wonWith } from "./trainerLinks";
 import { BeatCount, Victory } from "./Victory";
@@ -52,6 +53,14 @@ function Portrait({ pack, row, icon = false, className, cls }: { pack: Pack; row
   const classId = pack.trainers!.classIds?.[cls ?? row[1]];
   if (classId === undefined) return <span className={`grid place-items-center text-muted ${className}`}>?</span>;
   return <img src={pictureUrl(pack, `trainers/${classId}${icon ? "-icon" : ""}.png`)} alt="" loading="lazy" decoding="async" className={`sprite ${className}`} />;
+}
+
+/** The trainer's picture where there is room for it: one of the story's people plays their intro once (TrainerIntro.tsx), everyone else stands still. */
+function Figure({ pack, row, size, className, still }: { pack: Pack; row: Row; /** How tall the intro is, a length. */ size: string; className: string; /** What the still picture adds to the class. */ still: string }) {
+  const classId = pack.trainers!.classIds?.[row[1]];
+  const anim = classId === undefined ? undefined : pack.trainers!.anims?.[String(classId)];
+  if (classId === undefined || !anim) return <Portrait pack={pack} row={row} className={`${className} ${still}`} />;
+  return <TrainerIntro pack={pack} classId={classId} anim={anim} size={size} className={className} still={<Portrait pack={pack} row={row} className={`${className} ${still}`} />} />;
 }
 
 /** A background in the colours of the types the trainer's team is mostly made of. */
@@ -113,7 +122,9 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
           {secret
             ? <span title={KEY_HINT} className="relative grid h-44 w-32 place-items-center text-9xl text-white/70 drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]">?</span>
-            : <Portrait pack={pack} row={row} className={`relative object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)] ${double ? "h-36 max-w-[50%]" : "h-44 max-w-full"}`} />}
+            : double
+              ? <Portrait pack={pack} row={row} className="relative h-36 max-w-[50%] object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />
+              : <Figure key={row[0]} pack={pack} row={row} size="11rem" className="relative drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" still="h-44 max-w-full object-contain" />}
           {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="relative h-36 max-w-[50%] object-contain drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]" />}
         </div>
         <div className="relative min-w-0 space-y-2 self-start pt-2">
@@ -231,7 +242,9 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
         <>
         <div className={`flex gap-3 border-t-2 border-line p-2 max-sm:flex-col ${beaten ? "opacity-75 saturate-50" : ""}`}>
           <div className="flex w-32 shrink-0 items-center justify-center rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full">
-            <Portrait pack={pack} row={row} className={`w-auto drop-shadow-[0_3px_0_rgba(16,24,44,0.2)] ${double ? "max-h-24 max-w-[50%]" : "max-h-32"}`} />
+            {double
+              ? <Portrait pack={pack} row={row} className="max-h-24 w-auto max-w-[50%] drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />
+              : <Figure pack={pack} row={row} size="8rem" className="drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" still="max-h-32 w-auto" />}
             {double && <Portrait pack={pack} row={row} cls={double.pair.cls} className="max-h-24 w-auto max-w-[50%] drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />}
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">

@@ -1189,7 +1189,10 @@ def read_trainers(rom: Rom, headers: list[tuple], events: list[bytes], place: li
         median = levels[len(levels) // 2]
         if str(row[0]) not in review and len(levels) >= 3 and abs(top[row[0]] - median) >= 20 and row[0] not in KEY_PLACE_IDS:
             review[str(row[0])] = f"Level {top[row[0]]} is far from the {median} typical of {places[row[3]]}."
-    return {"classes": class_names, "classIds": list(used_classes), "places": [PLACE_LABELS.get(p, p) for p in places], "list": rows,
+    return {"classes": class_names, "classIds": list(used_classes),
+            # The story's people play an intro when the battle opens (nds_sprites.class_animation): the game's number for the class, then how to play its sheet.
+            "anims": {str(number): info for number, (_, info) in trainer_animations(rom).items() if number in used_classes},
+            "places": [PLACE_LABELS.get(p, p) for p in places], "list": rows,
             "milestones": milestones, "review": review, "pairs": pairs,
             # A fight with three versions: the milestone's number, then all three (by Barry's starter: Turtwig's line, Chimchar's, Piplup's).
             "variants": {str(numbers[0]): list(numbers) for numbers in RIVAL_FIGHTS.values()},
@@ -1231,12 +1234,36 @@ def make_tileset(world: Image.Image, have: list, side: int, tile: int, columns: 
     return out.getvalue(), {"tile": tile, "columns": columns, "count": int(len(chosen))}
 
 
+def trainer_animations(rom: Rom) -> dict[int, tuple]:
+    """The intro of every trainer class that has one, by the class's number: (the PNG of the sheet of its cells, how to play it). See nds_sprites.class_animation.
+    `v` in how to play it names the sheet's contents: pictures are kept by browsers for good, so a changed sheet must have another address."""
+    from nds_sprites import class_animation
+
+    files = archive(rom.file("poketool/trgra/trfgra.narc"))
+    found = {}
+    for number in range(len(files) // 5):
+        one = class_animation(files, number)
+        if one is not None:
+            sheet, info = one
+            out = io.BytesIO()
+            Image.fromarray(sheet).save(out, "PNG", optimize=True)
+            info["v"] = hashlib.sha1(out.getvalue()).hexdigest()[:8]
+            found[number] = (out.getvalue(), info)
+    return found
+
+
+def trainer_animation_pictures(rom: Rom) -> dict[str, bytes]:
+    """The sheet of cells of every trainer class that has an intro (`trainers/<class>-anim.png`), for the pack's pictures."""
+    return {f"trainers/{number}-anim.png": data for number, (data, _) in trainer_animations(rom).items()}
+
+
 def trainer_pictures(rom: Rom) -> dict[str, bytes]:
-    """A battle sprite and a head icon for every trainer class, as PNGs with see-through backgrounds."""
+    """A battle sprite and a head icon for every trainer class, as PNGs with see-through backgrounds, and the sheet of each intro."""
     from nds_sprites import class_sprite, head_icon
 
     files = archive(rom.file("poketool/trgra/trfgra.narc"))
     pictures: dict[str, bytes] = {}
+    pictures.update(trainer_animation_pictures(rom))
     for number in range(len(files) // 5):
         sprite = class_sprite(files, number)
         if sprite is None:

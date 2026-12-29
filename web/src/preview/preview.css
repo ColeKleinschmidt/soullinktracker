@@ -1315,3 +1315,7 @@ nav[aria-label="Screens"] .menu-tile:is(:hover, :focus-visible, [aria-current]) 
 .run-new:hover { border-color: #1f5f93; background: #f1f6fa; }
 .run-count { color: #52607f; font-size: 13.5px; font-weight: 500; }
 .run-limit { margin-top: 6px; padding: 10px 12px; border: 1.5px dashed #cdd9e6; border-radius: 12px; background: #f1f6fa; color: #52607f; font-size: 14px; line-height: 1.4; }
+
+/* A story trainer's intro (TrainerIntro.tsx): the sheet of their cells, one shown at a time as its keyframes move the background (the keyframes are added by the page, one set for each class). */
+.trainer-intro { display: block; flex: none; padding: 0; border: 0; background-color: transparent; background-repeat: no-repeat; image-rendering: pixelated; cursor: pointer; transition: opacity 120ms; }
+.trainer-intro:focus-visible { outline: 3px solid #e8832a; outline-offset: 2px; }

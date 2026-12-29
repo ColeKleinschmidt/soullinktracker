@@ -48,7 +48,7 @@ They read the map pack (`useMapPack(state.game)` fetches `/api/map?game=<id>`), 
 
 - `Encounters.tsx`: method filters, time filters, special kinds and their icons (`KIND_ICONS`), condition wording (`CONDITIONS`), item kinds (`ITEM_KINDS`).
 - `MapView.tsx`: markers, catches, item sprites at zoom 3 and up.
-- `Trainers.tsx`, `TrainerParts.tsx`: trainer pictures from the pack, Elite Four and Champion banners by class name (`isTop`): add the new game's class names if they differ.
+- `Trainers.tsx`, `TrainerParts.tsx`, `TrainerIntro.tsx`: trainer pictures from the pack (a class with an entry in `pack.trainers.anims` plays its intro once on the next-key-trainer card and in an open trainer card; the rest stand still), Elite Four and Champion banners by class name (`isTop`): add the new game's class names if they differ.
 - `levelCap.tsx`: milestones and defeated flags.
 - `Linker.tsx` and auto-linking on the server (`tracker/links.py` `same_place_pairs`): by met location and the pack's specials.
 

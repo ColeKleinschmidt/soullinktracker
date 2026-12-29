@@ -95,6 +95,99 @@ def head_icon(sprite: np.ndarray, side: int = 36) -> np.ndarray:
     return icon
 
 
+def _cells(blob: bytes) -> list[list[tuple[int, int, tuple[int, int], int, bool, bool, int]]]:
+    """Every cell of a class's cell file as its objects: (x, y, (width, height), first tile, turned left to right, turned top to bottom, palette row)."""
+    base = blob.find(b"KBEC")
+    count, extended = struct.unpack_from("<HH", blob, base + 8)
+    cells_at = struct.unpack_from("<I", blob, base + 12)[0]
+    size = 16 if extended else 8
+    data_at = base + 8 + cells_at + size * count
+    cells = []
+    for number in range(count):
+        objects, _, offset = struct.unpack_from("<HHI", blob, base + 8 + cells_at + size * number)
+        found = []
+        for k in range(objects):
+            a0, a1, a2 = struct.unpack_from("<HHH", blob, data_at + offset + 6 * k)
+            y = a0 & 0xFF
+            y = y - 256 if y > 127 else y
+            x = a1 & 0x1FF
+            x = x - 512 if x > 255 else x
+            found.append((x, y, OBJECT_SIZES[a0 >> 14][a1 >> 14], (a2 & 0x3FF) * 2, bool(a1 & 0x1000), bool(a1 & 0x2000), a2 >> 12))
+        cells.append(found)
+    return cells
+
+
+def _sequences(blob: bytes) -> list[tuple[int, list[tuple[int, int]]]]:
+    """The animations of a class's animation file: (how it plays: 1 once, 2 round and round, 3 and 4 backwards, [(cell, how long in sixtieths of a second)])."""
+    base = blob.find(b"KNBA")
+    body = base + 8
+    count, _, at, frames_at, data_at = struct.unpack_from("<HHIII", blob, body)
+    sequences = []
+    for number in range(count):
+        frames, _, _, _, kind, first = struct.unpack_from("<HHHHII", blob, body + at + 16 * number)
+        steps = []
+        for k in range(frames):
+            offset, length, _ = struct.unpack_from("<IHH", blob, body + frames_at + first + 8 * k)
+            steps.append((struct.unpack_from("<H", blob, body + data_at + offset)[0], length))
+        sequences.append((kind, steps))
+    return sequences
+
+
+def class_animation(files: list[bytes], number: int) -> tuple[np.ndarray, dict] | None:
+    """The intro of the trainer class `number`, or None if it stands still (most do).
+
+    The story's people (the rival, the leaders, the Elite Four, the champion, Team Galactic's bosses) have several cells in their cell file and an animation
+    file whose first animation holds the pose they rest in and whose second plays once when the battle opens. Returns every cell side by side in one RGBA
+    sheet (each cell is the same size, trimmed to what any of them draws, so nothing jumps) and the facts the page needs: `n` cells of `w` by `h`, `play`, the
+    intro as [cell, milliseconds] (the same cell twice in a row is joined), and `rest`, the cell the picture stays on: where the intro ends, as an animation
+    that plays once does (the game's own idle cell, the first animation's, is another cell for 20 of the 25 and would make the picture jump at the end).
+    """
+    at = number * FILES_PER_CLASS
+    if at + 3 >= len(files):
+        return None
+    cells = _cells(files[at + 2])
+    sequences = _sequences(files[at + 3])
+    intro = next((steps for kind, steps in sequences[1:] if kind == 1 and steps), None)
+    if len(cells) < 2 or not sequences or not sequences[0][1] or intro is None:
+        return None
+    tiles, palette = _tiles(files[at]), _palette(files[at + 1])
+    x0, y0 = min(o[0] for cell in cells for o in cell), min(o[1] for cell in cells for o in cell)
+    x1, y1 = max(o[0] + o[2][0] for cell in cells for o in cell), max(o[1] + o[2][1] for cell in cells for o in cell)
+    frames = []
+    for cell in cells:
+        canvas = np.zeros((y1 - y0, x1 - x0), np.int32)
+        for x, y, (width, height), first, across, down, row in reversed(cell):  # the first object is in front
+            block = tiles[first:first + (width // 8) * (height // 8)]
+            if len(block) < (width // 8) * (height // 8):
+                return None
+            picture = block.reshape(height // 8, width // 8, 8, 8).transpose(0, 2, 1, 3).reshape(height, width).astype(np.int32)
+            if across:
+                picture = picture[:, ::-1]
+            if down:
+                picture = picture[::-1, :]
+            patch = canvas[y - y0:y - y0 + height, x - x0:x - x0 + width]
+            patch[picture > 0] = picture[picture > 0] + row * 16
+        frames.append(canvas)
+    drawn = np.any([frame > 0 for frame in frames], axis=0)
+    rows, columns = np.nonzero(drawn)
+    top, bottom, left, right = rows.min(), rows.max() + 1, columns.min(), columns.max() + 1
+    height, width = bottom - top, right - left
+    sheet = np.zeros((height, width * len(frames), 4), np.uint8)
+    for k, frame in enumerate(frames):
+        piece = frame[top:bottom, left:right]
+        part = sheet[:, k * width:(k + 1) * width]
+        part[..., :3] = palette[piece]
+        part[..., 3] = np.where(piece > 0, 255, 0)
+    play: list[list[int]] = []
+    for cell, length in intro:
+        milliseconds = round(length * 1000 / 60)
+        if play and play[-1][0] == cell:
+            play[-1][1] += milliseconds
+        else:
+            play.append([cell, milliseconds])
+    return sheet, {"n": len(frames), "w": int(width), "h": int(height), "rest": play[-1][0], "play": play}
+
+
 def pokemon_front(files: list[bytes], number: int, shiny: bool = False, face: int = 3) -> np.ndarray | None:
     """A Pokémon's front picture as an 80 x 80 RGBA image, from Platinum's `pl_pokegra` archive, or None if it has none.
 

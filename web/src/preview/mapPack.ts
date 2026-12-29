@@ -206,6 +206,8 @@ export interface TrainerPack {
   milestones: number[];
   /** The game's number for each row's trainer class, to find its picture: trainers/<number>.png and -icon.png. */
   classIds?: number[];
+  /** The story's people play an intro when a fight opens, by the game's number for the class: `trainers/<number>-anim.png` is `n` cells of `w` by `h` side by side, and `play` is the intro as [cell, milliseconds], ending on the `rest` cell it stays on. */
+  anims?: Record<string, { n: number; w: number; h: number; rest: number; /** Names the sheet's contents, for its address. */ v: string; play: [cell: number, ms: number][] }>;
   /** Trainers whose place needs a second look, by number, with the reason. */
   review?: Record<string, string>;
   /** Fights that are double battles: the first trainer's number, the class of the one beside them and how many Pokémon the first brings. */
