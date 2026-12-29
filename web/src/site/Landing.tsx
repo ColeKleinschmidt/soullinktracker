@@ -1,6 +1,6 @@
-// The first page: what this is, what it keeps, and a way in. A plain light page (the owner's pick, 2026-12-28) with the app itself, framed, as its example window.
+// The first page: what this is, what it keeps, and a way in. A plain light page (the owner's pick, 2026-12-28) with pictures of the app itself as its example window.
 // The name is in one place (NAME). The owner (2026-12-28: "the whole thing should be called the nuzlocke tracker now") chose it: the site is a Nuzlocke app, and Soul Link is its two-player mode.
-import { useEffect } from "react";
+import { useEffect, type MouseEvent } from "react";
 import { DEFAULTS, paintBackdrop } from "../preview/settings";
 import { ExampleWindow } from "./ExampleWindow";
 import "./landing.css";
@@ -9,6 +9,18 @@ const RETURNING = "soul-link-returning";
 const TRIED = "soul-link-tried";
 
 export const NAME = "The Nuzlocke Tracker";
+
+/** The mark and name, a link to the start page. Already on the start page it only goes back to the top: a real load of "/" would show the loading screen and start the page over
+ *  (the owner, 2026-12-28: pressing it on the main screen should not take you to the loading screen). A click with a modifier key still opens a new tab, as a link does. */
+function Brand() {
+  const toTop = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (location.hash) history.replaceState(null, "", location.pathname);
+    window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+  return <a className="lp-brand" href="/" onClick={toTop}><img src="/logo.svg" alt="" />{NAME}</a>;
+}
 
 const NOTICE = `${NAME} is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo. No game files are provided or hosted here: you play your own copy, and it stays in your browser.`;
 
@@ -75,7 +87,7 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
       <a className="lp-skip" href="#main">Skip to the content</a>
       <header className="lp-top">
         <div className="lp-wrap">
-          <a className="lp-brand" href="/"><img src="/logo.svg" alt="" />{NAME}</a>
+          <Brand />
           <nav className="lp-nav" aria-label="Sections">
             <a href="#features">What it keeps</a><a href="#link">Soul Link</a><a href="#how">How it works</a><a href="#faq">Questions</a>
           </nav>
@@ -141,7 +153,7 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
       <footer className="lp-foot"><div className="lp-wrap">
         <div className="cols">
           <div>
-            <a className="lp-brand" href="/"><img src="/logo.svg" alt="" />{NAME}</a>
+            <Brand />
             <p className="lp-muted" style={{ marginTop: 14, maxWidth: "20em", fontSize: 15 }}>Pokémon DS Nuzlockes in your browser, with a Soul Link mode for two.</p>
           </div>
           <div><h3>The site</h3><ul>

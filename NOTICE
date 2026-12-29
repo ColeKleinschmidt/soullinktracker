@@ -18,6 +18,8 @@ What the licence does NOT cover
    pictures shown on the site are loaded from PokeAPI's sprite repository (https://github.com/PokeAPI/sprites) as the page runs and are not part of this repository.
    The one exception is the set of screenshots of the app on the home page (web/src/site/shots/): they show Pokemon pictures, the Platinum logo and the Sinnoh map, which is drawn
    from Platinum's own art. All of it belongs to its owners, is not offered under any licence, and will be removed on request (see above).
+   The logo (a map pin holding a red and white capture ball) is an original drawing, but its ball resembles the Poke Ball, which belongs to Nintendo, Game Freak and Creatures; the logo
+   will be changed on request (see above).
    No game, ROM or save belonging to anyone is in this repository: a player brings their own copy, which stays in their browser.
 
 2. Text and lists taken from Bulbapedia.

@@ -1,4 +1,4 @@
-"""The Nuzlocke Tracker logo: a blue map pin holding a capture ball (orange top, white bottom), on a TRANSPARENT background (the owner, 2026-12-28: "i like the blue pin with the
+"""The Nuzlocke Tracker logo: a blue map pin holding a capture ball (red top, white bottom), on a TRANSPARENT background (the owner, 2026-12-28: "i like the blue pin with the
 pokeball, but it should be a transparent background"). Drawn from plain shapes in a 48 x 48 box, scaled so the pin fills it, with a dark outline that lets it sit on a light or a dark page.
 
     from pin_logo import svg
@@ -13,7 +13,7 @@ from pathlib import Path
 
 INK, TILE = "#14213d", "#1c2947"
 BLUE = ["#1d5a93", "#3b8fd9", "#6fbdfb", "#c4eaff"]
-ORANGE = ["#c25a08", "#ff961c", "#ffc15c", "#ffe8b4"]
+RED = ["#9e1b1e", "#e8352b", "#ff7b6b", "#ffd0c8"]
 WHITE = ["#9fb0d3", "#dfe8f9", "#f4f7ff", "#ffffff"]
 PIN = "M24 45.2C22 42.6 9.6 30.6 9.6 19.5a14.4 14.4 0 0 1 28.8 0C38.4 30.6 26 42.6 24 45.2z"
 SHADE = "M32.5 8.6a14.4 14.4 0 0 1 5.9 10.9c0 7.4-5.5 14.6-10.6 20.2l-2.2 2.8c3.9-5 10-12.4 10-21.5 0-4.1-1.1-8-3.1-12.4z"
@@ -24,7 +24,7 @@ TITLE = "The Nuzlocke Tracker: a blue map pin holding a capture ball"
 
 
 def _ball() -> str:
-    top, bottom = ORANGE, WHITE
+    top, bottom = RED, WHITE
     return (
         f'<clipPath id="ball"><circle cx="{CX}" cy="{CY}" r="{R}"/></clipPath>'
         f'<g clip-path="url(#ball)"><rect x="{CX - R}" y="{CY - R}" width="{2 * R}" height="{R}" fill="{top[1]}"/>'
