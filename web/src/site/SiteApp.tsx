@@ -6,6 +6,7 @@ import { Loading } from "../preview/Loading";
 import { useAccount } from "../hooks/useAccount";
 import { useFolderSync } from "../hooks/useFolderSync";
 import { EmulatorPanel } from "../emulator/EmulatorPanel";
+import type { RunMode } from "../lib/modes";
 import { setupSteps } from "../lib/setup";
 import { configureApi } from "../preview/api";
 import { PreviewApp } from "../preview/PreviewApp";
@@ -22,6 +23,8 @@ const PROBLEMS: Record<string, string> = {
   failed: "Discord sign-in failed. Try again in a moment.",
 };
 const EXAMPLE = "#example";
+/** Which example the address asks for: #example is the Nuzlocke, #example-soullink the Soul Link; anything else is the start page. */
+const exampleAt = (hash: string): RunMode | null => (hash === EXAMPLE ? "nuzlocke" : hash === `${EXAMPLE}-soullink` ? "soullink" : null);
 // Set while signed in. Someone coming back to the start page with it set is sent straight
 // through Discord, which (having approved the site before) sends them back at once.
 export const RETURNING = "soul-link-returning";
@@ -157,15 +160,15 @@ function Screen({ me, refresh, onSignOut, onSwitchAccount, joining, onJoinDone }
 
 /** The start page, or the example run if that was asked for. The address says which, so Back works. */
 function SignedOut({ invited }: { invited: boolean }) {
-  const [example, setExample] = useState(location.hash === EXAMPLE);
+  const [example, setExample] = useState(exampleAt(location.hash));
   useEffect(() => {
-    const change = () => setExample(location.hash === EXAMPLE);
+    const change = () => setExample(exampleAt(location.hash));
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  if (!example) return <Landing invited={invited} onExample={() => { location.hash = EXAMPLE; }} />;
-  configureApi({ base: "/api", kind: "example" });
-  return <PreviewApp mode="example" onHome={() => { history.pushState(null, "", location.pathname); setExample(false); }} />;
+  if (!example) return <Landing invited={invited} onExample={(mode) => { location.hash = mode === "soullink" ? `${EXAMPLE}-soullink` : EXAMPLE; }} />;
+  configureApi({ base: "/api", kind: "example", example });
+  return <PreviewApp mode="example" onHome={() => { history.pushState(null, "", location.pathname); setExample(null); }} />;
 }
 
 function Live({ player, user, run, maxRuns, refresh, onSignOut, onSwitchAccount, onAdmin }: {

@@ -264,5 +264,16 @@ class SoloFallTests(unittest.TestCase):
             self.assertEqual(refused.exception.status_code, 409)
 
 
+class ExampleRunTests(unittest.TestCase):
+    def test_each_example_has_an_invite_of_its_own(self):
+        """The database keeps one run per invite code, so publishing the second example failed with a duplicate key when both shared one."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+        import publish_example
+
+        ids = [example_id for _source, example_id, _players, _renames in publish_example.EXAMPLES]
+        codes = [publish_example.INVITES[example_id] for example_id in ids]
+        self.assertEqual(len(set(codes)), len(codes))
+
+
 if __name__ == "__main__":
     unittest.main()

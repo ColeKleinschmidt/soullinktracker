@@ -6,11 +6,13 @@ type Kind = "preview" | "example" | "live";
 
 let base = "/preview-api";
 let kind: Kind = "preview";
+let example = "nuzlocke";
 
-/** Chooses which server and which run the screens talk to. Called once, before drawing. */
-export function configureApi(next: { base: string; kind: Kind }) {
+/** Chooses which server and which run the screens talk to. Called once, before drawing. For the example, which of the two examples (a Nuzlocke or a Soul Link) is to be shown. */
+export function configureApi(next: { base: string; kind: Kind; example?: string }) {
   base = next.base;
   kind = next.kind;
+  example = next.example ?? "nuzlocke";
 }
 
 /** Where the server's files are, such as the shared map. */
@@ -39,7 +41,7 @@ async function request(path: string, body?: unknown) {
 const forRun = (path: string, run: string) => `${path}?run=${encodeURIComponent(run)}`;
 
 export const loadRun = (run: string): Promise<RunData> =>
-  request(kind === "example" ? "example" : forRun("run", run));
+  request(kind === "example" ? `example?mode=${encodeURIComponent(example)}` : forRun("run", run));
 
 export const send = (path: "link" | "unlink" | "missed" | "fall" | "revive" | "blame" | "rules",
   run: string, body: unknown) => {

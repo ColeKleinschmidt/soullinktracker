@@ -125,6 +125,7 @@ This covers types, base stats, abilities, move power, accuracy, PP, categories a
 - Add the game to `GAMES` in [games.ts](../web/src/preview/games.ts). Use `defineGame` for a hack built on another game and override only what changes.
 - Anything that is game-specific and not on the profile is a bug waiting for the next game. Move it onto the profile as you find it.
 - Level caps come from the game's gym and Elite Four data, a hack imports its own list.
+- **List it as playable** once every phase above passes: set its `status` to `"playable"` in [tracker/data/games.json](../tracker/data/games.json). That one file is what the server checks a new run's game against and what the new-run page's game picker and the start page's "Supported games" list show (a game is there as "planned" from the start; a hack is under `hacks`, with its base game). Not before: a run of a game that is not fully built is a broken run.
 
 ## Adding a ROM hack
 

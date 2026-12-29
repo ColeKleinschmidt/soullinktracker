@@ -26,6 +26,8 @@ from tracker.storage import MongoStore, StorageError  # noqa: E402
 YOU, FRIEND, SOLO = "example:you", "example:sunny", "example:solo"
 NAMES = {YOU: "Dawn", FRIEND: "Sunny", SOLO: "Dawn"}
 # For each example: the mock run it is copied from, its own id, its players, and what the copy renames.
+# Each example has an invite of its own (the database keeps one run per invite code). Neither can be joined: a Nuzlocke has no partner, and the Soul Link's partner is made up.
+INVITES = {EXAMPLE_RUN: "EXAMPLE-RUN-NOT-FOR-JOINING", EXAMPLE_SOLO_RUN: "EXAMPLE-NUZLOCKE-NOT-FOR-JOINING"}
 EXAMPLES = [
     (RUN_ID, EXAMPLE_RUN, (YOU, FRIEND), {RUN_ID: EXAMPLE_RUN, ME: YOU, PARTNER: FRIEND, "mocklink": "examplelink"}),
     (SOLO_RUN_ID, EXAMPLE_SOLO_RUN, (SOLO,), {SOLO_RUN_ID: EXAMPLE_SOLO_RUN, ME: SOLO}),
@@ -57,7 +59,7 @@ def copy_example(source, destination, run_id: str, example_id: str, players: tup
     destination["users"].delete_many({"_id": {"$in": list(players)}})
     for user in players:
         destination["users"].insert_one({"_id": user, "name": NAMES[user], "avatar": None})
-    destination["runs"].insert_one({**renamed(run, renames), "invite": "EXAMPLE-RUN-NOT-FOR-JOINING"})
+    destination["runs"].insert_one({**renamed(run, renames), "invite": INVITES[example_id]})
     # Links made in the app have their own ids; the copy gets new ones, so both can share a database.
     for link in source["links"].find({"run_id": run_id}):
         renames.setdefault(link["_id"], "ex" + link["_id"])

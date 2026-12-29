@@ -66,6 +66,26 @@
 .lp-caption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 16px; font-size: 15px; color: #52607f; }
 .lp-caption span { max-width: 44em; }
 
+/* The two ways to play, a card each (Landing.tsx, ModeCard), and the supported games (Games): the distinction is the first thing under the example window. */
+.lp-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 40px; }
+.lp-mode { display: flex; flex-direction: column; border: 2px solid #1c2947; border-radius: 16px; padding: 30px 32px; background: #fff; box-shadow: 0 5px 0 #1c294722; }
+.lp-mode .kind { font-weight: 700; font-size: 14px; letter-spacing: 0.07em; text-transform: uppercase; color: #1f5f93; }
+.lp-mode h3 { font-size: 36px; margin: 6px 0 10px; }
+.lp-mode .lp-ticks { margin-top: 22px; }
+.lp-mode .more { margin-top: auto; padding-top: 22px; }
+.lp-pair { margin-top: 44px; }
+.lp-gens { display: grid; gap: 30px; margin-top: 40px; }
+.lp-gen h3 { font-family: "Hanken Grotesk", sans-serif; font-size: 16px; font-weight: 600; letter-spacing: 0; color: #52607f; margin-bottom: 12px; }
+.lp-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.lp-game { position: relative; overflow: hidden; border: 1.5px solid #b9cadb; border-radius: 12px; background: #fff; padding: 20px 18px 16px; }
+.lp-game::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 7px; background: var(--c, #b9cadb); }
+.lp-game b { display: block; font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 22px; letter-spacing: -0.01em; line-height: 1.15; }
+.lp-game .region { display: block; font-size: 15px; color: #52607f; }
+.lp-game .st { display: inline-block; margin-top: 12px; padding: 2px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #eef2f7; color: #52607f; }
+.lp-game.on { border-color: #2d8a4e; border-width: 2px; }
+.lp-game.on .st { background: #e1f4e7; color: #1f6b3a; }
+.lp-game.soon { background: #fafcfe; }
+
 .lp-band { padding: 88px 0; }
 .lp-band.alt { background: #f1f6fa; }
 .lp h2 { font-size: 40px; }
@@ -114,6 +134,7 @@
   .lp-hero { padding-top: 56px; }
   .lp-hero h1 { font-size: 48px; }
   .lp-head { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .lp-modes { grid-template-columns: minmax(0, 1fr); }
   .lp-foot .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
@@ -122,6 +143,8 @@
   .lp-hero .lede { font-size: 19px; }
   .lp h2 { font-size: 32px; }
   .lp-steps, .lp-trio { grid-template-columns: minmax(0, 1fr); }
+  .lp-mode { padding: 24px 22px; }
+  .lp-games { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lp-trio > div { padding: 24px 0; }
   .lp-trio > div + div { border-left: 0; border-top: 1px solid #c4d3e2; }
   .lp-top .lp-wrap { gap: 12px; }

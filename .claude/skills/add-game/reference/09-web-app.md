@@ -4,6 +4,8 @@ Goal: a run of the new game can be created, and every screen gets everything gam
 
 ## The game profile: `web/src/preview/games.ts`
 
+**Last step of this phase:** change the game's `status` from `planned` to `playable` in `tracker/data/games.json`. Until then a run cannot be made on it; after, the new-run page's game picker offers it and the start page's "Supported games" list says it works. (Every DS game and the big hacks are already listed there as planned.)
+
 ```ts
 interface GameProfile {
   id: string;            // stored on the run, keys the map pack

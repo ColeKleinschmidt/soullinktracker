@@ -1,0 +1,50 @@
+[
+  {
+    "layout": "wide",
+    "tab": "party",
+    "label": "Party",
+    "file": "wide-party.webp",
+    "width": 1200,
+    "height": 970
+  },
+  {
+    "layout": "wide",
+    "tab": "pc",
+    "label": "PC",
+    "file": "wide-pc.webp",
+    "width": 1200,
+    "height": 970
+  },
+  {
+    "layout": "wide",
+    "tab": "team",
+    "label": "Team builder",
+    "file": "wide-team.webp",
+    "width": 1200,
+    "height": 970
+  },
+  {
+    "layout": "narrow",
+    "tab": "party",
+    "label": "Party",
+    "file": "narrow-party.webp",
+    "width": 720,
+    "height": 900
+  },
+  {
+    "layout": "narrow",
+    "tab": "pc",
+    "label": "PC",
+    "file": "narrow-pc.webp",
+    "width": 720,
+    "height": 900
+  },
+  {
+    "layout": "narrow",
+    "tab": "team",
+    "label": "Team builder",
+    "file": "narrow-team.webp",
+    "width": 720,
+    "height": 900
+  }
+]

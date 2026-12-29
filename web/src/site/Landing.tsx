@@ -1,6 +1,8 @@
 // The first page: what this is, what it keeps, and a way in. A plain light page (the owner's pick, 2026-12-28) with pictures of the app itself as its example window.
 // The name is in one place (NAME). The owner (2026-12-28: "the whole thing should be called the nuzlocke tracker now") chose it: the site is a Nuzlocke app, and Soul Link is its two-player mode.
-import { useEffect, type MouseEvent } from "react";
+import { useEffect, type CSSProperties, type MouseEvent } from "react";
+import { GAMES, HACKS, byGeneration, generationName } from "../lib/catalogue";
+import { MODES, type RunMode } from "../lib/modes";
 import { DEFAULTS, paintBackdrop } from "../preview/settings";
 import { DiscordMark } from "./DiscordMark";
 import { ExampleWindow } from "./ExampleWindow";
@@ -29,7 +31,7 @@ const KEPT: [string, string][] = [
   ["Encounters", "The game's own map with every area's wild Pokémon, and a record of the encounters you have used or missed."],
   ["Your rules", "Turn rules on or off for the run: first encounter only, static encounters, a level cap, and whether key trainers are shown ahead of time."],
   ["Trainers and level caps", "Every trainer and what they carry, ticked off from your game. The level cap follows the next key trainer you have not beaten."],
-  ["Party and boxes", "Your party and boxes read from the game as you play: level, moves, ability, held item and where each Pokémon was caught."],
+  ["Party, boxes and memorial", "Your party and boxes read from the game as you play: level, moves, ability, held item and where each Pokémon was caught. A Pokémon that faints goes to the memorial."],
 ];
 
 const LINKED: [string, string][] = [
@@ -46,22 +48,23 @@ const TOGETHER: [string, string][] = [
 
 const STEPS: [string, string][] = [
   ["Sign in with Discord", "Discord tells us your name and picture. We never see your email, servers or friends."],
-  ["Start a run", "Name it and set your rules. Invite a partner if you want a Soul Link."],
+  ["Start a run", "Choose a Nuzlocke or a Soul Link, choose your game, name it and set your rules. A Soul Link gives you an invite link for your partner."],
   ["Load your game", "Choose your own game file once. It stays in your browser, and the site reads your progress while you play."],
 ];
 
 const NEED = [
   "A computer with desktop Chrome or Edge.",
-  "Your own copy of a supported Nintendo DS Pokémon game. Pokémon Platinum works today; more DS games and ROM hacks are planned.",
+  "Your own copy of a supported Nintendo DS Pokémon game. Pokémon Platinum works today; the other DS games and some ROM hacks are planned (see the list above).",
   "A Discord account, and a partner too if you want a Soul Link.",
 ];
 
 const FAQ: [string, string][] = [
   ["Do I have to download anything?", "No. The game runs in your browser tab. You pick your own game file once and the page remembers it."],
-  ["Can I play on my own?", "Yes. Start a run and do not invite anyone. The encounter map, trainers, level caps, rules, party and boxes work without a partner. Soul Link pairs begin when a partner joins. Fallen Pokémon are recorded for Soul Link pairs today, and a record for solo runs is coming."],
+  ["Can I play on my own?", "Yes: that is a Nuzlocke run. Choose Nuzlocke when you start a run and nobody is invited. The encounter map, trainers, level caps, rules, party and boxes are all there, and every Pokémon that faints is recorded in the memorial."],
   ["What is a Soul Link?", "Two players run a Nuzlocke side by side. Each Pokémon you catch is paired with one your partner catches, and when one of a pair faints, the other is out of the run too."],
+  ["Can I change a run from a Nuzlocke to a Soul Link?", "No. A run's way of playing is chosen when you start it and stays. Start a new run if you would like to play the other way."],
   ["Where do I get the game?", "From your own copy. We don't provide or host game files and can't help you find them."],
-  ["Which games work?", "Pokémon Platinum today. More DS games and ROM hacks are planned, and each one is checked before it is added."],
+  ["Which games work?", "Pokémon Platinum today. Diamond, Pearl, HeartGold, SoulSilver, Black, White, Black 2, White 2 and some ROM hacks are planned (the list is above), and each one is checked before it is added."],
   ["What do you keep about me?", "Your Discord name, picture and number (never your email), and what your game reports during a run. If you turn it on, a copy of your game's save too. Your game file never leaves your browser. The Privacy page lists everything, and you can export or delete it all."],
   ["Is this official?", "No. It is an unofficial fan project and is not connected to Nintendo or The Pokémon Company."],
 ];
@@ -69,7 +72,48 @@ const FAQ: [string, string][] = [
 const Rows = ({ items }: { items: [string, string][] }) => <>{items.map(([title, text]) => <li key={title}><h3>{title}</h3><p className="lp-muted">{text}</p></li>)}</>;
 const Cells = ({ items }: { items: [string, string][] }) => <>{items.map(([title, text]) => <div key={title}><h3>{title}</h3><p className="lp-muted">{text}</p></div>)}</>;
 
-export function Landing({ onExample, invited = false }: { onExample: () => void; /** Arrived by an invite link, so signing in comes first. */ invited?: boolean }) {
+/** The DS games the site knows, by generation: the ones that can be played now and the ones that are planned, and the ROM hacks that are planned. The list is tracker/data/games.json. */
+function Games() {
+  return (
+    <>
+      <div className="lp-gens">
+        {byGeneration(GAMES).map(({ generation, games }) => (
+          <div className="lp-gen" key={generation}>
+            <h3>{generationName(generation)}</h3>
+            <ul className="lp-games">
+              {games.map((game) => (
+                <li key={game.id} className={`lp-game ${game.status === "playable" ? "on" : "soon"}`} style={{ "--c": game.color } as CSSProperties}>
+                  <b>{game.full.replace(/^Pokémon /, "").replace(/ Version/, "")}</b>
+                  <span className="region">{game.region}</span>
+                  <span className="st">{game.status === "playable" ? "Works today" : "Planned"}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <p className="lp-after lp-muted">
+        ROM hacks are played on top of their game, and each is checked before it is added. Planned: {HACKS.map((hack) => hack.title).join(", ")}.
+      </p>
+    </>
+  );
+}
+
+/** One of the ways to play, as a card on the start page. */
+function ModeCard({ mode, kind, onExample, example }: { mode: RunMode; kind: string; onExample: (mode: RunMode) => void; example: string }) {
+  const info = MODES[mode];
+  return (
+    <div className="lp-mode">
+      <p className="kind">{kind}</p>
+      <h3>{info.title}</h3>
+      <p className="lp-muted">{info.line}</p>
+      <ul className="lp-ticks">{info.keeps.map((keep) => <li key={keep}>{keep}</li>)}</ul>
+      <p className="more"><button type="button" className="lp-link" onClick={() => onExample(mode)}>{example}</button></p>
+    </div>
+  );
+}
+
+export function Landing({ onExample, invited = false }: { onExample: (mode: RunMode) => void; /** Arrived by an invite link, so signing in comes first. */ invited?: boolean }) {
   useEffect(() => paintBackdrop(DEFAULTS.backdrop), []);
   // This browser signed in before and the session has run out: go through Discord again by
   // itself, once, rather than waiting for a click.
@@ -90,10 +134,10 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
         <div className="lp-wrap">
           <Brand />
           <nav className="lp-nav" aria-label="Sections">
-            <a href="#features">What it keeps</a><a href="#link">Soul Link</a><a href="#how">How it works</a><a href="#faq">Questions</a>
+            <a href="#modes">Ways to play</a><a href="#features">What it keeps</a><a href="#games">Games</a><a href="#how">How it works</a><a href="#faq">Questions</a>
           </nav>
           <span className="lp-sp" />
-          <button type="button" className="lp-link" onClick={onExample}>Example run</button>
+          <button type="button" className="lp-link" onClick={() => onExample("nuzlocke")}>Example run</button>
           <a className="lp-btn sm" href="/auth/discord/login"><DiscordMark className="lp-mark" />Sign in<span className="lp-lg">&nbsp;with Discord</span></a>
         </div>
       </header>
@@ -102,24 +146,33 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
         {invited && <p role="status" className="lp-invited">You've been invited to a run. Sign in with Discord and you'll be asked to join it.</p>}
         <section className="lp-wrap lp-hero" aria-label="Introduction">
           <h1>The ultimate Nuzlocke companion.</h1>
-          <p className="lede lp-muted">Your encounters, level cap and rules are tracked while you play. Add a partner for a Soul Link.</p>
+          <p className="lede lp-muted">Your encounters, level cap and rules are tracked while you play, and every Pokémon that falls is remembered. Play it on your own, or add a partner for a Soul Link.</p>
           <div className="lp-cta">
             <a className="lp-btn" href="/auth/discord/login"><DiscordMark className="lp-mark" />Sign in with Discord</a>
-            <button type="button" className="lp-btn alt" onClick={onExample}>View an example run</button>
+            <button type="button" className="lp-btn alt" onClick={() => onExample("nuzlocke")}>View an example run</button>
           </div>
           <p className="lp-fine lp-muted">
-            Nothing to download: the game runs in your browser tab, and your game file stays there. Pokémon Platinum works today; more DS games and ROM hacks are planned.
+            Nothing to download: the game runs in your browser tab, and your game file stays there. Pokémon Platinum works today; the other DS games and some ROM hacks are planned.
             By signing in you agree to the <a href="/terms">Terms</a> and the <a href="/privacy">Privacy page</a>.
           </p>
         </section>
-        <section className="lp-wrap lp-show" aria-label="An example run"><ExampleWindow onOpen={onExample} /></section>
+        <section className="lp-wrap lp-show" aria-label="An example Nuzlocke"><ExampleWindow mode="nuzlocke" onOpen={() => onExample("nuzlocke")} /></section>
 
-        <section className="lp-band alt" id="features"><div className="lp-wrap lp-head">
-          <div><h2>What a run keeps</h2><p className="lp-muted intro">Read from your game while you play.</p></div>
+        <section className="lp-band alt" id="modes"><div className="lp-wrap">
+          <h2>Two ways to play</h2>
+          <p className="lp-muted intro" style={{ maxWidth: "34em" }}>Choose when you start a run. A run keeps its way of playing, and the app is built so more kinds of challenge run can be added.</p>
+          <div className="lp-modes">
+            <ModeCard mode="nuzlocke" kind="On your own" onExample={onExample} example="See the example Nuzlocke" />
+            <ModeCard mode="soullink" kind="With a partner" onExample={onExample} example="See the example Soul Link" />
+          </div>
+        </div></section>
+
+        <section className="lp-band" id="features"><div className="lp-wrap lp-head">
+          <div><h2>What a run keeps</h2><p className="lp-muted intro">Read from your game while you play, in either way of playing.</p></div>
           <ul className="lp-feat"><Rows items={KEPT} /></ul>
         </div></section>
 
-        <section className="lp-band" id="link"><div className="lp-wrap">
+        <section className="lp-band alt" id="link"><div className="lp-wrap">
           <div className="lp-head">
             <div>
               <h2>Play it as a Soul Link</h2>
@@ -129,8 +182,15 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
             </div>
             <ul className="lp-feat"><Rows items={LINKED} /></ul>
           </div>
+          <div className="lp-pair"><ExampleWindow mode="soullink" onOpen={() => onExample("soullink")} /></div>
           <div className="lp-trio"><Cells items={TOGETHER} /></div>
           <p className="lp-after lp-muted">A tab in the game tells you when your partner wants to trade or battle. Trading and battling work with Pokémon Platinum today.</p>
+        </div></section>
+
+        <section className="lp-band" id="games"><div className="lp-wrap">
+          <h2>Supported games</h2>
+          <p className="lp-muted intro" style={{ maxWidth: "34em" }}>Every Nintendo DS Pokémon game is meant to be here. A game is listed as working only when all of it has been built and checked.</p>
+          <Games />
         </div></section>
 
         <section className="lp-band alt" id="how"><div className="lp-wrap">
@@ -159,7 +219,8 @@ export function Landing({ onExample, invited = false }: { onExample: () => void;
           </div>
           <div><h3>The site</h3><ul>
             <li><a href="/about">About</a></li><li><a href="#how">How it works</a></li>
-            <li><button type="button" className="lp-link" style={{ textDecoration: "none", color: "#34436a" }} onClick={onExample}>Example run</button></li>
+            <li><button type="button" className="lp-link" style={{ textDecoration: "none", color: "#34436a" }} onClick={() => onExample("nuzlocke")}>Example run</button></li>
+            <li><a href="#games">Supported games</a></li>
             <li><a href="/auth/discord/login">Sign in</a></li>
           </ul></div>
           <div><h3>Legal</h3><ul>
