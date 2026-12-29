@@ -8,6 +8,8 @@ export interface CatalogueGame {
   full: string;
   generation: number;
   region: string;
+  /** The game's own colour, for its tile. */
+  color: string;
   status: "playable" | "planned";
 }
 
@@ -24,6 +26,9 @@ export const HACKS = data.hacks as CatalogueHack[];
 
 export const playable = () => GAMES.filter((game) => game.status === "playable");
 export const planned = () => GAMES.filter((game) => game.status === "planned");
+
+/** "Generation IV": how the list names a generation. */
+export const generationName = (generation: number) => `Generation ${["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][generation] ?? generation}`;
 
 /** The games of each generation, in the order the list gives. */
 export const byGeneration = (games: CatalogueGame[]) =>

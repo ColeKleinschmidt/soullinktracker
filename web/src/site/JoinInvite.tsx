@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { chooseRun, errorText, post } from "../api";
 import { Spinner } from "../components/ui";
+import { GAMES } from "../lib/catalogue";
+import { MODES, modeOf } from "../lib/modes";
 import { Button } from "../preview/parts";
 import type { InvitePeek, User } from "../types";
 
@@ -53,6 +55,7 @@ export function JoinInvite({ code, user, onDone, onChanged, onSignOut }: {
         {peek && (
           <>
             <p className="text-xl">{peek.name}</p>
+            <p className="text-muted">{MODES[modeOf(peek.mode)].title} · {GAMES.find((one) => one.id === peek.game)?.full ?? "Pokémon"}</p>
             <p className="text-muted">
               {peek.players.length ? `In it already: ${peek.players.join(" and ")}. ` : ""}You would join as {user.name}.
             </p>
