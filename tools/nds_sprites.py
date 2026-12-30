@@ -96,15 +96,26 @@ def head_icon(sprite: np.ndarray, side: int = 36) -> np.ndarray:
 
 
 def _cells(blob: bytes) -> list[list[tuple[int, int, tuple[int, int], int, bool, bool, int]]]:
-    """Every cell of a class's cell file as its objects: (x, y, (width, height), first tile, turned left to right, turned top to bottom, palette row)."""
+    """Every cell of a class's cell file as its objects: (x, y, (width, height), first tile, turned left to right, turned top to bottom, palette row).
+
+    The cell file may end with a table of VRAM transfers (its header's fifth number is where it starts): the tile file then holds a block of tiles for each
+    cell, and the game copies that cell's block to the start of the sprite memory before it draws the cell, so the objects' tile numbers count from the start
+    of the cell's own block. Fantina's tile file is eight blocks of 100 tiles (a picture of her for each cell); read as one block, every cell drew the first
+    cell's tiles and her intro looked like one pose swaying (found 2026-12-29, from the owner's picture of her last pose in the game).
+    """
     base = blob.find(b"KBEC")
     count, extended = struct.unpack_from("<HH", blob, base + 8)
     cells_at = struct.unpack_from("<I", blob, base + 12)[0]
+    transfer_at = struct.unpack_from("<I", blob, base + 20)[0] if cells_at >= 0x18 else 0
     size = 16 if extended else 8
     data_at = base + 8 + cells_at + size * count
     cells = []
     for number in range(count):
         objects, _, offset = struct.unpack_from("<HHI", blob, base + 8 + cells_at + size * number)
+        block = 0
+        if transfer_at:
+            listing = base + 8 + transfer_at
+            block = struct.unpack_from("<I", blob, listing + struct.unpack_from("<I", blob, listing + 4)[0] + 8 * number)[0] // 32
         found = []
         for k in range(objects):
             a0, a1, a2 = struct.unpack_from("<HHH", blob, data_at + offset + 6 * k)
@@ -112,7 +123,7 @@ def _cells(blob: bytes) -> list[list[tuple[int, int, tuple[int, int], int, bool,
             y = y - 256 if y > 127 else y
             x = a1 & 0x1FF
             x = x - 512 if x > 255 else x
-            found.append((x, y, OBJECT_SIZES[a0 >> 14][a1 >> 14], (a2 & 0x3FF) * 2, bool(a1 & 0x1000), bool(a1 & 0x2000), a2 >> 12))
+            found.append((x, y, OBJECT_SIZES[a0 >> 14][a1 >> 14], block + (a2 & 0x3FF) * 2, bool(a1 & 0x1000), bool(a1 & 0x2000), a2 >> 12))
         cells.append(found)
     return cells
 
@@ -139,8 +150,9 @@ def class_animation(files: list[bytes], number: int) -> tuple[np.ndarray, dict] 
     The story's people (the rival, the leaders, the Elite Four, the champion, Team Galactic's bosses) have several cells in their cell file and an animation
     file whose first animation holds the pose they rest in and whose second plays once when the battle opens. Returns every cell side by side in one RGBA
     sheet (each cell is the same size, trimmed to what any of them draws, so nothing jumps) and the facts the page needs: `n` cells of `w` by `h`, `play`, the
-    intro as [cell, milliseconds] (the same cell twice in a row is joined), and `rest`, the cell the picture stays on: where the intro ends, as an animation
-    that plays once does (the game's own idle cell, the first animation's, is another cell for 20 of the 25 and would make the picture jump at the end).
+    intro as [cell, milliseconds] (the same cell twice in a row is joined), `arrive`, the cell they slide in with, and `rest`, the cell the picture stays on: where
+    the intro ends, as an animation that plays once does (the game's own idle cell, the first animation's, is another cell for 20 of the 25 and would make the
+    picture jump at the end).
     """
     at = number * FILES_PER_CLASS
     if at + 3 >= len(files):
@@ -185,7 +197,9 @@ def class_animation(files: list[bytes], number: int) -> tuple[np.ndarray, dict] 
             play[-1][1] += milliseconds
         else:
             play.append([cell, milliseconds])
-    return sheet, {"n": len(frames), "w": int(width), "h": int(height), "rest": play[-1][0], "play": play}
+    # The pose they come in with, while they slide onto the screen (battle_display.c, Task_SetTrainerEncounter): the third animation if there is one, else the first (their idle cell).
+    arrive = (sequences[2][1] or sequences[0][1])[0][0] if len(sequences) > 2 else sequences[0][1][0][0]
+    return sheet, {"n": len(frames), "w": int(width), "h": int(height), "rest": play[-1][0], "arrive": arrive, "play": play}
 
 
 def pokemon_front(files: list[bytes], number: int, shiny: bool = False, face: int = 3) -> np.ndarray | None:

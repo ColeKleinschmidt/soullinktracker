@@ -118,7 +118,7 @@ function NextKeyTrainer({ pack, row, milestone, number, total, beaten, partnerBe
           style={{ background: "linear-gradient(90deg, transparent, rgba(255,240,179,0.45), rgba(255,255,255,0.6), rgba(255,240,179,0.45), transparent)" }} />}
         <span aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-64 -translate-y-1/2 rounded-full bg-white/10" />
         {/* A fixed width, so a wide picture can't push the writing along. */}
-        <div className="relative flex h-44 w-44 items-end justify-center self-end max-sm:mx-auto">
+        <div className="relative flex h-44 w-44 items-end justify-center self-end overflow-x-clip max-sm:mx-auto">
           <span aria-hidden className="absolute bottom-0 h-8 w-32 rounded-[50%] bg-black/30 blur-[2px]" />
           {secret
             ? <span title={KEY_HINT} className="relative grid h-44 w-32 place-items-center text-9xl text-white/70 drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]">?</span>
@@ -241,7 +241,7 @@ const TrainerCard = memo(function TrainerCard({ pack, row, beaten, partnerBeat, 
       {open && (near ? (
         <>
         <div className={`flex gap-3 border-t-2 border-line p-2 max-sm:flex-col ${beaten ? "opacity-75 saturate-50" : ""}`}>
-          <div className="flex w-32 shrink-0 items-center justify-center rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full">
+          <div className="flex w-32 shrink-0 items-center justify-center overflow-x-clip rounded-xl bg-[radial-gradient(circle_at_50%_40%,#ffffff,#dfe7f2)] p-2 max-sm:w-full">
             {double
               ? <Portrait pack={pack} row={row} className="max-h-24 w-auto max-w-[50%] drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" />
               : <Figure pack={pack} row={row} size="8rem" className="drop-shadow-[0_3px_0_rgba(16,24,44,0.2)]" still="max-h-32 w-auto" />}

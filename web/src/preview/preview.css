@@ -1310,3 +1310,5 @@ nav[aria-label="Screens"] .menu-tile:is(:hover, :focus-visible, [aria-current]) 
 /* A story trainer's intro (TrainerIntro.tsx): the sheet of their cells, one shown at a time as its keyframes move the background (the keyframes are added by the page, one set for each class). */
 .trainer-intro { display: block; flex: none; padding: 0; border: 0; background-color: transparent; background-repeat: no-repeat; image-rendering: pixelated; cursor: pointer; transition: opacity 120ms; }
 .trainer-intro:focus-visible { outline: 3px solid #e8832a; outline-offset: 2px; }
+/* The slide in from the left that comes first (the page measures where it starts: --slide-from). */
+@keyframes trainer-slide { from { translate: var(--slide-from, 0px) 0; } to { translate: 0 0; } }
