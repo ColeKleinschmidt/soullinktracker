@@ -10,6 +10,18 @@ export type TrainerAnim = NonNullable<NonNullable<Pack["trainers"]>["anims"]>[st
 
 const added = new Set<string>();
 
+/** The keyframes live in a sheet of their own, and a rule is written into it through the script: the site's content policy (tracker/server.py) does not allow a `<style>` element the page
+ *  adds (found 2026-12-30: on the real site every intro stood on its last pose, and no browser check showed it because the dev server sends no policy). The same way as typeColors.ts. */
+let sheet: CSSStyleSheet | undefined;
+const SHEETS_WORK = typeof document !== "undefined" && typeof CSSStyleSheet !== "undefined" && "adoptedStyleSheets" in document;
+function addRule(rule: string) {
+  if (!sheet) {
+    sheet = new CSSStyleSheet();
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+  sheet.insertRule(rule, sheet.cssRules.length);
+}
+
 /** Where in the sheet a cell is, as the percentage a background position needs. */
 const place = (anim: TrainerAnim, cell: number) => (anim.n > 1 ? (cell / (anim.n - 1)) * 100 : 0);
 
@@ -25,9 +37,7 @@ function keyframes(pack: Pack, classId: number, anim: TrainerAnim, total: number
       at += ms;
       return step;
     });
-    const style = document.createElement("style");
-    style.textContent = `@keyframes ${name} { ${steps.join(" ")} 100% { background-position-x: ${place(anim, anim.rest)}%; } }`;
-    document.head.appendChild(style);
+    addRule(`@keyframes ${name} { ${steps.join(" ")} 100% { background-position-x: ${place(anim, anim.rest)}%; } }`);
   }
   return name;
 }
@@ -72,7 +82,7 @@ function Intro({ pack, classId, anim, size, className, still, onReplay }: {
         width: `min(100%, calc(${size} * ${anim.w} / ${anim.h}))`, aspectRatio: `${anim.w} / ${anim.h}`,
         backgroundImage: `url("${url}")`, backgroundSize: `${anim.n * 100}% 100%`, backgroundPositionX: `${place(anim, anim.rest)}%`,
         opacity: loaded ? 1 : 0,
-        animationName: loaded ? keyframes(pack, classId, anim, total) : undefined, animationDuration: `${total}ms`, animationTimingFunction: "steps(1, end)",
+        animationName: loaded && SHEETS_WORK ? keyframes(pack, classId, anim, total) : undefined, animationDuration: `${total}ms`, animationTimingFunction: "steps(1, end)",
         animationIterationCount: 1, animationFillMode: "both", animationPlayState: seen ? "running" : "paused",
       }} />
   );
