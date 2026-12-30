@@ -1266,15 +1266,20 @@ nav[aria-label="Screens"] .menu-tile:is(:hover, :focus-visible, [aria-current]) 
 
 /* The run: its name (and what kind of run it is) in a round-ended button, and a list of runs that is a tool window. */
 .run-switcher { min-width: 0; max-width: 100%; }
-.run-chip { display: flex; align-items: center; gap: 6px; height: 28px; max-width: 100%; min-width: 0; padding: 0 9px 0 11px; border: 1.5px solid #ffffff66; border-radius: 999px; background: #0b122680; color: #eef3ff; font-family: "Hanken Grotesk", system-ui, sans-serif; font-size: 13px; font-weight: 600; line-height: 1; text-align: left; text-shadow: none; white-space: nowrap; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
+.run-chip { display: flex; align-items: center; gap: 8px; height: 32px; max-width: 100%; min-width: 0; padding: 0 10px 0 5px; border: 1.5px solid #ffffff66; border-radius: 999px; background: #0b122680; color: #eef3ff; font-family: "Hanken Grotesk", system-ui, sans-serif; font-size: 13px; font-weight: 600; line-height: 1; text-align: left; text-shadow: none; white-space: nowrap; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
 .run-chip, .run-chip * { text-shadow: none; }
 .run-chip:hover, .run-chip[aria-expanded="true"] { border-color: #fff; background: #1c2947; }
-.run-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.run-dash { color: #8fa3d1; }
-/* The kind of run in a small round badge, in the line (a gravestone for a Nuzlocke, a chain for a Soul Link). */
-.run-chip .run-badge { display: inline-grid; width: 19px; height: 19px; margin-inline: 1px 5px; vertical-align: -5px; }
-.run-chip .run-badge svg { width: 12px; height: 12px; }
-/* With little room the game's name is left out. */
+/* The game, the kind of run (its round badge, a gravestone for a Nuzlocke and a chain for a Soul Link, then its name) and the partner, all on one centre line and
+   parted by a hairline. Only the partner's name gives way (an ellipsis) when the room is short. */
+.run-chip-text { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.run-game, .run-kind { display: flex; flex: none; align-items: center; }
+.run-game { gap: 10px; padding-left: 8px; }
+.run-kind { gap: 7px; }
+.run-partner { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.run-sep { flex: none; width: 1.5px; height: 14px; border-radius: 1px; background: #ffffff55; }
+.run-chip .run-badge { width: 22px; height: 22px; }
+.run-chip .run-badge svg { width: 13px; height: 13px; }
+/* With little room the game's name is left out (and the badge goes back to the pill's edge). */
 .top-bar[data-mark="lean"] .run-game { display: none; }
 .run-chip-arrow { width: 14px; height: 14px; opacity: 0.8; }
 .run-badge { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #e3f0fb; box-shadow: inset 0 0 0 1.5px #b9cadb; color: #1c2947; }

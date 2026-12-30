@@ -239,11 +239,14 @@ function RunSwitcher({ state, onSwitch, onNewRun, onRename, onDelete, maxRuns }:
           the game, the kind of run with its round badge, and the partner. The run's own name is in the list, and is the button's tooltip and accessible name. */}
       <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} className="run-chip group/run"
         title={state.runName} aria-label={`${state.runName}${current ? `, ${runLine(current)}` : ""}. Your runs`}>
+        {/* Three parts on one centre line, a hairline between them where the owner typed a hyphen: an inline badge nudged with vertical-align sat below the text's middle. */}
         <span className="run-chip-text">
-          {current && <span className="run-game">{gameTitle(current.game)}<span className="run-dash"> - </span></span>}
-          <RunBadge mode={current?.mode} />
-          {current ? (current.mode === "nuzlocke" ? MODES.nuzlocke.title : MODES.soullink.title) : state.runName}
-          {current && current.mode !== "nuzlocke" && <><span className="run-dash"> - </span>{current.partner}</>}
+          {current && <span className="run-game"><span>{gameTitle(current.game)}</span><i className="run-sep" aria-hidden="true" /></span>}
+          <span className="run-kind">
+            <RunBadge mode={current?.mode} />
+            <span>{current ? (current.mode === "nuzlocke" ? MODES.nuzlocke.title : MODES.soullink.title) : state.runName}</span>
+          </span>
+          {current && current.mode !== "nuzlocke" && <><i className="run-sep" aria-hidden="true" /><span className="run-partner">{current.partner}</span></>}
         </span>
         <Icon name="right" className="run-chip-arrow shrink-0 rotate-90 transition-transform group-aria-expanded/run:-rotate-90" />
       </button>
