@@ -1,14 +1,19 @@
 import type { CSSProperties } from "react";
 
 // Colors read from Platinum's own type labels, which the preview shows. Some
-// labels have two bands, top over bottom.
+// labels have two bands, top over bottom. Electric's yellow (and Ground's top band, the
+// same one) is the game's #e0e000 made darker, a gold: white lettering cannot be read on
+// the game's own yellow (the owner, 2026-12-31: "the yellow for electric type moves needs
+// to be darker because you cannot see the white text inside of it").
+
+const ELECTRIC = "#b89600";
 
 const BANDS: Record<string, [top: string, bottom: string]> = {
   Normal: ["#b8b8a8", "#b8b8a8"], Fighting: ["#f87070", "#f87070"], Flying: ["#58c8f0", "#b8b8a8"],
-  Poison: ["#e090f8", "#e090f8"], Ground: ["#e0e000", "#c8a048"], Rock: ["#c8a048", "#c8a048"],
+  Poison: ["#e090f8", "#e090f8"], Ground: [ELECTRIC, "#c8a048"], Rock: ["#c8a048", "#c8a048"],
   Bug: ["#a0c888", "#a0c888"], Ghost: ["#a870f8", "#a870f8"], Steel: ["#b8b8d0", "#b8b8d0"],
   Fire: ["#f89030", "#f89030"], Water: ["#6898f8", "#6898f8"], Grass: ["#90e880", "#90e880"],
-  Electric: ["#e0e000", "#e0e000"], Psychic: ["#f838a8", "#f838a8"], Ice: ["#30d8d0", "#30d8d0"],
+  Electric: [ELECTRIC, ELECTRIC], Psychic: ["#f838a8", "#f838a8"], Ice: ["#30d8d0", "#30d8d0"],
   Dragon: ["#6898f8", "#f87070"], Dark: ["#908888", "#908888"],
 };
 

@@ -66,7 +66,7 @@ function HeldLines({ pack, species, kind, held, className = "" }: { pack: Loaded
         <span key={item} className={`held-item ${match(item) ? "rounded-md bg-warn-soft px-1 text-ink" : "text-muted"}`}>
           <ItemIcon name={item} className="held-icon size-5 shrink-0" held />
           <span className="held-name">{item}</span>
-          <span className="held-odds">{odds}%</span>
+          <span className="odds-chip">{odds}%</span>
         </span>
       ))}
     </span>

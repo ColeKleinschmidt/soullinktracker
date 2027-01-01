@@ -1055,11 +1055,13 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
 .held-line { display: flex; flex-wrap: nowrap; align-items: center; column-gap: 0.75rem; overflow: hidden; white-space: nowrap; }
 .held-item { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.25rem; }
 .held-name { line-height: 1.1; }
-.held-odds { font-size: 0.875rem; }
+/* The chance is the same size as the name beside it, in a chip of its own so it is told apart from the name (the owner, 2026-12-31: "the item hold percentages are a
+   different size than the text to the left of it, also the background for the percentage should be different so it is more distinguishable"). */
+.odds-chip { flex: none; border-radius: 0.375rem; background: #1c2947; padding: 0 0.375rem; color: #fff; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .held-line[data-fit="1"], .held-line[data-fit="2"], .held-line[data-fit="3"], .held-line[data-fit="4"] { column-gap: 0.5rem; }
 .held-line[data-fit="2"] .held-icon, .held-line[data-fit="3"] .held-icon, .held-line[data-fit="4"] .held-icon { width: 1rem; height: 1rem; }
-.held-line[data-fit="2"] .held-name, .held-line[data-fit="3"] .held-name, .held-line[data-fit="4"] .held-name { font-size: 0.875rem; }
-.held-line[data-fit="2"] .held-odds, .held-line[data-fit="3"] .held-odds, .held-line[data-fit="4"] .held-odds { font-size: 0.75rem; }
+.held-line[data-fit="2"] .held-item, .held-line[data-fit="3"] .held-item, .held-line[data-fit="4"] .held-item { font-size: 0.875rem; }
+.held-line[data-fit="2"] .odds-chip, .held-line[data-fit="3"] .odds-chip, .held-line[data-fit="4"] .odds-chip { padding: 0 0.25rem; }
 .held-line[data-fit="3"] .held-icon, .held-line[data-fit="4"] .held-icon { display: none; }
 .held-line[data-fit="4"] .held-item { flex-shrink: 1; min-width: 0; }
 .held-line[data-fit="4"] .held-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1168,19 +1170,17 @@ html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw
   .top-bar[data-tabs="labels"] nav[aria-label="Screens"] .menu-tile[aria-current] > span.grid { background: #fff; box-shadow: none; }
 }
 
-/* A tab's picture gives a little shake for half a second, then stops (the owner, 2026-12-29: "i want the tab items like the pokedex, potion for items, etc. to
-   shake a little bit like the pokemon menu icons do ... for .5 seconds very slightly then stops"). It plays when the pointer comes onto the tab, when the keyboard
-   reaches it, and when the tab becomes the open one (so also once on a phone, which has no pointer). It moves by whole pixels, from pose to pose, the way the
-   waiting Poké Ball does (a pixel picture turned by a few degrees is jagged), and uses `translate`, not `transform`, which the hover rule above already uses.
-   Switched off with all other motion (the rules further up). */
-nav[aria-label="Screens"] .menu-tile:is(:hover, :focus-visible, [aria-current]) > span.grid > :is(img, svg) { animation: tab-shake 500ms steps(1, end) 1; }
-/* Very subtle (the owner, 2026-12-29: "very subtle, not nearly as aggressive"): one pixel, to one side and back, three times, then still. */
-@keyframes tab-shake {
-  0%, 100% { translate: 0 0; }
-  12% { translate: -1px 0; }
-  36% { translate: 1px 0; }
-  60% { translate: -1px 0; }
-  84% { translate: 0 0; }
+/* A tab's picture sways gently from side to side for as long as the pointer is on the tab or the keyboard is (the owner, 2026-12-31, about the half-second shake
+   it had: "you can tell when they stop, it shouldnt be shaking, the icon should like oscillate a bit while you are hovering over it, not aggressively"). The sway is a
+   smooth swing, three degrees each way (a sine: slow at the ends, quickest when upright), 1.4 s to and fro. `data-wiggle` is put on the tab by tabWiggle.ts, not
+   `:hover`, because a hover rule ends at once, in the middle of a swing, which is what could be seen: when the pointer leaves, the script lets the swing reach
+   upright and only then takes the attribute off. It uses `rotate`, not `transform`, which the hover rule above already uses. Off with all other motion. */
+nav[aria-label="Screens"] .menu-tile[data-wiggle] > span.grid > :is(img, svg) { animation: tab-sway 1400ms linear infinite; }
+@keyframes tab-sway {
+  0% { rotate: 0deg; animation-timing-function: cubic-bezier(0.61, 1, 0.88, 1); }
+  25% { rotate: -3deg; animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1); }
+  75% { rotate: 3deg; animation-timing-function: cubic-bezier(0.12, 0, 0.39, 0); }
+  100% { rotate: 0deg; }
 }
 
 /* A window that is a tool, not a screen of the game: white, the website's fonts, no pixel type and no drop shadows. Re-colouring the tokens re-colours

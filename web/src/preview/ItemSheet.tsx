@@ -97,7 +97,7 @@ export function ItemSheet({ item, pack, onClose }: { item: number; pack: MapPack
                       className="flex w-full items-center gap-1 rounded-lg border-2 border-line bg-white py-0.5 pl-0.5 pr-2 text-left hover:border-ink">
                       <img src={spriteUrl(wildPicture(one.id))} alt="" loading="lazy" className="sprite size-8 shrink-0" />
                       <span className="min-w-0 flex-1 truncate">{one.name}</span>
-                      <span className="shrink-0 text-muted">{one.chance}%</span>
+                      <span className="odds-chip">{one.chance}%</span>
                     </button>
                   </li>
                 ))}

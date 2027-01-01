@@ -31,6 +31,7 @@ import menuDs from "./assets/menu-ds.png";
 import menuPokedex from "./assets/menu-pokedex.png";
 import { LAST_GAME, useMapPack } from "./mapPack";
 import { showTrainer } from "./trainerLinks";
+import { watchTabs } from "./tabWiggle";
 import { HeaderSky } from "./themes";
 
 // Each screen has an icon, mostly an item from the bag, and its own color.
@@ -176,6 +177,8 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmi
 
   const shown = run?.run.id;
   useEffect(() => { if (shown) onRunShown?.(shown); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The screens' tabs sway while pointed at, and finish their swing when let go (tabWiggle.ts).
+  useEffect(() => watchTabs(), []);
 
   const switchRun = (id: string) => {
     localStorage.setItem(`${CHOSEN_RUN}:${mode}`, id);

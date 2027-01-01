@@ -288,7 +288,8 @@ function Loaded({ map, focus }: { map: LoadedMap; focus: MapFocus | null }) {
   // Items you already have are left off the map (they stay in the lists, ticked and greyed).
   const onMap = itemsWanted.filter((one) => one.at && !taken.has(one));
   const heldSet = heldBy.length ? new Set(heldBy) : null;
-  const searching = { query, held: heldSet, match: saidItem };
+  // An empty search says every item's name, so only a typed one marks the items it names yellow.
+  const searching = { query, held: heldSet, match: (item: string) => squashed !== "" && saidItem(item) };
   const matches = query || filter !== "none" || kind !== "none" || itemKind !== "none" ? new Set(matching.map((area) => area.id)) : null;
 
   const area = pack.areas.find((one) => one.id === selected);
