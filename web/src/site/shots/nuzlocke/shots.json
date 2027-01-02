@@ -1,6 +1,14 @@
 [
   {
     "layout": "wide",
+    "tab": "home",
+    "label": "Home",
+    "file": "wide-home.webp",
+    "width": 1200,
+    "height": 970
+  },
+  {
+    "layout": "wide",
     "tab": "party",
     "label": "Party",
     "file": "wide-party.webp",
@@ -46,6 +54,14 @@
     "file": "wide-team.webp",
     "width": 1200,
     "height": 970
+  },
+  {
+    "layout": "narrow",
+    "tab": "home",
+    "label": "Home",
+    "file": "narrow-home.webp",
+    "width": 720,
+    "height": 900
   },
   {
     "layout": "narrow",

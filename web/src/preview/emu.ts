@@ -1,14 +1,8 @@
-// The game player beside the other tabs. With a player given (the website), the game is big in the middle of the Home page and, on every other tab, it is docked in a column on the
-// right, below the top bar, so the tab keeps the rest of the window. Without one, this is the old DeSmuME mode: the whole app is squeezed into the left of the window, leaving the
-// right free for the emulator to sit over.
+// The game player beside the other tabs: the game is big in the middle of the Home page and, on every other tab, it is docked in a column on the right, below the top bar, so the tab
+// keeps the rest of the window. (There used to be a DeSmuME mode too, which squeezed the whole app to the left to leave the right free for the desktop emulator's own window: the owner,
+// 2026-12-31, "do we even still need the DeSmuME mode icon at all? i dont think we do". It is gone, with its tile and its size setting.)
 
 import { useCallback, useState } from "react";
-
-export type EmuSize = "small" | "medium" | "large";
-
-/** DeSmuME mode (no player given): how much room the emulator gets on the right: its window at 1x, 2x and 3x the DS's own screen size, with its frame. */
-export const EMU_WIDTHS: Record<EmuSize, number> = { small: 290, medium: 540, large: 800 };
-export const EMU_SIZES = ["small", "medium", "large"] as const;
 
 /** The dock: the game fills the window's height (a screen as big as the column below the bar has the height for, and the tabs keep about 1200 px: the PC needs that), and the player can drag the
  *  column's edge to make it bigger or smaller (the owner, 2026-12-14: "do the dock size, a and b. may have to revert it"). Turned off, the dock is as it was: one column of 290 px, or 548 in a
@@ -84,7 +78,7 @@ export function useDockPreference(): [number | null, (pixels: number | null) => 
   return [pixels, set];
 }
 
-/** Sent (to the window) by anything that wants the game player open: the app goes to the Home page, which is where the game is big (DeSmuME mode: it is turned on). */
+/** Sent (to the window) by anything that wants the game player open: the app goes to the Home page, which is where the game is big. */
 export const OPEN_PLAY = "soul-link-open-play";
 
 /** Where the game player is just now, and what it may ask of the page: it is in the column beside the other tabs (`dock`) or in the middle of the Home page (`stage`). */
@@ -106,8 +100,7 @@ export const emuRight = () => Number.parseFloat(document.documentElement.style.g
 /** How wide the app has: the window, less what is kept for the emulator. */
 export const appWidth = () => document.documentElement.clientWidth - emuRight();
 
-/** Back to the top of the page (in DeSmuME mode that is the squeezed frame, not the window). */
+/** Back to the top of the page. */
 export function scrollToTop() {
   window.scrollTo({ top: 0 });
-  document.querySelector(".emu-frame")?.scrollTo({ top: 0 });
 }

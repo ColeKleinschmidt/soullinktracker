@@ -919,9 +919,7 @@ dialog.sheet[open] { animation: rise 220ms ease-out; }
 dialog.sheet-fit { margin: auto; max-width: none; max-height: none; overflow: hidden; }
 dialog::backdrop { background: rgb(8 20 40 / 0.75); }
 
-/* DeSmuME mode: the app lives in a frame down the left of the window and scrolls on its own, so its scroll bar sits beside
-   the emulator. Pop-up windows centre in that frame too. */
-.emu-frame { position: fixed; inset: 0 var(--emu-right, 0px) 0 0; overflow-x: hidden; overflow-y: auto; }
+/* With the game docked in its column the app has only the left of the window: pop-up windows centre in that. */
 html[data-emu="on"] dialog { right: var(--emu-right, 0px); max-width: calc(100vw - var(--emu-right, 0px) - 1rem) !important; }
 
 /* Waiting: the Poké Ball, drawn in 16 pixels (tools/make_ball.py), rocking the way a thrown one does: a shake to the left and right, three times, a rest, then a hop. It moves by whole

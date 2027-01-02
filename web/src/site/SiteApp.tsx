@@ -11,6 +11,7 @@ import { setupSteps } from "../lib/setup";
 import { configureApi } from "../preview/api";
 import { PreviewApp } from "../preview/PreviewApp";
 import type { Me, Run, User } from "../types";
+import { ExampleGame } from "./ExampleGame";
 import { JoinInvite } from "./JoinInvite";
 import { Landing } from "./Landing";
 import { NewRun } from "./NewRun";
@@ -168,7 +169,8 @@ function SignedOut({ invited }: { invited: boolean }) {
   }, []);
   if (!example) return <Landing invited={invited} onExample={(mode) => { location.hash = mode === "soullink" ? `${EXAMPLE}-soullink` : EXAMPLE; }} />;
   configureApi({ base: "/api", kind: "example", example });
-  return <PreviewApp mode="example" onHome={() => { history.pushState(null, "", location.pathname); setExample(null); }} />;
+  // The example has Home like every run (its bar and page are the real ones), with a stand-in where the game would be.
+  return <PreviewApp mode="example" onHome={() => { history.pushState(null, "", location.pathname); setExample(null); }} emulator={() => <ExampleGame />} />;
 }
 
 function Live({ player, user, run, maxRuns, refresh, onSignOut, onSwitchAccount, onAdmin }: {

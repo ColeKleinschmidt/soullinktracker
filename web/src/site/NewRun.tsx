@@ -8,6 +8,7 @@ import { GAMES, playable } from "../lib/catalogue";
 import { MODES, type RunMode } from "../lib/modes";
 import type { User } from "../types";
 import { GamePicker } from "./GamePicker";
+import { ModeBadge } from "./ModeBadge";
 import { SetupFrame } from "./SetupFrame";
 
 const NEXT: Record<RunMode, [string, string][]> = {
@@ -65,11 +66,11 @@ export function NewRun({ user, onChanged, onSignOut, onCancel }: {
           <legend><span className="n">1</span>How do you want to play?</legend>
           <div className="lp-modes">
             {(Object.entries(MODES) as [RunMode, (typeof MODES)[RunMode]][]).map(([id, one]) => (
-              <div key={id} className="lp-mode lp-pick">
+              <div key={id} className="lp-mode lp-pick" data-mode={id}>
                 <input type="radio" name="mode" id={`mode-${id}`} className="lp-radio" checked={mode === id} onChange={() => setMode(id)} />
                 <label htmlFor={`mode-${id}`}>
                   <span className="top"><span className="kind">{one.who}</span><span className="chip">{one.players === 1 ? "1 player" : `${one.players} players`}</span><span className="dot" aria-hidden="true" /></span>
-                  <span className="name">{one.title}</span>
+                  <span className="name">{one.title}<ModeBadge mode={id} /></span>
                 </label>
                 <p className="lp-muted">{one.line}</p>
                 <ul className="lp-ticks">{one.keeps.map((keep) => <li key={keep}>{keep}</li>)}</ul>

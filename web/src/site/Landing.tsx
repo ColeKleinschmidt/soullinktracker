@@ -1,12 +1,14 @@
 // The first page: what this is, what it keeps, and a way in. A plain light page (the owner's pick, 2026-12-28) with pictures of the app itself as its example window.
 // The name is in one place (NAME). The owner (2026-12-28: "the whole thing should be called the nuzlocke tracker now") chose it: the site is a Nuzlocke app, and Soul Link is its two-player mode.
-import { useEffect, type CSSProperties } from "react";
+import { useEffect } from "react";
 import { GAMES, HACKS, byGeneration, generationName } from "../lib/catalogue";
 import { MODES, type RunMode } from "../lib/modes";
 import { DEFAULTS, paintBackdrop } from "../preview/settings";
 import { Brand, NAME } from "./Brand";
 import { DiscordMark } from "./DiscordMark";
 import { ExampleWindow } from "./ExampleWindow";
+import { Cover } from "./GameBox";
+import { ModeBadge } from "./ModeBadge";
 import "./landing.css";
 
 const RETURNING = "soul-link-returning";
@@ -69,7 +71,8 @@ function Games() {
             <h3>{generationName(generation)}</h3>
             <ul className="lp-games">
               {games.map((game) => (
-                <li key={game.id} className={`lp-game ${game.status === "playable" ? "on" : "soon"}`} style={{ "--c": game.color } as CSSProperties}>
+                <li key={game.id} className={`lp-game ${game.status === "playable" ? "on" : "soon"}`}>
+                  <Cover game={game} />
                   <b>{game.full.replace(/^Pokémon /, "").replace(/ Version/, "")}</b>
                   <span className="region">{game.region}</span>
                   <span className="st">{game.status === "playable" ? "Works today" : "Planned"}</span>
@@ -90,9 +93,9 @@ function Games() {
 function ModeCard({ mode, onExample, example }: { mode: RunMode; onExample: (mode: RunMode) => void; example: string }) {
   const info = MODES[mode];
   return (
-    <div className="lp-mode">
+    <div className="lp-mode" data-mode={mode}>
       <p className="kind">{info.who}</p>
-      <h3>{info.title}</h3>
+      <h3>{info.title}<ModeBadge mode={mode} /></h3>
       <p className="lp-muted">{info.line}</p>
       <ul className="lp-ticks">{info.keeps.map((keep) => <li key={keep}>{keep}</li>)}</ul>
       <p className="more"><button type="button" className="lp-link" onClick={() => onExample(mode)}>{example}</button></p>
@@ -145,7 +148,7 @@ export function Landing({ onExample, invited = false }: { onExample: (mode: RunM
         </section>
         <section className="lp-wrap lp-show" aria-label="An example Nuzlocke"><ExampleWindow mode="nuzlocke" onOpen={() => onExample("nuzlocke")} /></section>
 
-        <section className="lp-band alt" id="modes"><div className="lp-wrap">
+        <section className="lp-band alt lp-ways" id="modes"><div className="lp-wrap">
           <h2>Two ways to play</h2>
           <p className="lp-muted intro" style={{ maxWidth: "34em" }}>Choose when you start a run. A run keeps its way of playing, and the app is built so more kinds of challenge run can be added.</p>
           <div className="lp-modes">

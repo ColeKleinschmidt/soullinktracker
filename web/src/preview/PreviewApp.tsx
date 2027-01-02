@@ -12,7 +12,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { GameLogo, gameTitle } from "./GameLogo";
 import { Icon, type IconName } from "./icons";
 import { CapProvider } from "./levelCap";
-import { DOCK_CHROME_PX, DOCK_EXTRA_PX, DOCK_FRACTIONAL, DOCK_HANDLE_PX, DOCK_MIN_WINDOW, DOCK_TOP_GAP_PX, EMU_SIZES, EMU_WIDTHS, FLIGHT_MS, OPEN_PLAY, dockMaxPixels, dockWidth, scrollToTop, useDockPreference, type EmuSize, type PlayPlace } from "./emu";
+import { DOCK_CHROME_PX, DOCK_EXTRA_PX, DOCK_FRACTIONAL, DOCK_HANDLE_PX, DOCK_MIN_WINDOW, DOCK_TOP_GAP_PX, FLIGHT_MS, OPEN_PLAY, dockMaxPixels, dockWidth, scrollToTop, useDockPreference, type PlayPlace } from "./emu";
 import { DockGrip } from "./DockGrip";
 import { useRemembered } from "./remember";
 import { NavIcon } from "./NavIcon";
@@ -74,7 +74,8 @@ const TABS = [
 ] as const;
 
 /** With a game player, Home (the game and the cards around it) is the first tile of the bar: the way back from any screen, with a game up or not (the owner, 2026-12-14: with no game
- *  loaded, Party and the others left no way back but the logo, which no one tried). Without a player there is no Home page, and the old Play tile (DeSmuME mode) is at the right. */
+ *  loaded, Party and the others left no way back but the logo, which no one tried). Without a player there is no Home page (every caller passes one now, the signed-out example a stand-in). The old DeSmuME-mode tile, which squeezed the
+ *  app to the left for the desktop emulator's window, is gone (the owner, 2026-12-31: "do we even still need the DeSmuME mode icon at all? i dont think we do"). */
 const HOME_TILE = ["play", "ds", "#5a6fa8", "Home", "Home"] as const;
 
 /** Home is not one of TABS: it is its own tile, only where there is a game player. */
@@ -128,7 +129,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmi
   runPage?: ReactNode;
   /** The player's game isn't connected yet, so the screens point them to the steps. */
   setupNeeded?: boolean;
-  /** The game player for the column on the right (told whether that column is on show, so a hidden game can pause). Without it the column is left free for DeSmuME's own window. */
+  /** The game player for the column on the right (told whether that column is on show, so a hidden game can pause). Without it there is no Home page and no column. */
   emulator?: (visible: boolean, partner: { name: string; female: boolean; lead?: number | null; myLead?: number | null } | null, where: PlayPlace) => ReactNode;
 }) {
   const [chosen, setChosen] = useState(() => localStorage.getItem(`${CHOSEN_RUN}:${mode}`) ?? "");
@@ -531,7 +532,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     }
   }, [data.runId, refresh, say]);
 
-  const home: Tab = emulator ? "play" : "party";
+  // The example run (signed out) has a Home tile and page like every run, with a stand-in where the game would be (site/ExampleGame.tsx), but opens on Party: that is the screen worth looking at first.
+  const home: Tab = emulator && mode !== "example" ? "play" : "party";
   const [emuNode] = useState(() => { const node = document.createElement("div"); node.style.display = "contents"; return node; });
   const [tab, setTabNow] = useState<Tab>(() => tabFromAddress(home));
   /** The tab the player asked for, at once (the bar lights it as soon as it is pressed); `tab` follows when its screen is ready, and until then the one before stays on show. */
@@ -558,9 +560,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
     return () => clearTimeout(timer);
   }, []);
   // The game player: with one given, Home has the game big in the middle, and on every other tab it is docked in a column on the right, below the bar (it is one player that is
-  // moved between the two, so it never stops), or put away behind a handle on the right edge. With none given this is the old DeSmuME mode, which squeezes the whole app left.
-  const [emuMode, setEmuMode] = useRemembered<"on" | "off">(emulator ? "emu-dock" : "emu", emulator ? "on" : "off", ["on", "off"]);
-  const [emuSize, setEmuSize] = useRemembered<EmuSize>("emu-size", "medium", EMU_SIZES);
+  // moved between the two, so it never stops), or put away behind a handle on the right edge.
+  const [emuMode, setEmuMode] = useRemembered<"on" | "off">("emu-dock", "on", ["on", "off"]);
   const onPlayPage = !!emulator && tab === "play";
   /** A game is up (loading or playing): without one there is nothing to dock. */
   const [gameUp, setGameUp] = useState(false);
@@ -573,9 +574,8 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const roomForDock = windowSize.width >= DOCK_MIN_WINDOW;
   const docked = !!emulator && gameUp && !onPlayPage && roomForDock && emuMode === "on";
   const putAway = !!emulator && gameUp && !onPlayPage && !docked;
-  const emu = emulator ? docked : emuMode === "on";
-  /** What is kept free on the right of the window, in pixels: the column, or the handle of a game put away (DeSmuME mode: the emulator's room). */
-  const reserve = emulator ? (docked ? dockPx : putAway ? DOCK_HANDLE_PX : 0) : emu ? EMU_WIDTHS[emuSize] : 0;
+  /** What is kept free on the right of the window, in pixels: the column, or the handle of a game put away. */
+  const reserve = docked ? dockPx : putAway ? DOCK_HANDLE_PX : 0;
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const settle = useRef<(() => void) | null>(null);
@@ -681,7 +681,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   const header = useRef<HTMLElement>(null);
   const fitBar = useRef<(() => void) | null>(null);
   useEffect(() => {
-    // The bar is laid out by its own width, not the window's: in DeSmuME mode the app has only the left of the window, so a window
+    // The bar is laid out by its own width, not the window's: with the game docked the app has only the left of the window, so a window
     // width says nothing about how much room it has. The step goes on the bar (data-row, data-bar, data-tabs, data-mark) for the classes in preview.css to read.
     const bar = header.current!;
     const nav = bar.querySelector<HTMLElement>('nav[aria-label="Screens"]')!;
@@ -811,9 +811,6 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
   return (
     <PreviewContext.Provider value={preview}>
       <CapProvider>
-      {/* Always this one box, so switching DeSmuME mode on or off changes how it looks and never remounts the screens: plain, it
-          adds nothing to the layout; in the mode it is the frame down the left of the window. */}
-      <div className={!emulator && emu ? "emu-frame" : "contents"}>
       {/* On a phone it scrolls away, and the menu moves to the bottom of the screen. */}
       <header ref={header} data-row="one" data-bar="full" data-tabs="labels" data-mark="full" className="top-bar group/bar sticky top-0 z-20 text-white max-sm:static">
         <HeaderSky game={state.game} settings={{ ...settings, movingBar: settings.movingBar && !reducedMotion }} />
@@ -853,19 +850,11 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
 
           <div className="bar-account menu-bar flex items-stretch gap-1">
             <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
-            {([
-              // Home is the first tile of the screens (and the logo), so with a game player there is no Play tile here; without one, the old DeSmuME-mode tile stays.
-              ...(emulator ? [] : [["ds", "DeSmuME", "DeSmuME mode: squeeze the app to the left so the emulator can sit on the right", emu, () => setEmuMode(emu ? "off" : "on")] as const]),
-              ["gear", "Settings", "Settings", false, () => setMenu("bar")] as const,
-            ]).map(([icon, label, title, pressed, onClick]) => (
-              <button key={label} type="button" aria-label={title} title={title} aria-pressed={pressed} onClick={onClick}
-                className={`menu-tile flex flex-col items-center justify-center gap-0.5 px-2 pb-1.5 pt-0.5 ${pressed ? "bg-white/20!" : ""}`}>
-                <span className="grid size-8 place-items-center">
-                  {icon === "ds" ? <img src={menuDs} alt="" className="sprite size-6" /> : <Icon name={icon} className="size-6" />}
-                </span>
-                <span className="tile-label text-sm">{label}</span>
-              </button>
-            ))}
+            <button type="button" aria-label="Settings" title="Settings" onClick={() => setMenu("bar")}
+              className="menu-tile flex flex-col items-center justify-center gap-0.5 px-2 pb-1.5 pt-0.5">
+              <span className="grid size-8 place-items-center"><Icon name="gear" className="size-6" /></span>
+              <span className="tile-label text-sm">Settings</span>
+            </button>
             {!isSolo(state) && <PartnerTag state={state} />}
           </div>
         </div>
@@ -936,13 +925,12 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {/* Each window has a boundary of its own (their files are fetched in the background, so they are nearly always here already): one still on its way must not take away another that is open. */}
       {open && <Suspense fallback={null}><PairSheet key={open} id={open} onClose={() => setOpen(null)} /></Suspense>}
       {species && <Suspense fallback={null}><SpeciesSheet focus={species} onClose={() => setSpecies(null)} /></Suspense>}
-      {menu && <Suspense fallback={null}><SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} emuSize={emulator ? undefined : emuSize} onEmuSize={emulator ? undefined : setEmuSize} /></Suspense>}
+      {menu && <Suspense fallback={null}><SettingsMenu start={menu} settings={settings} onChange={changeSettings} onClose={() => setMenu(null)} runPage={runPage} /></Suspense>}
       {!state.rulesSet && !rulesLater && !menu && <Suspense fallback={null}><RuleSetup onLater={() => setRulesLater(true)} /></Suspense>}
       {linker && <Suspense fallback={null}><Linker start={linker.start} onClose={() => setLinker(null)} /></Suspense>}
       {shopSheet !== null && <ShopModal shop={shopSheet} onClose={() => setShopSheet(null)} />}
       {itemSheet !== null && <Suspense fallback={null}><ItemModal item={itemSheet} onClose={() => setItemSheet(null)} /></Suspense>}
       {moveSheet !== null && <Suspense fallback={null}><MoveModal move={moveSheet} onClose={() => setMoveSheet(null)} /></Suspense>}
-      </div>
       {/* The game player: in the column below the bar while it is docked, slid away behind its handle while it is put away, and out of sight when there is no game or it is Home
           (where it is in the middle of the page). It stays mounted in all three (paused when not shown), so nothing is ever lost by moving it. */}
       {emulator && <div className="emu-dock" data-state={docked ? "open" : putAway ? "closed" : "off"} style={{ "--dock-width": `${dockPx}px` } as CSSProperties} ref={setDock} />}

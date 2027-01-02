@@ -29,8 +29,9 @@ const profile = resolve(arg("profile", `${lib.DIR}/landing-shots-profile`)).repl
 const STAND_IN = 5182;
 
 /** The screens shown, in the order of the window's buttons: [the app's tile text, the window's label, the file's name]. */
-const ALL_TABS = [["Party", "Party", "party"], ["PC", "PC", "pc"], ["Pokémon", "Pokémon", "pokemon"], ["Map", "Map", "map"], ["Trainers", "Trainers", "trainers"], ["Team", "Team builder", "team"]];
+const ALL_TABS = [["Home", "Home", "home"], ["Party", "Party", "party"], ["PC", "PC", "pc"], ["Pokémon", "Pokémon", "pokemon"], ["Map", "Map", "map"], ["Trainers", "Trainers", "trainers"], ["Team", "Team builder", "team"]];
 const TABS = MODE === "soullink" ? ALL_TABS.filter(([, , slug]) => ["party", "pc", "team"].includes(slug)) : ALL_TABS;
+// (Home is in the Nuzlocke's window only: what it shows is the same in a Soul Link. Its picture is the page before a game is chosen, with the stand-in card where the game plays, see site/ExampleGame.tsx.)
 /** The layouts: the app's own window size when the picture is taken, and how sharp the file is (the device pixel ratio). The page shows a picture at most 1096 px wide (wide) or 700 (narrow). */
 const LAYOUTS = [
   { name: "wide", width: 1200, height: 970, scale: 1.5 },

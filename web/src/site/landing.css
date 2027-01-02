@@ -73,18 +73,38 @@
 .lp-mode h3 { font-size: 36px; margin: 6px 0 10px; }
 .lp-mode .lp-ticks { margin-top: 22px; }
 .lp-mode .more { margin-top: auto; padding-top: 22px; }
+/* Each way to play is a card of frosted glass over a soft wash of colour, with an accent of its own and the run button's badge after its name (the owner, 2026-12-31: "fancier ... a
+   transparent background and an icon after the name"). The wash is behind the cards on the start page and behind the pair of them on the new-run page. */
+.lp-band.alt.lp-ways, .lp-step .lp-modes {
+  background: radial-gradient(48% 70% at 14% 40%, #ff9d8cb3, transparent 75%), radial-gradient(52% 78% at 88% 70%, #6fa9f0bf, transparent 75%), linear-gradient(180deg, #eef6fc, #d3e5f5);
+}
+.lp-step .lp-modes { padding: 26px; border-radius: 26px; }
+.lp-mode[data-mode] {
+  --a: #3f86d8; --glow: #3f86d833; --ink: #1f5f93;
+  position: relative; overflow: hidden; border: 1.5px solid #ffffffe0; border-radius: 22px;
+  background: radial-gradient(110% 80% at 100% 0%, var(--glow), transparent 62%), linear-gradient(155deg, #ffffffb8, #ffffff52);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: inset 0 1px 0 #fff, 0 16px 36px #1c29472b;
+}
+.lp-mode[data-mode="nuzlocke"] { --a: #e2483f; --glow: #e2483f2e; --ink: #b3342c; }
+.lp-mode[data-mode] .kind { color: var(--ink); }
+.lp-mode[data-mode] :is(h3, .name) { display: flex; align-items: center; gap: 14px; }
+.lp-mode .lp-badge { width: 52px; height: 52px; background: #ffffffc2; box-shadow: inset 0 0 0 2.5px var(--a), 0 3px 9px #1c29472b; }
+.lp-mode .lp-badge svg, .lp-mode .lp-badge img { width: 30px; height: 30px; }
 .lp-pair { margin-top: 44px; }
 .lp-gens { display: grid; gap: 30px; margin-top: 40px; }
 .lp-gen h3 { font-family: "Hanken Grotesk", sans-serif; font-size: 16px; font-weight: 600; letter-spacing: 0; color: #52607f; margin-bottom: 12px; }
 .lp-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
-.lp-game { position: relative; overflow: hidden; border: 1.5px solid #b9cadb; border-radius: 12px; background: #fff; padding: 20px 18px 16px; }
-.lp-game::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 7px; background: var(--c, #b9cadb); }
-.lp-game b { display: block; font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 22px; letter-spacing: -0.01em; line-height: 1.15; }
-.lp-game .region { display: block; font-size: 15px; color: #52607f; }
-.lp-game .st { display: inline-block; margin-top: 12px; padding: 2px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #eef2f7; color: #52607f; }
-.lp-game.on { border-color: #2d8a4e; border-width: 2px; }
+/* A game is its box (GameBox.tsx) with its name, its region and whether it works under it. One that is only planned has a paler box. */
+.lp-game { position: relative; display: flex; flex-direction: column; border: 1.5px solid #b9cadb; border-radius: 14px; background: #fff; padding: 10px 10px 16px; }
+.lp-game .cover { display: block; width: 100%; height: auto; aspect-ratio: 400 / 359; border-radius: 8px; background: #dbe4ee; box-shadow: 0 2px 9px #1c294740; }
+.lp-game b { display: block; margin: 14px 4px 0; font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 21px; letter-spacing: -0.01em; line-height: 1.15; }
+.lp-game .region { display: block; margin: 2px 4px 0; font-size: 15px; color: #52607f; }
+.lp-game .st { align-self: flex-start; margin: 12px 4px 0; padding: 2px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #eef2f7; color: #52607f; }
+.lp-game.on { border-color: #2d8a4e; border-width: 2px; padding: 9.5px 9.5px 15.5px; }
 .lp-game.on .st { background: #e1f4e7; color: #1f6b3a; }
 .lp-game.soon { background: #fafcfe; }
+.lp-game.soon .cover { filter: saturate(0.6); opacity: 0.88; }
 
 /* The pages between signing in and a run (SetupFrame.tsx, NewRun.tsx, JoinInvite.tsx) have the start page's look: the same header, cards and tiles, made choosable. */
 .lp-top .lp-wrap.tight { gap: 14px; }
@@ -123,6 +143,13 @@
 .lp-pick:has(.lp-radio:checked) { border-color: #1f5f93; background: #f4f9fd; box-shadow: 0 0 0 3px #1f5f9340; }
 .lp-pick:has(.lp-radio:focus-visible) { outline: 3px solid #e8832a; outline-offset: 3px; }
 .lp-mode.lp-pick label::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.lp-mode[data-mode].lp-pick:hover { border-color: var(--a); }
+.lp-mode[data-mode].lp-pick:has(.lp-radio:checked) {
+  border-color: var(--a); border-width: 2px;
+  background: radial-gradient(110% 80% at 100% 0%, var(--glow), transparent 62%), linear-gradient(155deg, #ffffffe0, #ffffff96);
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 3px var(--glow), 0 16px 36px #1c29472b;
+}
+.lp-mode[data-mode].lp-pick:has(.lp-radio:checked) .dot { border-color: var(--a); background: radial-gradient(var(--a) 0 42%, #fff 46%); }
 .lp-mode label .top { display: flex; align-items: center; gap: 10px; }
 .lp-mode label .chip { padding: 1px 10px; border-radius: 999px; background: #eef2f7; color: #52607f; font-size: 13px; font-weight: 600; }
 .lp-mode label .dot { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #9db3c9; background: #fff; }
@@ -132,10 +159,11 @@
 .lp-invite .lp-muted { margin-top: 2px; }
 .lp-invite .lp-note { margin-top: 18px; }
 .lp-game.lp-pick { padding: 0; }
-.lp-game.lp-pick label { padding: 20px 18px 16px; }
+.lp-game.lp-pick label { display: flex; flex-direction: column; padding: 10px 10px 16px; }
 .lp-game .st.ready { background: #e1f4e7; color: #1f6b3a; }
 .lp-game .st.sel { background: #dcebf7; color: #1f5f93; }
-.lp-setup .lp-games { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.lp-setup .lp-games { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.lp-setup .lp-game b { font-size: 19px; }
 .lp-setup .lp-gens { margin-top: 0; }
 .lp-setup .lp-gens > p { margin-top: -6px; font-size: 15px; }
 .lp-setup .lp-cta { margin-top: 28px; }

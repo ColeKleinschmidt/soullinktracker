@@ -15,6 +15,7 @@ const NARROW = "(max-width: 700px)";
 
 const ALT: Record<RunMode, Record<string, string>> = {
   nuzlocke: {
+    home: "The app's Home screen: your party and the trainer card on one side, the place you are in and the next key trainer on the other, and the game between them once you have signed in and chosen one.",
     party: "The app's Party screen in a Nuzlocke: your party with the level cap on top, and the memorial of the Pokémon that have fallen.",
     pc: "The app's PC screen: your boxes, and a Pokémon with its stats and moves.",
     pokemon: "The app's Pokémon screen: every Pokémon of the game, to search by name, type, ability, move or place.",
@@ -48,7 +49,8 @@ export function ExampleWindow({ mode = "nuzlocke", onOpen }: { mode?: RunMode; o
   const wide = all.filter((shot) => shot.layout === "wide");
   const pick = (layout: Shot["layout"], tab: string) => all.find((shot) => shot.layout === layout && shot.tab === tab) ?? wide[0];
   const url = (shot: Shot) => urlOf(mode, shot);
-  const first = wide[0].tab;
+  // The window opens on Party, as the example run does, whatever order its buttons are in (Home is first, as in the app's bar).
+  const first = wide.find((shot) => shot.tab === "party")?.tab ?? wide[0].tab;
   /** The screen asked for (its button is lit at once) and the one on show (it changes when its picture has loaded). */
   const [asked, setAsked] = useState(first);
   const [shown, setShown] = useState(first);

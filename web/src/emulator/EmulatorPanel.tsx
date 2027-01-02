@@ -1,5 +1,5 @@
 // Play the game here: the Nintendo DS game runs in this page (the emulator core in emulator/, in a worker of its own), the tracker follows it, and nothing has to be
-// installed. It sits in the column on the right that DeSmuME mode keeps free. The player brings their own copy of the game; it stays in this browser.
+// installed. It sits in the column on the right, or in the middle of the Home page. The player brings their own copy of the game; it stays in this browser.
 import { Loading } from "../preview/Loading";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { apiBase, apiKind } from "../preview/api";
