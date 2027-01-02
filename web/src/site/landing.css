@@ -27,13 +27,13 @@
 .lp-skip:focus { left: 8px; }
 
 .lp-top { border-bottom: 1px solid #dbe4ee; }
-.lp-top .lp-wrap { display: flex; align-items: center; gap: 36px; height: 76px; }
-.lp-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: "SoulLink Pixel", monospace; font-size: 20px; line-height: 1; white-space: nowrap; }
+.lp-top .lp-wrap { display: flex; align-items: center; gap: 28px; height: 76px; }
+.lp-brand { flex: none; display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: "SoulLink Pixel", monospace; font-size: 20px; line-height: 1; white-space: nowrap; }
 .lp-brand img { width: 34px; height: 34px; display: block; }
-.lp-nav { display: flex; gap: 28px; font-weight: 500; font-size: 16px; }
+.lp-nav { flex: none; display: flex; gap: 22px; font-weight: 500; font-size: 15px; }
 .lp-nav a { text-decoration: none; padding: 8px 0; white-space: nowrap; border-bottom: 2px solid transparent; }
 .lp-nav a:hover { border-bottom-color: #1f5f93; }
-.lp-sp { flex: 1; }
+.lp-sp { flex: 1; min-width: 0; }
 .lp-link { font: inherit; font-weight: 500; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #9db3c9; white-space: nowrap; color: inherit; }
 .lp-link:hover { text-decoration-color: #1f5f93; }
 .lp-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 10px; font: inherit; font-weight: 600; font-size: 16px; text-decoration: none; white-space: nowrap; cursor: pointer; border: 2px solid #1f5f93; background: #1f5f93; color: #fff; }
@@ -75,13 +75,13 @@
 .lp-mode .more { margin-top: auto; padding-top: 22px; }
 /* Each way to play is a card of frosted glass over a soft wash of colour, with an accent of its own and the run button's badge after its name (the owner, 2026-12-31: "fancier ... a
    transparent background and an icon after the name"). The wash is behind the cards on the start page and behind the pair of them on the new-run page. */
-.lp-band.alt.lp-ways, .lp-step .lp-modes {
+.lp-band.alt.lp-ways, .lp-pane .lp-modes {
   background: radial-gradient(48% 70% at 14% 40%, #ff9d8cb3, transparent 75%), radial-gradient(52% 78% at 88% 70%, #6fa9f0bf, transparent 75%), linear-gradient(180deg, #eef6fc, #d3e5f5);
 }
-.lp-step .lp-modes { padding: 26px; border-radius: 26px; }
+.lp-pane .lp-modes { margin-top: 0; padding: 26px; border-radius: 26px; }
 .lp-mode[data-mode] {
   --a: #3f86d8; --glow: #3f86d833; --ink: #1f5f93;
-  position: relative; overflow: hidden; border: 1.5px solid #ffffffe0; border-radius: 22px;
+  position: relative; overflow: hidden; border: 2px solid #ffffffe0; border-radius: 22px;
   background: radial-gradient(110% 80% at 100% 0%, var(--glow), transparent 62%), linear-gradient(155deg, #ffffffb8, #ffffff52);
   -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
   box-shadow: inset 0 1px 0 #fff, 0 16px 36px #1c29472b;
@@ -116,12 +116,6 @@
 .lp-setup h2 { font-size: 30px; }
 .lp-error { margin-top: 22px; padding: 12px 18px; border-radius: 10px; background: #fcdcd8; border: 1px solid #e3a39b; }
 .lp-note { padding: 10px 16px; border-radius: 10px; background: #ffeeb3; border: 1px solid #e0c96a; }
-.lp-form { margin-top: 40px; }
-.lp-step .lp-modes { margin-top: 0; }
-.lp-step { min-width: 0; border: 0; margin: 0 0 48px; padding: 0; }
-.lp-step legend { display: flex; align-items: baseline; gap: 14px; padding: 0; margin-bottom: 20px; font-family: "Bricolage Grotesque", "Hanken Grotesk", system-ui, sans-serif; font-weight: 700; font-size: 26px; letter-spacing: -0.02em; line-height: 1.1; }
-.lp-step legend .n { color: #1f5f93; }
-.lp-hint { margin-top: 12px; font-size: 15px; }
 .lp-input { display: block; width: 100%; min-height: 52px; padding: 0 16px; font: inherit; font-size: 17px; color: #1c2947; background: #fff; border: 1.5px solid #9db3c9; border-radius: 10px; text-shadow: none; }
 .lp-input::placeholder { color: #7c8aa6; }
 .lp-input:hover { border-color: #1f5f93; }
@@ -129,11 +123,8 @@
 .lp-btn[type="submit"] { min-width: 260px; }
 .lp-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
 .lp-row .lp-input { flex: 1 1 280px; width: auto; }
-.lp-join { margin-top: 24px; padding-top: 40px; border-top: 1px solid #cdd9e6; }
 .lp-join p { margin-top: 10px; max-width: 40em; }
-.lp-next { margin-top: 56px; padding-top: 40px; border-top: 1px solid #cdd9e6; }
-.lp-next .lp-steps { margin-top: 28px; }
-.lp-next .lp-hint { margin-top: 24px; }
+.lp-wiz, .lp-join { margin-top: 32px; }
 
 /* A card or a tile with a radio button under it: the label covers the whole card, and the card shows the choice. */
 .lp-pick { position: relative; cursor: pointer; }
@@ -145,7 +136,7 @@
 .lp-mode.lp-pick label::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .lp-mode[data-mode].lp-pick:hover { border-color: var(--a); }
 .lp-mode[data-mode].lp-pick:has(.lp-radio:checked) {
-  border-color: var(--a); border-width: 2px;
+  border-color: var(--a);
   background: radial-gradient(110% 80% at 100% 0%, var(--glow), transparent 62%), linear-gradient(155deg, #ffffffe0, #ffffff96);
   box-shadow: inset 0 1px 0 #fff, 0 0 0 3px var(--glow), 0 16px 36px #1c29472b;
 }
@@ -211,8 +202,9 @@
 .lp-foot .legal p { max-width: 56em; }
 .lp-foot .legal p + p { margin-top: 10px; }
 
+/* The links to the sections need about 1130 px beside the name and the buttons. */
+@media (max-width: 1140px) { .lp-nav { display: none; } }
 @media (max-width: 1000px) {
-  .lp-nav { display: none; }
   .lp-hero { padding-top: 56px; }
   .lp-hero h1 { font-size: 48px; }
   .lp-head { grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -235,7 +227,7 @@
   .lp-trio > div { padding: 24px 0; }
   .lp-trio > div + div { border-left: 0; border-top: 1px solid #c4d3e2; }
   .lp-top .lp-wrap { gap: 12px; }
-  .lp-top .lp-link, .lp .lp-lg { display: none; }
+  .lp-top .lp-link { display: none; }
   .lp-band { padding: 56px 0; }
   .lp-show { padding-bottom: 56px; }
   .lp-tabs { gap: 6px; }
@@ -246,5 +238,89 @@
   .lp-brand { font-size: 14px; gap: 8px; }
   .lp-brand img { width: 30px; height: 30px; }
   .lp-top .lp-btn { padding: 0 14px; }
+}
+/* The pages about the site (LegalPages.tsx): the start page's look, a column of plain text under the same header, with the four pages as pills and every part a heading and its words. */
+.lp-doc { padding-top: 56px; padding-bottom: 96px; overflow-wrap: anywhere; }
+.lp-doc > * { max-width: 46rem; }
+.lp-doc h1 { font-size: 48px; }
+.lp-doc .lp-updated { margin-top: 8px; font-size: 15px; }
+.lp-doc .lp-tabs { margin: 28px 0 0; }
+.lp-tabs a { display: inline-flex; align-items: center; font: inherit; font-weight: 600; font-size: 15px; min-height: 40px; padding: 0 18px; border-radius: 999px; border: 1.5px solid #b9cadb; background: #fff; color: #34436a; text-decoration: none; }
+.lp-tabs a:hover { background: #eef4fa; }
+.lp-tabs a[aria-current="page"] { background: #1c2947; border-color: #1c2947; color: #fff; }
+.lp-part { margin-top: 48px; scroll-margin-top: 24px; }
+.lp-part h2 { font-size: 28px; margin-bottom: 14px; }
+.lp-part > * + * { margin-top: 12px; }
+.lp-doc a:not(.lp-btn) { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #9db3c9; }
+.lp-doc a:not(.lp-btn):hover { text-decoration-color: #1f5f93; }
+.lp-doc code { font-size: 0.92em; background: #eef2f7; border-radius: 5px; padding: 1px 6px; }
+.lp-list { list-style: disc; padding-left: 1.4em !important; }
+.lp-list li { margin: 7px 0; }
+.lp-cards { display: grid; gap: 12px; }
+.lp-card { border: 1.5px solid #b9cadb; border-radius: 12px; background: #fff; padding: 14px 18px; }
+.lp-card h3 { font-family: "Hanken Grotesk", system-ui, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: 0; color: #1f5f93; margin-bottom: 4px; }
+.lp-card p + p { margin-top: 6px; font-size: 15px; }
+.lp-licences { margin-top: 22px; }
+.lp-licences h3 { font-family: "Hanken Grotesk", system-ui, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: 0; color: #1f5f93; margin-bottom: 6px; }
+.lp-licences ul { border-top: 1px solid #dbe4ee; }
+.lp-licences li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 7px 0; border-bottom: 1px solid #dbe4ee; font-size: 15px; }
+@media (max-width: 700px) { .lp-doc { padding-top: 36px; padding-bottom: 56px; } .lp-doc h1 { font-size: 36px; } .lp-part { margin-top: 36px; } }
+/* The run setup's steps (NewRun.tsx): a switch between starting and joining, a row of the three steps, and one box that is as tall as the tallest step. Everything in a stack sits in the
+   same grid cell, so what is hidden still gives its height and nothing moves when the choice changes. */
+.lp-switch { display: inline-flex; gap: 4px; padding: 4px; margin-top: 28px; border-radius: 999px; background: #eef2f7; }
+.lp-switch button { font: inherit; font-weight: 600; font-size: 15px; min-height: 42px; padding: 0 22px; border: 0; border-radius: 999px; background: transparent; color: #34436a; cursor: pointer; }
+.lp-switch button:hover { background: #e2eaf3; }
+.lp-switch button[aria-pressed="true"] { background: #1c2947; color: #fff; }
+.lp-stack { display: grid; margin-top: 32px; }
+.lp-stack > * { grid-area: 1 / 1; min-width: 0; }
+.lp-stack > [inert] { visibility: hidden; }
+.lp-stepper { display: flex; align-items: center; }
+.lp-stepper li { display: flex; align-items: center; }
+.lp-stepper li:not(:last-child) { flex: 1; }
+.lp-stepper button { display: flex; align-items: center; gap: 10px; padding: 4px 0; border: 0; background: none; font: inherit; font-weight: 600; font-size: 16px; color: #52607f; cursor: pointer; white-space: nowrap; }
+.lp-stepper .n { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 2px solid #9db3c9; background: #fff; font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 17px; color: #34436a; }
+.lp-stepper [aria-current="step"] { color: #1c2947; }
+.lp-stepper [aria-current="step"] .n { background: #1c2947; border-color: #1c2947; color: #fff; }
+.lp-stepper .done button { color: #1f5f93; }
+.lp-stepper .done .n { background: #1f5f93; border-color: #1f5f93; color: #fff; }
+.lp-stepper .bar { flex: 1; height: 2px; margin: 0 16px; background: #cdd9e6; }
+.lp-stepper .done .bar { background: #1f5f93; }
+.lp-stage { display: grid; margin-top: 32px; }
+.lp-pane { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 0; border: 0; }
+.lp-pane[inert] { visibility: hidden; }
+.lp-pane > legend { padding: 0; margin-bottom: 20px; font-family: "Bricolage Grotesque", "Hanken Grotesk", system-ui, sans-serif; font-weight: 700; font-size: 28px; letter-spacing: -0.02em; line-height: 1.1; }
+.lp-wiz-bar { display: flex; align-items: center; gap: 16px; margin-top: 32px; padding-top: 24px; border-top: 1px solid #cdd9e6; }
+.lp-wiz-bar .sum { flex: 1; min-width: 0; text-align: center; font-size: 15px; color: #52607f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-wiz-bar .lp-btn[type="submit"] { min-width: 0; }
+.lp-label { display: block; margin-bottom: 8px; font-weight: 600; }
+.lp-name { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.lp-recap { display: grid; gap: 10px; padding: 16px 20px; border: 1.5px solid #cdd9e6; border-radius: 14px; background: #f7fafd; }
+.lp-recap > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; }
+.lp-recap dt { color: #52607f; }
+.lp-recap dd { margin: 0; font-weight: 600; text-align: right; }
+.lp-recap dd span { display: block; font-weight: 400; font-size: 14px; color: #52607f; }
+.lp-then-title { font-size: 22px !important; margin: 36px 0 14px; }
+.lp-then { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.lp-then li { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-content: start; }
+.lp-then .n { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #1c2947; color: #fff; font-weight: 700; font-size: 15px; }
+.lp-then b { font-weight: 700; }
+.lp-then .lp-muted { font-size: 15px; }
+.lp-stack > .lp-then[aria-hidden="true"], .lp-stack > ol[aria-hidden="true"] { visibility: hidden; }
+.lp-ready { margin-top: 28px; }
+.lp-mode .more a { position: relative; z-index: 2; }
+@media (max-width: 700px) {
+  .lp-stepper button { font-size: 0; gap: 0; }
+  .lp-stepper [aria-current="step"] { font-size: 15px; gap: 8px; }
+  .lp-name, .lp-then { grid-template-columns: minmax(0, 1fr); }
+  .lp-then { gap: 14px; }
+  .lp-pane > legend { font-size: 24px; }
+  .lp-wiz-bar .sum { display: none; }
+  .lp-wiz-bar { justify-content: space-between; }
+  .lp-pane .lp-modes { padding: 14px; }
+  /* On a phone the steps are very different heights, and a gap of half a screen before the button is worse than a page that changes length, so only the shown step is in the page. */
+  .lp-stage { display: block; }
+  .lp-pane[inert] { display: none; }
+  .lp-switch { display: flex; }
+  .lp-switch button { flex: 1; padding: 0 8px; font-size: 14px; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .lp * { transition: none !important; } }

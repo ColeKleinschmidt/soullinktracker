@@ -4,17 +4,15 @@ import { useEffect } from "react";
 import { GAMES, HACKS, byGeneration, generationName } from "../lib/catalogue";
 import { MODES, type RunMode } from "../lib/modes";
 import { DEFAULTS, paintBackdrop } from "../preview/settings";
-import { Brand, NAME } from "./Brand";
 import { DiscordMark } from "./DiscordMark";
 import { ExampleWindow } from "./ExampleWindow";
 import { Cover } from "./GameBox";
 import { ModeBadge } from "./ModeBadge";
+import { SiteFooter, SiteHeader } from "./SiteChrome";
 import "./landing.css";
 
 const RETURNING = "soul-link-returning";
 const TRIED = "soul-link-tried";
-
-const NOTICE = `${NAME} is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo. No game files are provided or hosted here: you play your own copy, and it stays in your browser. The Discord logo is a trademark of Discord Inc., shown only to say that you sign in with Discord.`;
 
 const KEPT: [string, string][] = [
   ["Encounters", "The game's own map with every area's wild Pokémon, and a record of the encounters you have used or missed."],
@@ -119,18 +117,7 @@ export function Landing({ onExample, invited = false }: { onExample: (mode: RunM
 
   return (
     <div className="lp" id="top">
-      <a className="lp-skip" href="#main">Skip to the content</a>
-      <header className="lp-top">
-        <div className="lp-wrap">
-          <Brand />
-          <nav className="lp-nav" aria-label="Sections">
-            <a href="#modes">Ways to play</a><a href="#features">What it keeps</a><a href="#games">Games</a><a href="#how">How it works</a><a href="#faq">Questions</a>
-          </nav>
-          <span className="lp-sp" />
-          <button type="button" className="lp-link" onClick={() => onExample("nuzlocke")}>Example run</button>
-          <a className="lp-btn sm" href="/auth/discord/login"><DiscordMark className="lp-mark" />Sign in<span className="lp-lg">&nbsp;with Discord</span></a>
-        </div>
-      </header>
+      <SiteHeader onExample={() => onExample("nuzlocke")} />
 
       <main id="main">
         {invited && <p role="status" className="lp-invited">You've been invited to a run. Sign in with Discord and you'll be asked to join it.</p>}
@@ -201,29 +188,7 @@ export function Landing({ onExample, invited = false }: { onExample: (mode: RunM
         <section className="lp-go"><div className="lp-wrap"><h2>Start a run.</h2><a className="lp-btn" href="/auth/discord/login"><DiscordMark className="lp-mark" />Sign in with Discord</a></div></section>
       </main>
 
-      <footer className="lp-foot"><div className="lp-wrap">
-        <div className="cols">
-          <div>
-            <Brand />
-            <p className="lp-muted" style={{ marginTop: 14, maxWidth: "20em", fontSize: 15 }}>Pokémon DS Nuzlockes in your browser, with a Soul Link mode for two.</p>
-          </div>
-          <div><h3>The site</h3><ul>
-            <li><a href="/about">About</a></li><li><a href="#how">How it works</a></li>
-            <li><button type="button" className="lp-link" style={{ textDecoration: "none", color: "#34436a" }} onClick={() => onExample("nuzlocke")}>Example run</button></li>
-            <li><a href="#games">Supported games</a></li>
-            <li><a href="/auth/discord/login">Sign in</a></li>
-          </ul></div>
-          <div><h3>Legal</h3><ul>
-            <li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li>
-            <li><a href="/credits">Credits, licences and source code</a></li><li><a href="/privacy#your-data">Export or delete your data</a></li>
-          </ul></div>
-          <div><h3>Contact</h3><ul>
-            <li><a href="/about#contact">Contact us</a></li><li><a href="/about#contact">Report a problem</a></li>
-            <li><a href="/credits#source">Source code (GPL)</a></li>
-          </ul></div>
-        </div>
-        <div className="legal lp-muted"><p>{NOTICE}</p><p>&copy; 2026 {NAME}</p></div>
-      </div></footer>
+      <SiteFooter onExample={() => onExample("nuzlocke")} />
     </div>
   );
 }

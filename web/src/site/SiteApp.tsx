@@ -31,6 +31,8 @@ const exampleAt = (hash: string): RunMode | null => (hash === EXAMPLE ? "nuzlock
 export const RETURNING = "soul-link-returning";
 // The code of an invite link the player opened, kept until they have signed in and answered it (they may be sent through Discord first).
 const JOINING = "soul-link-join";
+/** Set while a player who has runs is setting up another (see Live). */
+const ADDING = "soul-link-adding";
 
 export function SiteApp() {
   const { me, error, refresh } = useAccount();
@@ -153,10 +155,20 @@ function Screen({ me, refresh, onSignOut, onSwitchAccount, joining, onJoinDone }
   if (!me.user) return <SignedOut invited={!!joining} />;
   if (me.admin && (page === "#admin" || page === "#editor")) return <AdminPages page={page} />;
   if (joining) return <JoinInvite code={joining} user={me.user} onDone={onJoinDone} onChanged={refresh} onSignOut={onSignOut} />;
+  // The example run, opened from the run setup (a card's link there): the same example, with a way back to the setup.
+  const example = exampleAt(page);
+  if (example) return <SignedInExample mode={example} />;
   if (!me.run || !me.player) return <NewRun user={me.user} onChanged={refresh} onSignOut={onSignOut} />;
   // Switching between the player's runs keeps this screen: the run it shows, and the game folder's upload, follow `run` and `player`.
   return <Live key="live" player={me.player} user={me.user} run={me.run} maxRuns={me.max_runs} refresh={refresh}
     onSignOut={onSignOut} onSwitchAccount={onSwitchAccount} onAdmin={me.admin ? () => { location.hash = "#admin"; } : undefined} />;
+}
+
+/** The example run for someone who is signed in (from the run setup). The way back clears the address, and the page they came from is there again. */
+function SignedInExample({ mode }: { mode: RunMode }) {
+  configureApi({ base: "/api", kind: "example", example: mode });
+  const back = () => { history.pushState(null, "", location.pathname); window.dispatchEvent(new HashChangeEvent("hashchange")); };
+  return <PreviewApp mode="example" signedIn onHome={back} emulator={() => <ExampleGame signedIn />} />;
 }
 
 /** The start page, or the example run if that was asked for. The address says which, so Back works. */
@@ -185,7 +197,9 @@ function Live({ player, user, run, maxRuns, refresh, onSignOut, onSwitchAccount,
   onSignOut: () => void;
 }) {
   configureApi({ base: "/api", kind: "live" });
-  const [adding, setAdding] = useState(false);
+  // (Kept in the tab, so looking at the example from the setup and coming back finds the setup again.)
+  const [adding, setAddingNow] = useState(() => sessionStorage.getItem(ADDING) === "1");
+  const setAdding = (on: boolean) => { try { if (on) sessionStorage.setItem(ADDING, "1"); else sessionStorage.removeItem(ADDING); } catch { /* not kept */ } setAddingNow(on); };
   // The game stays connected while any screen is open.
   const sync = useFolderSync(player);
   const connected = setupSteps({ folder: sync.folderState, sync: sync.sync, game: null })

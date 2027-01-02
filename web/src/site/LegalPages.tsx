@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { LEGAL_PAGES, LEGAL_TITLES, LEGAL_UPDATED, type LegalPage } from "./legal";
 import licenses from "./licenses.json";
+import { SiteFooter, SiteHeader } from "./SiteChrome";
 
 interface Site {
   contact: string | null;
@@ -13,47 +14,43 @@ interface Site {
 const SOURCE_FALLBACK = "https://github.com/ColeKleinschmidt/soullinktracker";
 
 function A({ href, children }: { href: string; children: ReactNode }) {
-  return <a href={href} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted underline-offset-2 hover:text-accent">{children}</a>;
+  return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
 function Part({ title, id, children }: { title: string; /** Where a link to this part lands. */ id?: string; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-4 space-y-2">
-      <h2 className="section-bar">{title}</h2>
+    <section id={id} className="lp-part">
+      <h2>{title}</h2>
       {children}
     </section>
   );
 }
 
-const List = ({ children }: { children: ReactNode }) => <ul className="list-disc space-y-1.5 pl-6">{children}</ul>;
+const List = ({ children }: { children: ReactNode }) => <ul className="lp-list">{children}</ul>;
 
 /** Where to write: the address the host has set, else the project's page. */
 function Contact({ site }: { site: Site | null }) {
   const source = site?.source || SOURCE_FALLBACK;
-  if (site?.contact) return <a href={`mailto:${site.contact}`} className="underline decoration-dotted underline-offset-2 hover:text-accent">{site.contact}</a>;
+  if (site?.contact) return <a href={`mailto:${site.contact}`}>{site.contact}</a>;
   return <>the project's issues page on GitHub (<A href={`${source}/issues`}>{`${source.replace(/^https?:\/\//, "")}/issues`}</A>). It is public, so leave out personal details; for your own data use Settings, Your data</>;
 }
 
+// The pages about the site are the start page's own look (the same header and footer, the white page and the same type), not the app's: the owner, 2026-12-31, "the contact pages and
+// stuff are not with the current design and setup of the application".
 function Shell({ page, children }: { page: LegalPage; children: ReactNode }) {
+  useEffect(() => { document.body.style.background = "#fff"; }, []);
   return (
-    <div className="mx-auto max-w-3xl space-y-4 px-3 pb-16 pt-6 max-sm:px-2">
-      <header className="panel flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
-        <a href="/" className="hover:text-accent">← The Nuzlocke Tracker</a>
-        <nav aria-label="About the site" className="flex gap-4">
-          {LEGAL_PAGES.map((one) => (
-            <a key={one} href={`/${one}`} aria-current={one === page ? "page" : undefined}
-              className={`underline-offset-4 ${one === page ? "underline" : "hover:underline"}`}>{LEGAL_TITLES[one]}</a>
-          ))}
+    <div className="lp">
+      <SiteHeader />
+      <main id="main" className="lp-wrap lp-doc">
+        <h1>{LEGAL_TITLES[page]}</h1>
+        <p className="lp-muted lp-updated">Last changed {LEGAL_UPDATED}</p>
+        <nav className="lp-tabs" aria-label="About the site">
+          {LEGAL_PAGES.map((one) => <a key={one} href={`/${one}`} aria-current={one === page ? "page" : undefined}>{LEGAL_TITLES[one]}</a>)}
         </nav>
-      </header>
-      <article className="panel space-y-5 p-5 max-sm:p-3">
-        <div>
-          <h1 className="text-3xl">{LEGAL_TITLES[page]}</h1>
-          <p className="text-muted">Last changed {LEGAL_UPDATED}</p>
-        </div>
         {children}
-      </article>
-      <p className="on-color text-center">An unofficial fan project. Not affiliated with Nintendo, Game Freak, Creatures or The Pokémon Company.</p>
+      </main>
+      <SiteFooter />
     </div>
   );
 }
@@ -74,16 +71,16 @@ function About({ site }: { site: Site | null }) {
 
       <Part title="Who is behind it">
         <p>It is an unofficial fan project, run by volunteers for fun and not for profit. There is no company behind it, nothing is sold, and there are no adverts.</p>
-        <p>It is not made, endorsed or sponsored by Nintendo, Game Freak, Creatures or The Pokémon Company. The <a href="/terms" className="underline decoration-dotted underline-offset-2">terms</a> say what you can expect from it, and the <a href="/credits" className="underline decoration-dotted underline-offset-2">credits</a> say whose work it is built on.</p>
+        <p>It is not made, endorsed or sponsored by Nintendo, Game Freak, Creatures or The Pokémon Company. The <a href="/terms">terms</a> say what you can expect from it, and the <a href="/credits">credits</a> say whose work it is built on.</p>
       </Part>
 
       <Part title="What it keeps about you">
-        <p>Your Discord name and picture, and what your game reports during a run. Your game file never leaves your browser. The <a href="/privacy" className="underline decoration-dotted underline-offset-2">privacy page</a> lists everything, and you can download or delete it all.</p>
+        <p>Your Discord name and picture, and what your game reports during a run. Your game file never leaves your browser. The <a href="/privacy">privacy page</a> lists everything, and you can download or delete it all.</p>
       </Part>
 
       <Part id="contact" title="Contact, and reporting a problem">
         <p>To report a bug, ask a question or send a request about your data: <Contact site={site} />.</p>
-        <p>If you hold rights in something shown on the site and want it removed, say what it is and where it is on the site, and that you are the rights holder or act for them (see the end of the <a href="/credits" className="underline decoration-dotted underline-offset-2">credits page</a>).</p>
+        <p>If you hold rights in something shown on the site and want it removed, say what it is and where it is on the site, and that you are the rights holder or act for them (see the end of the <a href="/credits">credits page</a>).</p>
       </Part>
     </>
   );
@@ -115,12 +112,12 @@ function Privacy({ site }: { site: Site | null }) {
       </Part>
 
       <Part title="What we keep on our server">
-        <div className="space-y-2">
+        <div className="lp-cards">
           {KEPT.map(([what, holds, why, long]) => (
-            <div key={what} className="rounded-lg border-2 border-line bg-white p-2.5">
-              <p className="text-accent">{what}</p>
+            <div key={what} className="lp-card">
+              <h3>{what}</h3>
               <p>{holds}</p>
-              <p className="text-muted">Why: {why} How long: {long}</p>
+              <p className="lp-muted">Why: {why} How long: {long}</p>
             </div>
           ))}
         </div>
@@ -185,7 +182,7 @@ function Terms({ site }: { site: Site | null }) {
   const source = site?.source || SOURCE_FALLBACK;
   return (
     <>
-      <p>By signing in or using the Nuzlocke Tracker you agree to these terms and to the <a href="/privacy" className="underline decoration-dotted underline-offset-2">privacy page</a>. If you do not, please do not use the site.</p>
+      <p>By signing in or using the Nuzlocke Tracker you agree to these terms and to the <a href="/privacy">privacy page</a>. If you do not, please do not use the site.</p>
 
       <Part title="What this is">
         <p>The Nuzlocke Tracker is a free, unofficial fan tool for people playing Nintendo DS Pokémon games as a Nuzlocke, on their own or together with a partner as a soul link run. It runs the game in your browser, follows it, and keeps the record of the run (and, with a partner, shows you each other's progress). It is run by volunteers, for fun, and not for profit.</p>
@@ -228,7 +225,7 @@ function Terms({ site }: { site: Site | null }) {
 
       <Part title="Other people's work, and takedowns">
         <p>
-          Pokémon and everything that belongs to the games belong to Nintendo, Game Freak, Creatures and The Pokémon Company, and this site is not connected to them. Whose work the site is built on is on the <a href="/credits" className="underline decoration-dotted underline-offset-2">credits page</a>.
+          Pokémon and everything that belongs to the games belong to Nintendo, Game Freak, Creatures and The Pokémon Company, and this site is not connected to them. Whose work the site is built on is on the <a href="/credits">credits page</a>.
           If you hold rights in something shown here and want it removed, write to <Contact site={site} /> saying what it is, where on the site it is, and that you are the rights holder or act for them. It will be looked at and, where it is right, removed promptly.
         </p>
       </Part>
@@ -250,13 +247,13 @@ type Group = { name: string; version: string; license: string; url: string }[];
 
 function Licences({ title, rows }: { title: string; rows: Group }) {
   return (
-    <div>
-      <p className="text-accent">{title}</p>
-      <ul className="space-y-0.5">
+    <div className="lp-licences">
+      <h3>{title}</h3>
+      <ul>
         {rows.map((one) => (
-          <li key={one.name} className="flex flex-wrap justify-between gap-x-3">
+          <li key={one.name}>
             {one.url ? <A href={one.url}>{one.name}</A> : <span>{one.name}</span>}
-            <span className="text-muted">{one.version} · {one.license}</span>
+            <span className="lp-muted">{one.version} · {one.license}</span>
           </li>
         ))}
       </ul>
@@ -325,7 +322,7 @@ function Credits({ site }: { site: Site | null }) {
         <Licences title="In your browser" rows={licenses.page} />
         <Licences title="Used to build it" rows={licenses.builtWith} />
         <Licences title="On the server" rows={licenses.server} />
-        <p className="text-muted">Read from the packages' own information. The full notices are in the project's <A href={`${source}/blob/main/NOTICE`}>NOTICE</A> and LICENSE files.</p>
+        <p className="lp-muted">Read from the packages' own information. The full notices are in the project's <A href={`${source}/blob/main/NOTICE`}>NOTICE</A> and LICENSE files.</p>
       </Part>
 
       <Part id="source" title="This project">

@@ -8,6 +8,8 @@ export const NAME = "The Nuzlocke Tracker";
 export function Brand() {
   const toTop = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // Any other page (about, privacy...) is left by the link itself.
+    if (location.pathname !== "/") return;
     event.preventDefault();
     if (location.hash) history.replaceState(null, "", location.pathname);
     window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });

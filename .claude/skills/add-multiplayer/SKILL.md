@@ -23,7 +23,7 @@ Needs first: the game boots in our browser core and the reader finds its save an
 - **Every write goes through `ownReader`** (null when the lock below is off), and a write to the save waits for `fieldIdle()`.
 - **The partner's data is never trusted**: the server checks it, then the receiving page checks it again before writing.
 - **Our own code**, from the public decompilations (pret), not from Link Cable's page code.
-- **Never ship the game's art.** It is read from the player's own file while they play; following Pokémon are loaded from pokeemerald-expansion (credited on the site's legal page) and not stored.
+- **Never ship the game's art.** It is read from the player's own file while they play; following Pokémon are loaded from pokeemerald-expansion (credited on the site's legal page) and not stored. The owner's exceptions, each asked for by them: the start page's Home picture is a frame of the game (`tools/landing_shots.mjs --rom --state`, a made-up player), and the supported games are their box covers.
 - Never write "Platinum only" in the interface.
 
 ## What the owner has decided (applies to every game)

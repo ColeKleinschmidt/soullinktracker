@@ -104,7 +104,9 @@ const REFRESH_MS = { preview: 5000, live: 2000, example: 60000 };
 export type Mode = keyof typeof REFRESH_MS;
 const CHOSEN_RUN = "soul-link-preview-run";
 
-export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, onRenameRun, runPage, setupNeeded = false, maxRuns, onRunShown, emulator }: {
+export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, onNewRun, onDeleteRun, onRenameRun, runPage, setupNeeded = false, maxRuns, onRunShown, emulator, signedIn = false }: {
+  /** Someone who is signed in is looking at the example (from the run setup): no Sign in, and the way back goes to their setup. */
+  signedIn?: boolean;
   /** The most runs a player may be in: the run list says how many they have, and offers no new one at the limit. */
   maxRuns?: number;
   /** Told which run is on show, when it first is and each time it changes (the website keeps the rest of the page in step). */
@@ -204,7 +206,7 @@ export function PreviewApp({ mode = "preview", onLogOut, onSwitchAccount, onAdmi
   }
   shownOnce.current = true;
   // The frame stays put when the run changes; only the screen inside starts afresh.
-  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} emulator={emulator} onNewRun={onNewRun} onDeleteRun={onDeleteRun} onRenameRun={onRenameRun} maxRuns={maxRuns}
+  return <Screens data={data} mode={mode} problem={problem} refresh={refresh} runPage={runPage} setupNeeded={setupNeeded} emulator={emulator} onNewRun={onNewRun} onDeleteRun={onDeleteRun} onRenameRun={onRenameRun} maxRuns={maxRuns} signedIn={signedIn}
     onSwitchRun={switchRun} switching={!!chosen && chosen !== data.runId} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount}
     onAdmin={onAdmin} onHome={onHome} onReconnect={onReconnect} />;
 }
@@ -351,8 +353,10 @@ function PartnerTag({ state }: { state: State }) {
 }
 
 /** You: your Discord picture, with a menu under it for logging out. */
-function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }: {
+function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin, signedIn = false }: {
   state: State;
+  /** Looking at the example while signed in (from the run setup). */
+  signedIn?: boolean;
   mode: Mode;
   onAdmin?: () => void;
   onLogOut?: () => void;
@@ -390,16 +394,18 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
     return (
       <>
         {onHome && (
-          <button type="button" onClick={onHome} title="Back" className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
+          <button type="button" onClick={onHome} title={signedIn ? "Back to setting up your run" : "Back"} className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
             <span className="grid size-8 place-items-center"><Icon name="left" className="size-6" /></span>
             <span className="tile-label whitespace-nowrap text-sm">Back</span>
           </button>
         )}
-        {/* The one way in keeps its words. */}
-        <a href="/auth/discord/login" data-keep className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
-          <span className="grid size-8 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
-          <span className="tile-label whitespace-nowrap text-sm">Sign in</span>
-        </a>
+        {/* The one way in keeps its words (someone already signed in has it already). */}
+        {!signedIn && (
+          <a href="/auth/discord/login" data-keep className="menu-tile flex flex-col items-center gap-0.5 px-2 pb-1.5 pt-0.5">
+            <span className="grid size-8 place-items-center"><DiscordIcon url={null} fallback={0} /></span>
+            <span className="tile-label whitespace-nowrap text-sm">Sign in</span>
+          </a>
+        )}
       </>
     );
   }
@@ -445,7 +451,8 @@ function AccountMenu({ state, mode, onLogOut, onSwitchAccount, onHome, onAdmin }
   );
 }
 
-function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, maxRuns, switching, onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, runPage, setupNeeded, emulator }: {
+function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDeleteRun, onRenameRun, maxRuns, switching, onLogOut, onSwitchAccount, onAdmin, onHome, onReconnect, runPage, setupNeeded, emulator, signedIn }: {
+  signedIn?: boolean;
   maxRuns?: number;
   setupNeeded?: boolean;
   emulator?: (visible: boolean, partner: { name: string; female: boolean; lead?: number | null; myLead?: number | null } | null, where: PlayPlace) => ReactNode;
@@ -849,7 +856,7 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
           </nav>
 
           <div className="bar-account menu-bar flex items-stretch gap-1">
-            <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} />
+            <AccountMenu state={state} mode={mode} onLogOut={onLogOut} onSwitchAccount={onSwitchAccount} onHome={onHome} onAdmin={onAdmin} signedIn={signedIn} />
             <button type="button" aria-label="Settings" title="Settings" onClick={() => setMenu("bar")}
               className="menu-tile flex flex-col items-center justify-center gap-0.5 px-2 pb-1.5 pt-0.5">
               <span className="grid size-8 place-items-center"><Icon name="gear" className="size-6" /></span>
@@ -908,7 +915,9 @@ function Screens({ data, mode, problem, refresh, onSwitchRun, onNewRun, onDelete
       {tab !== "boxes" && tab !== "map" && tab !== "play" && (
         <p className={`on-color px-4 pb-24 text-center max-sm:pb-28 ${tab === "party" ? "party-note" : ""}`}>
           {mode === "example"
-            ? <>This is an example run, the same for everyone. <a href="/auth/discord/login" className="underline">Sign in with Discord</a> to start your own.</>
+            ? signedIn
+              ? <>This is an example run, the same for everyone. {onHome && <button type="button" className="underline" onClick={onHome}>Back to setting up your run</button>}</>
+              : <>This is an example run, the same for everyone. <a href="/auth/discord/login" className="underline">Sign in with Discord</a> to start your own.</>
             : mode === "preview" ? "Design preview of a mock run. The live site is unchanged." : null}
         </p>
       )}
