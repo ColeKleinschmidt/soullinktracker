@@ -32,14 +32,15 @@ const NEXT: Record<RunMode, [string, string][]> = {
 };
 
 interface Draft { tab: Tab; step: number; mode: RunMode; game: string; name: string }
-const KEPT = "soul-link-newrun";
+/** The tab's key for the setup as it was left (SiteApp clears it when someone signs out). */
+export const NEWRUN_KEPT = "soul-link-newrun";
 const firstGame = () => playable()[0]?.id ?? GAMES[0].id;
 
 /** The setup as it was left in this tab (looking at an example leaves the page), if it makes sense. */
 function kept(): Draft {
   const fresh: Draft = { tab: "new", step: 0, mode: "nuzlocke", game: firstGame(), name: "" };
   try {
-    const saved = JSON.parse(sessionStorage.getItem(KEPT) ?? "null");
+    const saved = JSON.parse(sessionStorage.getItem(NEWRUN_KEPT) ?? "null");
     if (!saved) return fresh;
     return {
       tab: saved.tab === "join" ? "join" : "new",
@@ -69,7 +70,7 @@ export function NewRun({ user, onChanged, onSignOut, onCancel }: {
   const chosen = MODES[mode];
   const picked = GAMES.find((one) => one.id === game);
   useEffect(() => {
-    try { sessionStorage.setItem(KEPT, JSON.stringify(draft)); } catch { /* not kept */ }
+    try { sessionStorage.setItem(NEWRUN_KEPT, JSON.stringify(draft)); } catch { /* not kept */ }
   }, [draft]);
 
   async function submit(event: FormEvent, path: string, body: object) {
@@ -79,7 +80,7 @@ export function NewRun({ user, onChanged, onSignOut, onCancel }: {
     try {
       // The run just made or joined is the one to look at.
       const made = await post<{ id: string }>(path, body);
-      try { sessionStorage.removeItem(KEPT); } catch { /* nothing kept */ }
+      try { sessionStorage.removeItem(NEWRUN_KEPT); } catch { /* nothing kept */ }
       chooseRun(made.id);
       await onChanged();
     } catch (problem) {

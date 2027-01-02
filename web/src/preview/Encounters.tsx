@@ -678,7 +678,8 @@ export function AreaPanel({ map, area }: { map: LoadedMap; area: MapArea }) {
   useEffect(() => setView("pokemon"), [area.id]);
   return (
     <section aria-label={area.name} className="panel isolate flex min-h-0 flex-col overflow-hidden">
-      <div className="nav-title flex items-center justify-between gap-2 px-3 py-2">
+      {/* (The status chip goes under the name when the panel is narrow, as in the Home page's right card, instead of squeezing the name to "Jubi...".) */}
+      <div className="nav-title flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2">
         <AreaPlate name={area.name} />
         <Chip className={`${STATUS[kind].chip} [text-shadow:none]`}>{STATUS[kind].label}</Chip>
       </div>

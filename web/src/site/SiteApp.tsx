@@ -14,7 +14,7 @@ import type { Me, Run, User } from "../types";
 import { ExampleGame } from "./ExampleGame";
 import { JoinInvite } from "./JoinInvite";
 import { Landing } from "./Landing";
-import { NewRun } from "./NewRun";
+import { NEWRUN_KEPT, NewRun } from "./NewRun";
 import { RunPanel } from "./RunPanel";
 
 // An expired attempt isn't worth a message: the start page is already showing, and
@@ -33,6 +33,8 @@ export const RETURNING = "soul-link-returning";
 const JOINING = "soul-link-join";
 /** Set while a player who has runs is setting up another (see Live). */
 const ADDING = "soul-link-adding";
+/** What the tab kept of a run being set up (the page it was on, what was chosen) is not for whoever signs in here next. */
+const forgetSetup = () => { try { sessionStorage.removeItem(ADDING); sessionStorage.removeItem(NEWRUN_KEPT); } catch { /* nothing kept */ } };
 
 export function SiteApp() {
   const { me, error, refresh } = useAccount();
@@ -66,6 +68,7 @@ export function SiteApp() {
 
   async function signOut() {
     localStorage.removeItem(RETURNING);
+    forgetSetup();
     try {
       await post("/auth/logout");
       await refresh();
@@ -78,6 +81,7 @@ export function SiteApp() {
   // to use another, log out here and go to Discord's own screen, which is where an account is chosen.
   async function switchAccount() {
     localStorage.removeItem(RETURNING);
+    forgetSetup();
     try {
       await post("/auth/logout");
     } catch (failure) {
